@@ -31,6 +31,7 @@ import '../widgets/ui/google_sign_in_button.dart';
 import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/startup_cover.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
+import '../widgets/brand/login_city_backdrop.dart';
 import '../widgets/brand/swifora_brand.dart';
 import 'role_home.dart';
 import 'store_register_screen.dart';
@@ -294,41 +295,35 @@ class _LoginScreenState extends State<LoginScreen> {
 
     final page = Scaffold(
       backgroundColor: scheme.surface,
-      // Plain and clear (approved «واضح وكبير», 2026-12-15): a small header
-      // row, then the roles and the form, from the top of the screen.
-      body: Stack(
-        children: [
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: SingleChildScrollView(
-                padding: Responsive.pageInsets(context),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: Responsive.maxAuthWidth,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: _buildBrandHeader(context)),
-                          const SizedBox(width: AppSpacing.sm),
-                          _buildLanguageBar(context, isAr),
-                        ],
+      // Owner's pick «ب1» (2026-12-22): the city and the road on top with
+      // the logo and the name in the middle; the roles and the sign-in
+      // fields on one card that rises over the city.
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildBrandHeader(context, isAr),
+              Transform.translate(
+                offset: const Offset(0, -_cardOverlap),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: Responsive.maxAuthWidth,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.symmetric(
+                        horizontal: Responsive.pageInsets(context).start,
                       ),
-                      const SizedBox(height: AppSpacing.xl),
-                      _buildRoleSelection(context),
-                      const SizedBox(height: AppSpacing.md),
-                      _buildFormCard(context),
-                      const SizedBox(height: AppSpacing.xxl),
-                    ],
+                      child: _buildFormCard(context),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
 
@@ -415,44 +410,74 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildBrandHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+  /// How far the card rises over the city.
+  static const double _cardOverlap = 40;
 
-    // The logo, the name and one quiet line, in one row.
-    return Row(
-      children: [
-        const SwiforaMark(size: 48, tile: true),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SwiforaWordmark(compact: true),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                _isLogin
-                    ? AppLocalization.get(context, 'app_tagline')
-                    : AppLocalization.get(context, 'create_account_hint'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+  /// The city and the road, the language switch in the corner, and the
+  /// logo with the name in the middle (no welcome line: owner, 2026-12-22).
+  Widget _buildBrandHeader(BuildContext context, bool isAr) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final top = MediaQuery.paddingOf(context).top;
+    // The navy logo would melt into the night sky: a thin teal ring.
+    final mark = dark
+        ? DecoratedBox(
+            key: const Key('loginLogoRing'),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.45),
+                width: 2,
               ),
-            ],
+            ),
+            child: const Padding(
+              padding: EdgeInsets.all(3),
+              child: SwiforaMark(size: 76, tile: true),
+            ),
+          )
+        : const SwiforaMark(size: 76, tile: true);
+    return SizedBox(
+      key: const Key('loginCityHeader'),
+      height: top + 300,
+      child: Stack(
+        children: [
+          const Positioned.fill(child: LoginCityBackdrop()),
+          PositionedDirectional(
+            top: top + AppSpacing.md,
+            end: AppSpacing.md,
+            child: _buildLanguageBar(context, isAr),
           ),
-        ),
-      ],
+          Positioned(
+            top: top + 28,
+            left: 0,
+            right: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                mark,
+                const SizedBox(height: AppSpacing.sm),
+                const SwiforaWordmark(),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildRoleSelection(BuildContext context) {
-    // A third card while the stores are on: the three stack their icon
-    // above the name to fit side by side on a small phone.
+    // One strip of choices (owner's pick «ب1», 2026-12-22); a third one
+    // while the stores are on.
+    final scheme = Theme.of(context).colorScheme;
     final withStore = _storesEnabled || _selectedRole == 'store';
-    return Padding(
-      padding: EdgeInsets.zero,
+    return Container(
+      key: const Key('loginRoleStrip'),
+      padding: const EdgeInsets.all(AppSpacing.xs),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -462,10 +487,9 @@ class _LoginScreenState extends State<LoginScreen> {
               subtitle: AppLocalization.get(context, 'customer_subtitle'),
               isSelected: _selectedRole == 'customer',
               onTap: () => _selectRole('customer'),
-              compact: withStore,
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: AppSpacing.xs),
           Expanded(
             child: _RoleCard(
               icon: Icons.delivery_dining_outlined,
@@ -473,11 +497,10 @@ class _LoginScreenState extends State<LoginScreen> {
               subtitle: AppLocalization.get(context, 'provider_subtitle'),
               isSelected: _selectedRole == 'provider',
               onTap: () => _selectRole('provider'),
-              compact: withStore,
             ),
           ),
           if (withStore) ...[
-            const SizedBox(width: AppSpacing.sm),
+            const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: _RoleCard(
                 key: const Key('storeRoleCard'),
@@ -486,7 +509,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 subtitle: AppLocalization.get(context, 'store_role_subtitle'),
                 isSelected: _selectedRole == 'store',
                 onTap: () => _selectRole('store'),
-                compact: true,
               ),
             ),
           ],
@@ -556,373 +578,412 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
 
-    // No card around the form (approved «واضح وكبير», 2026-12-15).
+    // The roles and the fields on one card; the account, support and legal
+    // links under it (owner's pick «ب1», 2026-12-22).
     return Material(
       type: MaterialType.transparency,
       child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.sm),
+        padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!_isLogin) ...[
-                TextFormField(
-                  controller: _nameController,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.name],
-                  // Same limit as the server (requestInput.js personName).
-                  maxLength: Validators.maxNameLength,
-                  decoration: _inputDecoration(
-                    AppLocalization.get(context, 'full_name'),
-                    Icons.person_outline,
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return AppLocalization.get(context, 'required');
-                    }
-                    return Validators.isValidName(v)
-                        ? null
-                        : AppLocalization.get(context, 'name_invalid');
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  key: const Key('registerPhoneField'),
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  textDirection: TextDirection.ltr,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.telephoneNumber],
-                  decoration: _inputDecoration(
-                    AppLocalization.get(context, 'phone_number'),
-                    Icons.phone_outlined,
-                  ).copyWith(hintText: '05XXXXXXXX', errorMaxLines: 3),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return AppLocalization.get(context, 'required');
-                    }
-                    return Validators.isValidPhone(v)
-                        ? null
-                        : AppLocalization.get(context, 'phone_invalid_hint');
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                // Side by side (the owner, 2026-12-17); one under the other
-                // on a narrow phone, where the names would be cut.
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final governorateField = DropdownButtonFormField<String>(
-                      key: const Key('governorateDropdown'),
-                      initialValue: _selectedGovernorate,
-                      isExpanded: true,
-                      decoration: _inputDecoration(
-                        AppLocalization.get(context, 'governorate'),
-                        Icons.map_outlined,
+              _formCardBox(
+                context,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildRoleSelection(context),
+                    const SizedBox(height: AppSpacing.md),
+                    if (!_isLogin) ...[
+                      TextFormField(
+                        controller: _nameController,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.name],
+                        // Same limit as the server (requestInput.js personName).
+                        maxLength: Validators.maxNameLength,
+                        decoration: _inputDecoration(
+                          AppLocalization.get(context, 'full_name'),
+                          Icons.person_outline,
+                        ),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return AppLocalization.get(context, 'required');
+                          }
+                          return Validators.isValidName(v)
+                              ? null
+                              : AppLocalization.get(context, 'name_invalid');
+                        },
                       ),
-                      items: _governorates
-                          .map(
-                            (governorate) => DropdownMenuItem(
-                              value: governorate.name,
-                              child: Text(_governorateLabel(governorate, isAr)),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) {
-                        // The previous city belongs to another governorate and
-                        // must never remain selected after changing it.
-                        _cityFieldKey.currentState?.didChange(null);
-                        setState(() {
-                          _selectedGovernorate = value;
-                          _selectedArea = null;
-                        });
-                      },
-                      validator: (value) => value == null
-                          ? AppLocalization.get(context, 'required')
-                          : null,
-                    );
-                    final cityField = AreaPickerField(
-                      key: _cityFieldKey,
-                      initialValue: _selectedArea,
-                      decoration: _inputDecoration(
-                        AppLocalization.get(context, 'city_village'),
-                        Icons.location_city_outlined,
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        key: const Key('registerPhoneField'),
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        textDirection: TextDirection.ltr,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.telephoneNumber],
+                        decoration: _inputDecoration(
+                          AppLocalization.get(context, 'phone_number'),
+                          Icons.phone_outlined,
+                        ).copyWith(hintText: '05XXXXXXXX', errorMaxLines: 3),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return AppLocalization.get(context, 'required');
+                          }
+                          return Validators.isValidPhone(v)
+                              ? null
+                              : AppLocalization.get(
+                                  context,
+                                  'phone_invalid_hint',
+                                );
+                        },
                       ),
-                      choices: _currentGovernorate == null
-                          ? const <AreaChoice>[]
-                          : governorateAreaChoices(
-                              _currentGovernorate!,
-                              arabic: isAr,
-                              wholeLabel: isAr
-                                  ? 'من ${_currentGovernorate!.nativeName} نفسها'
-                                  : 'From ${_governorateLabel(_currentGovernorate!, false)} itself',
+                      const SizedBox(height: AppSpacing.md),
+                      // Side by side (the owner, 2026-12-17); one under the other
+                      // on a narrow phone, where the names would be cut.
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final governorateField = DropdownButtonFormField<String>(
+                            key: const Key('governorateDropdown'),
+                            initialValue: _selectedGovernorate,
+                            isExpanded: true,
+                            decoration: _inputDecoration(
+                              AppLocalization.get(context, 'governorate'),
+                              Icons.map_outlined,
                             ),
-                      onChanged: _currentGovernorate == null
-                          ? null
-                          : (value) => setState(() => _selectedArea = value),
-                      validator: (value) => value == null
-                          ? AppLocalization.get(context, 'required')
-                          : null,
-                    );
-                    if (constraints.maxWidth < 340) {
-                      return Column(
-                        children: [
-                          governorateField,
-                          const SizedBox(height: AppSpacing.md),
-                          cityField,
-                        ],
-                      );
-                    }
-                    return Row(
-                      key: const Key('governorateCityRow'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: governorateField),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(child: cityField),
+                            items: _governorates
+                                .map(
+                                  (governorate) => DropdownMenuItem(
+                                    value: governorate.name,
+                                    child: Text(
+                                      _governorateLabel(governorate, isAr),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              // The previous city belongs to another governorate and
+                              // must never remain selected after changing it.
+                              _cityFieldKey.currentState?.didChange(null);
+                              setState(() {
+                                _selectedGovernorate = value;
+                                _selectedArea = null;
+                              });
+                            },
+                            validator: (value) => value == null
+                                ? AppLocalization.get(context, 'required')
+                                : null,
+                          );
+                          final cityField = AreaPickerField(
+                            key: _cityFieldKey,
+                            initialValue: _selectedArea,
+                            decoration: _inputDecoration(
+                              AppLocalization.get(context, 'city_village'),
+                              Icons.location_city_outlined,
+                            ),
+                            choices: _currentGovernorate == null
+                                ? const <AreaChoice>[]
+                                : governorateAreaChoices(
+                                    _currentGovernorate!,
+                                    arabic: isAr,
+                                    wholeLabel: isAr
+                                        ? 'من ${_currentGovernorate!.nativeName} نفسها'
+                                        : 'From ${_governorateLabel(_currentGovernorate!, false)} itself',
+                                  ),
+                            onChanged: _currentGovernorate == null
+                                ? null
+                                : (value) =>
+                                      setState(() => _selectedArea = value),
+                            validator: (value) => value == null
+                                ? AppLocalization.get(context, 'required')
+                                : null,
+                          );
+                          if (constraints.maxWidth < 340) {
+                            return Column(
+                              children: [
+                                governorateField,
+                                const SizedBox(height: AppSpacing.md),
+                                cityField,
+                              ],
+                            );
+                          }
+                          return Row(
+                            key: const Key('governorateCityRow'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: governorateField),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(child: cityField),
+                            ],
+                          );
+                        },
+                      ),
+                      if (_governorates.isEmpty &&
+                          (_areasLoading || _areasFailed))
+                        _areasStatus(context),
+                      const SizedBox(height: AppSpacing.lg),
+                      if (_selectedRole == 'provider') ...[
+                        CommissionPlanPicker(
+                          value: _commissionPlan,
+                          onChanged: (plan) =>
+                              setState(() => _commissionPlan = plan),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
                       ],
-                    );
-                  },
-                ),
-                if (_governorates.isEmpty && (_areasLoading || _areasFailed))
-                  _areasStatus(context),
-                const SizedBox(height: AppSpacing.lg),
-                if (_selectedRole == 'provider') ...[
-                  CommissionPlanPicker(
-                    value: _commissionPlan,
-                    onChanged: (plan) => setState(() => _commissionPlan = plan),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                ],
-              ],
-              TextFormField(
-                key: const Key('emailField'),
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                textDirection: TextDirection.ltr,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.email],
-                decoration: _inputDecoration(
-                  AppLocalization.get(context, 'email'),
-                  Icons.email_outlined,
-                ).copyWith(errorMaxLines: 3),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return AppLocalization.get(context, 'required');
-                  }
-                  // Sign-in only needs a well-formed address (existing
-                  // accounts are never locked out); sign-up needs a
-                  // complete one, without a misspelled provider.
-                  if (_isLogin) {
-                    return Validators.email(v) == null
-                        ? null
-                        : AppLocalization.get(context, 'invalid_email');
-                  }
-                  if (!Validators.isCompleteEmail(v)) {
-                    return AppLocalization.get(context, 'email_incomplete');
-                  }
-                  final suggestion = Validators.suggestedEmail(v);
-                  if (suggestion != null) {
-                    return AppLocalization.get(
-                      context,
-                      'email_typo',
-                    ).replaceFirst('%s', suggestion);
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                key: const Key('passwordField'),
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                textInputAction: _isLogin
-                    ? TextInputAction.done
-                    : TextInputAction.next,
-                // "Done" on the keyboard signs in, like the main button.
-                onFieldSubmitted: _isLogin ? (_) => _submit() : null,
-                autofillHints: [
-                  _isLogin ? AutofillHints.password : AutofillHints.newPassword,
-                ],
-                decoration:
-                    _inputDecoration(
-                      AppLocalization.get(context, 'password'),
-                      Icons.lock_outline,
-                    ).copyWith(
-                      suffixIcon: IconButton(
-                        key: const Key('passwordVisibilityToggle'),
-                        tooltip: AppLocalization.get(
-                          context,
-                          _obscurePassword ? 'show_password' : 'hide_password',
-                        ),
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () => setState(
-                          () => _obscurePassword = !_obscurePassword,
-                        ),
-                      ),
+                    ],
+                    TextFormField(
+                      key: const Key('emailField'),
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textDirection: TextDirection.ltr,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: _inputDecoration(
+                        AppLocalization.get(context, 'email'),
+                        Icons.email_outlined,
+                      ).copyWith(errorMaxLines: 3),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return AppLocalization.get(context, 'required');
+                        }
+                        // Sign-in only needs a well-formed address (existing
+                        // accounts are never locked out); sign-up needs a
+                        // complete one, without a misspelled provider.
+                        if (_isLogin) {
+                          return Validators.email(v) == null
+                              ? null
+                              : AppLocalization.get(context, 'invalid_email');
+                        }
+                        if (!Validators.isCompleteEmail(v)) {
+                          return AppLocalization.get(
+                            context,
+                            'email_incomplete',
+                          );
+                        }
+                        final suggestion = Validators.suggestedEmail(v);
+                        if (suggestion != null) {
+                          return AppLocalization.get(
+                            context,
+                            'email_typo',
+                          ).replaceFirst('%s', suggestion);
+                        }
+                        return null;
+                      },
                     ),
-                validator: (v) {
-                  if (v == null || v.isEmpty) {
-                    return AppLocalization.get(context, 'required');
-                  }
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      key: const Key('passwordField'),
+                      controller: _passwordController,
+                      obscureText: _obscurePassword,
+                      textInputAction: _isLogin
+                          ? TextInputAction.done
+                          : TextInputAction.next,
+                      // "Done" on the keyboard signs in, like the main button.
+                      onFieldSubmitted: _isLogin ? (_) => _submit() : null,
+                      autofillHints: [
+                        _isLogin
+                            ? AutofillHints.password
+                            : AutofillHints.newPassword,
+                      ],
+                      decoration:
+                          _inputDecoration(
+                            AppLocalization.get(context, 'password'),
+                            Icons.lock_outline,
+                          ).copyWith(
+                            suffixIcon: IconButton(
+                              key: const Key('passwordVisibilityToggle'),
+                              tooltip: AppLocalization.get(
+                                context,
+                                _obscurePassword
+                                    ? 'show_password'
+                                    : 'hide_password',
+                              ),
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                              onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                            ),
+                          ),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) {
+                          return AppLocalization.get(context, 'required');
+                        }
 
-                  if (!_isLogin) {
-                    final passwordError = Validators.password(v);
+                        if (!_isLogin) {
+                          final passwordError = Validators.password(v);
 
-                    if (passwordError != null) {
-                      return passwordError;
-                    }
-                  }
+                          if (passwordError != null) {
+                            return passwordError;
+                          }
+                        }
 
-                  return null;
-                },
-              ),
-              if (_isLogin)
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    key: const Key('forgotPasswordButton'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.primary,
+                        return null;
+                      },
                     ),
-                    onPressed: _openPasswordRecovery,
-                    child: Text(
-                      AppLocalization.get(context, 'forgot_password'),
-                    ),
-                  ),
-                ),
-              if (!_isLogin) ...[
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _confirmPasswordController,
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.newPassword],
-                  decoration: _inputDecoration(
-                    AppLocalization.get(context, 'confirm_password'),
-                    Icons.lock_outline,
-                  ),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) {
-                      return AppLocalization.get(context, 'required');
-                    }
-                    if (v != _passwordController.text) {
-                      return AppLocalization.get(context, 'password_mismatch');
-                    }
-                    return null;
-                  },
-                ),
-              ],
-              const SizedBox(height: AppSpacing.xl),
-              BlocConsumer<AuthBloc, AuthState>(
-                listener: (context, state) {
-                  if (state is AuthSuccess) {
-                    if (state.user.mustChangePassword) {
-                      Navigator.pushAndRemoveUntil(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ForceChangePasswordScreen(
-                            user: state.user,
-                            token: state.token,
+                    if (_isLogin)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
+                          key: const Key('forgotPasswordButton'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.secondary,
+                            textStyle: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          onPressed: _openPasswordRecovery,
+                          child: Text(
+                            AppLocalization.get(context, 'forgot_password'),
                           ),
                         ),
-                        (route) => false,
-                      );
-                      return;
-                    }
-                    // Just signed up: first, open your email and tap the
-                    // link (until then the account only browses).
-                    if (!_isLogin && state.user.emailVerificationPending) {
-                      unawaited(_showCheckEmail(state));
-                      return;
-                    }
-                    _openHome(state);
-                  }
-                  if (state is AuthPendingApproval) {
-                    _showPendingApproval(
-                      state.message,
-                      confirmEmail: state.emailVerificationPending,
-                      // From the sign-up form: the request was just sent.
-                      justSignedUp: !_isLogin,
-                    );
-                  }
-                  if (state is AuthError) {
-                    if (_showRefusal(state.code, state.message)) return;
-                    AppFeedback.error(
-                      context,
-                      state.code == 'INVALID_CREDENTIALS'
-                          ? AppLocalization.get(context, 'invalid_credentials')
-                          : state.message,
-                    );
-                  }
-                },
-                builder: (context, state) {
-                  final isLoading = state is AuthLoading;
-                  return ElevatedButton(
-                    onPressed: isLoading ? null : _submit,
-                    child: isLoading
-                        // Disabled button paints onSurface@12% over the card,
-                        // so onPrimary would disappear; onSurface keeps the
-                        // indicator legible in both themes (UX01-001).
-                        ? const AppButtonLoadingIndicator()
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  _isLogin
-                                      ? AppLocalization.get(context, 'sign_in')
-                                      : AppLocalization.get(
-                                          context,
-                                          'create_account',
-                                        ),
-                                  overflow: TextOverflow.ellipsis,
+                      ),
+                    if (!_isLogin) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        controller: _confirmPasswordController,
+                        obscureText: true,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.newPassword],
+                        decoration: _inputDecoration(
+                          AppLocalization.get(context, 'confirm_password'),
+                          Icons.lock_outline,
+                        ),
+                        validator: (v) {
+                          if (v == null || v.isEmpty) {
+                            return AppLocalization.get(context, 'required');
+                          }
+                          if (v != _passwordController.text) {
+                            return AppLocalization.get(
+                              context,
+                              'password_mismatch',
+                            );
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    BlocConsumer<AuthBloc, AuthState>(
+                      listener: (context, state) {
+                        if (state is AuthSuccess) {
+                          if (state.user.mustChangePassword) {
+                            Navigator.pushAndRemoveUntil(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ForceChangePasswordScreen(
+                                  user: state.user,
+                                  token: state.token,
                                 ),
                               ),
-                              const SizedBox(width: AppSpacing.sm),
-                              // Forward arrow, mirrored by Flutter in RTL: left in Arabic,
-                              // right in English (same as the row chevrons).
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                size: AppSizes.iconMd,
-                              ),
-                            ],
-                          ),
-                  );
-                },
+                              (route) => false,
+                            );
+                            return;
+                          }
+                          // Just signed up: first, open your email and tap the
+                          // link (until then the account only browses).
+                          if (!_isLogin &&
+                              state.user.emailVerificationPending) {
+                            unawaited(_showCheckEmail(state));
+                            return;
+                          }
+                          _openHome(state);
+                        }
+                        if (state is AuthPendingApproval) {
+                          _showPendingApproval(
+                            state.message,
+                            confirmEmail: state.emailVerificationPending,
+                            // From the sign-up form: the request was just sent.
+                            justSignedUp: !_isLogin,
+                          );
+                        }
+                        if (state is AuthError) {
+                          if (_showRefusal(state.code, state.message)) return;
+                          AppFeedback.error(
+                            context,
+                            state.code == 'INVALID_CREDENTIALS'
+                                ? AppLocalization.get(
+                                    context,
+                                    'invalid_credentials',
+                                  )
+                                : state.message,
+                          );
+                        }
+                      },
+                      builder: (context, state) {
+                        final isLoading = state is AuthLoading;
+                        return ElevatedButton(
+                          onPressed: isLoading ? null : _submit,
+                          child: isLoading
+                              // Disabled button paints onSurface@12% over the card,
+                              // so onPrimary would disappear; onSurface keeps the
+                              // indicator legible in both themes (UX01-001).
+                              ? const AppButtonLoadingIndicator()
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        _isLogin
+                                            ? AppLocalization.get(
+                                                context,
+                                                'sign_in',
+                                              )
+                                            : AppLocalization.get(
+                                                context,
+                                                'create_account',
+                                              ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    // Forward arrow, mirrored by Flutter in RTL: left in Arabic,
+                                    // right in English (same as the row chevrons).
+                                    const Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: AppSizes.iconMd,
+                                    ),
+                                  ],
+                                ),
+                        );
+                      },
+                    ),
+                    // Sign in / sign up with Apple (iPhone) and Google, each
+                    // shown once it is configured. Stores sign in with their email
+                    // and password only.
+                    if ((AppleSignInService.isAvailable ||
+                            GoogleSignInService.isAvailable) &&
+                        _selectedRole != 'store') ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _buildOrDivider(context),
+                      if (AppleSignInService.isAvailable) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        AppleSignInButton(
+                          onPressed: _continueWithApple,
+                          loading: _appleLoading,
+                        ),
+                      ],
+                      if (GoogleSignInService.isAvailable) ...[
+                        SizedBox(
+                          height: AppleSignInService.isAvailable
+                              ? AppSpacing.sm
+                              : AppSpacing.md,
+                        ),
+                        GoogleSignInButton(
+                          onPressed: _continueWithGoogle,
+                          loading: _googleLoading,
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
               ),
-              // Sign in / sign up with Apple (iPhone) and Google, each
-              // shown once it is configured. Stores sign in with their email
-              // and password only.
-              if ((AppleSignInService.isAvailable ||
-                      GoogleSignInService.isAvailable) &&
-                  _selectedRole != 'store') ...[
-                const SizedBox(height: AppSpacing.md),
-                _buildOrDivider(context),
-                if (AppleSignInService.isAvailable) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  AppleSignInButton(
-                    onPressed: _continueWithApple,
-                    loading: _appleLoading,
-                  ),
-                ],
-                if (GoogleSignInService.isAvailable) ...[
-                  SizedBox(
-                    height: AppleSignInService.isAvailable
-                        ? AppSpacing.sm
-                        : AppSpacing.md,
-                  ),
-                  GoogleSignInButton(
-                    onPressed: _continueWithGoogle,
-                    loading: _googleLoading,
-                  ),
-                ],
-              ],
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.md),
               TextButton(
                 key: const Key('authModeToggle'),
                 onPressed: _selectedRole == 'store'
@@ -957,34 +1018,26 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Center(
-                child: theme.brightness == Brightness.dark
-                    ? OutlinedButton.icon(
-                        onPressed: _openSupport,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: theme.colorScheme.secondary,
-                          side: BorderSide(
-                            color: theme.colorScheme.outlineVariant,
-                          ),
-                          shape: const StadiumBorder(),
-                        ),
-                        icon: const Icon(
-                          Icons.headset_mic_outlined,
-                          size: AppSizes.iconSm,
-                        ),
-                        label: Text(
-                          AppLocalization.get(context, 'contact_support'),
-                        ),
-                      )
-                    : TextButton.icon(
-                        onPressed: _openSupport,
-                        icon: const Icon(
-                          Icons.headset_mic_outlined,
-                          size: AppSizes.iconSm,
-                        ),
-                        label: Text(
-                          AppLocalization.get(context, 'contact_support'),
-                        ),
-                      ),
+                // One look in the day and at night: a quiet pill.
+                child: OutlinedButton.icon(
+                  key: const Key('loginSupportButton'),
+                  onPressed: _openSupport,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: theme.colorScheme.onSurface,
+                    backgroundColor: theme.colorScheme.surfaceContainerLow,
+                    side: BorderSide(color: theme.colorScheme.outlineVariant),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: AppSpacing.lg,
+                    ),
+                  ),
+                  icon: Icon(
+                    Icons.headset_mic_outlined,
+                    size: AppSizes.iconSm,
+                    color: theme.colorScheme.secondary,
+                  ),
+                  label: Text(AppLocalization.get(context, 'contact_support')),
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               _buildLegalLinks(context),
@@ -992,6 +1045,30 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The card that holds the roles and the sign-in fields.
+  Widget _formCardBox(BuildContext context, Widget child) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Container(
+      key: const Key('loginFormCard'),
+      padding: const EdgeInsets.all(AppSpacing.md + 2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: scheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.shadow.withValues(alpha: dark ? 0.35 : 0.08),
+            blurRadius: 34,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: child,
     );
   }
 
@@ -1658,9 +1735,6 @@ class _RoleCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
-  /// Icon above the name, for three cards in one row.
-  final bool compact;
-
   const _RoleCard({
     super.key,
     required this.icon,
@@ -1668,21 +1742,16 @@ class _RoleCard extends StatelessWidget {
     required this.subtitle,
     required this.isSelected,
     required this.onTap,
-    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // Teal selection, a 2px border (approved «واضح وكبير», 2026-12-15).
-    final background = isSelected
-        ? scheme.primaryContainer
-        : scheme.surfaceContainerLow;
-    final foreground = isSelected
-        ? scheme.onPrimaryContainer
-        : scheme.onSurface;
-    final accent = scheme.primary;
+    // The chosen one is filled teal with a check (not colour alone,
+    // UX01-004); the others stay quiet in the strip.
+    final foreground = isSelected ? scheme.onPrimary : scheme.onSurface;
+    final radius = BorderRadius.circular(14);
 
     return Semantics(
       selected: isSelected,
@@ -1693,84 +1762,51 @@ class _RoleCard extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(
-            color: isSelected ? accent : scheme.outlineVariant,
-            width: isSelected ? 2 : 1,
-          ),
+          color: isSelected ? scheme.primary : Colors.transparent,
+          borderRadius: radius,
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: radius,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
+              constraints: const BoxConstraints(minHeight: 52),
               child: Padding(
-                padding: EdgeInsetsDirectional.symmetric(
-                  horizontal: compact ? AppSpacing.xs : AppSpacing.md,
-                  vertical: compact ? AppSpacing.sm : AppSpacing.md,
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: AppSpacing.xs,
                 ),
-                child: compact
-                    ? _compactContent(theme, foreground, accent)
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(icon, size: 26, color: foreground),
-                          const SizedBox(width: AppSpacing.sm),
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: foreground,
-                                fontWeight: FontWeight.w800,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      isSelected ? Icons.check_circle : icon,
+                      size: 20,
+                      color: isSelected ? foreground : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: foreground,
+                            fontWeight: isSelected
+                                ? FontWeight.w800
+                                : FontWeight.w700,
                           ),
-                          // Non-color selection cue (UX01-004).
-                          if (isSelected) ...[
-                            const SizedBox(width: AppSpacing.sm),
-                            Icon(Icons.check_circle, size: 20, color: accent),
-                          ],
-                        ],
+                        ),
                       ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _compactContent(ThemeData theme, Color foreground, Color accent) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 26, color: foreground),
-        const SizedBox(height: AppSpacing.xs),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: foreground,
-                  fontWeight: FontWeight.w800,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            // Non-color selection cue (UX01-004).
-            if (isSelected) ...[
-              const SizedBox(width: AppSpacing.xs),
-              Icon(Icons.check_circle, size: 18, color: accent),
-            ],
-          ],
-        ),
-      ],
     );
   }
 }

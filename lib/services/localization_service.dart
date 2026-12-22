@@ -1065,10 +1065,6 @@ class AppLocalization {
       'ar': 'سيصل طلبك إلى السائقين المتاحين في منطقتك',
       'en': 'Your order goes to available drivers in your area',
     },
-    'create_account_hint': {
-      'ar': 'إنشاء حساب جديد',
-      'en': 'Create your account',
-    },
 
     // Roles
     'customer': {'ar': 'زبون', 'en': 'Customer'},

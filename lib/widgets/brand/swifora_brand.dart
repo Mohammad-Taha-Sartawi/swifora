@@ -153,8 +153,9 @@ class SwiforaWordmark extends StatelessWidget {
                       latin,
                       textDirection: TextDirection.ltr,
                       style: theme.textTheme.labelLarge?.copyWith(
-                        letterSpacing: 4,
-                        color: scheme.onSurface,
+                        letterSpacing: 5,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.secondary,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
