@@ -1420,4 +1420,157 @@ void main() {
     expect(find.byKey(const Key('storeCatalogRow')), findsOneWidget);
     expect(find.text('الأصناف والأسعار والصور'), findsOneWidget);
   });
+
+  group('«صنف جديد», one tidy page (the owner\'s «ب», 2026-12-22)', () {
+    Future<_FakeCatalog> openForm(
+      WidgetTester tester, {
+      StoreCatalogItem? item,
+    }) async {
+      _tallView(tester);
+      final service = _FakeCatalog([
+        StoreCatalogCategory(
+          id: 'c1',
+          name: 'عطور نسائية',
+          items: [?item],
+        ),
+        const StoreCatalogCategory(id: 'c2', name: 'مكياج'),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          StoreCatalogScreen(
+            token: 't',
+            service: service,
+            sectionName: 'عطور وتجميل',
+            pickImage: (_) async => _picture,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (item == null) {
+        await tester.tap(find.byKey(const Key('storeCatalogNewItem')));
+      } else {
+        await tester.tap(find.byKey(Key('storeCatalogItem-${item.id}')));
+      }
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    bool done(WidgetTester tester, String step) => find
+        .descendant(
+          of: find.byKey(Key('storeItemStep-$step')),
+          matching: find.byIcon(Icons.check),
+        )
+        .evaluate()
+        .isNotEmpty;
+
+    testWidgets('the customer\'s view follows what is written; ✓ once done; '
+        'the section by its button', (tester) async {
+      final service = await openForm(tester);
+      String live(String key) =>
+          tester.widget<Text>(find.byKey(Key('storeItemLive$key'))).data!;
+      expect(live('Name'), 'اسم الصنف');
+      expect(live('Price'), '— ₪');
+      expect(done(tester, 'namePrice'), isFalse);
+      expect(done(tester, 'pictures'), isFalse);
+
+      await tester.enterText(
+        find.byKey(const Key('storeItemName')),
+        'عطر ياسمين الليل',
+      );
+      await tester.enterText(find.byKey(const Key('storeItemPrice')), '69');
+      await tester.enterText(find.byKey(const Key('storeItemUnit')), 'زجاجة');
+      await tester.pumpAndSettle();
+      expect(live('Name'), 'عطر ياسمين الليل');
+      expect(live('Price'), '69 ₪ / زجاجة');
+      expect(done(tester, 'namePrice'), isTrue);
+
+      await tester.tap(find.byKey(const Key('storeItemPhotoAdd')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storePictureCamera')));
+      await tester.pumpAndSettle();
+      expect(done(tester, 'pictures'), isTrue);
+
+      // «أحجام» on: its card under its switch; a size that adds → «من».
+      await tester.tap(find.byKey(const Key('storeItemAddPreset-0')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('storeItemGroupName-0')))
+            .controller!
+            .text,
+        'الحجم',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionName-0-0')),
+        '50 مل',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionName-0-1')),
+        '100 مل',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionPrice-0-1')),
+        '40',
+      );
+      await tester.pumpAndSettle();
+      expect(live('Price'), 'من 69 ₪ / زجاجة');
+
+      await tester.ensureVisible(find.byKey(const Key('storeItemCategory-c2')));
+      await tester.tap(find.byKey(const Key('storeItemCategory-c2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemSave')));
+      await tester.pumpAndSettle();
+      final draft = service.drafts.single;
+      expect(draft.categoryId, 'c2');
+      expect(draft.unit, 'زجاجة');
+      expect(draft.optionGroups.single.options.last.price, 40);
+    });
+
+    testWidgets('a switch off takes its question away', (tester) async {
+      final service = await openForm(tester);
+      await tester.tap(find.byKey(const Key('storeItemAddPreset-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeItemGroup-0')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeItemAddPreset-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeItemGroup-0')), findsNothing);
+      await tester.enterText(find.byKey(const Key('storeItemName')), 'عطر');
+      await tester.enterText(find.byKey(const Key('storeItemPrice')), '20');
+      await tester.tap(find.byKey(const Key('storeItemSave')));
+      await tester.pumpAndSettle();
+      expect(service.drafts.single.optionGroups, isEmpty);
+    });
+
+    testWidgets('a saved «الحجم» sits under «أحجام», already on', (
+      tester,
+    ) async {
+      await openForm(
+        tester,
+        item: _item(
+          'p1',
+          'عطر ورد',
+          75,
+          groups: const [
+            StoreOptionGroup(
+              name: 'الحجم',
+              options: [
+                StoreItemOption(name: '50 مل'),
+                StoreItemOption(name: '100 مل', price: 30),
+              ],
+            ),
+          ],
+        ),
+      );
+      bool on(int i) => tester
+          .widget<SwitchListTile>(find.byKey(Key('storeItemAddPreset-$i')))
+          .value;
+      expect(on(0), isTrue);
+      expect(on(1), isFalse);
+      expect(find.byKey(const Key('storeItemGroup-0')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeItemLivePrice'))).data,
+        'من 75 ₪',
+      );
+    });
+  });
 }

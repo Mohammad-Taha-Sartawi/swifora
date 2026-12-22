@@ -4963,7 +4963,24 @@ class AppLocalization {
     'store_item_sold_out': {'ar': 'نفد', 'en': 'Sold out'},
     'store_item_hidden': {'ar': 'مخفي', 'en': 'Hidden'},
     'store_item_edit': {'ar': 'تعديل الصنف', 'en': 'Edit item'},
-    'store_item_name': {'ar': 'اسم الصنف', 'en': 'Item name'},
+    // «صنف جديد», the owner's choice «ب» (2026-12-22).
+    'store_item_step_name_price': {
+      'ar': 'الاسم والسعر',
+      'en': 'Name and price',
+    },
+    'store_item_step_choices': {
+      'ar': 'الزبون بيختار إشي؟',
+      'en': 'Does the customer pick anything?',
+    },
+    'store_item_optional': {'ar': '(مش ضروري)', 'en': '(optional)'},
+    'store_item_live_preview': {
+      'ar': 'هيك بيشوفه الزبون',
+      'en': 'How the customer sees it',
+    },
+    'store_item_live_name': {'ar': 'اسم الصنف', 'en': 'Item name'},
+    'store_item_price_from': {'ar': 'من {price}', 'en': 'from {price}'},
+    'store_item_kilo': {'ar': 'كيلو', 'en': 'kilo'},
+    'store_item_name': {'ar': 'اسمه', 'en': 'Its name'},
     'store_item_name_required': {
       'ar': 'اكتب اسم الصنف',
       'en': 'Write the item\'s name',
@@ -4973,10 +4990,13 @@ class AppLocalization {
       'ar': 'اكتب سعراً أكبر من 0 وحتى 10000',
       'en': 'Write a price above 0, up to 10000',
     },
-    'store_item_unit': {'ar': 'الوحدة', 'en': 'Unit'},
+    'store_item_unit': {'ar': 'بتبيعه بـ', 'en': 'Sold by'},
     'store_item_unit_hint': {'ar': 'حبة، كيلو، علبة', 'en': 'piece, kilo, can'},
     // How it is sold (the owner, 2026-12-18): by the piece or by the kilo.
-    'store_item_sell_by': {'ar': 'كيف بتبيعه؟', 'en': 'How do you sell it?'},
+    'store_item_sell_by': {
+      'ar': 'بالحبة ولا بالوزن؟',
+      'en': 'By the piece or by weight?',
+    },
     'store_item_by_piece': {'ar': 'بالحبة', 'en': 'By the piece'},
     'store_item_by_weight': {'ar': 'بالوزن (كيلو)', 'en': 'By weight (kilo)'},
     'store_item_price_kilo': {'ar': 'سعر الكيلو', 'en': 'Price per kilo'},
@@ -5029,10 +5049,10 @@ class AppLocalization {
       'ar': 'أفكار لأقسام متجرك:',
       'en': 'Ideas for your sections:',
     },
-    'store_item_category': {'ar': 'القسم', 'en': 'Section'},
+    'store_item_category': {'ar': 'وين بدك تحطه؟', 'en': 'Which section?'},
     'store_item_description': {
-      'ar': 'وصف قصير (اختياري)',
-      'en': 'Short description (optional)',
+      'ar': 'احكي عنه بجملة (مش ضروري)',
+      'en': 'One sentence about it (optional)',
     },
     'store_item_save': {'ar': 'حفظ الصنف', 'en': 'Save item'},
     'store_item_saved': {'ar': 'حُفظ الصنف', 'en': 'Item saved'},
@@ -5041,7 +5061,7 @@ class AppLocalization {
       'en': 'Item saved; the picture waits for review',
     },
     // Up to 3 pictures an item (the owner, 2026-12-20).
-    'store_item_pictures': {'ar': 'صور المنتج', 'en': 'Item pictures'},
+    'store_item_pictures': {'ar': 'الصور', 'en': 'Pictures'},
     'store_item_pictures_max': {'ar': '(لحد {n})', 'en': '(up to {n})'},
     'store_item_pictures_main_hint': {
       'ar': 'الأولى هي اللي بتطلع بالقائمة',
@@ -5065,8 +5085,8 @@ class AppLocalization {
           '"{name}" will be deleted from your menu. Past orders stay as they are.',
     },
     'store_item_group_name': {
-      'ar': 'السؤال اللي يشوفه الزبون',
-      'en': 'The question the customer sees',
+      'ar': 'شو بيختار الزبون؟',
+      'en': 'What does the customer pick?',
     },
     'store_item_group_name_required': {
       'ar': 'اكتب السؤال في كل مجموعة',
@@ -5080,9 +5100,9 @@ class AppLocalization {
       'ar': 'أضف جوابًا واحدًا على الأقل في «{name}»',
       'en': 'Add at least one answer in "{name}"',
     },
-    'store_item_option_name': {'ar': 'الجواب', 'en': 'Answer'},
-    'store_item_option_price': {'ar': 'يزيد السعر', 'en': 'Adds'},
-    'store_item_option_remove': {'ar': 'حذف الجواب', 'en': 'Remove answer'},
+    'store_item_option_name': {'ar': 'الاختيار', 'en': 'Choice'},
+    'store_item_option_price': {'ar': 'بيزيد ع السعر', 'en': 'Adds'},
+    'store_item_option_remove': {'ar': 'شيله', 'en': 'Remove'},
     'store_item_option_duplicate': {
       'ar': 'في «{name}» جوابان بنفس الاسم',
       'en': '"{name}" has two answers with the same name',
@@ -5102,17 +5122,20 @@ class AppLocalization {
       'ar': 'أضف سؤالًا جاهزًا:',
       'en': 'Add a ready question:',
     },
-    'store_item_options_other': {'ar': 'سؤال آخر', 'en': 'Another question'},
+    'store_item_options_other': {'ar': 'إشي ثاني', 'en': 'Something else'},
     'store_item_group_optional_note': {
       'ar': 'الزبون مش مجبور يختار منه',
       'en': 'The customer does not have to choose',
     },
     'store_item_group_max_title': {
-      'ar': 'الزبون بيختار:',
-      'en': 'The customer picks:',
+      'ar': 'الزبون بياخد:',
+      'en': 'The customer takes:',
     },
-    'store_item_group_max_one': {'ar': 'واحد', 'en': 'One'},
-    'store_item_group_max_many': {'ar': 'أكثر من واحد', 'en': 'More than one'},
+    'store_item_group_max_one': {'ar': 'واحد بس', 'en': 'Just one'},
+    'store_item_group_max_many': {
+      'ar': 'كم واحد بدّه',
+      'en': 'As many as they like',
+    },
     'store_item_preview_title': {
       'ar': 'هيك يشوفها الزبون',
       'en': 'How the customer sees it',
@@ -5125,10 +5148,7 @@ class AppLocalization {
     'store_item_preview_one': {'ar': 'اختر 1', 'en': 'Choose 1'},
     'store_item_preview_up_to': {'ar': 'حتى {n}', 'en': 'Up to {n}'},
     'store_item_preview_free': {'ar': 'بدون زيادة', 'en': 'No extra'},
-    'store_item_add_option': {
-      'ar': 'أضف جوابًا آخر',
-      'en': 'Add another answer',
-    },
+    'store_item_add_option': {'ar': 'زيد واحد كمان', 'en': 'Add one more'},
     'store_cart_total': {'ar': 'المجموع', 'en': 'Total'},
     'store_cart_confirm': {'ar': 'تأكيد الطلب', 'en': 'Confirm order'},
     'store_cart_confirmed': {
