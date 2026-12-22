@@ -83,8 +83,9 @@ class _GroupEdit {
   bool manyChosen;
   final List<_OptionEdit> options;
 
-  /// The ready question it came from: its examples stand in its boxes.
-  final StoreOptionPreset? preset;
+  /// The ready question it came from: its examples stand in its boxes,
+  /// and its switch shows it (a saved one is matched by its name).
+  StoreOptionPreset? preset;
 
   _GroupEdit({
     String name = '',
@@ -170,6 +171,27 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
 
   /// «كيف بتبيعه؟» is asked only where food is sold by the kilo.
   bool get _asksHowSold => _examples.weight || (_item?.byWeight ?? false);
+
+  /// A saved question named like one of the ready ones goes under its
+  /// switch.
+  bool _linked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_linked) return;
+    _linked = true;
+    for (final group in _groups) {
+      final name = group.name.text.trim();
+      group.preset ??= _examples.presets
+          .where(
+            (preset) =>
+                _ex(preset.question) == name &&
+                !_groups.any((other) => identical(other.preset, preset)),
+          )
+          .firstOrNull;
+    }
+  }
 
   String _initialCategory() {
     final ids = widget.categories.map((category) => category.id).toList();
@@ -401,150 +423,369 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
             ),
         ],
       ),
+      // «صفحة وحدة مرتّبة» (the owner's choice «ب», 2026-12-22): how the
+      // customer sees it on top, then numbered cards: الصور، الاسم
+      // والسعر، وين بدك تحطه؟، الزبون بيختار إشي؟ (each ✓ once done),
+      // and «حفظ الصنف» always at hand below.
       body: SafeArea(
         child: Form(
           key: _form,
           child: ListView(
             padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
             children: [
-              _pictures(),
-              const SizedBox(height: AppSpacing.lg),
-              TextFormField(
-                key: const Key('storeItemName'),
-                controller: _name,
-                maxLength: StoreCatalogService.maxItemNameLength,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: t('store_item_name'),
-                  hintText: _hint(_ex(_examples.itemName)),
-                ),
-                validator: (value) => (value ?? '').trim().isEmpty
-                    ? t('store_item_name_required')
-                    : null,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              if (_asksHowSold) ...[
-                _howSold(),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('storeItemPrice'),
-                      controller: _price,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: _priceInput,
-                      decoration: InputDecoration(
-                        labelText: t(
-                          _byWeight
-                              ? 'store_item_price_kilo'
-                              : 'store_item_price',
-                        ),
-                        suffixText: '₪',
-                      ),
-                      validator: (value) {
-                        final price = _priceOf(value ?? '');
-                        return price == null ||
-                                price <= 0 ||
-                                price > StoreCatalogService.maxPrice
-                            ? t('store_item_price_invalid')
-                            : null;
-                      },
-                    ),
-                  ),
-                  // By the kilo there is no unit to write: «كيلو».
-                  if (!_byWeight) ...[
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: TextFormField(
-                        key: const Key('storeItemUnit'),
-                        controller: _unit,
-                        maxLength: StoreCatalogService.maxUnitLength,
-                        decoration: InputDecoration(
-                          labelText: t('store_item_unit'),
-                          hintText: _hint(_ex(_examples.unit)),
-                          counterText: '',
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              if (_byWeight)
-                Padding(
-                  key: const Key('storeItemWeightNote'),
-                  padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
-                  child: Text(
-                    t('store_item_weight_note'),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
+              _livePreview(),
               const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<String>(
-                key: const Key('storeItemCategory'),
-                initialValue: _categoryId,
-                decoration: InputDecoration(
-                  labelText: t('store_item_category'),
-                ),
-                items: [
-                  for (final category in widget.categories)
-                    DropdownMenuItem(
-                      value: category.id,
-                      child: Text(category.name),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) setState(() => _categoryId = value);
-                },
+              _step(
+                key: const Key('storeItemStep-pictures'),
+                number: 1,
+                done: _photos.isNotEmpty,
+                title: t('store_item_pictures'),
+                note: t(
+                  'store_item_pictures_max',
+                ).replaceAll('{n}', '${StoreCatalogService.maxItemPictures}'),
+                child: _pictures(),
               ),
               const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                key: const Key('storeItemDescription'),
-                controller: _description,
-                maxLength: StoreCatalogService.maxItemDescriptionLength,
-                minLines: 2,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: t('store_item_description'),
-                  hintText: _hint(_ex(_examples.description)),
-                ),
+              _step(
+                key: const Key('storeItemStep-namePrice'),
+                number: 2,
+                done: _namePriceDone,
+                title: t('store_item_step_name_price'),
+                child: _namePrice(),
               ),
               const SizedBox(height: AppSpacing.md),
-              _optionsHelp(),
+              _step(
+                key: const Key('storeItemStep-section'),
+                number: 3,
+                done: false,
+                title: t('store_item_category'),
+                child: _sections(),
+              ),
               const SizedBox(height: AppSpacing.md),
-              for (final (index, group) in _groups.indexed) ...[
-                _groupCard(index, group),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              if (_groups.length < StoreCatalogService.maxOptionGroups)
-                _readyButtons(),
-              const SizedBox(height: AppSpacing.xl),
-              SizedBox(
-                height: 58,
-                child: ElevatedButton(
-                  key: const Key('storeItemSave'),
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        )
-                      : Text(t('store_item_save')),
-                ),
+              _step(
+                key: const Key('storeItemStep-choices'),
+                number: 4,
+                done: false,
+                title: t('store_item_step_choices'),
+                note: t('store_item_optional'),
+                child: _choices(),
               ),
             ],
           ),
         ),
       ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: SizedBox(
+            height: 56,
+            child: ElevatedButton.icon(
+              key: const Key('storeItemSave'),
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    )
+                  : const Icon(Icons.check),
+              label: Text(t('store_item_save')),
+            ),
+          ),
+        ),
+      ),
     );
   }
+
+  /// The name and the price both written: the second card's ✓.
+  bool get _namePriceDone {
+    final price = _priceOf(_price.text);
+    return _name.text.trim().isNotEmpty &&
+        price != null &&
+        price > 0 &&
+        price <= StoreCatalogService.maxPrice;
+  }
+
+  void _typed(String _) => setState(() {});
+
+  /// A numbered card: its number (✓ once done), its title, a small note.
+  Widget _step({
+    required Key key,
+    required int number,
+    required bool done,
+    required String title,
+    String? note,
+    required Widget child,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final success = appToneStyle(context, AppTone.success);
+    return SwiforaCard(
+      key: key,
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: done ? success.solid : scheme.primary,
+                ),
+                child: done
+                    ? Icon(Icons.check, size: 18, color: success.onSolid)
+                    : Text(
+                        '$number',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: scheme.onPrimary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (note != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  note,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          child,
+        ],
+      ),
+    );
+  }
+
+  /// «هيك بيشوفه الزبون»: the first picture, the name and the price as
+  /// they are being written («من» when a choice adds to it).
+  Widget _livePreview() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final gold = appToneStyle(context, AppTone.accent).solid;
+    final name = _name.text.trim();
+    final price = _priceOf(_price.text);
+    final priced = price != null && price > 0;
+    final adds = _groups.any(
+      (group) =>
+          group.options.any((option) => (_priceOf(option.price.text) ?? 0) > 0),
+    );
+    var priceText = priced ? storeCatalogPrice(price) : '— ₪';
+    if (priced && adds) {
+      priceText = t('store_item_price_from').replaceAll('{price}', priceText);
+    }
+    final unit = _byWeight ? t('store_item_kilo') : _unit.text.trim();
+    if (unit.isNotEmpty) priceText = '$priceText / $unit';
+    const size = 64.0;
+    final first = _photos.firstOrNull;
+    final picture = first?.picked != null
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: Image.memory(
+              first!.picked!.bytes,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  const StoreCatalogPicture(url: '', size: size),
+            ),
+          )
+        : StoreCatalogPicture(url: first?.saved?.shown ?? '', size: size);
+    return Container(
+      key: const Key('storeItemLivePreview'),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          picture,
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_outlined,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.xxs),
+                    Text(
+                      t('store_item_live_preview'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  name.isEmpty ? t('store_item_live_name') : name,
+                  key: const Key('storeItemLiveName'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: name.isEmpty ? scheme.onSurfaceVariant : null,
+                  ),
+                ),
+                Text(
+                  priceText,
+                  key: const Key('storeItemLivePrice'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: gold,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The second card: اسمه، بالحبة ولا بالوزن؟، السعر وبتبيعه بـ، and a
+  /// sentence about it.
+  Widget _namePrice() {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          key: const Key('storeItemName'),
+          controller: _name,
+          maxLength: StoreCatalogService.maxItemNameLength,
+          textInputAction: TextInputAction.next,
+          onChanged: _typed,
+          decoration: InputDecoration(
+            labelText: t('store_item_name'),
+            hintText: _hint(_ex(_examples.itemName)),
+          ),
+          validator: (value) => (value ?? '').trim().isEmpty
+              ? t('store_item_name_required')
+              : null,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (_asksHowSold) ...[
+          _howSold(),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                key: const Key('storeItemPrice'),
+                controller: _price,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: _priceInput,
+                onChanged: _typed,
+                decoration: InputDecoration(
+                  labelText: t(
+                    _byWeight ? 'store_item_price_kilo' : 'store_item_price',
+                  ),
+                  suffixText: '₪',
+                ),
+                validator: (value) {
+                  final price = _priceOf(value ?? '');
+                  return price == null ||
+                          price <= 0 ||
+                          price > StoreCatalogService.maxPrice
+                      ? t('store_item_price_invalid')
+                      : null;
+                },
+              ),
+            ),
+            // By the kilo there is no unit to write: «كيلو».
+            if (!_byWeight) ...[
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('storeItemUnit'),
+                  controller: _unit,
+                  maxLength: StoreCatalogService.maxUnitLength,
+                  onChanged: _typed,
+                  decoration: InputDecoration(
+                    labelText: t('store_item_unit'),
+                    hintText: _hint(_ex(_examples.unit)),
+                    counterText: '',
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (_byWeight)
+          Padding(
+            key: const Key('storeItemWeightNote'),
+            padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+            child: Text(
+              t('store_item_weight_note'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        const SizedBox(height: AppSpacing.md),
+        TextFormField(
+          key: const Key('storeItemDescription'),
+          controller: _description,
+          maxLength: StoreCatalogService.maxItemDescriptionLength,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: t('store_item_description'),
+            hintText: _hint(_ex(_examples.description)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// «وين بدك تحطه؟»: the store's sections as buttons, all in sight.
+  Widget _sections() => Wrap(
+    key: const Key('storeItemCategory'),
+    spacing: AppSpacing.sm,
+    runSpacing: AppSpacing.sm,
+    children: [
+      for (final category in widget.categories)
+        ChoiceChip(
+          key: Key('storeItemCategory-${category.id}'),
+          label: Text(category.name),
+          selected: category.id == _categoryId,
+          onSelected: (_) => setState(() => _categoryId = category.id),
+        ),
+    ],
+  );
 
   /// The picture: the one chosen, or the item's (its review note), or
   /// «صور المنتج (لحد 3)» (the owner, 2026-12-20): up to 3 boxes in the
@@ -572,20 +813,6 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
       key: const Key('storeItemPicture'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Text(t('store_item_pictures'), style: theme.textTheme.titleSmall),
-            const SizedBox(width: AppSpacing.xs),
-            Text(
-              t(
-                'store_item_pictures_max',
-              ).replaceAll('{n}', '${StoreCatalogService.maxItemPictures}'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
         Text(
           t('store_item_pictures_main_hint'),
           style: theme.textTheme.bodySmall?.copyWith(
@@ -810,83 +1037,87 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     );
   }
 
-  /// «شو هي الخيارات؟», its example from what this store sells.
-  Widget _optionsHelp() {
+  /// «الزبون بيختار إشي؟»: what it means by this store's examples, the
+  /// store's ready ones as switches (on: its card right under it), the
+  /// others' cards, and «+ إشي ثاني».
+  Widget _choices() {
     final theme = Theme.of(context);
-    final tone = appToneStyle(context, AppTone.primary);
-    return Container(
-      key: const Key('storeItemOptionsHelp'),
-      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: tone.background,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: tone.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.help_outline, color: tone.foreground),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t('store_item_options_help_title'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: tone.foreground,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  _ex(_examples.intro),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: tone.foreground,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The ready questions for this store («+ مقاسات», «+ ألوان»...) and
-  /// «+ سؤال آخر» (an empty one).
-  Widget _readyButtons() {
-    final theme = Theme.of(context);
+    final presets = _examples.presets;
+    // Each ready one shows its own card under its switch.
+    final underSwitch = <int>{};
+    final presetAt = <int, int>{};
+    for (final (i, preset) in presets.indexed) {
+      final at = _groups.indexWhere((group) => identical(group.preset, preset));
+      if (at >= 0) {
+        presetAt[i] = at;
+        underSwitch.add(at);
+      }
+    }
+    final room = _groups.length < StoreCatalogService.maxOptionGroups;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          t('store_item_options_ready'),
+          _ex(_examples.intro),
+          key: const Key('storeItemOptionsHelp'),
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            for (final (i, preset) in _examples.presets.indexed)
-              OutlinedButton.icon(
-                key: Key('storeItemAddPreset-$i'),
-                onPressed: () => _addGroup(preset),
-                icon: const Icon(Icons.add),
-                label: Text(_ex(preset.button)),
-              ),
-            OutlinedButton.icon(
+        for (final (i, preset) in presets.indexed) ...[
+          _presetSwitch(i, preset, presetAt[i], room),
+          if (presetAt[i] != null) ...[
+            _groupCard(presetAt[i]!, _groups[presetAt[i]!]),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ],
+        for (final (index, group) in _groups.indexed)
+          if (!underSwitch.contains(index)) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _groupCard(index, group),
+          ],
+        if (room)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
               key: const Key('storeItemAddGroup'),
               onPressed: () => _addGroup(null),
               icon: const Icon(Icons.add),
               label: Text(t('store_item_options_other')),
             ),
-          ],
-        ),
+          ),
       ],
+    );
+  }
+
+  /// A ready one («أحجام», «تغليف هدية»): on, its card opens with its
+  /// examples; off, it goes.
+  Widget _presetSwitch(int i, StoreOptionPreset preset, int? at, bool room) {
+    final theme = Theme.of(context);
+    final examples = preset.answers
+        .take(3)
+        .map((answer) => _ex(answer.name))
+        .join(' · ');
+    return SwitchListTile(
+      key: Key('storeItemAddPreset-$i'),
+      contentPadding: EdgeInsets.zero,
+      value: at != null,
+      title: Text(
+        _ex(preset.button),
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      subtitle: examples.isEmpty ? null : Text(_hint(examples)),
+      onChanged: at == null && !room
+          ? null
+          : (on) {
+              if (on) {
+                _addGroup(preset);
+              } else {
+                setState(() => _groups.removeAt(at!).dispose());
+              }
+            },
     );
   }
 

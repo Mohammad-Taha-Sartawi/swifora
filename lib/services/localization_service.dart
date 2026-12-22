@@ -1366,8 +1366,8 @@ class AppLocalization {
       'en':
           'When a store in your governorate puts an item on offer, it shows here.',
     },
-    'deals_add': {'ar': 'أضف', 'en': 'Add'},
-    'deals_closed': {'ar': 'مغلق', 'en': 'Closed'},
+    'deals_open_store': {'ar': 'المتجر', 'en': 'Store'},
+    'shop_store_deals': {'ar': 'عروض المتجر', 'en': 'Store offers'},
     'deals_store_closed': {'ar': 'مغلق الآن', 'en': 'Closed now'},
     'shop_no_sections': {
       'ar': 'لا توجد أقسام متاجر حالياً.',
@@ -3102,10 +3102,7 @@ class AppLocalization {
       'en': 'Choose how many ride.',
     },
     // A ride's required car (the owner, 2026-12-21).
-    'order_vehicle_kind': {
-      'ar': 'شو نوع المركبة؟',
-      'en': 'Which kind of car?',
-    },
+    'order_vehicle_kind': {'ar': 'شو نوع المركبة؟', 'en': 'Which kind of car?'},
     'order_vehicle_kind_missing': {
       'ar': 'اختار نوع المركبة.',
       'en': 'Choose the kind of car.',
@@ -4925,9 +4922,9 @@ class AppLocalization {
     // «قائمتي», layout «أ» (the owner, 2026-12-17).
     'store_catalog_hint': {
       'ar':
-          'المس شارة الحالة لتغييرها، والنقاط الثلاث للتعديل أو النقل أو الحذف.',
+          'المس الصنف لتعديله، والنقاط الثلاث لحالته (متوفر، نفد، مخفي) والعرض والنقل والحذف.',
       'en':
-          'Tap the status to change it, and the three dots to edit, move or delete.',
+          'Tap an item to edit it, and the three dots for its status, offer, move or delete.',
     },
     'store_catalog_close': {'ar': 'إغلاق', 'en': 'Close'},
     'store_catalog_pictures': {'ar': 'صور صفحتك', 'en': 'Your page pictures'},
@@ -4958,6 +4955,122 @@ class AppLocalization {
       'en': 'To stop it for a while, choose "Sold out" or "Hidden" instead.',
     },
     'store_catalog_status_title': {'ar': 'حالة الصنف', 'en': 'Item status'},
+    // «شوف متجرك زي الزبون» (the owner, 2026-12-22).
+    'store_mirror_open': {
+      'ar': 'شوف متجرك زي الزبون',
+      'en': 'See your store as customers do',
+    },
+    'store_mirror_open_body': {
+      'ar': 'افتح صفحتك متل ما بتطلع عند الزبائن',
+      'en': 'Your page exactly as customers see it',
+    },
+    'store_mirror_title': {
+      'ar': 'متجري عند الزبون',
+      'en': 'My store, as customers see it',
+    },
+    'store_mirror_band': {
+      'ar': 'هيك بيشوفك الزبون',
+      'en': 'This is what customers see',
+    },
+    'store_mirror_band_only': {'ar': 'للعرض بس', 'en': 'View only'},
+    'store_mirror_unseen': {'ar': 'مش ظاهرين هون:', 'en': 'Not shown here:'},
+    'store_mirror_hidden': {'ar': 'أصناف مخفية {n}', 'en': '{n} hidden items'},
+    'store_mirror_review': {
+      'ar': 'صور بالمراجعة {n}',
+      'en': '{n} pictures in review',
+    },
+    'store_mirror_section_off': {
+      'ar': 'قسم متجرك موقّف هلأ، فالزبائن ما بيلاقوا متجرك. احكي مع الدعم.',
+      'en':
+          'Your store\'s section is off now, so customers cannot find your store. Talk to support.',
+    },
+    'store_mirror_add_here': {
+      'ar': 'هون الزبون بيشوف زر «أضف للسلة». المراية للعرض بس.',
+      'en': 'Customers see «Add to cart» here. This is view only.',
+    },
+    // «قائمتي», the owner's approved look (2026-12-22).
+    'store_catalog_status_available_short': {
+      'ar': 'الزبائن بيطلبوه',
+      'en': 'Customers order it',
+    },
+    'store_catalog_status_sold_out_short': {
+      'ar': 'بيبيّن «نفد»',
+      'en': 'Shows «sold out»',
+    },
+    'store_catalog_status_hidden_short': {
+      'ar': 'ما بيبيّن أبداً',
+      'en': 'Never shown',
+    },
+    'store_catalog_pictures_short': {'ar': 'الصور', 'en': 'Pictures'},
+    'store_catalog_items_one': {'ar': 'صنف واحد', 'en': '1 item'},
+    'store_catalog_items_two': {'ar': 'صنفين', 'en': '2 items'},
+    'store_catalog_items_few': {'ar': '{n} أصناف', 'en': '{n} items'},
+    'store_catalog_items_many': {'ar': '{n} صنف', 'en': '{n} items'},
+    'store_catalog_sections_one': {'ar': 'قسم واحد', 'en': '1 section'},
+    'store_catalog_sections_two': {'ar': 'قسمين', 'en': '2 sections'},
+    'store_catalog_sections_few': {'ar': '{n} أقسام', 'en': '{n} sections'},
+    'store_catalog_sections_many': {'ar': '{n} قسم', 'en': '{n} sections'},
+    'store_catalog_needs': {'ar': 'بدها انتباهك', 'en': 'Needs a look'},
+    'store_catalog_needs_all': {'ar': 'الكل', 'en': 'All'},
+    'store_catalog_need_soldOut': {'ar': 'نفد', 'en': 'Sold out'},
+    'store_catalog_need_soldOut_title': {
+      'ar': 'أصناف نفدت',
+      'en': 'Sold out items',
+    },
+    'store_catalog_need_soldOut_body': {
+      'ar': 'الزبائن بيشوفوها «نفد» وما بيقدروا يطلبوها',
+      'en': 'Customers see them as sold out and cannot order them',
+    },
+    'store_catalog_need_hidden': {'ar': 'مخفي', 'en': 'Hidden'},
+    'store_catalog_need_hidden_title': {
+      'ar': 'أصناف مخفية',
+      'en': 'Hidden items',
+    },
+    'store_catalog_need_hidden_body': {
+      'ar': 'الزبائن ما بيشوفوها أبداً',
+      'en': 'Customers never see them',
+    },
+    'store_catalog_need_review': {
+      'ar': 'صور بالمراجعة',
+      'en': 'Pictures in review',
+    },
+    'store_catalog_need_review_title': {
+      'ar': 'صور بانتظار المراجعة',
+      'en': 'Pictures waiting for review',
+    },
+    'store_catalog_need_review_body': {
+      'ar': 'فريق سويفورا بيراجعها، وبتبيّن للزبائن بعد ما تنقبل',
+      'en': 'The Swifora team reviews them; customers see them once accepted',
+    },
+    'store_catalog_need_team': {'ar': 'ملاحظات الفريق', 'en': 'Team notes'},
+    'store_catalog_need_team_title': {
+      'ar': 'ملاحظات من فريق سويفورا',
+      'en': 'Notes from the Swifora team',
+    },
+    'store_catalog_need_team_body': {
+      'ar': 'صورة ما انقبلت أو صنف أخفاه الفريق، والسبب مكتوب تحت كل صنف',
+      'en':
+          'A picture not accepted or an item the team hid; the reason is under each',
+    },
+    'store_catalog_need_deals': {'ar': 'عروض شغّالة', 'en': 'Running offers'},
+    'store_catalog_need_deals_title': {
+      'ar': 'عروض شغّالة',
+      'en': 'Running offers',
+    },
+    'store_catalog_need_deals_body': {
+      'ar': 'الزبائن بيشوفوها بصفحة الخصومات وبصفحة متجرك',
+      'en': 'Customers see them on the deals page and your store page',
+    },
+    'store_catalog_available_again': {
+      'ar': 'رجّعه متوفر',
+      'en': 'Back in stock',
+    },
+    'store_catalog_show_again': {'ar': 'أظهره', 'en': 'Show it'},
+    'store_catalog_in_section': {'ar': 'بقسم: {name}', 'en': 'In: {name}'},
+    'store_catalog_add_item_in': {
+      'ar': 'أضف صنف لـ«{name}»',
+      'en': 'Add an item to «{name}»',
+    },
     'store_item_available_hint': {
       'ar': 'يظهر للزبائن ويقدرون يطلبونه',
       'en': 'Customers see it and can order it',
@@ -5096,7 +5209,24 @@ class AppLocalization {
     'store_item_sold_out': {'ar': 'نفد', 'en': 'Sold out'},
     'store_item_hidden': {'ar': 'مخفي', 'en': 'Hidden'},
     'store_item_edit': {'ar': 'تعديل الصنف', 'en': 'Edit item'},
-    'store_item_name': {'ar': 'اسم الصنف', 'en': 'Item name'},
+    // «صنف جديد», the owner's choice «ب» (2026-12-22).
+    'store_item_step_name_price': {
+      'ar': 'الاسم والسعر',
+      'en': 'Name and price',
+    },
+    'store_item_step_choices': {
+      'ar': 'الزبون بيختار إشي؟',
+      'en': 'Does the customer pick anything?',
+    },
+    'store_item_optional': {'ar': '(مش ضروري)', 'en': '(optional)'},
+    'store_item_live_preview': {
+      'ar': 'هيك بيشوفه الزبون',
+      'en': 'How the customer sees it',
+    },
+    'store_item_live_name': {'ar': 'اسم الصنف', 'en': 'Item name'},
+    'store_item_price_from': {'ar': 'من {price}', 'en': 'from {price}'},
+    'store_item_kilo': {'ar': 'كيلو', 'en': 'kilo'},
+    'store_item_name': {'ar': 'اسمه', 'en': 'Its name'},
     'store_item_name_required': {
       'ar': 'اكتب اسم الصنف',
       'en': 'Write the item\'s name',
@@ -5106,10 +5236,13 @@ class AppLocalization {
       'ar': 'اكتب سعراً أكبر من 0 وحتى 10000',
       'en': 'Write a price above 0, up to 10000',
     },
-    'store_item_unit': {'ar': 'الوحدة', 'en': 'Unit'},
+    'store_item_unit': {'ar': 'بتبيعه بـ', 'en': 'Sold by'},
     'store_item_unit_hint': {'ar': 'حبة، كيلو، علبة', 'en': 'piece, kilo, can'},
     // How it is sold (the owner, 2026-12-18): by the piece or by the kilo.
-    'store_item_sell_by': {'ar': 'كيف بتبيعه؟', 'en': 'How do you sell it?'},
+    'store_item_sell_by': {
+      'ar': 'بالحبة ولا بالوزن؟',
+      'en': 'By the piece or by weight?',
+    },
     'store_item_by_piece': {'ar': 'بالحبة', 'en': 'By the piece'},
     'store_item_by_weight': {'ar': 'بالوزن (كيلو)', 'en': 'By weight (kilo)'},
     'store_item_price_kilo': {'ar': 'سعر الكيلو', 'en': 'Price per kilo'},
@@ -5162,10 +5295,10 @@ class AppLocalization {
       'ar': 'أفكار لأقسام متجرك:',
       'en': 'Ideas for your sections:',
     },
-    'store_item_category': {'ar': 'القسم', 'en': 'Section'},
+    'store_item_category': {'ar': 'وين بدك تحطه؟', 'en': 'Which section?'},
     'store_item_description': {
-      'ar': 'وصف قصير (اختياري)',
-      'en': 'Short description (optional)',
+      'ar': 'احكي عنه بجملة (مش ضروري)',
+      'en': 'One sentence about it (optional)',
     },
     'store_item_save': {'ar': 'حفظ الصنف', 'en': 'Save item'},
     'store_item_saved': {'ar': 'حُفظ الصنف', 'en': 'Item saved'},
@@ -5174,7 +5307,7 @@ class AppLocalization {
       'en': 'Item saved; the picture waits for review',
     },
     // Up to 3 pictures an item (the owner, 2026-12-20).
-    'store_item_pictures': {'ar': 'صور المنتج', 'en': 'Item pictures'},
+    'store_item_pictures': {'ar': 'الصور', 'en': 'Pictures'},
     'store_item_pictures_max': {'ar': '(لحد {n})', 'en': '(up to {n})'},
     'store_item_pictures_main_hint': {
       'ar': 'الأولى هي اللي بتطلع بالقائمة',
@@ -5198,8 +5331,8 @@ class AppLocalization {
           '"{name}" will be deleted from your menu. Past orders stay as they are.',
     },
     'store_item_group_name': {
-      'ar': 'السؤال اللي يشوفه الزبون',
-      'en': 'The question the customer sees',
+      'ar': 'شو بيختار الزبون؟',
+      'en': 'What does the customer pick?',
     },
     'store_item_group_name_required': {
       'ar': 'اكتب السؤال في كل مجموعة',
@@ -5213,9 +5346,9 @@ class AppLocalization {
       'ar': 'أضف جوابًا واحدًا على الأقل في «{name}»',
       'en': 'Add at least one answer in "{name}"',
     },
-    'store_item_option_name': {'ar': 'الجواب', 'en': 'Answer'},
-    'store_item_option_price': {'ar': 'يزيد السعر', 'en': 'Adds'},
-    'store_item_option_remove': {'ar': 'حذف الجواب', 'en': 'Remove answer'},
+    'store_item_option_name': {'ar': 'الاختيار', 'en': 'Choice'},
+    'store_item_option_price': {'ar': 'بيزيد ع السعر', 'en': 'Adds'},
+    'store_item_option_remove': {'ar': 'شيله', 'en': 'Remove'},
     'store_item_option_duplicate': {
       'ar': 'في «{name}» جوابان بنفس الاسم',
       'en': '"{name}" has two answers with the same name',
@@ -5235,17 +5368,20 @@ class AppLocalization {
       'ar': 'أضف سؤالًا جاهزًا:',
       'en': 'Add a ready question:',
     },
-    'store_item_options_other': {'ar': 'سؤال آخر', 'en': 'Another question'},
+    'store_item_options_other': {'ar': 'إشي ثاني', 'en': 'Something else'},
     'store_item_group_optional_note': {
       'ar': 'الزبون مش مجبور يختار منه',
       'en': 'The customer does not have to choose',
     },
     'store_item_group_max_title': {
-      'ar': 'الزبون بيختار:',
-      'en': 'The customer picks:',
+      'ar': 'الزبون بياخد:',
+      'en': 'The customer takes:',
     },
-    'store_item_group_max_one': {'ar': 'واحد', 'en': 'One'},
-    'store_item_group_max_many': {'ar': 'أكثر من واحد', 'en': 'More than one'},
+    'store_item_group_max_one': {'ar': 'واحد بس', 'en': 'Just one'},
+    'store_item_group_max_many': {
+      'ar': 'كم واحد بدّه',
+      'en': 'As many as they like',
+    },
     'store_item_preview_title': {
       'ar': 'هيك يشوفها الزبون',
       'en': 'How the customer sees it',
@@ -5258,10 +5394,7 @@ class AppLocalization {
     'store_item_preview_one': {'ar': 'اختر 1', 'en': 'Choose 1'},
     'store_item_preview_up_to': {'ar': 'حتى {n}', 'en': 'Up to {n}'},
     'store_item_preview_free': {'ar': 'بدون زيادة', 'en': 'No extra'},
-    'store_item_add_option': {
-      'ar': 'أضف جوابًا آخر',
-      'en': 'Add another answer',
-    },
+    'store_item_add_option': {'ar': 'زيد واحد كمان', 'en': 'Add one more'},
     'store_cart_total': {'ar': 'المجموع', 'en': 'Total'},
     'store_cart_confirm': {'ar': 'تأكيد الطلب', 'en': 'Confirm order'},
     'store_cart_confirmed': {

@@ -14,7 +14,7 @@ const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const sectionKinds = require('../services/sectionKinds');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
-const { imageOf, customerItemOut } = require('../services/storeCatalog');
+const { imageOf, customerItemOut, customerCatalog } = require('../services/storeCatalog');
 const StoreItem = require('../models/StoreItem');
 const { priceNow } = require('../services/storeDealPrice');
 const { runningDeals } = require('../services/storeDeals');
@@ -587,6 +587,44 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
           owed: await storeBilling.balanceOf(store._id),
         },
       },
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «شوف متجرك زي الزبون» (the owner, 2026-12-22): the signed-in store's
+// own page as customers read it, its details as GET /:id gives them and its
+// list as GET /:id/catalog does (no hidden items, «نفد» faded, approved
+// pictures only). Its own store only, and nothing in it to order: no open
+// order, no ♡ of its own. [shownToCustomers]: false while its section is
+// off, when customers cannot find it at all.
+router.get('/me/mirror', auth, requireRole('store'), async (req, res) => {
+  try {
+    const own = await Store.findOne({ userId: req.userId }).select('_id').lean();
+    if (!own) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    const [store] = await Store.aggregate([
+      { $match: { _id: own._id } },
+      ...activeOwner(req.authUser),
+    ]);
+    if (!store) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    const section = await StoreSection.findById(store.sectionId).select('name active').lean();
+    const [favoriteCount, prepTypical, categories] = await Promise.all([
+      favoriteCountOf(store._id),
+      typicalPrep(store._id),
+      customerCatalog(store._id),
+    ]);
+    return res.json({
+      store: {
+        ...customerStore(store, section?.name || ''),
+        hours: publicHours(store.hours),
+        openOrderId: null,
+        favorite: false,
+        favoriteCount,
+        prepTypical,
+      },
+      categories,
+      shownToCustomers: section?.active === true,
     });
   } catch (err) {
     return sendInternalServerError(res, err);

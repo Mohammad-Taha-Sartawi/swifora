@@ -11,15 +11,18 @@ import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/store_deal_parts.dart';
-import '../widgets/store_menu_parts.dart';
+import '../widgets/store_hours_view.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/verified_badge.dart';
 import 'shop_store_screen.dart';
 
-/// «خصومات وعروض المتاجر» (the owner, 2026-12-17; approved look): the items
-/// on offer in the customer's governorate, biggest discount first, with
-/// the sections that have offers as chips at the top. «أضف» opens the
-/// item on its store's page, where it goes into that store's cart.
+/// «خصومات وعروض المتاجر» (the owner, 2026-12-17): the items on offer in
+/// the customer's governorate, with the sections that have offers as chips
+/// at the top. Since 2026-12-22 (the owner's approved look) one card per
+/// store with its offers in a row, the biggest discount first and closed
+/// stores last; a tap on an offer opens the item on its store's page, where
+/// its choices are made and it goes into that store's cart.
 class StoreDealsScreen extends StatefulWidget {
   final String token;
   final String governorate;
@@ -99,19 +102,20 @@ class _StoreDealsScreenState extends State<StoreDealsScreen> {
     }
   }
 
-  Future<void> _open(StoreDealRow row) async {
+  /// The store's page; with [itemId], that item opened on it.
+  Future<void> _open(ShopStore store, {String? itemId}) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ShopStoreScreen(
           token: widget.token,
-          store: row.store,
+          store: store,
           service: widget.storeService,
           orderService: widget.orderService,
           customerPhone: widget.customerPhone,
           catalogService: _service,
           insuranceService: widget.insuranceService,
-          openItemId: row.item.id,
+          openItemId: itemId,
         ),
       ),
     );
@@ -184,118 +188,179 @@ class _StoreDealsScreenState extends State<StoreDealsScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        for (final row in shown) ...[
-          StoreDealTile(row: row, onAdd: () => _open(row)),
-          const SizedBox(height: AppSpacing.sm),
+        for (final group in storeDealGroups(shown)) ...[
+          StoreDealsStoreCard(
+            store: group.store,
+            items: group.items,
+            onOpenStore: () => _open(group.store),
+            onOpenItem: (item) => _open(group.store, itemId: item.id),
+          ),
+          const SizedBox(height: AppSpacing.md),
         ],
       ],
     );
   }
 }
 
-/// An item on offer (approved look): its picture with the «-40%» badge,
-/// its name, its store and whether it is open, the price with the old one
-/// struck, how long is left, and «أضف»; a closed store's is faded with
-/// «مغلق».
-class StoreDealTile extends StatelessWidget {
-  final StoreDealRow row;
-  final VoidCallback onAdd;
+/// One store's offers on the deals page.
+typedef StoreDealGroup = ({ShopStore store, List<StoreCatalogItem> items});
 
-  const StoreDealTile({super.key, required this.row, required this.onAdd});
+/// The offers by store (the owner, 2026-12-22: one store's offers together,
+/// not mixed with another's): the store with the biggest discount first
+/// (the rows come biggest first), each store's items biggest first, and the
+/// stores closed now after the open ones.
+List<StoreDealGroup> storeDealGroups(List<StoreDealRow> rows) {
+  final groups = <StoreDealGroup>[];
+  final index = <String, int>{};
+  for (final row in rows) {
+    final at = index.putIfAbsent(row.store.id, () {
+      groups.add((store: row.store, items: <StoreCatalogItem>[]));
+      return groups.length - 1;
+    });
+    groups[at].items.add(row.item);
+  }
+  return [
+    ...groups.where((group) => group.store.open),
+    ...groups.where((group) => !group.store.open),
+  ];
+}
+
+/// A store's card on the deals page (approved look, 2026-12-22): its logo,
+/// name and blue badge, «3 عروض · خصم لحد 25%», open or closed (and when it
+/// opens), «المتجر ›» to its page, and its offers in a row that scrolls
+/// sideways. A tap on an offer opens that item on the store's page. Closed:
+/// the card is faded.
+class StoreDealsStoreCard extends StatelessWidget {
+  final ShopStore store;
+  final List<StoreCatalogItem> items;
+  final VoidCallback onOpenStore;
+  final ValueChanged<StoreCatalogItem> onOpenItem;
+
+  const StoreDealsStoreCard({
+    super.key,
+    required this.store,
+    required this.items,
+    required this.onOpenStore,
+    required this.onOpenItem,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
-    final item = row.item;
-    final deal = item.deal!;
-    final open = row.store.open;
-    final gold = appToneStyle(context, AppTone.accent).solid;
-    final price = '${storeOrderPrice(item.price)} ₪';
+    final top = items.fold<int>(
+      0,
+      (max, item) => item.deal!.percent > max ? item.deal!.percent : max,
+    );
+    final danger = appToneStyle(context, AppTone.danger).foreground;
     return Opacity(
-      opacity: open ? 1 : 0.6,
+      opacity: store.open ? 1 : 0.6,
       child: SwiforaCard(
-        key: Key('dealTile-${item.id}'),
-        onTap: onAdd,
-        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        key: Key('dealsStore-${store.id}'),
+        padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                StoreMenuPicture(url: item.image.url),
-                PositionedDirectional(
-                  top: -6,
-                  start: -6,
-                  child: StoreDealPercentBadge(percent: deal.percent),
-                ),
-              ],
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Padding(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: AppSpacing.md,
+              ),
+              child: Row(
                 children: [
-                  Text(
-                    item.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
+                  ShopStoreLogo(
+                    url: store.logoUrl,
+                    sectionName: store.sectionName,
+                    radius: 22,
                   ),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.storefront_outlined,
-                        size: AppSizes.iconSm,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: AppSpacing.xxs),
-                      Flexible(
-                        child: Text(
-                          open
-                              ? row.store.name
-                              : '${row.store.name} · ${t('deals_store_closed')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                store.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            if (store.verified) ...[
+                              const SizedBox(width: AppSpacing.xxs),
+                              const VerifiedBadge(),
+                            ],
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  StoreDealPriceLine(
-                    price: price,
-                    deal: deal,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: gold,
-                      fontWeight: FontWeight.w800,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.local_offer_outlined,
+                              size: 14,
+                              color: danger,
+                            ),
+                            const SizedBox(width: AppSpacing.xxs),
+                            Flexible(
+                              child: Text(
+                                storeDealsCountText(context, items.length, top),
+                                key: Key('dealsStoreCount-${store.id}'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xxs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            ShopOpenBadge(open: store.open),
+                            if (!store.open)
+                              StoreNextOpeningLine(next: store.nextOpening),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    storeDealLeftText(context, deal),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: appToneStyle(context, AppTone.danger).foreground,
+                  TextButton(
+                    key: Key('dealsOpenStore-${store.id}'),
+                    onPressed: onOpenStore,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(t('deals_open_store')),
+                        const Icon(Icons.chevron_right, size: 20),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
-            Align(
-              alignment: AlignmentDirectional.center,
-              child: open
-                  ? FilledButton.icon(
-                      key: Key('dealAdd-${item.id}'),
-                      onPressed: onAdd,
-                      icon: const Icon(Icons.add),
-                      label: Text(t('deals_add')),
-                    )
-                  : OutlinedButton(
-                      key: Key('dealClosed-${item.id}'),
-                      onPressed: onAdd,
-                      child: Text(t('deals_closed')),
+            const SizedBox(height: AppSpacing.md),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: AppSpacing.md,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, item) in items.indexed) ...[
+                    if (i > 0) const SizedBox(width: AppSpacing.sm),
+                    StoreDealCard(
+                      key: Key('dealCard-${item.id}'),
+                      item: item,
+                      onTap: () => onOpenItem(item),
                     ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
