@@ -16,6 +16,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import 'store_item_form_screen.dart';
+import 'store_mirror_screen.dart';
 
 /// Picks a picture from the camera or the gallery; null when cancelled.
 typedef StoreImagePicker =
@@ -397,6 +398,22 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
         appBar: AppBar(
           title: Text(t('store_catalog_title')),
           actions: [
+            // «شوف متجرك زي الزبون» (the owner, 2026-12-22).
+            IconButton(
+              key: const Key('storeCatalogMirror'),
+              tooltip: t('store_mirror_open'),
+              icon: const Icon(Icons.visibility_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (mirror) => StoreMirrorScreen(
+                    token: widget.token,
+                    service: widget.service,
+                    openCatalog: () => Navigator.pop(mirror),
+                  ),
+                ),
+              ),
+            ),
             IconButton(
               key: const Key('storeCatalogSearch'),
               tooltip: t('store_catalog_unavailable'),

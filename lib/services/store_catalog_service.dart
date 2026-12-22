@@ -386,6 +386,20 @@ class StoreCatalogCategory {
 }
 
 /// «قائمتي»: the store's sections, its logo and cover.
+/// The store's own page as customers see it, and whether they can find it
+/// at all (its section may be off).
+class StoreMirror {
+  final ShopStore store;
+  final List<StoreCatalogCategory> menu;
+  final bool shownToCustomers;
+
+  const StoreMirror({
+    required this.store,
+    required this.menu,
+    this.shownToCustomers = true,
+  });
+}
+
 class StoreCatalog {
   final List<StoreCatalogCategory> categories;
   final StoreReviewedImage logo;
@@ -540,15 +554,31 @@ class StoreCatalogService {
 
   /// A store's list as customers see it (sections with items, «نفد»
   /// items included, hidden ones never).
-  Future<List<StoreCatalogCategory>> menu(
-    String token,
-    String storeId,
-  ) => _call(() async {
-    final res = await _dio.get(
-      '/stores/${Uri.encodeComponent(storeId)}/catalog',
-      options: _bearer(token),
+  Future<List<StoreCatalogCategory>> menu(String token, String storeId) =>
+      _call(() async {
+        final res = await _dio.get(
+          '/stores/${Uri.encodeComponent(storeId)}/catalog',
+          options: _bearer(token),
+        );
+        return _menuOf(res.data);
+      });
+
+  /// «شوف متجرك زي الزبون» (the owner, 2026-12-22): the signed-in store's
+  /// page and list exactly as customers read them.
+  Future<StoreMirror> mirror(String token) => _call(() async {
+    final res = await _dio.get('/stores/me/mirror', options: _bearer(token));
+    final data = res.data is Map ? res.data as Map : const {};
+    final store = data['store'];
+    if (store is! Map) throw const StoreRequestException('Store not found');
+    return StoreMirror(
+      store: ShopStore.fromJson(Map<String, dynamic>.from(store)),
+      menu: _menuOf(data),
+      shownToCustomers: data['shownToCustomers'] != false,
     );
-    final data = res.data;
+  });
+
+  /// A list as customers read it.
+  static List<StoreCatalogCategory> _menuOf(Object? data) {
     final list = data is Map ? data['categories'] : null;
     return [
       for (final category in (list is List ? list : const []).whereType<Map>())
@@ -562,7 +592,7 @@ class StoreCatalogService {
                   .toList(),
         ),
     ];
-  });
+  }
 
   Future<StoreCatalog> catalog(String token) => _call(() async {
     final res = await _dio.get(_catalog, options: _bearer(token));

@@ -664,3 +664,40 @@ test('a store whose account is frozen has no list for customers', async () => {
   await buyer.get(`/api/stores/${new mongoose.Types.ObjectId()}/catalog`).expect(404);
   await buyer.get('/api/stores/not-an-id/catalog').expect(404);
 });
+
+test('«شوف متجرك زي الزبون»: the store reads its own page exactly as customers do, and only its own', async () => {
+  const { store: storeDoc, token, section } = await makeStore();
+  const store = as(token);
+  const { zaatar, maamoul } = await buildList(token);
+  await store.put(`/api/stores/me/catalog/items/${zaatar.id}/status`).send({ status: 'sold_out' }).expect(200);
+  await store.put(`/api/stores/me/catalog/items/${maamoul.id}/status`).send({ status: 'hidden' }).expect(200);
+
+  const mirror = (await store.get('/api/stores/me/mirror').expect(200)).body;
+  const buyer = as(await customer());
+  const page = (await buyer.get(`/api/stores/${storeDoc._id}`).expect(200)).body.store;
+  const seen = (await buyer.get(`/api/stores/${storeDoc._id}/catalog`).expect(200)).body;
+
+  // The same list, hidden items left out and «نفد» faded.
+  assert.deepEqual(mirror.categories, seen.categories);
+  assert.deepEqual(mirror.categories.map((category) => category.name), ['معجنات']);
+  // The same page, with nothing to order of its own.
+  assert.equal(mirror.store.id, String(storeDoc._id));
+  assert.equal(mirror.store.name, page.name);
+  assert.equal(mirror.store.hasCatalog, true);
+  assert.equal(mirror.store.favoriteCount, page.favoriteCount);
+  assert.equal(mirror.store.openOrderId, null);
+  assert.equal(mirror.store.favorite, false);
+  assert.equal('phone' in mirror.store, false);
+  assert.equal(mirror.shownToCustomers, true);
+
+  // Its section off: customers cannot find it, and the store is told so.
+  await StoreSection.updateOne({ _id: section._id }, { $set: { active: false } });
+  assert.equal((await store.get('/api/stores/me/mirror').expect(200)).body.shownToCustomers, false);
+
+  // Customers and drivers have no mirror; another store sees its own.
+  await buyer.get('/api/stores/me/mirror').expect(403);
+  const other = await makeStore();
+  const theirs = (await as(other.token).get('/api/stores/me/mirror').expect(200)).body;
+  assert.equal(theirs.store.id, String(other.store._id));
+  assert.deepEqual(theirs.categories, []);
+});

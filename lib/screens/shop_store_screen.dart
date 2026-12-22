@@ -414,14 +414,17 @@ class ShopStoreHeader extends StatelessWidget {
   final VoidCallback? onOpenMap;
 
   /// ♡ over the cover's top corner (the owner, 2026-12-18): adds the store
-  /// to «متاجري المفضلة» or takes it out; null hides it.
+  /// to «متاجري المفضلة» or takes it out; null hides it, unless
+  /// [favoriteShown] (the store's mirror: its count, nothing to tap).
   final VoidCallback? onFavorite;
+  final bool favoriteShown;
 
   const ShopStoreHeader({
     super.key,
     required this.store,
     this.onOpenMap,
     this.onFavorite,
+    this.favoriteShown = false,
   });
 
   @override
@@ -435,7 +438,9 @@ class ShopStoreHeader extends StatelessWidget {
       verified: store.verified,
       details: store.sectionName,
       publicId: store.publicId,
-      coverBadge: onFavorite == null ? null : _favoriteButton(context),
+      coverBadge: onFavorite == null && !favoriteShown
+          ? null
+          : _favoriteButton(context),
       rows: [
         _hoursRow(context),
         _placeRow(context),
@@ -909,6 +914,14 @@ class ShopStoreScreen extends StatefulWidget {
   /// Sends «بلّغ عن المتجر» and «بلّغ عن هالصنف»; a test passes its own.
   final ReportService? reportService;
 
+  /// «شوف متجرك زي الزبون» (the owner, 2026-12-22): the store's own page,
+  /// read again with [mirror] ([mirrorFirst] the first read), a band that
+  /// says it is only to look at, and [mirrorNote] for the store alone.
+  /// Nothing orders: no cart, no ♡ of its own, no report.
+  final Future<StoreMirror> Function()? mirror;
+  final StoreMirror? mirrorFirst;
+  final Widget? mirrorNote;
+
   const ShopStoreScreen({
     super.key,
     required this.token,
@@ -921,6 +934,9 @@ class ShopStoreScreen extends StatefulWidget {
     this.insuranceService,
     this.openItemId,
     this.reportService,
+    this.mirror,
+    this.mirrorFirst,
+    this.mirrorNote,
   });
 
   @override
@@ -954,11 +970,27 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   /// owner, 2026-12-17).
   final List<StreamSubscription<void>> _liveSubs = [];
 
+  /// The store looking at its own page.
+  bool get _mirror => widget.mirror != null;
+
+  /// Its section is off: customers cannot find it now.
+  late bool _mirrorUnseen = widget.mirrorFirst?.shownToCustomers == false;
+
   @override
   void initState() {
     super.initState();
-    _firstRefresh = _refresh();
-    if (widget.store.hasCatalog || widget.openItemId != null) _loadMenu();
+    final first = widget.mirrorFirst;
+    if (first != null) {
+      _store = first.store;
+      _menu = first.menu;
+      _menuCategory = first.menu.firstOrNull?.id;
+      _firstRefresh = Future.value();
+    } else {
+      _firstRefresh = _refresh();
+    }
+    if (!_mirror && (widget.store.hasCatalog || widget.openItemId != null)) {
+      _loadMenu();
+    }
     _liveSubs.addAll([
       SocketService.instance.onStoresChanged.listen((_) {
         if (mounted && _gone == null) unawaited(_refresh());
@@ -987,6 +1019,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       _menuLoading ??= _readMenu().whenComplete(() => _menuLoading = null);
 
   Future<void> _readMenu() async {
+    if (_mirror) return _refresh();
     try {
       final menu = await _catalog.menu(widget.token, widget.store.id);
       if (!mounted) return;
@@ -1034,7 +1067,13 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   }
 
   /// Orders are taken now: open, and no order of theirs still open here.
-  bool get _canOrder => _store.open && _store.openOrderId == null;
+  /// Never in the store's mirror.
+  bool get _takesOrders => _store.open && _store.openOrderId == null;
+  bool get _canOrder => !_mirror && _takesOrders;
+
+  /// An item's page opens: to order it, or in the mirror to look at it.
+  bool _opens(StoreCatalogItem item) =>
+      (_canOrder || _mirror) && item.status == StoreItemStatus.available;
 
   Future<void> _openItem(StoreCatalogItem item) async {
     final entry = await showModalBottomSheet<StoreCartEntry>(
@@ -1043,7 +1082,8 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       showDragHandle: true,
       builder: (_) => StoreItemSheet(
         item: item,
-        onReport: () => _reportItem(item),
+        preview: _mirror,
+        onReport: _mirror ? null : () => _reportItem(item),
         // The note's example by what the store sells («اكتب نوع
         // سيارتك»).
         noteHint: storeExampleText(
@@ -1104,6 +1144,24 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
 
   /// The list may be a little old: the store may have opened or closed.
   Future<void> _refresh() async {
+    final mirror = widget.mirror;
+    if (mirror != null) {
+      try {
+        final view = await mirror();
+        if (!mounted) return;
+        setState(() {
+          _store = view.store;
+          _menu = view.menu;
+          _menuError = null;
+          _mirrorUnseen = !view.shownToCustomers;
+          final ids = view.menu.map((category) => category.id);
+          if (!ids.contains(_menuCategory)) _menuCategory = ids.firstOrNull;
+        });
+      } on StoreRequestException catch (e) {
+        if (mounted) AppFeedback.error(context, e.message);
+      }
+      return;
+    }
     try {
       final store = await _service.store(widget.token, widget.store.id);
       if (!mounted) return;
@@ -1263,14 +1321,19 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     trackListItems(null);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_store.name),
+        title: Text(
+          _mirror
+              ? AppLocalization.get(context, 'store_mirror_title')
+              : _store.name,
+        ),
         actions: [
-          IconButton(
-            key: const Key('shopStoreReport'),
-            tooltip: AppLocalization.get(context, 'report_the_store'),
-            icon: const Icon(Icons.flag_outlined),
-            onPressed: _reportStore,
-          ),
+          if (!_mirror)
+            IconButton(
+              key: const Key('shopStoreReport'),
+              tooltip: AppLocalization.get(context, 'report_the_store'),
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: _reportStore,
+            ),
         ],
       ),
       body: SafeArea(
@@ -1279,7 +1342,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
             : RefreshIndicator(
                 onRefresh: () async {
                   await _refresh();
-                  if (_store.hasCatalog) await _loadMenu();
+                  if (_store.hasCatalog && !_mirror) await _loadMenu();
                 },
                 child: _body(context),
               ),
@@ -1418,7 +1481,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   }
 
   void _openDeal(List<StoreCatalogCategory> menu, StoreCatalogItem item) {
-    if (_canOrder && item.status == StoreItemStatus.available) {
+    if (_opens(item)) {
       unawaited(_openItem(item));
       return;
     }
@@ -1492,9 +1555,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
               StoreMenuItemTile(
                 item: item,
                 inCart: _cart.quantityOf(item.id),
-                onTap: _canOrder && item.status == StoreItemStatus.available
-                    ? () => _openItem(item)
-                    : null,
+                onTap: _opens(item) ? () => _openItem(item) : null,
                 // A plain piece (no choices): «+» adds it at once, then
                 // «− 2 +» on the list (the owner, 2026-12-18).
                 plainInCart: () {
@@ -1511,11 +1572,12 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
           ],
         ),
       ),
-      if (_canOrder) ...[
+      // In the mirror too, as customers have it, but it opens nothing.
+      if (_takesOrders) ...[
         const SizedBox(height: AppSpacing.sm),
         SwiforaCard(
           key: const Key('shopStoreWriteOrder'),
-          onTap: _order,
+          onTap: _mirror ? null : _order,
           padding: const EdgeInsetsDirectional.all(AppSpacing.md),
           child: Row(
             children: [
@@ -1549,6 +1611,79 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     ];
   }
 
+  /// «هيك بيشوفك الزبون · للعرض بس», then (its section off) that customers
+  /// cannot find it now, then the store's own note.
+  List<Widget> _mirrorTop(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    String t(String key) => AppLocalization.get(context, key);
+    final danger = appToneStyle(context, AppTone.danger);
+    final note = widget.mirrorNote;
+    return [
+      Container(
+        key: const Key('storeMirrorBand'),
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: scheme.primary,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.visibility_outlined, color: scheme.onPrimary),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                t('store_mirror_band'),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: scheme.onPrimary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            Text(
+              t('store_mirror_band_only'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onPrimary.withValues(alpha: 0.85),
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (_mirrorUnseen) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          key: const Key('storeMirrorUnseen'),
+          padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: danger.background,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: danger.border),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.visibility_off_outlined, color: danger.foreground),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  t('store_mirror_section_off'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: danger.foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      if (note != null) ...[const SizedBox(height: AppSpacing.sm), note],
+      const SizedBox(height: AppSpacing.md),
+    ];
+  }
+
   Widget _body(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -1559,13 +1694,15 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
       children: [
+        if (_mirror) ..._mirrorTop(context),
         // The store's profile, like a Facebook page (the owner chose «٣ب»,
         // 2026-12-16): its cover, and over its edge one card with its photo,
         // name, hours, place and rating.
         ShopStoreHeader(
           store: store,
           onOpenMap: hasLocation ? _openMap : null,
-          onFavorite: _toggleFavorite,
+          onFavorite: _mirror ? null : _toggleFavorite,
+          favoriteShown: _mirror,
         ),
         if (store.hasCatalog) ...[
           const SizedBox(height: AppSpacing.md),
@@ -1604,7 +1741,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         else if (store.open) ...[
           ElevatedButton.icon(
             key: const Key('shopStoreOrderButton'),
-            onPressed: _order,
+            onPressed: _mirror ? null : _order,
             icon: const Icon(Icons.shopping_bag_outlined),
             label: Text(AppLocalization.get(context, 'shop_order_button')),
           ),

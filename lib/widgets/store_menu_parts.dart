@@ -251,11 +251,16 @@ class StoreItemSheet extends StatefulWidget {
   /// الصنع»); null: the general one.
   final String? noteHint;
 
+  /// «شوف متجرك زي الزبون»: the store looks at its own item; where the
+  /// customer has «أضف للسلة», a note says so.
+  final bool preview;
+
   const StoreItemSheet({
     super.key,
     required this.item,
     this.onReport,
     this.noteHint,
+    this.preview = false,
   });
 
   @override
@@ -598,93 +603,126 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-              child: Row(
-                children: [
-                  IconButton.filledTonal(
-                    key: const Key('storeItemLess'),
-                    tooltip: t(
-                      _byAmount
-                          ? 'store_cart_less_amount'
-                          : _byWeight
-                          ? 'store_cart_less_weight'
-                          : 'store_cart_less',
-                    ),
-                    onPressed: _byAmount
-                        ? ((_amount ?? 0) > storeMinAmount
-                              ? () => _chooseAmount(
-                                  (_amount ?? 0) - storeAmountStep,
-                                )
-                              : null)
-                        : _quantity > _min
-                        ? () => _setQuantity(_quantity - _step)
-                        : null,
-                    icon: const Icon(Icons.remove),
+            if (widget.preview)
+              Padding(
+                padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+                child: Container(
+                  key: const Key('storeItemMirrorNote'),
+                  constraints: const BoxConstraints(minHeight: 58),
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
                   ),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 44),
-                    child: Text(
-                      _byAmount
-                          ? '${storeQuantityNumber(_amount ?? 0)} ₪'
-                          : _byWeight
-                          ? '${storeQuantityNumber(_quantity)} ${t('store_menu_kg')}'
-                          : storeQuantityNumber(_quantity),
-                      key: const Key('storeItemQuantity'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    border: Border.all(color: scheme.primary, width: 1.5),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.visibility_outlined, color: scheme.primary),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          t('store_mirror_add_here'),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+                child: Row(
+                  children: [
+                    IconButton.filledTonal(
+                      key: const Key('storeItemLess'),
+                      tooltip: t(
+                        _byAmount
+                            ? 'store_cart_less_amount'
+                            : _byWeight
+                            ? 'store_cart_less_weight'
+                            : 'store_cart_less',
+                      ),
+                      onPressed: _byAmount
+                          ? ((_amount ?? 0) > storeMinAmount
+                                ? () => _chooseAmount(
+                                    (_amount ?? 0) - storeAmountStep,
+                                  )
+                                : null)
+                          : _quantity > _min
+                          ? () => _setQuantity(_quantity - _step)
+                          : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 44),
+                      child: Text(
+                        _byAmount
+                            ? '${storeQuantityNumber(_amount ?? 0)} ₪'
+                            : _byWeight
+                            ? '${storeQuantityNumber(_quantity)} ${t('store_menu_kg')}'
+                            : storeQuantityNumber(_quantity),
+                        key: const Key('storeItemQuantity'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton.filledTonal(
-                    key: const Key('storeItemMore'),
-                    tooltip: t(
-                      _byAmount
-                          ? 'store_cart_more_amount'
-                          : _byWeight
-                          ? 'store_cart_more_weight'
-                          : 'store_cart_more',
+                    IconButton.filledTonal(
+                      key: const Key('storeItemMore'),
+                      tooltip: t(
+                        _byAmount
+                            ? 'store_cart_more_amount'
+                            : _byWeight
+                            ? 'store_cart_more_weight'
+                            : 'store_cart_more',
+                      ),
+                      onPressed: _byAmount
+                          ? ((_amount ?? 0) + storeAmountStep <= _maxAmount
+                                ? () => _chooseAmount(
+                                    (_amount ?? 0) + storeAmountStep,
+                                  )
+                                : null)
+                          : _quantity < _max
+                          ? () => _setQuantity(_quantity + _step)
+                          : null,
+                      icon: const Icon(Icons.add),
                     ),
-                    onPressed: _byAmount
-                        ? ((_amount ?? 0) + storeAmountStep <= _maxAmount
-                              ? () => _chooseAmount(
-                                  (_amount ?? 0) + storeAmountStep,
-                                )
-                              : null)
-                        : _quantity < _max
-                        ? () => _setQuantity(_quantity + _step)
-                        : null,
-                    icon: const Icon(Icons.add),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: SizedBox(
-                      height: 58,
-                      child: ElevatedButton(
-                        key: const Key('storeItemAdd'),
-                        onPressed: _ready
-                            ? () => Navigator.pop(context, _entry)
-                            : null,
-                        child: Text(
-                          _ready
-                              ? t('store_menu_add').replaceAll(
-                                  '{amount}',
-                                  _money(_entry.lineTotal),
-                                )
-                              : _complete
-                              ? t('store_menu_amount_fix')
-                              : t('store_menu_choose_first'),
-                          style: TextStyle(
-                            color: _ready ? null : scheme.onSurfaceVariant,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: SizedBox(
+                        height: 58,
+                        child: ElevatedButton(
+                          key: const Key('storeItemAdd'),
+                          onPressed: _ready
+                              ? () => Navigator.pop(context, _entry)
+                              : null,
+                          child: Text(
+                            _ready
+                                ? t('store_menu_add').replaceAll(
+                                    '{amount}',
+                                    _money(_entry.lineTotal),
+                                  )
+                                : _complete
+                                ? t('store_menu_amount_fix')
+                                : t('store_menu_choose_first'),
+                            style: TextStyle(
+                              color: _ready ? null : scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

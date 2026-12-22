@@ -4742,6 +4742,39 @@ class AppLocalization {
       'en': 'To stop it for a while, choose "Sold out" or "Hidden" instead.',
     },
     'store_catalog_status_title': {'ar': 'حالة الصنف', 'en': 'Item status'},
+    // «شوف متجرك زي الزبون» (the owner, 2026-12-22).
+    'store_mirror_open': {
+      'ar': 'شوف متجرك زي الزبون',
+      'en': 'See your store as customers do',
+    },
+    'store_mirror_open_body': {
+      'ar': 'افتح صفحتك متل ما بتطلع عند الزبائن',
+      'en': 'Your page exactly as customers see it',
+    },
+    'store_mirror_title': {
+      'ar': 'متجري عند الزبون',
+      'en': 'My store, as customers see it',
+    },
+    'store_mirror_band': {
+      'ar': 'هيك بيشوفك الزبون',
+      'en': 'This is what customers see',
+    },
+    'store_mirror_band_only': {'ar': 'للعرض بس', 'en': 'View only'},
+    'store_mirror_unseen': {'ar': 'مش ظاهرين هون:', 'en': 'Not shown here:'},
+    'store_mirror_hidden': {'ar': 'أصناف مخفية {n}', 'en': '{n} hidden items'},
+    'store_mirror_review': {
+      'ar': 'صور بالمراجعة {n}',
+      'en': '{n} pictures in review',
+    },
+    'store_mirror_section_off': {
+      'ar': 'قسم متجرك موقّف هلأ، فالزبائن ما بيلاقوا متجرك. احكي مع الدعم.',
+      'en':
+          'Your store\'s section is off now, so customers cannot find your store. Talk to support.',
+    },
+    'store_mirror_add_here': {
+      'ar': 'هون الزبون بيشوف زر «أضف للسلة». المراية للعرض بس.',
+      'en': 'Customers see «Add to cart» here. This is view only.',
+    },
     // «قائمتي», the owner's approved look (2026-12-22).
     'store_catalog_status_available_short': {
       'ar': 'الزبائن بيطلبوه',

@@ -11,6 +11,7 @@ import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
 import '../models/user_model.dart';
 import '../widgets/demo_switch_bar.dart';
+import 'store_mirror_screen.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/list_screen_navigation.dart';
@@ -305,6 +306,78 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       ),
     );
     if (mounted) await _load();
+  }
+
+  /// «شوف متجرك زي الزبون» (the owner, 2026-12-22): its own page as
+  /// customers see it; the note there opens «قائمتي».
+  Future<void> _openMirror() => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (mirror) => StoreMirrorScreen(
+        token: widget.token,
+        openCatalog: () {
+          Navigator.pop(mirror);
+          _openCatalog();
+        },
+      ),
+    ),
+  );
+
+  Widget _mirrorCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    String t(String key) => AppLocalization.get(context, key);
+    return Material(
+      color: scheme.primary,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('storeMirrorRow'),
+        onTap: _openMirror,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: scheme.onPrimary.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                child: Icon(
+                  Icons.visibility_outlined,
+                  color: scheme.onPrimary,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t('store_mirror_open'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: scheme.onPrimary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      t('store_mirror_open_body'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onPrimary.withValues(alpha: 0.9),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: scheme.onPrimary),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// «قائمتي»: the store's items, prices and pictures (owner 2026-12-15).
@@ -654,6 +727,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             _monthCard(context, _counts!),
             const SizedBox(height: AppSpacing.md),
           ],
+          _mirrorCard(context),
+          const SizedBox(height: AppSpacing.md),
           _pages(context, store),
           // Last on the home (the owner, 2026-12-18).
           const SizedBox(height: AppSpacing.md),
