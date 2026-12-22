@@ -351,7 +351,19 @@ void main() {
       return service;
     }
 
-    Future<void> fill(WidgetTester tester, {String? sectionNote}) async {
+    // The sign-up goes in steps (owner's pick «ب», 2026-12-22).
+    Future<void> next(WidgetTester tester) async {
+      final button = find.byKey(const Key('signupNext'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> fillDetails(
+      WidgetTester tester, {
+      String? sectionNote,
+      String phone = '0599123456',
+    }) async {
       await tester.enterText(
         find.byKey(const Key('storeNameField')),
         'مطعم الزيتون',
@@ -371,10 +383,10 @@ void main() {
         find.byKey(const Key('storeDescriptionField')),
         'مشاوي',
       );
-      await tester.enterText(
-        find.byKey(const Key('storePhoneField')),
-        '0599123456',
-      );
+      await tester.enterText(find.byKey(const Key('storePhoneField')), phone);
+    }
+
+    Future<void> fillPlace(WidgetTester tester) async {
       await tester.tap(find.byKey(const Key('storeGovernorateField')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('رام الله').last);
@@ -385,6 +397,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeLocationButton')));
       await tester.pumpAndSettle();
+    }
+
+    Future<void> fill(WidgetTester tester, {String? sectionNote}) async {
+      await fillDetails(tester, sectionNote: sectionNote);
+      await next(tester);
+      await fillPlace(tester);
+      await next(tester);
       await tester.enterText(
         find.byKey(const Key('storeOwnerNameField')),
         'محمد أحمد',
@@ -401,6 +420,7 @@ void main() {
         find.byKey(const Key('storeConfirmPasswordField')),
         'Olive!Branch2026#Store',
       );
+      await next(tester);
       final plan = find.byKey(const Key('commissionPlanOption:per_order'));
       await tester.ensureVisible(plan);
       await tester.tap(plan);
@@ -477,26 +497,95 @@ void main() {
       },
     );
 
-    testWidgets('without the map place nothing is sent', (tester) async {
+    testWidgets('without the map place the step does not go on', (
+      tester,
+    ) async {
       final service = await openForm(tester, pickLocation: false);
-      await fill(tester);
+      await fillDetails(tester);
       // A store has no picture: nothing in the form asks for one.
       expect(find.byIcon(Icons.add_a_photo_outlined), findsNothing);
-      await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
-      await tester.pumpAndSettle();
+      await next(tester);
+      await fillPlace(tester);
+      await tester.tap(find.byKey(const Key('signupNext')));
+      await tester.pump();
       expect(service.sent, isEmpty);
       // Under the map button, and as the message of what is missing.
       expect(find.text('موقع المتجر على الخريطة مطلوب'), findsNWidgets(2));
+      expect(find.byKey(const Key('storeOwnerNameField')), findsNothing);
+      expect(find.text('الخطوة 2 من 4'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 11));
+    });
+
+    testWidgets('four steps; «السابق» keeps what was written', (tester) async {
+      await openForm(tester);
+      expect(find.byKey(const Key('signupHeader')), findsOneWidget);
+      expect(find.text('تسجيل متجر'), findsOneWidget);
+      expect(find.text('بيانات المتجر'), findsOneWidget);
+      expect(find.text('الخطوة 1 من 4'), findsOneWidget);
+      expect(find.byKey(const Key('signupPrevious')), findsNothing);
+      await fillDetails(tester);
+      await next(tester);
+      expect(find.text('موقع المتجر'), findsOneWidget);
+      expect(find.text('الخطوة 2 من 4'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('signupPrevious')));
+      await tester.pumpAndSettle();
+      expect(find.text('مطعم الزيتون'), findsOneWidget);
+      expect(find.text('0599123456'), findsOneWidget);
+      await next(tester);
+      await fillPlace(tester);
+      await next(tester);
+      expect(find.text('حساب صاحب المتجر'), findsOneWidget);
+      expect(find.text('الخطوة 3 من 4'), findsOneWidget);
+      // The phone's back goes one step back.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('الخطوة 2 من 4'), findsOneWidget);
+      expect(find.byType(StoreRegisterScreen), findsOneWidget);
+    });
+
+    testWidgets('the plan step: no plan, nothing is sent', (tester) async {
+      final service = await openForm(tester);
+      await fillDetails(tester);
+      await next(tester);
+      await fillPlace(tester);
+      await next(tester);
+      for (final (key, text) in [
+        ('storeOwnerNameField', 'محمد أحمد'),
+        ('storeEmailField', 'shop@gmail.com'),
+        ('storePasswordField', 'Olive!Branch2026#Store'),
+        ('storeConfirmPasswordField', 'Olive!Branch2026#Store'),
+      ]) {
+        await tester.enterText(find.byKey(Key(key)), text);
+      }
+      await next(tester);
+      expect(find.text('الخطوة 4 من 4'), findsOneWidget);
+      // The last step sends; the step names the plan once.
+      expect(find.byKey(const Key('signupNext')), findsNothing);
+      expect(find.text('خطة العمولة'), findsOneWidget);
+      final submit = find.byKey(const Key('storeRegisterSubmit'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pump();
+      expect(find.byKey(const Key('commissionPlanError')), findsOneWidget);
+      expect(service.sent, isEmpty);
+      await tester.pumpAndSettle(const Duration(seconds: 11));
+    });
+
+    testWidgets('the top back button leaves the sign-up', (tester) async {
+      await openForm(tester);
+      await tester.tap(find.byKey(const Key('signupBack')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreRegisterScreen), findsNothing);
     });
 
     testWidgets(
       'an incomplete form says which fields are missing, those out of view too',
       (tester) async {
         final service = await openForm(tester, pickLocation: false);
-        // A phone: at the form's button its first fields are far out of view.
-        await tester.binding.setSurfaceSize(const Size(390, 780));
+        // A phone: at the step's button its first fields are out of view.
+        await tester.binding.setSurfaceSize(const Size(390, 700));
         await tester.pumpAndSettle();
-        final submit = find.byKey(const Key('storeRegisterSubmit'));
+        final submit = find.byKey(const Key('signupNext'));
         await tester.scrollUntilVisible(
           submit,
           300,
@@ -511,28 +600,20 @@ void main() {
             matching: find.byType(Text),
           ),
         );
-        // Every field, from the top of the form down, with what is wrong.
+        // Every field of this step, from the top down, with what is wrong.
         expect(
           message.data,
           'راجع هذه الحقول:\n'
           '• اسم المتجر: مطلوب\n'
           '• ماذا يبيع متجرك؟: مطلوب\n'
-          '• هاتف المتجر: مطلوب\n'
-          '• المحافظة: مطلوب\n'
-          '• المدينة / القرية: مطلوب\n'
-          '• موقع المتجر على الخريطة مطلوب\n'
-          '• اسم صاحب المتجر: مطلوب\n'
-          '• البريد الإلكتروني: مطلوب\n'
-          '• كلمة المرور: مطلوب\n'
-          '• تأكيد كلمة المرور: مطلوب\n'
-          '• اختر خطة العمولة',
+          '• هاتف المتجر: مطلوب',
         );
         expect(service.sent, isEmpty);
         // The screen goes to the first of them.
         await tester.pumpAndSettle();
         final first = tester.getRect(find.byKey(const Key('storeNameField')));
         expect(first.top, greaterThanOrEqualTo(0));
-        expect(first.bottom, lessThanOrEqualTo(780));
+        expect(first.bottom, lessThanOrEqualTo(700));
 
         await tester.pumpAndSettle(const Duration(seconds: 11));
       },
@@ -542,9 +623,8 @@ void main() {
       'one field wrong: the message is that field and what is wrong',
       (tester) async {
         final service = await openForm(tester);
-        await fill(tester);
-        await tester.enterText(find.byKey(const Key('storePhoneField')), '12');
-        await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
+        await fillDetails(tester, phone: '12');
+        await tester.tap(find.byKey(const Key('signupNext')));
         await tester.pump();
         final message = tester.widget<Text>(
           find.descendant(

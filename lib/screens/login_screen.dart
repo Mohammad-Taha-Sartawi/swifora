@@ -32,6 +32,7 @@ import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/startup_cover.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/brand/login_city_backdrop.dart';
+import '../widgets/brand/signup_steps.dart';
 import '../widgets/brand/swifora_brand.dart';
 import 'role_home.dart';
 import 'store_register_screen.dart';
@@ -991,23 +992,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         if (!_isLogin && !_onLastSignupStep) {
                           return _signupButtons(
                             context,
-                            ElevatedButton(
-                              key: const Key('signupNext'),
-                              onPressed: _nextSignupStep,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    AppLocalization.get(context, 'signup_next'),
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: AppSizes.iconMd,
-                                  ),
-                                ],
-                              ),
-                            ),
+                            SignupNextButton(onPressed: _nextSignupStep),
                           );
                         }
                         final submit = ElevatedButton(
@@ -1146,205 +1131,40 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   /// The top while signing up: back to sign-in, the language, and the
-  /// logo with «إنشاء حساب جديد» and the role, over a quieter city.
-  Widget _buildSignupHeader(BuildContext context, bool isAr) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final top = MediaQuery.paddingOf(context).top;
-    final role = AppLocalization.get(
-      context,
-      _selectedRole == 'provider' ? 'provider' : 'customer',
-    );
-    return SizedBox(
-      key: const Key('signupHeader'),
-      height: top + 210,
-      child: Stack(
-        children: [
-          const Positioned.fill(child: LoginCityBackdrop(faded: true)),
-          PositionedDirectional(
-            top: top + AppSpacing.md,
-            start: AppSpacing.md,
-            child: IconButton(
-              key: const Key('signupBackToLogin'),
-              tooltip: AppLocalization.get(context, 'back'),
-              onPressed: _toggleAuthMode,
-              style: IconButton.styleFrom(
-                backgroundColor: scheme.surfaceContainerLow,
-                side: BorderSide(color: scheme.outlineVariant),
-                fixedSize: const Size(48, 48),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              icon: const Icon(Icons.arrow_back),
-            ),
-          ),
-          PositionedDirectional(
-            top: top + AppSpacing.md,
-            end: AppSpacing.md,
-            child: _buildLanguageBar(context, isAr),
-          ),
-          PositionedDirectional(
-            top: top + 82,
-            start: AppSpacing.lg,
-            end: AppSpacing.lg,
-            child: Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    border: dark
-                        ? Border.all(
-                            color: scheme.primary.withValues(alpha: 0.45),
-                            width: 1.5,
-                          )
-                        : null,
-                  ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(2),
-                    child: SwiforaMark(size: 52, tile: true),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AppLocalization.get(context, 'signup_title'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        role,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  /// logo with «إنشاء حساب جديد» and the role.
+  Widget _buildSignupHeader(BuildContext context, bool isAr) =>
+      SignupStepsHeader(
+        title: AppLocalization.get(context, 'signup_title'),
+        subtitle: AppLocalization.get(
+          context,
+          _selectedRole == 'provider' ? 'provider' : 'customer',
+        ),
+        onBack: _toggleAuthMode,
+        backKey: const Key('signupBackToLogin'),
+        trailing: _buildLanguageBar(context, isAr),
+      );
 
   /// «معلوماتك · الخطوة 1 من 3» and a bar of the steps.
-  Widget _buildSignupProgress(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final steps = _signupSteps;
-    final index = _signupStep.clamp(0, steps.length - 1);
-    final name = AppLocalization.get(context, switch (_signupStepName) {
+  Widget _buildSignupProgress(BuildContext context) => SignupProgress(
+    stepName: AppLocalization.get(context, switch (_signupStepName) {
       'plan' => 'commission_plan_title',
       'account' => 'signup_step_account',
       _ => 'signup_step_info',
-    });
-    final count = AppLocalization.get(context, 'signup_step_of')
-        .replaceAll('{n}', '${index + 1}')
-        .replaceAll('{total}', '${steps.length}');
-    return Semantics(
-      key: const Key('signupProgress'),
-      container: true,
-      label: '$name. $count',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  name,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Text(
-                count,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              for (var i = 0; i < steps.length; i++) ...[
-                if (i > 0) const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: i <= index
-                          ? scheme.primary
-                          : scheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+    }),
+    index: _signupStep.clamp(0, _signupSteps.length - 1),
+    total: _signupSteps.length,
+  );
 
   /// The main button of a step, with «السابق» beside it after the first.
-  Widget _signupButtons(BuildContext context, Widget primary) {
-    if (_signupStep == 0) return primary;
-    return Row(
-      children: [
-        Expanded(
-          child: OutlinedButton(
-            key: const Key('signupPrevious'),
-            onPressed: _previousSignupStep,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-            ),
-            child: Text(AppLocalization.get(context, 'signup_previous')),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(flex: 2, child: primary),
-      ],
-    );
-  }
+  Widget _signupButtons(BuildContext context, Widget primary) =>
+      SignupStepButtons(
+        primary: primary,
+        onPrevious: _signupStep == 0 ? null : _previousSignupStep,
+      );
 
   /// The card that holds the roles and the sign-in fields.
-  Widget _formCardBox(BuildContext context, Widget child) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    return Container(
-      key: const Key('loginFormCard'),
-      padding: const EdgeInsets.all(AppSpacing.md + 2),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: scheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.shadow.withValues(alpha: dark ? 0.35 : 0.08),
-            blurRadius: 34,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
+  Widget _formCardBox(BuildContext context, Widget child) =>
+      SignupCard(key: const Key('loginFormCard'), child: child);
 
   /// Privacy policy and terms of use, readable before signing in (creating
   /// an account still asks to agree to each one).

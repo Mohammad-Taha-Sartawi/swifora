@@ -8,6 +8,7 @@ import '../services/location_catalog.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
+import '../widgets/brand/signup_steps.dart';
 import '../widgets/commission_plan_picker.dart';
 import '../widgets/store_section_picker.dart';
 import '../widgets/store_section_visual.dart';
@@ -112,8 +113,55 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   String? _governorateName;
   String? _area;
   LatLng? _location;
-  // Shown under the map button once the form was sent.
+  // Shown under the map button once its step was checked.
   bool _triedToSend = false;
+
+  /// The sign-up goes in steps, as a customer's and a driver's (owner's
+  /// pick «ب», 2026-12-22): the store, its place, the owner's account, the
+  /// plan.
+  static const _steps = ['details', 'place', 'owner', 'plan'];
+  int _step = 0;
+  String get _stepName => _steps[_step];
+  bool get _onLastStep => _step == _steps.length - 1;
+
+  /// A new step starts at the top of the page.
+  final _scroll = ScrollController();
+
+  void _scrollToTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
+  }
+
+  /// What this step misses, said at once; true when it is complete.
+  bool _checkStep() {
+    if (_stepName == 'place') setState(() => _triedToSend = true);
+    final incomplete = showMissingFields(
+      context,
+      _formKey.currentState!.validateGranularly(),
+      items: [
+        if (_stepName == 'place' && _location == null)
+          MissingItem(
+            AppLocalization.get(context, 'store_location_required'),
+            at: _locationKey.currentContext,
+          ),
+      ],
+    );
+    return !incomplete;
+  }
+
+  void _nextStep() {
+    if (!_checkStep()) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _step += 1);
+    _scrollToTop();
+  }
+
+  void _previousStep() {
+    FocusScope.of(context).unfocus();
+    setState(() => _step -= 1);
+    _scrollToTop();
+  }
 
   GovernorateOption? get _governorate {
     for (final governorate in _governorates) {
@@ -138,6 +186,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _sectionNoteController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -175,20 +224,8 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   }
 
   Future<void> _send() async {
-    setState(() => _triedToSend = true);
     // Says which fields are missing or wrong (widgets/missing_fields.dart).
-    final incomplete = showMissingFields(
-      context,
-      _formKey.currentState!.validateGranularly(),
-      items: [
-        if (_location == null)
-          MissingItem(
-            AppLocalization.get(context, 'store_location_required'),
-            at: _locationKey.currentContext,
-          ),
-      ],
-    );
-    if (incomplete) return;
+    if (!_checkStep()) return;
     final agreed =
         await (widget.agreeToLegalDocuments ?? _agreeToLegalDocuments)(context);
     if (!agreed || !mounted) return;
@@ -300,41 +337,97 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(AppLocalization.get(context, 'store_register_title')),
+    // Still loading, or failed: the page keeps its plain top bar.
+    if (_loading || _loadFailed) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(AppLocalization.get(context, 'store_register_title')),
+        ),
+        body: SafeArea(
+          child: _loading
+              ? const AppLoadingState()
+              : AppErrorState(
+                  message: AppLocalization.get(
+                    context,
+                    'store_register_load_failed',
+                  ),
+                  onRetry: _load,
+                ),
+        ),
+      );
+    }
+    return PopScope(
+      // The phone's back goes one step back, then leaves.
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _previousStep();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SignupStepsHeader(
+                  title: AppLocalization.get(context, 'store_register_title'),
+                  subtitle: AppLocalization.get(context, 'store_role'),
+                  onBack: () => Navigator.maybePop(context),
+                ),
+                Transform.translate(
+                  offset: const Offset(0, -40),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                        ),
+                        child: SignupCard(
+                          key: const Key('storeRegisterCard'),
+                          child: _body(context),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      body: SafeArea(child: _body(context)),
     );
   }
 
   Widget _body(BuildContext context) {
-    if (_loading) return const AppLoadingState();
-    if (_loadFailed) {
-      return AppErrorState(
-        message: AppLocalization.get(context, 'store_register_load_failed'),
-        onRetry: _load,
-      );
-    }
     final isAr = AppLocalization.isArabic(context);
     final theme = Theme.of(context);
     return Form(
       key: _formKey,
-      // Every field stays built: a lazy list drops the ones scrolled out of
-      // view, and the form's check then skips them without a word.
-      child: SingleChildScrollView(
-        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+      // Only this step's fields are built, so the check is this step's.
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SignupProgress(
+            stepName: AppLocalization.get(context, switch (_stepName) {
+              'place' => 'store_place',
+              'owner' => 'store_owner_account',
+              'plan' => 'commission_plan_title',
+              _ => 'store_details',
+            }),
+            index: _step,
+            total: _steps.length,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_stepName == 'details') ...[
             Text(
               AppLocalization.get(context, 'store_register_intro'),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            _sectionTitle(context, 'store_details'),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               key: const Key('storeNameField'),
               controller: _storeNameController,
@@ -425,8 +518,8 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
                     : AppLocalization.get(context, 'phone_invalid_hint');
               },
             ),
-            const SizedBox(height: AppSpacing.lg),
-            _sectionTitle(context, 'store_place'),
+          ],
+          if (_stepName == 'place') ...[
             DropdownButtonFormField<String>(
               key: const Key('storeGovernorateField'),
               initialValue: _governorateName,
@@ -472,8 +565,8 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             KeyedSubtree(key: _locationKey, child: _locationButton(context)),
-            const SizedBox(height: AppSpacing.lg),
-            _sectionTitle(context, 'store_owner_account'),
+          ],
+          if (_stepName == 'owner') ...[
             TextFormField(
               key: const Key('storeOwnerNameField'),
               controller: _ownerNameController,
@@ -554,19 +647,33 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
                     : null;
               },
             ),
-            const SizedBox(height: AppSpacing.xl),
+          ],
+          if (_stepName == 'plan')
             CommissionPlanPicker(
               value: _commissionPlan,
+              showTitle: false,
               onChanged: (plan) => setState(() => _commissionPlan = plan),
             ),
-            const SizedBox(height: AppSpacing.xl),
-            ElevatedButton(
-              key: const Key('storeRegisterSubmit'),
-              onPressed: _sending ? null : _send,
-              child: _sending
-                  ? const AppButtonLoadingIndicator()
-                  : Text(AppLocalization.get(context, 'store_register_submit')),
-            ),
+          const SizedBox(height: AppSpacing.lg),
+          SignupStepButtons(
+            onPrevious: _step == 0 ? null : _previousStep,
+            primary: _onLastStep
+                ? ElevatedButton(
+                    key: const Key('storeRegisterSubmit'),
+                    onPressed: _sending ? null : _send,
+                    child: _sending
+                        ? const AppButtonLoadingIndicator()
+                        : Text(
+                            AppLocalization.get(
+                              context,
+                              'store_register_submit',
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                  )
+                : SignupNextButton(onPressed: _nextStep),
+          ),
+          if (_onLastStep) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
               AppLocalization.get(context, 'store_register_review_note'),
@@ -576,7 +683,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -592,16 +699,6 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
           : 'From ${governorate.displayName} itself',
     );
   }
-
-  Widget _sectionTitle(BuildContext context, String key) => Padding(
-    padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.md),
-    child: Text(
-      AppLocalization.get(context, key),
-      style: Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-    ),
-  );
 
   Widget _locationButton(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
