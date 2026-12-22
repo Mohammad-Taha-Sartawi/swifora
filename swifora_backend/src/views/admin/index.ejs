@@ -142,6 +142,14 @@
       <span><strong>وضع الصيانة مفعّل:</strong> التطبيق متوقف لكل المستخدمين (الزبائن والسائقين والمتاجر). لوحة التحكم تعمل كالمعتاد.</span>
       <button type="button" class="maintenance-banner-link" data-goto-page="settings" data-open-row="maintenanceRow">إيقافه من الإعدادات</button>
     </div>
+    <% if (isOwner) { %>
+    <!-- On every page while the server runs out of room (js/server-health.js). -->
+    <div id="serverHealthBanner" class="maintenance-banner server-health-banner" role="status" hidden>
+      <i class="fas fa-server" aria-hidden="true"></i>
+      <span><strong>السيرفر يحتاج انتباهك:</strong> <span id="serverHealthBannerText"></span></span>
+      <button type="button" class="maintenance-banner-link" data-goto-page="settings" data-open-row="serverHealthRow">عرض التفاصيل</button>
+    </div>
+    <% } %>
     <!-- One app bar for every page: menu (phones/tablets), page title, clock,
          day/dark switch and alerts. -->
     <header class="app-topbar">
@@ -1029,6 +1037,39 @@
             </div>
           </div>
         </details>
+        <% if (isOwner) { %>
+        <!-- js/server-health.js, services/serverHealth.js (the owner, 2026-12-22) -->
+        <details class="settings-row" id="serverHealthRow">
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-server"></i></span><span class="settings-row-text"><strong>السيرفر</strong><small>المساحة والذاكرة والمعالج، وتنبيه قبل أن يمتلئ</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <div class="settings-row-body">
+            <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
+              <div class="server-health-head">
+                <p id="serverHealthSummary" class="server-health-summary" data-level="unknown" role="status">جاري القياس...</p>
+                <button type="button" id="serverHealthRefresh" class="server-health-refresh"><i class="fas fa-rotate" aria-hidden="true"></i> قياس الآن</button>
+              </div>
+              <div class="server-meters">
+                <div class="server-meter" id="serverHealth-disk" data-level="unknown">
+                  <div class="server-meter-head"><strong id="serverHealthName-disk"><i class="fas fa-hard-drive" aria-hidden="true"></i> المساحة</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
+                  <progress max="100" value="0" aria-labelledby="serverHealthName-disk"></progress>
+                  <p class="server-meter-detail">جاري القياس...</p>
+                </div>
+                <div class="server-meter" id="serverHealth-memory" data-level="unknown">
+                  <div class="server-meter-head"><strong id="serverHealthName-memory"><i class="fas fa-memory" aria-hidden="true"></i> الذاكرة</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
+                  <progress max="100" value="0" aria-labelledby="serverHealthName-memory"></progress>
+                  <p class="server-meter-detail">جاري القياس...</p>
+                </div>
+                <div class="server-meter" id="serverHealth-cpu" data-level="unknown">
+                  <div class="server-meter-head"><strong id="serverHealthName-cpu"><i class="fas fa-microchip" aria-hidden="true"></i> المعالج</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
+                  <progress max="100" value="0" aria-labelledby="serverHealthName-cpu"></progress>
+                  <p class="server-meter-detail">جاري القياس...</p>
+                </div>
+              </div>
+              <dl id="serverHealthSizes" class="server-sizes"></dl>
+              <p class="server-health-note">يُقاس كل 5 دقائق. يصلك تنبيه على أجهزتك المفعّل عليها تنبيه اللوحة عند امتلاء 70% من المساحة للتخطيط، وعند 85% للتصرف فوراً، وكذلك إذا بقيت الذاكرة أو المعالج تحت ضغط. إذا توقف السيرفر كله فلا يستطيع إرسال تنبيه.</p>
+            </section>
+          </div>
+        </details>
+        <% } %>
       </div>
     </div>
 
@@ -1266,5 +1307,6 @@
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/support-voice.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

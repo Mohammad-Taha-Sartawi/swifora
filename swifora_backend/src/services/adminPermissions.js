@@ -261,6 +261,8 @@ const ROUTE_RULES = Object.freeze([
   // dashboard); switching it and its message need settings.maintenance.
   R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
   R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
+  R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
+  R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
 
   // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),

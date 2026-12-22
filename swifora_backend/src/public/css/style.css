@@ -2570,3 +2570,36 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 #adsList .ad-period-left.ending { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning-text); }
 #adsList .ad-period-left.ended { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-text); }
 #adsList .ad-period ~ small, #adsList .ad-period ~ .ad-ends-warning { display: block; }
+
+/* الإعدادات ← السيرفر (js/server-health.js): one meter per resource. The
+   level is written too, never by colour alone. */
+.server-health { display: grid; gap: 14px; }
+.server-health-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.server-health-summary { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-strong); }
+.server-health-summary[data-level="ok"] { color: var(--success-text); }
+.server-health-summary[data-level="warning"] { color: var(--warning-text); }
+.server-health-summary[data-level="critical"], .server-health-summary[data-level="unknown"] { color: var(--danger-text); }
+.server-health-refresh { min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-3); color: var(--text-strong); font: inherit; font-weight: 700; cursor: pointer; }
+.server-health-refresh:disabled { opacity: .6; cursor: default; }
+.server-health-refresh:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.server-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.server-meter { --meter: var(--primary); padding: 14px; border: 1px solid var(--border-subtle); border-radius: 12px; }
+.server-meter[data-level="warning"] { --meter: var(--warning); border-color: var(--warning); }
+.server-meter[data-level="critical"] { --meter: var(--danger); border-color: var(--danger); }
+.server-meter-head { display: flex; align-items: baseline; gap: 8px; color: var(--text-strong); }
+.server-meter-head strong { flex: 1 1 auto; }
+.server-meter-level { font-size: 13px; color: var(--text-muted); }
+.server-meter[data-level="warning"] .server-meter-level { color: var(--warning-text); font-weight: 700; }
+.server-meter[data-level="critical"] .server-meter-level { color: var(--danger-text); font-weight: 700; }
+.server-meter-percent { font-size: 20px; font-weight: 800; }
+.server-meter progress { display: block; width: 100%; height: 8px; margin: 10px 0 8px; border: 0; border-radius: 999px; overflow: hidden; background: var(--surface-3); appearance: none; }
+.server-meter progress::-webkit-progress-bar { background: var(--surface-3); border-radius: 999px; }
+.server-meter progress::-webkit-progress-value { background: var(--meter); border-radius: 999px; }
+.server-meter progress::-moz-progress-bar { background: var(--meter); border-radius: 999px; }
+.server-meter-detail, .server-health-note { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text-muted); }
+.server-sizes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; margin: 0; font-size: 14px; }
+.server-sizes dt { color: var(--text-muted); }
+.server-sizes dd { margin: 0; color: var(--text-strong); font-weight: 700; }
+.server-health-banner[data-level="critical"] { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, var(--surface)); }
+.server-health-banner[data-level="critical"] strong, .server-health-banner[data-level="critical"] > i { color: var(--danger-text); }
+@media (max-width: 600px) { .server-sizes { grid-template-columns: 1fr; gap: 2px; } .server-sizes dd { margin-bottom: 8px; } }

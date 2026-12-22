@@ -46,6 +46,9 @@ const KINDS = Object.freeze({
   // A staff member asks the owner (services/permissionRequests.js,
   // services/staffRequests.js); the body says who and what (alertStaffRequest).
   'staff-request': { title: 'طلب من موظف بانتظار قرارك', body: 'طلب موظف إجراءً لا يملك صلاحيته. افتح «طلبات الموظفين» لتوافق أو ترفض.', page: 'staff-requests' },
+  // The disk, memory or processor is running out (services/serverHealth.js);
+  // the body says which, and how much is left.
+  'server-health': { title: 'تنبيه من السيرفر', body: 'أحد موارد السيرفر يقترب من الامتلاء. افتح الإعدادات ← السيرفر.', page: 'settings' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
 });
@@ -71,6 +74,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'staff-activity': 'owner',
   'staff-request': 'owner',
   'password-reset': 'owner',
+  'server-health': 'owner',
   test: 'self',
 });
 

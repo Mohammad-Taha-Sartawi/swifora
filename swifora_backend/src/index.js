@@ -108,6 +108,7 @@ const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
+const adminServerHealthRoutes = require('./routes/adminServerHealth');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
 const adminDemoKitRoutes = require('./routes/adminDemoKits');
@@ -115,6 +116,7 @@ const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
+const { startServerHealthChecks, stopServerHealthChecks } = require('./services/serverHealth');
 const {
   startDeletedAccountsPurge,
   stopDeletedAccountsPurge,
@@ -447,6 +449,8 @@ async function connectMongo() {
   });
   // Deleted accounts older than three months: removed for good.
   startDeletedAccountsPurge({ isConnected: () => mongoose.connection.readyState === 1 });
+  // The server's disk, memory and processor: the owner is told in time.
+  startServerHealthChecks({ isConnected: () => mongoose.connection.readyState === 1 });
   // Working hours that act: drivers' availability and stores' open switch
   // at each start and end, for those who turned it on.
   startWorkHoursSweep({
@@ -808,6 +812,8 @@ app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPe
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // Maintenance mode: the switch and the app's message (settings page).
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
+// The server's disk, memory and processor (services/serverHealth.js).
+app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
@@ -924,6 +930,7 @@ const shutdown = createGracefulShutdown({
     { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
     { name: 'driver reminders', stop: stopSeenReminders },
     { name: 'work hours', stop: stopWorkHoursSweep },
+    { name: 'server health', stop: stopServerHealthChecks },
     {
       name: 'live updates',
       stop: async () => {

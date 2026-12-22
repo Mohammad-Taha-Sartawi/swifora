@@ -264,6 +264,16 @@ Errors outside any request (a rejected promise nobody waited for, an
 uncaught exception) are written the same way; after an uncaught exception
 the process exits and systemd restarts it.
 
+## Server room (disk, memory, processor)
+
+The backend reads the server's disk, memory and processor every five minutes
+(`src/services/serverHealth.js`) and shows them to the owner in the dashboard
+under «الإعدادات ← السيرفر». The owner's devices with dashboard alerts on are
+told when the disk passes 70% and 85%, and when memory or the processor stays
+under pressure; the dashboard also shows a banner until it is over.
+
+It runs on the server it watches, so it cannot tell that the server is down.
+
 ## SMTP verification
 
 Configure a real SMTP provider before launch.

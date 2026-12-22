@@ -159,7 +159,7 @@ test('settings: one row per setting; the forms keep their ids; the report is a p
   const html = renderDashboard();
   const settings = html.slice(html.indexOf('id="page-settings"'), html.indexOf('id="page-legal"'));
   const rows = [...settings.matchAll(/<details class="settings-row"[^>]*>\s*<summary>[\s\S]*?<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
-  assert.deepEqual(rows, ['وضع الصيانة', 'تأكيد بريد الحسابات القديمة', 'عمولة المنصة على كل طلب', 'الاشتراك الشهري', 'بيانات الشركة على الفواتير']);
+  assert.deepEqual(rows, ['وضع الصيانة', 'تأكيد بريد الحسابات القديمة', 'عمولة المنصة على كل طلب', 'الاشتراك الشهري', 'بيانات الشركة على الفواتير', 'السيرفر']);
   for (const id of ['maintenancePanel', 'maintenanceForm', 'emailConfirmPanel', 'emailConfirmForm', 'commissionSettingsForm', 'commissionPlanSettingsForm', 'companyDetailsForm']) {
     assert.match(settings, new RegExp(`id="${id}"`), id);
   }
