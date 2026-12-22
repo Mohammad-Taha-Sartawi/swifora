@@ -236,9 +236,22 @@ void main() {
         .didChange(city);
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
 
-    await tester.enterText(find.byType(TextFormField).at(2), 'ann@example.com');
-    await tester.enterText(find.byType(TextFormField).at(3), 'Password123!abc');
-    await tester.enterText(find.byType(TextFormField).at(4), 'Password123!abc');
+    // The second step: the sign-in details (sign-up in steps, 2026-12-22).
+    await tester.ensureVisible(find.byKey(const Key('signupNext')));
+    await tester.tap(find.byKey(const Key('signupNext')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 150));
+    await tester.enterText(
+      find.byKey(const Key('emailField')),
+      'ann@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('passwordField')),
+      'Password123!abc',
+    );
+    await tester.enterText(
+      find.byKey(const Key('confirmPasswordField')),
+      'Password123!abc',
+    );
     await tester.pump(const Duration(milliseconds: 30));
 
     await tester.ensureVisible(find.byType(ElevatedButton));

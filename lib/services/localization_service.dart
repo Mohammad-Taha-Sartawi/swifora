@@ -2727,6 +2727,16 @@ class AppLocalization {
     'sign_in': {'ar': 'تسجيل الدخول', 'en': 'Sign In'},
     'sign_up': {'ar': 'إنشاء حساب', 'en': 'Sign Up'},
     'create_account': {'ar': 'إنشاء حساب', 'en': 'Create Account'},
+    // Sign-up in steps (owner's pick «ب», 2026-12-22).
+    'signup_title': {'ar': 'إنشاء حساب جديد', 'en': 'Create a new account'},
+    'signup_step_info': {'ar': 'معلوماتك', 'en': 'Your details'},
+    'signup_step_account': {'ar': 'حساب الدخول', 'en': 'Sign-in details'},
+    'signup_step_of': {
+      'ar': 'الخطوة {n} من {total}',
+      'en': 'Step {n} of {total}',
+    },
+    'signup_next': {'ar': 'التالي', 'en': 'Next'},
+    'signup_previous': {'ar': 'السابق', 'en': 'Back'},
     'full_name': {'ar': 'الاسم الكامل', 'en': 'Full Name'},
     'phone_number': {'ar': 'رقم الهاتف', 'en': 'Phone Number'},
     'email': {'ar': 'البريد الإلكتروني', 'en': 'Email'},

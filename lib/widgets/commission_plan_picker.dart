@@ -127,11 +127,15 @@ class CommissionPlanPicker extends StatefulWidget {
   final ValueChanged<String> onChanged;
   final CommissionPlanApi? api;
 
+  /// Off where the screen already names the step («خطة العمولة»).
+  final bool showTitle;
+
   const CommissionPlanPicker({
     super.key,
     required this.value,
     required this.onChanged,
     this.api,
+    this.showTitle = true,
   });
 
   @override
@@ -169,11 +173,13 @@ class _CommissionPlanPickerState extends State<CommissionPlanPicker> {
           key: const Key('commissionPlanPicker'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              AppLocalization.get(context, 'commission_plan_title'),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: AppSpacing.xs),
+            if (widget.showTitle) ...[
+              Text(
+                AppLocalization.get(context, 'commission_plan_title'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
             Text(
               AppLocalization.get(context, 'commission_plan_pick_hint'),
               style: TextStyle(

@@ -14,6 +14,8 @@ import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/services/validators.dart';
 
+import 'signup_steps_helper.dart';
+
 class _Vault implements TokenVault {
   @override
   Future<String?> read(String key) async => null;
@@ -126,6 +128,7 @@ void main() {
 
   group('sign-up form', () {
     setUp(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
+    useSignupLocations();
 
     Future<void> openSignUp(WidgetTester tester) async {
       await tester.pumpWidget(_app());
@@ -150,18 +153,25 @@ void main() {
       tester,
     ) async {
       await openSignUp(tester);
-      await tester.enterText(
-        find.byKey(const Key('registerPhoneField')),
-        '12345',
-      );
-      await tester.enterText(find.byKey(const Key('emailField')), 'name@gmail');
-      await submit(tester);
+      // The number, on the first step: «Next» stays and explains.
+      await fillSignupDetails(tester, phone: '12345');
+      await tapSignupNext(tester);
       expect(
         find.text(
           'Invalid number. Enter a 10-digit mobile number starting with 05, e.g. 0599123456',
         ),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('emailField')), findsNothing);
+
+      // The email, on the last step.
+      await tester.enterText(
+        find.byKey(const Key('registerPhoneField')),
+        '0599123456',
+      );
+      await tapSignupNext(tester);
+      await tester.enterText(find.byKey(const Key('emailField')), 'name@gmail');
+      await submit(tester);
       expect(
         find.text('Invalid email. Enter the full address, e.g. name@gmail.com'),
         findsOneWidget,
@@ -172,10 +182,10 @@ void main() {
       tester,
     ) async {
       await openSignUp(tester);
-      await tester.enterText(
-        find.byKey(const Key('registerPhoneField')),
-        '٠٥٩٩١٢٣٤٥٦',
-      );
+      // The Arabic-digit number is fine: «Next» moves on.
+      await fillSignupDetails(tester, phone: '٠٥٩٩١٢٣٤٥٦');
+      await tapSignupNext(tester);
+      expect(find.textContaining('Invalid number'), findsNothing);
       await tester.enterText(
         find.byKey(const Key('emailField')),
         'ahmad@gmial.com',
@@ -185,8 +195,6 @@ void main() {
         find.text('This email looks misspelled. Did you mean ahmad@gmail.com?'),
         findsOneWidget,
       );
-      // The Arabic-digit number is fine.
-      expect(find.textContaining('Invalid number'), findsNothing);
     });
 
     testWidgets('sign-in only needs a well-formed email', (tester) async {

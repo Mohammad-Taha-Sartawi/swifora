@@ -82,6 +82,20 @@ class _LoginScreenState extends State<LoginScreen> {
   late final StoreService _storeService = widget.storeService ?? StoreService();
   bool _storesEnabled = false;
   bool _isLogin = true;
+
+  /// Signing up goes in short steps (owner's pick «ب», 2026-12-22).
+  int _signupStep = 0;
+
+  /// A new step, or switching between sign-in and sign-up, starts at the
+  /// top of the page (the buttons that do it are at the bottom).
+  final _scroll = ScrollController();
+
+  void _scrollToTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
+  }
+
   bool _obscurePassword = true;
   String _selectedRole = 'customer';
   List<GovernorateOption> _governorates = [];
@@ -94,6 +108,36 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String? _selectedGovernorate;
   String? _selectedArea; // City/village value sent as the account area.
+
+  /// The sign-up steps: a driver also picks a commission plan.
+  List<String> get _signupSteps => [
+    'info',
+    if (_selectedRole == 'provider') 'plan',
+    'account',
+  ];
+
+  String get _signupStepName =>
+      _signupSteps[_signupStep.clamp(0, _signupSteps.length - 1)];
+
+  bool get _onLastSignupStep => _signupStep >= _signupSteps.length - 1;
+
+  /// Checks the fields of this step, then shows the next one.
+  void _nextSignupStep() {
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      showMissingFields(context, invalid);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _signupStep += 1);
+    _scrollToTop();
+  }
+
+  void _previousSignupStep() {
+    FocusScope.of(context).unfocus();
+    setState(() => _signupStep -= 1);
+    _scrollToTop();
+  }
 
   GovernorateOption? get _currentGovernorate {
     for (final governorate in _governorates) {
@@ -279,6 +323,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _pushSub?.cancel();
+    _scroll.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -301,10 +346,13 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
+          controller: _scroll,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildBrandHeader(context, isAr),
+              _isLogin
+                  ? _buildBrandHeader(context, isAr)
+                  : _buildSignupHeader(context, isAr),
               Transform.translate(
                 offset: const Offset(0, -_cardOverlap),
                 child: Center(
@@ -338,7 +386,18 @@ class _LoginScreenState extends State<LoginScreen> {
       },
       child: Stack(
         fit: StackFit.expand,
-        children: [page, if (_startupCover) const StartupCover()],
+        children: [
+          // Back while signing up: the step before, then the sign-in.
+          PopScope(
+            canPop: _isLogin,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              _signupStep > 0 ? _previousSignupStep() : _toggleAuthMode();
+            },
+            child: page,
+          ),
+          if (_startupCover) const StartupCover(),
+        ],
       ),
     );
   }
@@ -594,19 +653,27 @@ class _LoginScreenState extends State<LoginScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildRoleSelection(context),
-                    const SizedBox(height: AppSpacing.md),
                     if (!_isLogin) ...[
+                      _buildSignupProgress(context),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_isLogin || _signupStepName == 'info') ...[
+                      _buildRoleSelection(context),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (!_isLogin && _signupStepName == 'info') ...[
                       TextFormField(
+                        key: const Key('registerNameField'),
                         controller: _nameController,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.name],
                         // Same limit as the server (requestInput.js personName).
                         maxLength: Validators.maxNameLength,
+                        // The limit stays, without a «0/80» counter.
                         decoration: _inputDecoration(
                           AppLocalization.get(context, 'full_name'),
                           Icons.person_outline,
-                        ),
+                        ).copyWith(counterText: ''),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) {
                             return AppLocalization.get(context, 'required');
@@ -724,151 +791,155 @@ class _LoginScreenState extends State<LoginScreen> {
                           (_areasLoading || _areasFailed))
                         _areasStatus(context),
                       const SizedBox(height: AppSpacing.lg),
-                      if (_selectedRole == 'provider') ...[
-                        CommissionPlanPicker(
-                          value: _commissionPlan,
-                          onChanged: (plan) =>
-                              setState(() => _commissionPlan = plan),
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                      ],
                     ],
-                    TextFormField(
-                      key: const Key('emailField'),
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      textDirection: TextDirection.ltr,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.email],
-                      decoration: _inputDecoration(
-                        AppLocalization.get(context, 'email'),
-                        Icons.email_outlined,
-                      ).copyWith(errorMaxLines: 3),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) {
-                          return AppLocalization.get(context, 'required');
-                        }
-                        // Sign-in only needs a well-formed address (existing
-                        // accounts are never locked out); sign-up needs a
-                        // complete one, without a misspelled provider.
-                        if (_isLogin) {
-                          return Validators.email(v) == null
-                              ? null
-                              : AppLocalization.get(context, 'invalid_email');
-                        }
-                        if (!Validators.isCompleteEmail(v)) {
-                          return AppLocalization.get(
-                            context,
-                            'email_incomplete',
-                          );
-                        }
-                        final suggestion = Validators.suggestedEmail(v);
-                        if (suggestion != null) {
-                          return AppLocalization.get(
-                            context,
-                            'email_typo',
-                          ).replaceFirst('%s', suggestion);
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      key: const Key('passwordField'),
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      textInputAction: _isLogin
-                          ? TextInputAction.done
-                          : TextInputAction.next,
-                      // "Done" on the keyboard signs in, like the main button.
-                      onFieldSubmitted: _isLogin ? (_) => _submit() : null,
-                      autofillHints: [
-                        _isLogin
-                            ? AutofillHints.password
-                            : AutofillHints.newPassword,
-                      ],
-                      decoration:
-                          _inputDecoration(
-                            AppLocalization.get(context, 'password'),
-                            Icons.lock_outline,
-                          ).copyWith(
-                            suffixIcon: IconButton(
-                              key: const Key('passwordVisibilityToggle'),
-                              tooltip: AppLocalization.get(
-                                context,
-                                _obscurePassword
-                                    ? 'show_password'
-                                    : 'hide_password',
-                              ),
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                              onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                            ),
-                          ),
-                      validator: (v) {
-                        if (v == null || v.isEmpty) {
-                          return AppLocalization.get(context, 'required');
-                        }
-
-                        if (!_isLogin) {
-                          final passwordError = Validators.password(v);
-
-                          if (passwordError != null) {
-                            return passwordError;
-                          }
-                        }
-
-                        return null;
-                      },
-                    ),
-                    if (_isLogin)
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: TextButton(
-                          key: const Key('forgotPasswordButton'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: theme.colorScheme.secondary,
-                            textStyle: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          onPressed: _openPasswordRecovery,
-                          child: Text(
-                            AppLocalization.get(context, 'forgot_password'),
-                          ),
-                        ),
+                    if (!_isLogin && _signupStepName == 'plan') ...[
+                      CommissionPlanPicker(
+                        value: _commissionPlan,
+                        showTitle: false,
+                        onChanged: (plan) =>
+                            setState(() => _commissionPlan = plan),
                       ),
-                    if (!_isLogin) ...[
                       const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_isLogin || _signupStepName == 'account') ...[
                       TextFormField(
-                        controller: _confirmPasswordController,
-                        obscureText: true,
-                        textInputAction: TextInputAction.done,
-                        autofillHints: const [AutofillHints.newPassword],
+                        key: const Key('emailField'),
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        textDirection: TextDirection.ltr,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.email],
                         decoration: _inputDecoration(
-                          AppLocalization.get(context, 'confirm_password'),
-                          Icons.lock_outline,
-                        ),
+                          AppLocalization.get(context, 'email'),
+                          Icons.email_outlined,
+                        ).copyWith(errorMaxLines: 3),
                         validator: (v) {
-                          if (v == null || v.isEmpty) {
+                          if (v == null || v.trim().isEmpty) {
                             return AppLocalization.get(context, 'required');
                           }
-                          if (v != _passwordController.text) {
+                          // Sign-in only needs a well-formed address (existing
+                          // accounts are never locked out); sign-up needs a
+                          // complete one, without a misspelled provider.
+                          if (_isLogin) {
+                            return Validators.email(v) == null
+                                ? null
+                                : AppLocalization.get(context, 'invalid_email');
+                          }
+                          if (!Validators.isCompleteEmail(v)) {
                             return AppLocalization.get(
                               context,
-                              'password_mismatch',
+                              'email_incomplete',
                             );
+                          }
+                          final suggestion = Validators.suggestedEmail(v);
+                          if (suggestion != null) {
+                            return AppLocalization.get(
+                              context,
+                              'email_typo',
+                            ).replaceFirst('%s', suggestion);
                           }
                           return null;
                         },
                       ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        key: const Key('passwordField'),
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        textInputAction: _isLogin
+                            ? TextInputAction.done
+                            : TextInputAction.next,
+                        // "Done" on the keyboard signs in, like the main button.
+                        onFieldSubmitted: _isLogin ? (_) => _submit() : null,
+                        autofillHints: [
+                          _isLogin
+                              ? AutofillHints.password
+                              : AutofillHints.newPassword,
+                        ],
+                        decoration:
+                            _inputDecoration(
+                              AppLocalization.get(context, 'password'),
+                              Icons.lock_outline,
+                            ).copyWith(
+                              suffixIcon: IconButton(
+                                key: const Key('passwordVisibilityToggle'),
+                                tooltip: AppLocalization.get(
+                                  context,
+                                  _obscurePassword
+                                      ? 'show_password'
+                                      : 'hide_password',
+                                ),
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                              ),
+                            ),
+                        validator: (v) {
+                          if (v == null || v.isEmpty) {
+                            return AppLocalization.get(context, 'required');
+                          }
+
+                          if (!_isLogin) {
+                            final passwordError = Validators.password(v);
+
+                            if (passwordError != null) {
+                              return passwordError;
+                            }
+                          }
+
+                          return null;
+                        },
+                      ),
+                      if (_isLogin)
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton(
+                            key: const Key('forgotPasswordButton'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: theme.colorScheme.secondary,
+                              textStyle: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            onPressed: _openPasswordRecovery,
+                            child: Text(
+                              AppLocalization.get(context, 'forgot_password'),
+                            ),
+                          ),
+                        ),
+                      if (!_isLogin) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        TextFormField(
+                          key: const Key('confirmPasswordField'),
+                          controller: _confirmPasswordController,
+                          obscureText: true,
+                          textInputAction: TextInputAction.done,
+                          autofillHints: const [AutofillHints.newPassword],
+                          decoration: _inputDecoration(
+                            AppLocalization.get(context, 'confirm_password'),
+                            Icons.lock_outline,
+                          ),
+                          validator: (v) {
+                            if (v == null || v.isEmpty) {
+                              return AppLocalization.get(context, 'required');
+                            }
+                            if (v != _passwordController.text) {
+                              return AppLocalization.get(
+                                context,
+                                'password_mismatch',
+                              );
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
                     ],
-                    const SizedBox(height: AppSpacing.xl),
+                    SizedBox(height: _isLogin ? AppSpacing.xl : AppSpacing.md),
                     BlocConsumer<AuthBloc, AuthState>(
                       listener: (context, state) {
                         if (state is AuthSuccess) {
@@ -917,7 +988,29 @@ class _LoginScreenState extends State<LoginScreen> {
                       },
                       builder: (context, state) {
                         final isLoading = state is AuthLoading;
-                        return ElevatedButton(
+                        if (!_isLogin && !_onLastSignupStep) {
+                          return _signupButtons(
+                            context,
+                            ElevatedButton(
+                              key: const Key('signupNext'),
+                              onPressed: _nextSignupStep,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    AppLocalization.get(context, 'signup_next'),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: AppSizes.iconMd,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                        final submit = ElevatedButton(
                           onPressed: isLoading ? null : _submit,
                           child: isLoading
                               // Disabled button paints onSurface@12% over the card,
@@ -951,6 +1044,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ],
                                 ),
                         );
+                        return _isLogin
+                            ? submit
+                            : _signupButtons(context, submit);
                       },
                     ),
                     // Sign in / sign up with Apple (iPhone) and Google, each
@@ -958,7 +1054,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     // and password only.
                     if ((AppleSignInService.isAvailable ||
                             GoogleSignInService.isAvailable) &&
-                        _selectedRole != 'store') ...[
+                        _selectedRole != 'store' &&
+                        (_isLogin || _signupStepName == 'info')) ...[
                       const SizedBox(height: AppSpacing.md),
                       _buildOrDivider(context),
                       if (AppleSignInService.isAvailable) ...[
@@ -1045,6 +1142,183 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The top while signing up: back to sign-in, the language, and the
+  /// logo with «إنشاء حساب جديد» and the role, over a quieter city.
+  Widget _buildSignupHeader(BuildContext context, bool isAr) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final top = MediaQuery.paddingOf(context).top;
+    final role = AppLocalization.get(
+      context,
+      _selectedRole == 'provider' ? 'provider' : 'customer',
+    );
+    return SizedBox(
+      key: const Key('signupHeader'),
+      height: top + 210,
+      child: Stack(
+        children: [
+          const Positioned.fill(child: LoginCityBackdrop(faded: true)),
+          PositionedDirectional(
+            top: top + AppSpacing.md,
+            start: AppSpacing.md,
+            child: IconButton(
+              key: const Key('signupBackToLogin'),
+              tooltip: AppLocalization.get(context, 'back'),
+              onPressed: _toggleAuthMode,
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.surfaceContainerLow,
+                side: BorderSide(color: scheme.outlineVariant),
+                fixedSize: const Size(48, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.arrow_back),
+            ),
+          ),
+          PositionedDirectional(
+            top: top + AppSpacing.md,
+            end: AppSpacing.md,
+            child: _buildLanguageBar(context, isAr),
+          ),
+          PositionedDirectional(
+            top: top + 82,
+            start: AppSpacing.lg,
+            end: AppSpacing.lg,
+            child: Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: dark
+                        ? Border.all(
+                            color: scheme.primary.withValues(alpha: 0.45),
+                            width: 1.5,
+                          )
+                        : null,
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: SwiforaMark(size: 52, tile: true),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppLocalization.get(context, 'signup_title'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        role,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// «معلوماتك · الخطوة 1 من 3» and a bar of the steps.
+  Widget _buildSignupProgress(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final steps = _signupSteps;
+    final index = _signupStep.clamp(0, steps.length - 1);
+    final name = AppLocalization.get(context, switch (_signupStepName) {
+      'plan' => 'commission_plan_title',
+      'account' => 'signup_step_account',
+      _ => 'signup_step_info',
+    });
+    final count = AppLocalization.get(context, 'signup_step_of')
+        .replaceAll('{n}', '${index + 1}')
+        .replaceAll('{total}', '${steps.length}');
+    return Semantics(
+      key: const Key('signupProgress'),
+      container: true,
+      label: '$name. $count',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                count,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              for (var i = 0; i < steps.length; i++) ...[
+                if (i > 0) const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: i <= index
+                          ? scheme.primary
+                          : scheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The main button of a step, with «السابق» beside it after the first.
+  Widget _signupButtons(BuildContext context, Widget primary) {
+    if (_signupStep == 0) return primary;
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton(
+            key: const Key('signupPrevious'),
+            onPressed: _previousSignupStep,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            child: Text(AppLocalization.get(context, 'signup_previous')),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(flex: 2, child: primary),
+      ],
     );
   }
 
@@ -1503,7 +1777,10 @@ class _LoginScreenState extends State<LoginScreen> {
     // device or number) signs in as a customer, not as a driver.
     final role = _selectedRole;
     if (!_isLogin) {
-      setState(() => _isLogin = true);
+      setState(() {
+        _isLogin = true;
+        _signupStep = 0;
+      });
       _confirmPasswordController.clear();
     }
     showDialog<void>(
@@ -1597,7 +1874,9 @@ class _LoginScreenState extends State<LoginScreen> {
   void _toggleAuthMode() {
     setState(() {
       _isLogin = !_isLogin;
+      _signupStep = 0;
     });
+    _scrollToTop();
 
     // The governorate list comes from the server; if the first load failed
     // (e.g. offline at launch), try again when the sign-up form opens.

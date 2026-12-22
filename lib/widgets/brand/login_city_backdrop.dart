@@ -5,14 +5,20 @@ import 'package:flutter/material.dart';
 /// day, a navy city with a teal road at night. Drawn, so it costs no
 /// picture file and stays sharp on every phone.
 class LoginCityBackdrop extends StatelessWidget {
-  const LoginCityBackdrop({super.key});
+  /// A quieter city, under a title (the sign-up steps).
+  final bool faded;
+
+  const LoginCityBackdrop({super.key, this.faded = false});
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return ExcludeSemantics(
       child: CustomPaint(
-        painter: LoginCityPainter(dark ? CityColors.night : CityColors.day),
+        painter: LoginCityPainter(
+          dark ? CityColors.night : CityColors.day,
+          cityOpacity: faded ? 0.5 : 1,
+        ),
         child: const SizedBox.expand(),
       ),
     );
@@ -67,8 +73,9 @@ class CityColors {
 
 class LoginCityPainter extends CustomPainter {
   final CityColors colors;
+  final double cityOpacity;
 
-  const LoginCityPainter(this.colors);
+  const LoginCityPainter(this.colors, {this.cityOpacity = 1});
 
   /// Buildings on a 390 × 140 strip: x, height, width.
   static const _buildings = <List<double>>[
@@ -102,7 +109,14 @@ class LoginCityPainter extends CustomPainter {
     const stripHeight = 140.0;
     final top = size.height - 34 - stripHeight;
     final scale = size.width / 390;
-    canvas.save();
+    if (cityOpacity < 1) {
+      canvas.saveLayer(
+        whole,
+        Paint()..color = Color.fromRGBO(0, 0, 0, cityOpacity),
+      );
+    } else {
+      canvas.save();
+    }
     canvas.translate(0, top);
     canvas.scale(scale, 1);
 
@@ -147,23 +161,26 @@ class LoginCityPainter extends CustomPainter {
         canvas.drawPath(metric.extractPath(d, d + 6), dash);
       }
     }
-    final pin = Path()
-      ..moveTo(356, 79)
-      ..cubicTo(356, 79, 343, 66, 343, 57)
-      ..cubicTo(343, 50, 348, 44, 356, 44)
-      ..cubicTo(364, 44, 369, 50, 369, 57)
-      ..cubicTo(369, 66, 356, 79, 356, 79)
-      ..close();
-    canvas.drawPath(pin, Paint()..color = colors.road);
-    canvas.drawCircle(
-      const Offset(356, 57),
-      4.5,
-      Paint()..color = colors.skyBottom,
-    );
+    // The pin would sit behind the logo of the sign-up title.
+    if (cityOpacity == 1) {
+      final pin = Path()
+        ..moveTo(356, 79)
+        ..cubicTo(356, 79, 343, 66, 343, 57)
+        ..cubicTo(343, 50, 348, 44, 356, 44)
+        ..cubicTo(364, 44, 369, 50, 369, 57)
+        ..cubicTo(369, 66, 356, 79, 356, 79)
+        ..close();
+      canvas.drawPath(pin, Paint()..color = colors.road);
+      canvas.drawCircle(
+        const Offset(356, 57),
+        4.5,
+        Paint()..color = colors.skyBottom,
+      );
+    }
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(LoginCityPainter oldDelegate) =>
-      oldDelegate.colors != colors;
+      oldDelegate.colors != colors || oldDelegate.cityOpacity != cityOpacity;
 }

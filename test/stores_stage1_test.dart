@@ -272,9 +272,11 @@ void main() {
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
-      final create = find.widgetWithText(ElevatedButton, 'إنشاء حساب');
-      await tester.ensureVisible(create);
-      await tester.tap(create);
+      // Signing up goes in steps: «التالي» names what this step misses
+      // and stays on it (the email and the password come later).
+      final next = find.byKey(const Key('signupNext'));
+      await tester.ensureVisible(next);
+      await tester.tap(next);
       await tester.pump();
       final message = tester
           .widget<Text>(
@@ -292,15 +294,9 @@ void main() {
           '• رقم الهاتف: مطلوب\n',
         ),
       );
-      final lines = message.split('\n');
-      expect(
-        lines.indexOf('• البريد الإلكتروني: مطلوب'),
-        greaterThan(lines.indexOf('• رقم الهاتف: مطلوب')),
-      );
-      expect(lines.where((line) => line.startsWith('• كلمة المرور: ')), [
-        isNotEmpty,
-      ]);
-      expect(lines.last, '• تأكيد كلمة المرور: مطلوب');
+      expect(message, isNot(contains('البريد الإلكتروني')));
+      expect(find.byKey(const Key('registerNameField')), findsOneWidget);
+      expect(find.byKey(const Key('emailField')), findsNothing);
       await tester.pumpAndSettle(const Duration(seconds: 11));
     },
   );
