@@ -613,7 +613,7 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
               children: [
                 Text(
                   name.isEmpty ? t('store_catalog_pictures') : name,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
