@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'device_identity.dart';
 import 'error_text.dart';
+import 'important_notice.dart';
 import 'maintenance_service.dart';
 import 'signup_push.dart';
 
@@ -39,6 +40,18 @@ String? authErrorCode(Object? data) {
     }
   }
   return code is String && code.isNotEmpty ? code : null;
+}
+
+/// The server answered the check of a saved session with a fault of its own
+/// (a 5xx, too many requests): not a word about the session, and not a
+/// missing internet either.
+class SessionCheckFailedException implements Exception {
+  final String message;
+
+  const SessionCheckFailedException(this.message);
+
+  @override
+  String toString() => message;
 }
 
 class AuthRequestException implements Exception {
@@ -182,13 +195,27 @@ class AuthService implements AuthGateway {
       final status = e.response?.statusCode;
 
       if (status == 401 || status == 403) {
+        // Frozen or deleted while the app was closed: the sign-in screen
+        // says so, with the team's reason.
+        final data = e.response?.data;
+        final kind = data is Map
+            ? ImportantNotice.kindOfState(data['state'])
+            : null;
+        if (kind != null) {
+          ImportantNotice.keep(ImportantNotice(kind, _serverMessage(e) ?? ''));
+        }
         throw SessionRejectedException(
           statusCode: status,
           message: _serverMessage(e) ?? 'Session is no longer valid.',
         );
       }
 
-      throw Exception(_serverMessage(e) ?? _dioErrorMessage(e));
+      if (e.response != null) {
+        throw SessionCheckFailedException(
+          _serverMessage(e) ?? _dioErrorMessage(e),
+        );
+      }
+      throw Exception(_dioErrorMessage(e));
     }
   }
 

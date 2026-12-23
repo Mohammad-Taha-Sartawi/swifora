@@ -161,7 +161,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a network failure uncovers the form with the error', (
+  testWidgets('a network failure shows «no internet», never the form', (
     tester,
   ) async {
     final gateway = _PendingGateway();
@@ -176,10 +176,10 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(auth.state, isA<AuthError>());
+    expect(auth.state, isA<AuthOffline>());
     expect(cover, findsNothing);
+    expect(find.byKey(const Key('offlineStartScreen')), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 5));
     // Let the area list request finish, then remove the app (which closes
     // the bloc).
     await tester.pump(const Duration(milliseconds: 300));
@@ -188,11 +188,7 @@ void main() {
 
   testWidgets('a slow check shows a spinner under the logo', (tester) async {
     final gateway = _PendingGateway();
-    await openApp(
-      tester,
-      gateway: gateway,
-      savedToken: _restorableToken(),
-    );
+    await openApp(tester, gateway: gateway, savedToken: _restorableToken());
 
     final spinner = find.descendant(
       of: cover,

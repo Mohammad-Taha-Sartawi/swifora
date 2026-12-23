@@ -50,11 +50,34 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
   }
 
+  /// One check of the saved session at a time (it is asked for again by
+  /// itself while there is no internet).
+  bool _checking = false;
+
+  /// How long a check may take before it counts as no internet.
+  static const checkTimeout = Duration(seconds: 20);
+
   Future<void> _onCheckAuth(
     CheckAuthEvent event,
     Emitter<AuthState> emit,
   ) async {
-    emit(AuthRestoring());
+    if (_checking) return;
+    _checking = true;
+    try {
+      await _checkSavedSession(emit);
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<void> _checkSavedSession(Emitter<AuthState> emit) async {
+    // Trying again keeps the «no internet» screen as it is.
+    final before = state;
+    emit(
+      before is AuthOffline
+          ? AuthOffline(serverAnswered: before.serverAnswered, checking: true)
+          : AuthRestoring(),
+    );
 
     try {
       final savedToken = await _sessionStorage.readToken();
@@ -70,7 +93,24 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         return;
       }
 
-      final data = await _authService.validateSession(savedToken);
+      final Map<String, dynamic> data;
+      try {
+        data = await _authService
+            .validateSession(savedToken)
+            .timeout(checkTimeout);
+      } on SessionRejectedException {
+        rethrow;
+      } catch (e) {
+        // Network/server availability is not proof that the token is
+        // invalid: it is kept, and checked again.
+        emit(
+          AuthOffline(
+            serverAnswered:
+                e is SessionCheckFailedException || e is FormatException,
+          ),
+        );
+        return;
+      }
 
       final rawUser = data['user'];
       if (rawUser is! Map) {
@@ -88,8 +128,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       await _sessionStorage.clear();
       emit(AuthInitial());
     } catch (e) {
-      // Network/server availability is not proof that the token is invalid.
-      // Keep the secure token so the next startup can revalidate it.
+      // The phone's own storage failed: the sign-in form, with the token
+      // (if any) left for the next start.
       emit(AuthError(message: ErrorText.of(e)));
     }
   }

@@ -5737,5 +5737,36 @@ class AppLocalization {
     },
     'leave_form_stay': {'ar': 'كمّل', 'en': 'Keep writing'},
     'leave_form_leave': {'ar': 'اطلع', 'en': 'Leave'},
+    'offline_title': {'ar': 'ما في إنترنت', 'en': 'No internet'},
+    'offline_body': {
+      'ar':
+          'حسابك لسا مفتوح على هالجوال. شغّل الواي فاي أو بيانات الجوال، وبيفتح لحاله.',
+      'en':
+          'You are still signed in on this phone. Turn on Wi-Fi or mobile data and we will take you straight to your account.',
+    },
+    'offline_retry': {'ar': 'جرّب مرة ثانية', 'en': 'Try again'},
+    'offline_auto': {
+      'ar': 'التطبيق بيجرّب لحاله كل كم ثانية',
+      'en': 'We keep trying every few seconds',
+    },
+    'offline_still': {
+      'ar': 'لسا ما في إنترنت. تأكد من الشبكة وجرّب مرة ثانية.',
+      'en': 'Still no internet. Check your connection and try again.',
+    },
+    'offline_server_title': {
+      'ar': 'في مشكلة عنا، مش عندك',
+      'en': 'The problem is on our side',
+    },
+    'offline_server_body': {
+      'ar':
+          'حسابك لسا مفتوح على هالجوال، بس السيرفر مش عم يرد هلأ. أول ما يرجع بيفتح لحاله.',
+      'en':
+          'You are still signed in on this phone, but our server is not answering right now. We will take you to your account as soon as it is back.',
+    },
+    'offline_server_still': {
+      'ar': 'لسا ما رجع. استنى شوي وجرّب مرة ثانية.',
+      'en': 'Not back yet. Wait a little and try again.',
+    },
+    'offline_sign_in_again': {'ar': 'سجّل دخول من جديد', 'en': 'Sign in again'},
   };
 }

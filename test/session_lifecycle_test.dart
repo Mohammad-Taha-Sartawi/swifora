@@ -303,7 +303,7 @@ void main() {
 
     final expectation = expectLater(
       bloc.stream,
-      emitsInOrder([isA<AuthLoading>(), isA<AuthError>()]),
+      emitsInOrder([isA<AuthLoading>(), isA<AuthOffline>()]),
     );
 
     bloc.add(CheckAuthEvent());
