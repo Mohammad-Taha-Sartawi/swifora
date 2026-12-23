@@ -12649,7 +12649,7 @@ async function viewStoreInvoice(id, invoiceId) {
     // VAT: on the per-order commission; 0 on the subscription.
     const vatLine = Number(invoice.vatTotal) > 0
       ? `<p>المبلغ قبل الضريبة: <strong>${storeMoney(invoice.totalBeforeVat)}</strong> · ضريبة القيمة المضافة ${escapeHtml(invoice.vatPercent)}%: <strong>${storeMoney(invoice.vatTotal)}</strong></p>`
-      : (invoice.plan === 'subscription' ? '<p>ضريبة القيمة المضافة: <strong>${shekels(0)}</strong></p>' : '');
+      : (invoice.plan === 'subscription' ? `<p>ضريبة القيمة المضافة: <strong>${shekels(0)}</strong></p>` : '');
     // The company's tax details: only when the server sends them.
     const company = invoice.company || null;
     const companyBlock = company

@@ -150,7 +150,7 @@ npm test                  # اختبارات الوحدة
 npm run test:integration  # اختبارات التكامل (تشغّل MongoDB مؤقتة)
 ```
 
-تعمل هذه الاختبارات تلقائياً على GitHub Actions مع كل تعديل.
+شغّلها كلها قبل كل رفع: لا تعمل تلقائياً على GitHub.
 
 ### بناء نسخة الإصدار
 
@@ -309,7 +309,7 @@ npm test                  # unit tests
 npm run test:integration  # integration tests (start a temporary MongoDB)
 ```
 
-These tests also run on GitHub Actions for every change.
+Run them all before every push: they do not run on GitHub by themselves.
 
 ### Release build
 

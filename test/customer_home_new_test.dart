@@ -284,6 +284,24 @@ void main() {
       expect(find.text('شوف السعر وجاوب'), findsOneWidget);
     });
 
+    testWidgets('a store changed its price while preparing: asks too', (
+      tester,
+    ) async {
+      harness.api.customerStoreOrders = [
+        {
+          'id': 's1',
+          'status': 'preparing',
+          'description': 'شاورما',
+          'goodsPrice': 30,
+          'priceChange': {'goodsPrice': 35},
+          'store': {'id': 'x', 'name': 'مطعم الباشا'},
+        },
+      ];
+      await open(tester, [order('1', 'pending')]);
+      expect(key('storePricedCard'), findsOneWidget);
+      expect(find.text('شوف السعر وجاوب'), findsOneWidget);
+    });
+
     testWidgets('a store waits for the customer to agree to its price', (
       tester,
     ) async {

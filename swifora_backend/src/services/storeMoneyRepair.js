@@ -38,18 +38,21 @@ function voidReasonOf(row) {
   return row.deliveryCancelledAt ? 'delivery_cancelled' : 'delivery_closed';
 }
 
-/** Not sold after all, but still charged. (Pickups: storePickupFlow.js.) */
+/**
+ * Not sold after all, but still charged. (A pickup closed at the counter:
+ * storePickupFlow.js; one cancelled before it was ready: here.)
+ */
 async function voidLeft(now) {
   const between = { $gte: new Date(now.getTime() - VOID_REPAIR_MS), $lte: new Date(now.getTime() - SETTLE_MS) };
   const rows = await StoreOrder.find({
     status: { $in: ['cancelled', 'ready'] },
     createdAt: { $gte: new Date(now.getTime() - ORDER_AGE_MS) },
-    fulfillment: { $ne: 'pickup' },
     agreedAt: { $ne: null },
     $or: [
-      { status: 'cancelled', cancelledAt: between },
-      { returnedAt: between },
-      { deliveryClosedAt: between, ...DELIVERY_ENDED_UNSOLD },
+      { fulfillment: { $ne: 'pickup' }, status: 'cancelled', cancelledAt: between },
+      { fulfillment: 'pickup', status: 'cancelled', cancelledAt: between, deliveryClosedAt: null },
+      { fulfillment: { $ne: 'pickup' }, returnedAt: between },
+      { fulfillment: { $ne: 'pickup' }, deliveryClosedAt: between, ...DELIVERY_ENDED_UNSOLD },
     ],
   }).select('_id status cancelledBy returnedAt deliveryCancelledAt').lean();
   if (rows.length === 0) return 0;

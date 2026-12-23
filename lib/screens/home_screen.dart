@@ -994,9 +994,12 @@ class _HomeScreenState extends State<HomeScreen>
         order['offerSuspendedUntil'] != null,
   );
 
+  /// The store waits for an answer: its price, or a new one it wrote while
+  /// preparing.
   List<StoreOrderItem> get _pricedStoreOrders => [
     for (final order in _storeOrders)
-      if (order.status == StoreOrderStatus.priced) order,
+      if (order.status == StoreOrderStatus.priced || order.priceChange != null)
+        order,
   ];
 
   /// What was asked for, on one line.
