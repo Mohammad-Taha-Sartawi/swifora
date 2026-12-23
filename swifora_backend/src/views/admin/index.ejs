@@ -129,7 +129,7 @@
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
-<body data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+<body data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -270,6 +270,8 @@
       </div>
 
 
+      <p class="dash-problem" id="dashStatsProblem" role="alert" hidden></p>
+
       <section class="dash-section" aria-labelledby="dashAccountsTitle" data-perm="dashboard.view">
         <div class="dash-section-head"><h2 id="dashAccountsTitle"><i class="fas fa-users" aria-hidden="true"></i> الحسابات</h2><span class="dash-section-note">اضغط على أي رقم لعرض القائمة</span></div>
         <div class="stats-row">
@@ -284,8 +286,8 @@
         </div>
         <div class="stats-row" data-perm="stores.view">
           <div class="stat-card blue" data-goto-page="stores"><span class="icon"><i class="fas fa-store"></i></span><div class="number" id="totalStores">0</div><div class="label">إجمالي المتاجر</div></div>
-          <div class="stat-card green" data-goto-page="stores"><span class="icon"><i class="fas fa-door-open"></i></span><div class="number" id="openStores">0</div><div class="label">مفتوحة الآن (متاجر)</div></div>
-          <div class="stat-card red" data-goto-page="stores"><span class="icon"><i class="fas fa-door-closed"></i></span><div class="number" id="closedStores">0</div><div class="label">مغلقة (متاجر)</div></div>
+          <div class="stat-card green" data-goto-page="stores" data-store-state="open"><span class="icon"><i class="fas fa-door-open"></i></span><div class="number" id="openStores">0</div><div class="label">مفتوحة الآن (متاجر)</div></div>
+          <div class="stat-card red" data-goto-page="stores" data-store-state="closed"><span class="icon"><i class="fas fa-door-closed"></i></span><div class="number" id="closedStores">0</div><div class="label">مغلقة (متاجر)</div></div>
         </div>
         <!-- Only to show (the owner, 2026-12-18): the accounts on each kind
              of phone (notifications, and the phone id the app sends). -->
@@ -311,11 +313,11 @@
           <div class="panel-box">
           <div class="commission-stats">
             <div class="commission-period-row">
-            <div class="commission-item total-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="today" data-admin-arg-3="تقرير عمولة المنصة — اليوم"><span class="title"><i class="fas fa-coins"></i> عمولة المنصة اليوم</span><span class="commission-date" id="commissionTodayDate">---</span><span class="number"><span id="totalCommission">0</span><span class="currency">شيكل</span></span><span class="report-hint"><i class="fas fa-list"></i> اضغط لعرض التقرير حسب السائق</span></div></div>
-            <div class="commission-item total-commission month-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="month" data-admin-arg-3="تقرير عمولة المنصة — هذا الشهر"><span class="title"><i class="fas fa-calendar-alt"></i> عمولة المنصة هذا الشهر</span><span class="commission-date" id="commissionMonthLabel">---</span><span class="number"><span id="monthCommission">0</span><span class="currency">شيكل</span></span><span class="report-hint"><i class="fas fa-list"></i> اضغط لعرض التقرير حسب السائق</span></div></div>
+            <div class="commission-item total-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="today" data-admin-arg-3="تقرير عمولة المنصة — اليوم"><span class="title"><i class="fas fa-coins"></i> عمولة المنصة اليوم</span><span class="commission-date" id="commissionTodayDate">---</span><span class="number"><span id="totalCommission">0.00 ₪</span></span><span class="report-hint"><i class="fas fa-list"></i> اضغط لعرض التقرير حسب السائق</span></div></div>
+            <div class="commission-item total-commission month-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="month" data-admin-arg-3="تقرير عمولة المنصة — هذا الشهر"><span class="title"><i class="fas fa-calendar-alt"></i> عمولة المنصة هذا الشهر</span><span class="commission-date" id="commissionMonthLabel">---</span><span class="number"><span id="monthCommission">0.00 ₪</span></span><span class="report-hint"><i class="fas fa-list"></i> اضغط لعرض التقرير حسب السائق</span></div></div>
             </div>
-            <div class="commission-item top-driver" data-presentation="p004"><div class="info"><span class="title"><i class="fas fa-trophy"></i> أعلى سائق تحقيقاً للأرباح</span><span class="driver-name" id="topDriver">---</span><span class="driver-earnings">الأرباح: <span id="topDriverEarn">0</span> شيكل</span></div></div>
-            <div class="commission-item pending-payout" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="payouts" data-admin-arg-2="unpaid" data-admin-arg-3="السائقون المستحقون للدفع" data-presentation="p005"><div class="info"><span class="title"><i class="fas fa-hand-holding-usd"></i> السائقون المستحقون للدفع</span><span class="payout-count" id="pendingDrivers">0</span><span class="payout-amount">المبلغ المستحق: <span id="pendingAmount">0</span> شيكل</span></div></div>
+            <div class="commission-item top-driver" data-presentation="p004"><div class="info"><span class="title"><i class="fas fa-trophy"></i> أعلى سائق تحقيقاً للأرباح</span><span class="driver-name" id="topDriver">---</span><span class="driver-earnings">الأرباح: <span id="topDriverEarn">0.00 ₪</span></span></div></div>
+            <div class="commission-item pending-payout" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="payouts" data-admin-arg-2="unpaid" data-admin-arg-3="السائقون المستحقون للدفع" data-presentation="p005"><div class="info"><span class="title"><i class="fas fa-hand-holding-usd"></i> السائقون المستحقون للدفع</span><span class="payout-count" id="pendingDrivers">0</span><span class="payout-amount">المبلغ المستحق: <span id="pendingAmount">0.00 ₪</span></span></div></div>
           </div>
         </div>
       </section>
@@ -796,6 +798,16 @@
     <div id="page-stores" class="page-section">
       <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة</small></h1></div>
       <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
+      <div class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" id="storeSearchInput" placeholder="ابحث باسم المتجر أو رقم حسابه أو هاتفه أو صاحبه" aria-label="بحث عن متجر" autocomplete="off">
+          <select id="storeOpenFilter" aria-label="المتاجر المفتوحة أو المغلقة">
+            <option value="">كل المتاجر</option>
+            <option value="open">المفتوحة الآن</option>
+            <option value="closed">المغلقة</option>
+          </select>
+        </div>
+      </div>
       <div id="storeResult" class="result-card"></div>
       <div id="storesList" class="commissions-table-container"><p>جاري تحميل المتاجر...</p></div>
     </div>
@@ -873,6 +885,11 @@
         </div>
         <p id="storePickupMessage" class="settings-message" role="status"></p>
       </section>
+      <div class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" id="storeOrderSearchInput" placeholder="ابحث برقم الطلب أو اسم الزبون أو جواله أو اسم المتجر" aria-label="بحث في طلبات المتاجر" autocomplete="off">
+        </div>
+      </div>
       <div class="feedback-toolbar">
         <select id="storeOrderStatusFilter" aria-label="حالة طلب المتجر">
           <option value="all">كل الحالات</option>
@@ -882,7 +899,7 @@
           <option value="preparing">قيد التحضير</option>
           <option value="ready">جاهزة (أُرسلت للسائقين أو بانتظار الزبون)</option>
           <option value="refused">رفضها المتجر</option>
-          <option value="cancelled">ألغاها الزبون</option>
+          <option value="cancelled">أُلغيت</option>
           <option value="expired">انتهت المهلة</option>
         </select>
         <select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">
@@ -943,6 +960,11 @@
     <div id="page-store-billing" class="page-section">
       <div class="top-header"><h1>حسابات المتاجر <small>اشتراك المتجر أو عمولته، وما عليه للمنصة، والدفعات والفواتير</small></h1></div>
       <p class="payment-code-hint">لكل متجر: بلا رسوم، أو اشتراك ثابت يُحسب عليه أول كل دورة، أو عمولة على كل طلب يجهّزه (نسبة من ثمن البضاعة أو مبلغ ثابت، وتُلغى إن أُلغي التوصيل). عند تشغيل التحصيل: في نهاية الدورة يُبلَّغ المتجر بما عليه وله 3 أيام، ثم يُجمَّد ويُغلق حتى يدفع. الدفع يُسجَّل هنا، أو برمز تأكيد من 8 أرقام يكتبه المتجر في تطبيقه، ومع كل دفعة فاتورة.</p>
+      <div class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" id="storeBillingSearchInput" placeholder="ابحث باسم المتجر أو رقم حسابه" aria-label="بحث في حسابات المتاجر" autocomplete="off">
+        </div>
+      </div>
       <p id="storeBillingTotals" class="settings-message" role="status"></p>
       <div id="storeBillingList" class="commissions-table-container"><p>جاري تحميل حسابات المتاجر...</p></div>
       <div id="storeBillingDetail" class="result-card"></div>
@@ -1031,7 +1053,7 @@
               <h3>عمولة المنصة</h3>
               <p>لكل من يختار «عمولة على كل طلب» من السائقين والمتاجر: مبلغ ثابت لكل طلب ناجح، تُضاف عليه ضريبة القيمة المضافة. المبلغ الجديد: على السائق والمتجر من بداية شهره الجديد (يكمل شهره الحالي على المبلغ القديم)، وفوراً على من لا يُحصَّل منه شهرياً. المتجر الذي أعطاه الفريق مبلغاً خاصاً من صفحته يبقى عليه.</p>
               <form id="commissionSettingsForm">
-                <label for="commissionValue">العمولة على كل طلب (شيكل)</label>
+                <label for="commissionValue">العمولة على كل طلب (₪)</label>
                 <input id="commissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" required data-perm-disable="commissions.settings">
                 <label for="commissionVatPercent">ضريبة القيمة المضافة على العمولة (%)</label>
                 <input id="commissionVatPercent" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" max="100" step="0.01" required data-perm-disable="commissions.settings">
@@ -1049,7 +1071,7 @@
               <h3>الاشتراك الشهري</h3>
               <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ والضريبة أعلاه)، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
               <form id="commissionPlanSettingsForm">
-                <label for="planSubscriptionAmount">الاشتراك الشهري (شيكل)</label>
+                <label for="planSubscriptionAmount">الاشتراك الشهري (₪)</label>
                 <input id="planSubscriptionAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0.01" step="0.01" required data-perm-disable="commissions.settings">
                 <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
               </form>
@@ -1342,6 +1364,7 @@
   <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
+  <script src="/js/support-lock.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-page.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>

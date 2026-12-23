@@ -104,9 +104,9 @@ test('الرئيسية is the circle alone and the dashboard opens on it', () =>
 
   const main = read('src/public/js/main.js');
   assert.match(main, /home: document\.getElementById\('page-home'\),/);
-  assert.match(main, /if \(page === 'dashboard' \|\| page === 'home'\) loadDashboardStats\(\);/);
+  assert.match(main, /if \(page === 'dashboard' \|\| page === 'home'\) loadDashboardStats\(\{ live: true \}\);/);
   // Every stats load (and the live updates that trigger it) redraws it.
-  assert.match(main, /const data = await res\.json\(\);\r?\n\s+renderHomeCircle\(data\);/);
+  assert.match(main, /showDashboardStatsProblem\(false\);\r?\n\s+renderHomeCircle\(data\);/);
   assert.match(main, /navigateTo\('home', \{ push: false \}\);/);
 });
 

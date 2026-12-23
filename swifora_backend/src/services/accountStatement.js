@@ -475,10 +475,10 @@ function entryView(entry, perspective, names, payments) {
     details.push(entry.reason === 'reset' ? 'تراجع عن تصفير' : 'تراجع عن دفعة');
   }
   if (entry.type === 'order_received' && entry.meta?.count) details.push(`عدد السائقين: ${entry.meta.count}`);
-  if (entry.meta?.chosenPrice) details.push(`السعر المختار: ${round2(entry.meta.chosenPrice)} شيكل`);
+  if (entry.meta?.chosenPrice) details.push(`السعر المختار: ${round2(entry.meta.chosenPrice).toFixed(2)} ₪`);
   if (entry.type === 'commission_reset' && entry.meta?.orders) details.push(`عدد الطلبات: ${entry.meta.orders}`);
   if (entry.type === 'commission_adjusted' && entry.meta) {
-    details.push(`من ${round2(entry.meta.from)} إلى ${round2(entry.meta.to)} شيكل`);
+    details.push(`من ${round2(entry.meta.from).toFixed(2)} إلى ${round2(entry.meta.to).toFixed(2)} ₪`);
   }
   if (entry.type === 'store_order_refused' && entry.meta?.count) {
     details.push(`المخالفة رقم ${entry.meta.count}`);

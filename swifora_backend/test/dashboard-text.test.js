@@ -1,6 +1,6 @@
 // Review finding 18 (2026-12-04): wording on the dashboard. The status is
 // spelled "إنجاز", the login error names the email it asks for, nobody is
-// called "المزود", amounts carry "شيكل", and a customer's order list shows
+// called "المزود", amounts carry «₪», and a customer's order list shows
 // the state and type in Arabic.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -44,6 +44,7 @@ test("a customer's order list shows the state, type and amount in Arabic", async
   vm.createContext(context);
   vm.runInContext([
     fn('escapeHtml'),
+    fn('shekels'),
     fn('adminOrderStatusLabel'),
     fn('adminOrderTypeLabel'),
     fn('viewUserOrdersViaDB'),
@@ -53,7 +54,7 @@ test("a customer's order list shows the state, type and amount in Arabic", async
   assert.deepEqual(alerts, []);
   assert.equal(elements.userOrdersName.textContent, 'المستخدم: سارة (70001)');
   const html = elements.userOrdersContent.innerHTML;
-  for (const text of ['تم إنجاز الطلب', 'تم إلغاء الطلب', 'طلب منتج', 'نقل أشخاص', '120 شيكل', '30 شيكل']) {
+  for (const text of ['تم إنجاز الطلب', 'تم إلغاء الطلب', 'طلب منتج', 'نقل أشخاص', '120.00 ₪', '30.00 ₪']) {
     assert.ok(html.includes(text), text);
   }
   for (const raw of ['>completed<', '>cancelled<', '>product<', '>people<']) {
@@ -87,6 +88,6 @@ test('the dashboard calls a driver "السائق", never "المزود"', () => 
 });
 
 test('unpaid commission shows its currency on the driver card and the commission table', () => {
-  assert.ok(main.includes('<span class="unpaid-badge">غير مدفوع (${escapeHtml(commission)} شيكل)</span>'));
-  assert.ok(main.includes('<span class="status-unpaid">غير مدفوع (${escapeHtml(driver.commission)} شيكل)</span>'));
+  assert.ok(main.includes('<span class="unpaid-badge">غير مدفوع (${shekels(commission)})</span>'));
+  assert.ok(main.includes('<span class="status-unpaid">غير مدفوع (${shekels(driver.commission)})</span>'));
 });

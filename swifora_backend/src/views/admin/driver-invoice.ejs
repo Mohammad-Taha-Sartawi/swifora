@@ -102,32 +102,32 @@
   <section class="totals">
     <table>
       <tbody>
-        <tr><td>إجمالي قيمة الطلبات (ما حصّله السائق)</td><td class="num"><%= money(invoice.gross) %> شيكل</td></tr>
+        <tr><td>إجمالي قيمة الطلبات (ما حصّله السائق)</td><td class="num"><%= money(invoice.gross) %> ₪</td></tr>
         <% if (invoice.vat > 0) { %>
-          <tr><td>عمولة المنصة على الطلبات (قبل الضريبة)</td><td class="num"><%= money(invoice.commissionBeforeVat) %> شيكل</td></tr>
-          <tr><td>ضريبة القيمة المضافة <%= money(invoice.vatPercent) %>%</td><td class="num"><%= money(invoice.vat) %> شيكل</td></tr>
+          <tr><td>عمولة المنصة على الطلبات (قبل الضريبة)</td><td class="num"><%= money(invoice.commissionBeforeVat) %> ₪</td></tr>
+          <tr><td>ضريبة القيمة المضافة <%= money(invoice.vatPercent) %>%</td><td class="num"><%= money(invoice.vat) %> ₪</td></tr>
         <% } else { %>
-          <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> شيكل</td></tr>
+          <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> ₪</td></tr>
         <% } %>
         <% if (invoice.subscription > 0) { %>
-          <tr><td>الاشتراك الشهري</td><td class="num"><%= money(invoice.subscription) %> شيكل</td></tr>
+          <tr><td>الاشتراك الشهري</td><td class="num"><%= money(invoice.subscription) %> ₪</td></tr>
         <% } %>
         <% if (invoice.plan === 'subscription' || invoice.subscription > 0) { %>
-          <tr><td>ضريبة القيمة المضافة على الاشتراك</td><td class="num">0 شيكل</td></tr>
+          <tr><td>ضريبة القيمة المضافة على الاشتراك</td><td class="num">0.00 ₪</td></tr>
         <% } %>
         <% if (invoice.adjustment) { %>
-          <tr><td>تعديل يدوي على المستحقات</td><td class="num"><%= money(invoice.adjustment) %> شيكل</td></tr>
+          <tr><td>تعديل يدوي على المستحقات</td><td class="num"><%= money(invoice.adjustment) %> ₪</td></tr>
         <% } %>
         <% if (invoice.insurance) { %>
-          <tr><td>تأمين الطلبات (قبضه للمنصة، بعد التعويضات)</td><td class="num"><%= money(invoice.insurance) %> شيكل</td></tr>
+          <tr><td>تأمين الطلبات (قبضه للمنصة، بعد التعويضات)</td><td class="num"><%= money(invoice.insurance) %> ₪</td></tr>
         <% } %>
         <% if (invoice.partialPaid) { %>
-          <tr><td>دفعات جزئية سابقة في الفترة</td><td class="num">-<%= money(invoice.partialPaid) %> شيكل</td></tr>
+          <tr><td>دفعات جزئية سابقة في الفترة</td><td class="num">-<%= money(invoice.partialPaid) %> ₪</td></tr>
         <% } %>
-        <tr><td>صافي ربح السائق</td><td class="num"><%= money(invoice.net) %> شيكل</td></tr>
-        <tr class="total-row"><td>إجمالي المستحق للمنصة</td><td class="num"><%= money(invoice.totalDue) %> شيكل</td></tr>
-        <tr class="total-row paid-row"><td>المبلغ المدفوع للمنصة</td><td class="num"><%= money(invoice.paidAmount) %> شيكل</td></tr>
-        <tr><td>المتبقي على السائق بعد الدفع</td><td class="num"><%= money(invoice.remaining) %> شيكل</td></tr>
+        <tr><td>صافي ربح السائق</td><td class="num"><%= money(invoice.net) %> ₪</td></tr>
+        <tr class="total-row"><td>إجمالي المستحق للمنصة</td><td class="num"><%= money(invoice.totalDue) %> ₪</td></tr>
+        <tr class="total-row paid-row"><td>المبلغ المدفوع للمنصة</td><td class="num"><%= money(invoice.paidAmount) %> ₪</td></tr>
+        <tr><td>المتبقي على السائق بعد الدفع</td><td class="num"><%= money(invoice.remaining) %> ₪</td></tr>
       </tbody>
     </table>
   </section>

@@ -38,7 +38,7 @@ test('dashboard exposes orders, driver availability and driver reports', () => {
   const index = source('src/index.js');
   const adminDrivers = source('src/routes/adminDrivers.js');
   const adminOrders = source('src/routes/adminOrders.js');
-  const adminApi = source('src/routes/adminApi.js');
+  const adminApi = source('src/services/dashboardStats.js');
 
   assert.match(
     index,

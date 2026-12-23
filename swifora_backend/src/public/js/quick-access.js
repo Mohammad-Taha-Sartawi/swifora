@@ -199,7 +199,7 @@ function quickOrderLink(id, label) {
   function quickStoreOrderHtml(order) {
     const label = (map, key) => (typeof map === 'object' && map && map[key]) || key || '—';
     const row = (name, value) => (value ? `<div class="row"><span class="label">${escapeHtml(name)}</span><span class="value">${value}</span></div>` : '');
-    const money = (value) => (value === null || value === undefined ? '—' : `${escapeHtml(value)} ₪`);
+    const money = (value) => (value === null || value === undefined ? '—' : `${shekels(value)}`);
     const statusText = typeof storeOrderStatusBadge === 'function' ? storeOrderStatusBadge(order) : escapeHtml(order.status);
     // «استلام من المحل»: no delivery order; the store takes the money itself.
     const pickup = order.fulfillment === 'pickup';

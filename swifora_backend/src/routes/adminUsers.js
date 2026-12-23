@@ -73,6 +73,12 @@ router.get('/', async (req, res) => {
       role: 'customer',
       deleted: { $ne: true },
     };
+    // The customers behind a card of the home page, counted as it counts
+    // them (services/dashboardStats.js).
+    if (['all', 'active', 'inactive'].includes(req.query.state)) {
+      filter.demoKitId = null;
+      if (req.query.state !== 'all') filter.status = req.query.state === 'active' ? 'active' : { $ne: 'active' };
+    }
     const paging = pageRequest(req.query);
     const [users, total] = await Promise.all([
       User.find(filter)

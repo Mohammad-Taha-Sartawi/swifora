@@ -117,9 +117,10 @@ async function openAccountSupport(section) {
     const voice = canSend && adminAccount?.isOwner === true && typeof window.renderSupportVoiceIn === 'function';
     body.innerHTML = `
       <ol class="acct-thread" aria-label="رسائل المحادثة، الأقدم أولاً">${accountThreadHtml(messages)}</ol>
+      <div class="chat-lock acct-lock" data-lock-of="${escapeHtml(userId)}" role="status" hidden></div>
       ${voice ? '<div class="chat-voice acct-voice"></div>' : ''}
       ${canSend ? `
-      <form class="acct-support-form" novalidate>
+      <form class="acct-support-form" data-lock-box="${escapeHtml(userId)}" novalidate>
         <textarea class="acct-support-input" rows="2" maxlength="${ACCOUNT_SUPPORT_MAX}" aria-label="ردّك عليه" placeholder="اكتب ردّك هنا"></textarea>
         <p class="acct-form-error" role="alert"></p>
         <div class="acct-actions"><button type="submit" class="action-btn chat"><i class="fas fa-paper-plane" aria-hidden="true"></i> إرسال الرد</button></div>
@@ -127,6 +128,8 @@ async function openAccountSupport(section) {
     const thread = body.querySelector('.acct-thread');
     thread.scrollTop = thread.scrollHeight;
     if (voice) window.renderSupportVoiceIn(body.querySelector('.acct-voice'), userId);
+    // One employee at a time answers (support-lock.js).
+    if (typeof loadSupportLock === 'function') await loadSupportLock(userId);
     const card = section.closest('.acct-card');
     const read = await adminFetch(`/api/chat/admin/messages/${encodeURIComponent(userId)}/read`, { method: 'POST' });
     if (read.ok) {
@@ -139,6 +142,19 @@ async function openAccountSupport(section) {
   }
 }
 
+/** A line that came while the conversation is open here: at its end, once. */
+function accountSupportLive(message) {
+  document.querySelectorAll('.acct-support').forEach((section) => {
+    if (section.dataset.supportUser !== String(message.userId)) return;
+    const thread = section.querySelector('.acct-thread');
+    if (!thread) return;
+    if (message._id && [...thread.children].some((line) => line.dataset.messageId === String(message._id))) return;
+    thread.querySelector('.acct-notes-empty')?.remove();
+    thread.insertAdjacentHTML('beforeend', accountThreadHtml([message]));
+    thread.scrollTop = thread.scrollHeight;
+  });
+}
+
 /** Who our line went out as: «ريم · موظفة دعم», «المدير · …», or «الدعم». */
 function accountSupportWho(signature) {
   if (signature?.name && signature?.title && typeof supportSignatureText === 'function') return supportSignatureText(signature);
@@ -149,10 +165,10 @@ function accountThreadHtml(messages) {
   if (!messages.length) return '<li class="acct-notes-empty">لا توجد رسائل بعد. اكتب أول رسالة له.</li>';
   return messages.map((message) => {
     if (message.kind === 'end') {
-      return `<li class="acct-msg-end"><p>${escapeHtml(message.text || '')}</p><time>${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time></li>`;
+      return `<li class="acct-msg-end"${message._id ? ` data-message-id="${escapeHtml(message._id)}"` : ''}><p>${escapeHtml(message.text || '')}</p><time>${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time></li>`;
     }
     const mine = message.sender === 'admin';
-    return `<li class="acct-msg${mine ? ' mine' : ''}">
+    return `<li class="acct-msg${mine ? ' mine' : ''}"${message._id ? ` data-message-id="${escapeHtml(message._id)}"` : ''}>
       <span class="acct-msg-who">${escapeHtml(mine ? accountSupportWho(message.signature) : 'هو')}</span>
       <p>${escapeHtml(message.text || '')}</p>
       <time>${String(message.text || '').trim() ? `<span class="copy-mark chat-copy" role="button" tabindex="0" data-copy-value="${escapeHtml(message.text)}" aria-label="نسخ الرسالة" title="نسخ الرسالة"><i class="fas fa-copy" aria-hidden="true"></i></span> ` : ''}${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time>
@@ -180,9 +196,14 @@ async function sendAccountSupport(form) {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      error.textContent = res.status === 403 ? (data.message || 'غير مخوّل.') : 'تعذّر إرسال الرد. حاول مرة أخرى.';
+      const why = supportReplyRefused(section.dataset.supportUser, res.status, data);
+      error.textContent = why;
+      // The box itself is hidden while a colleague answers.
+      if (res.status === 409) adminAlert(`${why}\nالنص لسا بالمربع.`);
       return;
     }
+    error.textContent = '';
+    input.value = '';
     await openAccountSupport(section);
     if (typeof loadConversations === 'function') loadConversations();
   } catch (_) {

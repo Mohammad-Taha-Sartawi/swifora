@@ -194,7 +194,7 @@ test('what several staff did on one driver is found in one place, in exact words
   const byHeadline = new Map(lines.map((entry) => [entry.headline, entry]));
   assert.equal(byHeadline.get('تجميد حساب السائق أحمد علي (62014)').note, 'السبب: شكوى من زبون');
   assert.equal(byHeadline.get('تفعيل حساب السائق أحمد علي (62014)').note, 'كان مجمّداً بسبب: شكوى من زبون');
-  assert.equal(byHeadline.get('تسجيل دفع مستحقات السائق أحمد علي (62014)').note, 'المبلغ: 38 شيكل');
+  assert.equal(byHeadline.get('تسجيل دفع مستحقات السائق أحمد علي (62014)').note, 'المبلغ: 38.00 ₪');
   assert.match(byHeadline.get('حاول: تجميد حساب السائق أحمد علي (62014)').note, /^ليس لديه صلاحية: /);
 
   // Asked for, the sign-ins and opened pages are there too.

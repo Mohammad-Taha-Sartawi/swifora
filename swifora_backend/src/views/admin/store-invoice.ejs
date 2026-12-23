@@ -117,17 +117,17 @@
   <section class="totals">
     <table>
       <tbody>
-        <tr><td>إجمالي ثمن البضاعة المباعة</td><td class="num"><%= money(invoice.goodsTotal) %> شيكل</td></tr>
+        <tr><td>إجمالي ثمن البضاعة المباعة</td><td class="num"><%= money(invoice.goodsTotal) %> ₪</td></tr>
         <% if (invoice.vatTotal > 0) { %>
-          <tr><td>البنود قبل الضريبة</td><td class="num"><%= money(invoice.totalBeforeVat) %> شيكل</td></tr>
-          <tr><td>ضريبة القيمة المضافة <%= money(invoice.vatPercent) %>%</td><td class="num"><%= money(invoice.vatTotal) %> شيكل</td></tr>
+          <tr><td>البنود قبل الضريبة</td><td class="num"><%= money(invoice.totalBeforeVat) %> ₪</td></tr>
+          <tr><td>ضريبة القيمة المضافة <%= money(invoice.vatPercent) %>%</td><td class="num"><%= money(invoice.vatTotal) %> ₪</td></tr>
         <% } %>
         <% if (invoice.plan === 'subscription') { %>
-          <tr><td>ضريبة القيمة المضافة على الاشتراك</td><td class="num">0 شيكل</td></tr>
+          <tr><td>ضريبة القيمة المضافة على الاشتراك</td><td class="num">0.00 ₪</td></tr>
         <% } %>
-        <tr class="total-row"><td>إجمالي المستحق للمنصة</td><td class="num"><%= money(invoice.totalDue) %> شيكل</td></tr>
-        <tr class="total-row paid-row"><td>المبلغ المدفوع للمنصة</td><td class="num"><%= money(invoice.paidAmount) %> شيكل</td></tr>
-        <tr><td>المتبقي على المتجر بعد الدفع</td><td class="num"><%= money(invoice.remaining) %> شيكل</td></tr>
+        <tr class="total-row"><td>إجمالي المستحق للمنصة</td><td class="num"><%= money(invoice.totalDue) %> ₪</td></tr>
+        <tr class="total-row paid-row"><td>المبلغ المدفوع للمنصة</td><td class="num"><%= money(invoice.paidAmount) %> ₪</td></tr>
+        <tr><td>المتبقي على المتجر بعد الدفع</td><td class="num"><%= money(invoice.remaining) %> ₪</td></tr>
       </tbody>
     </table>
   </section>

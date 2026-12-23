@@ -48,6 +48,7 @@ function draw(kind, data, { owner = true, can = () => true } = {}) {
   };
   vm.runInNewContext([
     fn('escapeHtml'),
+    fn('shekels'),
     fn('verifiedBadge'),
     fn('getStatusBadge'),
     fn('accountStatusButton'),
@@ -318,7 +319,10 @@ test('the store page follows the same layout; its hours say whether it opens by 
     'store', 'hours', 'ratings', 'owner', 'manage', 'notes', 'devices', 'danger']);
   assert.deepEqual(sectionActions(html, 'orders'), ['viewStoreOrders']);
   assert.deepEqual(sectionActions(html, 'money'), ['openStoreBilling']);
-  assert.deepEqual(sectionActions(html, 'store'), ['openEditStore']);
+  assert.deepEqual(sectionActions(html, 'store'), ['openEditStore', 'openStoreItems']);
+  assert.doesNotMatch(html, /بتوصله إشعارات/);
+  // Open while no phone of its account gets the orders' notifications.
+  assert.match(draw('store', { ...store, open: true, openWithoutPhone: true }), /data-tone="bad">.*?فاتح وما بتوصله إشعارات</);
   assert.match(html, /<a class="action-btn call acct-phone-only" href="tel:0599000111">/);
   assert.deepEqual(sectionActions(html, 'manage'),
     ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'openAccountActivity', 'freezeStore']);

@@ -70,6 +70,7 @@ const { findActiveAccountByPublicId } = require('../services/accountRelease');
 const { isValidAdminPublicId } = require('../utils/publicId');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
+const { openStateFilter, openWithoutPhone, storeOrderSearch } = require('../services/storeListing');
 const storePickup = require('../services/storePickup');
 const { cancelReadyPickupByAdmin } = require('../services/storePickupFlow');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
@@ -474,16 +475,20 @@ router.get('/', async (req, res) => {
     const filter = (await storeSearchFilter(req.query.q)) || {};
     // «بالشهر المجاني»: stores whose free month is still on.
     if (String(req.query.free || '') === 'on') filter.freeUntil = { $gt: new Date() };
+    // «مفتوحة» or «مغلقة»: the home page's two cards.
+    const openState = await openStateFilter(req.query.open);
+    if (openState) filter.$and = [openState];
     const [stores, total] = await Promise.all([
       Store.find(filter).sort({ approvedAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
       Store.countDocuments(filter),
     ]);
     const [names, owners] = await Promise.all([
       sectionNames(stores.map((store) => store.sectionId)),
-      User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('fullName email status publicId accountVerified').lean(),
+      User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('fullName email status publicId accountVerified demoKitId').lean(),
     ]);
     const ownerById = new Map(owners.map((owner) => [String(owner._id), owner]));
     const orderCounts = await storeOrderCounts(stores.map((store) => store._id));
+    const unreached = await openWithoutPhone(stores, owners);
     return res.json({
       stores: stores.map((store) => {
         const owner = ownerById.get(String(store.userId)) || {};
@@ -503,6 +508,8 @@ router.get('/', async (req, res) => {
           accountVerified: owner.accountVerified === true,
           status: owner.status || '',
           open: store.open === true,
+          // Open, and no phone of it gets the orders' notifications.
+          openWithoutPhone: unreached.has(String(store.userId)),
           approvedAt: store.approvedAt,
           // «بلّش · صرله» and the free month (services/freeMonth.js).
           freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, store.freeUntil),
@@ -668,6 +675,10 @@ router.get('/orders', async (req, res) => {
       if (!mongoose.isValidObjectId(orderId)) return fail(res, 400, 'الطلب غير موجود');
       match._id = new mongoose.Types.ObjectId(orderId);
     }
+    const storesFound = await storeSearchFilter(req.query.q);
+    const search = storesFound
+      && await storeOrderSearch(req.query.q, await Store.find(storesFound).distinct('_id'));
+    if (search) match.$and = [search];
 
     // The figures follow the store only, never the other filters.
     const ofStore = match.storeId ? { storeId: match.storeId } : {};
@@ -1212,6 +1223,7 @@ router.get('/:id', async (req, res) => {
       // The owner's switch of «استلام من المحل», as it is now.
       storePickup.storePickupSettings({ fresh: true }),
     ]);
+    const unreached = await openWithoutPhone([store], [owner]);
     const orders = counts.get(String(store._id)) || {};
     return res.json({
       success: true,
@@ -1227,6 +1239,7 @@ router.get('/:id', async (req, res) => {
         area: store.area,
         location: store.location,
         open: store.open === true,
+        openWithoutPhone: unreached.size > 0,
         // «استلام من المحل»: which app the store runs (services/storePickup.js).
         pickupApp: storePickup.storeAppView(store),
         // Whether the feature itself is switched on (for every store): with

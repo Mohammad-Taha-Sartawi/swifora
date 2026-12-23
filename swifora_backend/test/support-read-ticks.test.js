@@ -40,5 +40,5 @@ test('only support lines in an app conversation get ticks; the socket turns them
   assert.match(src, /supportSocket\.on\('support_read', \(data\) => \{\s*if \(data\?\.sender === 'admin' && String\(activeChatUserId\) === String\(data\.userId\)\) \{\s*markChatTicksRead\(\);/);
   // A user line arriving in the open conversation is marked seen (only while the page is in front).
   assert.match(fn('markActiveChatSeen'), /document\.visibilityState !== 'visible'/);
-  assert.match(src, /appendChatMessage\('user', data\.text, data\.createdAt\);\s*\/\/[^\n]*\n\s*markActiveChatSeen\(\);/);
+  assert.match(src, /appendChatMessage\('user', data\.text, data\.createdAt, null, \{ id: data\._id \}\);\s*\/\/[^\n]*\n\s*markActiveChatSeen\(\);/);
 });

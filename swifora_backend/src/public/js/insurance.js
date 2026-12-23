@@ -24,7 +24,7 @@ const INSURANCE_CASE_STATES = Object.freeze({
 
 function insuranceMoney(value) {
   const amount = Math.round((Number(value) || 0) * 100) / 100;
-  return `${amount} ₪`;
+  return shekels(amount);
 }
 
 function insuranceWhen(value) {
@@ -274,7 +274,7 @@ async function submitInsuranceDecision(form) {
   const total = (Number(values.providerAmount) || 0) + (Number(values.storeAmount) || 0);
   const question = decision === 'waive'
     ? 'شطب البلاغ؟ لا يُسجَّل شيء على الزبون.'
-    : `تسجيل ${total} ₪ ديناً على الزبون${values.suspend ? '، وتعليق حسابه' : ''}؟ يصله إشعار بالمبلغ والسبب.`;
+    : `تسجيل ${shekels(total)} ديناً على الزبون${values.suspend ? '، وتعليق حسابه' : ''}؟ يصله إشعار بالمبلغ والسبب.`;
   if (!await adminConfirm(question)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');
@@ -325,8 +325,8 @@ async function submitInsuranceCompensate(form) {
   const values = Object.fromEntries(new FormData(form).entries());
   // Staff ask the owner first (the owner, 2026-12-18).
   if (await askOwnerFirst('insuranceCompensate', { targetId: form.dataset.account, amount: Number(values.amount) || 0, note: values.reason || '' },
-    `تعويض ${Number(values.amount) || 0} ₪ من المنصة، بينخصم من اللي عليه للمنصة.`)) return;
-  if (!await adminConfirm(`تعويض ${Number(values.amount) || 0} ₪ من المنصة؟ بينخصم من اللي عليه للمنصة.`)) return;
+    `تعويض ${shekels(values.amount)} من المنصة، بينخصم من اللي عليه للمنصة.`)) return;
+  if (!await adminConfirm(`تعويض ${shekels(values.amount)} من المنصة؟ بينخصم من اللي عليه للمنصة.`)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');
   try {
@@ -343,7 +343,7 @@ async function submitInsuranceCompensate(form) {
 async function submitInsuranceCredit(form) {
   if (form.dataset.busy) return;
   const values = Object.fromEntries(new FormData(form).entries());
-  if (!await adminConfirm(`إضافة ${Number(values.amount) || 0} ₪ لرصيد الزبون وتسجيلها على الحساب ${values.fromPublicId || ''}؟`)) return;
+  if (!await adminConfirm(`إضافة ${shekels(values.amount)} لرصيد الزبون وتسجيلها على الحساب ${values.fromPublicId || ''}؟`)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');
   try {
@@ -507,7 +507,7 @@ document.addEventListener('click', (event) => {
     enabled.checked = data.enabled === true;
     fee.value = data.fee;
     state.textContent = data.enabled
-      ? `مفعّل: ${data.fee} ₪ تُضاف على كل سعر يقبله الزبون (وعلى سعر بضاعة المتجر).`
+      ? `مفعّل: ${shekels(data.fee)} تُضاف على كل سعر يقبله الزبون (وعلى سعر بضاعة المتجر).`
       : 'متوقف: لا يُضاف شيء على الأسعار.';
     state.dataset.state = data.enabled ? 'set' : 'off';
   }
@@ -525,7 +525,7 @@ document.addEventListener('click', (event) => {
     if (saving) return;
     const value = Number(fee.value);
     const question = enabled.checked
-      ? `تفعيل التأمين: ${value} ₪ على كل سعر جديد. تأكّد أن نسخة التطبيق الجديدة نزلت على المتاجر: النسخة القديمة تعرض السعر بدون التأمين. نحفظ؟`
+      ? `تفعيل التأمين: ${shekels(value)} على كل سعر جديد. تأكّد أن نسخة التطبيق الجديدة نزلت على المتاجر: النسخة القديمة تعرض السعر بدون التأمين. نحفظ؟`
       : 'إيقاف التأمين؟ لا يُضاف شيء على الأسعار الجديدة، وما سُجّل يبقى.';
     if (!await adminConfirm(question)) return;
     saving = true;

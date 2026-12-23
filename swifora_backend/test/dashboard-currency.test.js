@@ -1,7 +1,8 @@
 // Cleanup 2026-12-04: some amounts on the dashboard were bare numbers: the
 // commissions page (its two totals and the commission column) and a
 // driver's earnings window (each transaction, the net earnings, the last
-// 30 days and the platform commission). They now say "شيكل" like the rest.
+// 30 days and the platform commission). Since 2026-12-23 every amount reads
+// «45.50 ₪»: always two decimals and the sign.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -48,13 +49,13 @@ test('the commissions page shows its totals and each commission in shekels', asy
     applyCommissionSearch: () => {},
     formatDisplayDateTime: (value) => String(value),
   });
-  vm.runInContext(`var commissionRowsForSearch = [];\n${fn('escapeHtml')}\n${fn('loadCommissions')}`, context);
+  vm.runInContext(`var commissionRowsForSearch = [];\n${fn('escapeHtml')}\n${fn('shekels')}\n${fn('loadCommissions')}`, context);
   await context.loadCommissions();
 
   const shown = text(elements.commissionsContent.innerHTML);
-  assert.match(shown, /إجمالي العمولات المستحقة 45\.5 شيكل/);
-  assert.match(shown, /إجمالي العمولات المدفوعة 120 شيكل/);
-  assert.match(shown, /0599000001 45\.5 شيكل غير مدفوع \(45\.5 شيكل\)/);
+  assert.match(shown, /إجمالي العمولات المستحقة 45\.50 ₪/);
+  assert.match(shown, /إجمالي العمولات المدفوعة 120\.00 ₪/);
+  assert.match(shown, /0599000001 45\.50 ₪ غير مدفوع \(45\.50 ₪\)/);
 });
 
 test("a driver's earnings window shows every amount in shekels", async () => {
@@ -71,12 +72,12 @@ test("a driver's earnings window shows every amount in shekels", async () => {
     formatDisplayDate: (value) => String(value),
     timeCell: () => '<td>10:00</td>',
   });
-  vm.runInContext(`${fn('escapeHtml')}\n${fn('viewDriverOrdersViaDB')}`, context);
+  vm.runInContext(`${fn('escapeHtml')}\n${fn('shekels')}\n${fn('viewDriverOrdersViaDB')}`, context);
   await context.viewDriverOrdersViaDB('50001');
 
   const shown = text(elements.reportContent.innerHTML);
-  assert.match(shown, /توصيل طلب 2026-12-01 10:00 30 شيكل/);
-  assert.match(shown, /صافي الأرباح 30 شيكل/);
-  assert.match(shown, /آخر 30 يوم: 25 شيكل/);
-  assert.match(shown, /عمولة المنصة: 4\.5 شيكل/);
+  assert.match(shown, /توصيل طلب 2026-12-01 10:00 30\.00 ₪/);
+  assert.match(shown, /صافي الأرباح 30\.00 ₪/);
+  assert.match(shown, /آخر 30 يوم: 25\.00 ₪/);
+  assert.match(shown, /عمولة المنصة: 4\.50 ₪/);
 });

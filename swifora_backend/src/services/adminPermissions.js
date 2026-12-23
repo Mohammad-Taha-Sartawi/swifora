@@ -246,6 +246,8 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/activity/attempt', 'self', 'محاولة بدون صلاحية', { quiet: true }),
   // The areas page: who is registered in each governorate.
   R('GET', '/admin/areas', 'areas.view', 'عرض المناطق'),
+  R('GET', '/admin/areas/accounts', 'areas.view', 'عرض المسجلين في محافظة'),
+  R('GET', '/admin/areas/search', 'areas.view', 'البحث في المناطق'),
 
   // Home page. The counters on it are filtered by permission in the route.
   R('GET', '/admin/api/stats', 'self', 'عرض الإحصائيات'),
@@ -413,6 +415,10 @@ const ROUTE_RULES = Object.freeze([
   // Who the owner speaks as in a conversation (services/supportVoice.js).
   R('GET', '/api/chat/admin/voice/:userId', 'owner', 'عرض باسم مين بترد بمحادثة دعم', { quiet: true }),
   R('PUT', '/api/chat/admin/voice/:userId', 'owner', 'تغيير باسم مين بترد بمحادثة دعم', { target: ['account', 'userId'] }),
+  // One employee at a time answers a conversation (services/supportLock.js).
+  R('GET', '/api/chat/admin/lock/:userId', 'chat.view', 'معرفة مين بيرد بمحادثة دعم', { quiet: true }),
+  R('POST', '/api/chat/admin/lock/:userId/take', 'owner', 'استلام محادثة دعم من موظف', { target: ['account', 'userId'] }),
+  R('POST', '/api/chat/admin/lock/:userId/release', 'chat.send', 'تسليم محادثة دعم ليرد عليها غيره', { target: ['account', 'userId'] }),
   R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'حل مشكلة ونقل المحادثة إلى الأرشيف', { target: ['account', 'userId'] }),
   R('POST', '/api/chat/admin/resolve-all', 'chat.resolve', 'حل كل محادثات الدعم المفتوحة دفعة واحدة'),
   R('GET', '/api/chat/admin/archive', 'chat.view', 'عرض أرشيف محادثات الدعم'),

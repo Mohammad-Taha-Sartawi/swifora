@@ -43,14 +43,20 @@ test('legacy dashboard user/driver messaging uses the app support chat store', (
 
   assert.match(adminChat, /const ChatMessage = require\('\.\.\/models\/ChatMessage'\);/);
 
-  assert.match(adminChat, /ChatMessage\.create\(/);
+  // Sent as the support inbox sends it (services/supportMessage.js), and
+  // only by who may answer the conversation (services/supportLock.js).
+  assert.match(adminChat, /replyUnderLock\([\s\S]*?sendSupportMessage\(/);
 
   // The open conversation; resolved ones are in the support archive.
   assert.match(adminChat, /ChatMessage\.find\(\{ userId, resolvedAt: null \}\)/);
 
-  assert.match(adminChat, /sender: 'admin'/);
+  const send = read('src/services/supportMessage.js');
 
-  assert.match(adminChat, /support_reply/);
+  assert.match(send, /ChatMessage\.create\(/);
+
+  assert.match(send, /sender: 'admin'/);
+
+  assert.match(send, /support_reply/);
 
   assert.doesNotMatch(adminChat, /target\.messages/);
 

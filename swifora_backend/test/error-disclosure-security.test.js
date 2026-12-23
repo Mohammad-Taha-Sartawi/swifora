@@ -17,7 +17,7 @@ const protectedFiles = new Map([
   ['src/routes/auth.js', 9],
   ['src/routes/passwordRecovery.js', 1],
   // +2: the support archive (list, one conversation).
-  ['src/routes/chat.js', 17],
+  ['src/routes/chat.js', 20],
   ['src/routes/adminChat.js', 2],
   ['src/routes/notifications.js', 5],
   // +1: the customer takes back an accepted offer.
@@ -119,7 +119,8 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
 
   // +2: «باسم مين بترد» get/put in chat.js (2026-12-21).
   // +1: «تم الحل للكل» in chat.js (2026-12-21).
-  assert.equal(total, 101);
+  // +3: who answers a conversation (lock get/take/release), 2026-12-23.
+  assert.equal(total, 104);
 });
 
 test('controlled non-500 application errors remain intact', () => {
@@ -293,7 +294,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     ],
     [
       'src/routes/adminAreas.js',
-      { error: 1, failure: 0 },
+      // +2: a governorate's names, the page's search (2026-12-23).
+      { error: 3, failure: 0 },
     ],
     [
       'src/routes/adminBroadcast.js',
@@ -404,11 +406,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 failure: extending every driver's free month at once (adminDrivers.js).
   // -2 error: the owner's name in support chats went (2026-12-21).
   // +1 failure: the counts for «لمين الرسالة؟» (adminBroadcast.js, 2026-12-22).
-  assert.equal(errorTotal, 39);
+  // +2 error: a governorate's names and the search (adminAreas.js, 2026-12-23).
+  assert.equal(errorTotal, 41);
   assert.equal(failureTotal, 43);
   assert.equal(
     errorTotal + failureTotal,
-    82,
+    84,
   );
 });
 

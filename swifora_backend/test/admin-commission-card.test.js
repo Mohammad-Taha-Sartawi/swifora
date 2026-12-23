@@ -13,27 +13,25 @@ test('platform commission card shows a clear shekel amount without percentages',
   const index = source('src/views/admin/index.ejs');
   const main = source('src/public/js/main.js');
   const css = source('src/public/css/style.css');
-  const adminApi = source('src/routes/adminApi.js');
 
   const card = index.match(
     /<div class="commission-item total-commission">[\s\S]*?<\/div><\/div>/,
   );
   assert.ok(card, 'the platform commission card must exist');
   assert.match(card[0], /id="totalCommission"/);
-  assert.match(card[0], /class="currency">شيكل<\/span>/);
+  assert.match(card[0], /id="totalCommission">0\.00 ₪<\/span>/);
   assert.match(card[0], /fa-coins/);
   assert.doesNotMatch(card[0], /%/);
   assert.doesNotMatch(card[0], /fa-percent/);
   assert.doesNotMatch(card[0], /badge-trend/);
 
-  assert.match(main, /toLocaleString\('en-US'\)/);
+  assert.match(main, /getElementById\('totalCommission'\)\.textContent = shekels\(data\.totalCommission\)/);
   assert.match(css, /\.commission-item\.total-commission/);
-  assert.match(css, /\.commission-item\.total-commission \.currency/);
 
   // "Today" means today's commission ledger, not every historical order:
   // commission is booked at acceptance, counted from local midnight.
   const report = source('src/services/commissionReport.js');
-  assert.match(adminApi, /commissionTotal\(commissionToday\)/);
+  assert.match(source('src/services/dashboardStats.js'), /const today = reportPeriod\('today', now\);[\s\S]*commissionTotal\(today\)/);
   assert.match(
     report,
     /\$ifNull: \['\$acceptedAt', '\$createdAt'\]/,
@@ -53,7 +51,7 @@ test('top driver card shows the full registered name without truncation', () => 
   assert.ok(card, 'the top driver card must exist');
   assert.match(card[0], /class="driver-name" id="topDriver"/);
   assert.match(card[0], /id="topDriverEarn"/);
-  assert.match(card[0], /شيكل/);
+  assert.match(card[0], /₪/);
   assert.doesNotMatch(card[0], /badge-trend/);
 
   const nameRule = css.match(
@@ -64,8 +62,7 @@ test('top driver card shows the full registered name without truncation', () => 
   assert.match(nameRule[0], /overflow-wrap: anywhere/);
   assert.doesNotMatch(nameRule[0], /ellipsis/);
 
-  assert.match(main, /topDriverEarn/);
-  assert.match(main, /toLocaleString\('en-US'\)/);
+  assert.match(main, /getElementById\('topDriverEarn'\)\.textContent = shekels\(topData\.earnings\)/);
 });
 
 
@@ -73,7 +70,7 @@ test('pending payout card uses clear wording and real unpaid commissions', () =>
   const index = source('src/views/admin/index.ejs');
   const main = source('src/public/js/main.js');
   const css = source('src/public/css/style.css');
-  const adminApi = source('src/routes/adminApi.js');
+  const stats = source('src/services/dashboardStats.js');
 
   const card = index.match(
     /<div class="commission-item pending-payout"[\s\S]*?<\/div><\/div>/,
@@ -83,22 +80,20 @@ test('pending payout card uses clear wording and real unpaid commissions', () =>
   assert.doesNotMatch(card[0], /للصرف/);
   assert.match(card[0], /id="pendingDrivers"/);
   assert.match(card[0], /id="pendingAmount"/);
-  assert.match(card[0], /شيكل/);
+  assert.match(card[0], /₪/);
   assert.doesNotMatch(card[0], /badge-trend/);
 
   assert.match(css, /\.commission-item\.pending-payout \.payout-count/);
   assert.match(css, /\.commission-item\.pending-payout \.payout-amount/);
 
-  assert.match(main, /pendingAmount/);
-  assert.match(main, /toLocaleString\('en-US'\)/);
+  assert.match(main, /getElementById\('pendingAmount'\)\.textContent = shekels\(data\.pendingAmount\)/);
 
   // The card now reflects unpaid driver commissions, not blocked users or
-  // pending order prices.
-  assert.match(adminApi, /provider\.commissionPaidAt/);
-  assert.match(adminApi, /\$expr: \{ \$gt: \['\$dueAt', '\$cutoff'\] \}/);
-  assert.match(adminApi, /unpaid: \{ \$sum: '\$platformCommission' \}/);
-  assert.match(adminApi, /unpaid: \{ \$gt: 0 \}/);
-  assert.doesNotMatch(adminApi, /pendingDrivers: totalBlocked/);
+  // pending order prices, each driver alone with the commissions page's own
+  // calculation (integration/dashboard-stats.integration.js compares them).
+  assert.match(stats, /const \{ unpaid \} = splitCommission\(/);
+  assert.match(source('src/routes/adminCommissions.js'), /splitCommission\(/);
+  assert.doesNotMatch(stats, /totalBlocked/);
 });
 
 
@@ -184,7 +179,7 @@ test('commissions table keeps pay and reset actions side by side', () => {
   assert.match(main, /const payAction = hasDue/);
   assert.match(main, /const resetAction = `<button class="action-btn reset-commissions"/);
   // "Paid" opens the payment-code window (owner, 2026-12-12).
-  assert.match(main, /class="action-btn pay-now"[^>]*data-admin-action="openPaymentCodeWindow"[^>]*>تحديد كمدفوع</);
+  assert.match(main, /class="action-btn pay-now"[^>]*data-admin-action="openPaymentCodeWindow"[^>]*>رمز تأكيد الدفع</);
   assert.match(main, /data-admin-action="resetDriverCommission"/);
   assert.match(main, /class="table-actions"/);
 });

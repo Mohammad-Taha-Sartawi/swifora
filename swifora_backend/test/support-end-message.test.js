@@ -46,7 +46,7 @@ test('the account page thread and the archive pass the marker; the line is escap
   vm.runInNewContext(`${fnIn(pageJs, 'accountThreadHtml')}\nthis.html = accountThreadHtml;`, context);
   const html = context.html([{ sender: 'admin', kind: 'end', text: '<i>انتهت', createdAt: 't' }]);
   assert.match(html, /^<li class="acct-msg-end"><p>&lt;i>انتهت<\/p><time>t<\/time><\/li>$/);
-  assert.match(main, /appendChatMessage\(m\.sender, m\.text, m\.createdAt, m\.signature, \{ read: m\.read, kind: m\.kind \}\)/);
+  assert.match(main, /appendChatMessage\(m\.sender, m\.text, m\.createdAt, m\.signature, \{ read: m\.read, kind: m\.kind, id: m\._id \}\)/);
   assert.match(main, /appendChatMessage\(m\.sender, m\.text, m\.createdAt, m\.signature, \{ kind: m\.kind \}\)/);
   assert.match(css, /\.chat-end, \.acct-msg-end \{/);
 });
