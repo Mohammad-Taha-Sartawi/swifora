@@ -308,9 +308,9 @@ test('a store signs up, waits for review, is approved in the dashboard and signs
 test('a store added from the dashboard is active at once; its owner signs in and must change the password', async () => {
   const owner = await ownerBrowser();
   const sectionId = await openWithSection(owner);
-  // The button shows with the stores (main.js shows it on its tabs only).
-  assert.match(owner.html, /data-subject-action="add-store" data-action-pages="stores store-requests"/);
-  assert.match(owner.html, /data-subject-action="add-driver" data-action-pages="drivers pending-providers"/);
+  // Both buttons are with the accounts' options.
+  assert.match(owner.html, /data-subject-action="add-store"/);
+  assert.match(owner.html, /data-subject-action="add-driver"/);
   assert.match(owner.html, /id="page-add-store"/);
   const form = {
     storeName: 'مطعم الزيتون', sectionId: String(sectionId), ownerName: 'سامر خليل', phone: '0599111222',

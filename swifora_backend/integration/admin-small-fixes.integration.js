@@ -199,7 +199,7 @@ test('an account that may change the commission sees its card; the log keeps the
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
 
   const changer = await staffWith(owner, ['commissions.settings']);
-  assert.match(changer.html, /<div class="settings-card" data-perm-any="settings.view commissions.settings">\s*<div class="icon"><i class="fas fa-percent">/);
+  assert.match(changer.html, /<div id="page-commission-amount" class="page-section">\s*<div class="settings-card" data-perm-any="settings.view commissions.settings">/);
   const read = await changer.get('/admin/api/commission-settings').expect(200);
   assert.equal(read.body.type, 'percent');
   const saved = await changer.put('/admin/api/commission-settings', { type: 'fixed', value: 12 }).expect(200);
