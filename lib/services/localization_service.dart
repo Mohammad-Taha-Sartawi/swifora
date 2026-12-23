@@ -5725,5 +5725,17 @@ class AppLocalization {
       'ar': 'ما قدرنا نحدّث الطلبات. جرّب مرة ثانية.',
       'en': 'Couldn\'t refresh the orders. Try again.',
     },
+    'store_cart_prices_moved': {
+      'ar': 'تغيّر السعر عند المتجر: {names}. حدّثنا المجموع بسلتك.',
+      'en':
+          'The store changed the price of: {names}. Your cart total is updated.',
+    },
+    'leave_form_title': {'ar': 'بدك تطلع؟', 'en': 'Leave this page?'},
+    'leave_form_body': {
+      'ar': 'اللي كتبته لسا ما انحفظ، وإذا طلعت بيروح.',
+      'en': 'What you wrote is not saved yet. If you leave, it is lost.',
+    },
+    'leave_form_stay': {'ar': 'كمّل', 'en': 'Keep writing'},
+    'leave_form_leave': {'ar': 'اطلع', 'en': 'Leave'},
   };
 }

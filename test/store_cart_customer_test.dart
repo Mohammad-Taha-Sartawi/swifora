@@ -1274,12 +1274,13 @@ void main() {
             options: const [StoreItemOption(id: 'gone', name: 'وسط')],
           ),
         );
-      final removed = cart.refresh([
+      final changes = cart.refresh([
         _item('i1', 'شاورما', 11),
         _item('i3', 'فلافل', 5, status: StoreItemStatus.soldOut),
         _item('i2', 'برغر', 12, groups: const [_size]),
       ]);
-      expect(removed, 3);
+      expect(changes.removed, 3);
+      expect(changes.repriced, ['شاورما']);
       expect(cart.lines.single.item.id, 'i1');
       expect(cart.total, 11);
     });

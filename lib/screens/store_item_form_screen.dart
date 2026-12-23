@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +13,7 @@ import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/leave_guard.dart';
 import 'store_catalog_screen.dart';
 
 /// «صنف جديد» and changing an item (owner 2026-12-15): its picture (waits
@@ -157,6 +160,37 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
       (_item?.image.isEmpty ?? false) ? _item!.image.rejectReason : '';
   bool _saving = false;
 
+  /// What the form holds, to know whether anything was changed.
+  String _written() => jsonEncode([
+    _name.text,
+    _description.text,
+    _price.text,
+    _unit.text,
+    _categoryId,
+    _byWeight,
+    for (final photo in _photos) identityHashCode(photo),
+    for (final group in _groups)
+      [
+        group.name.text,
+        group.many,
+        for (final option in group.options)
+          [option.name.text, option.price.text],
+      ],
+  ]);
+
+  late final String _opened;
+
+  List<Listenable> get _fields => [
+    _name,
+    _description,
+    _price,
+    _unit,
+    for (final group in _groups) ...[
+      group.name,
+      for (final option in group.options) ...[option.name, option.price],
+    ],
+  ];
+
   String t(String key) => AppLocalization.get(context, key);
 
   late final _examples = storeOptionExamplesFor(
@@ -191,6 +225,7 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
           )
           .firstOrNull;
     }
+    _opened = _written();
   }
 
   String _initialCategory() {
@@ -404,6 +439,14 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return LeaveGuard(
+      changed: () => _written() != _opened,
+      fields: _fields,
+      child: _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final item = _item;
     return Scaffold(
       appBar: AppBar(

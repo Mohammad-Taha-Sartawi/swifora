@@ -6,8 +6,10 @@ import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
 import '../services/report_service.dart';
 import '../services/insurance_service.dart';
+import '../services/jwt_token.dart';
 import '../services/location_catalog.dart';
 import '../services/store_cart.dart';
+import '../services/store_cart_storage.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_option_examples.dart';
 import '../services/store_order_service.dart';
@@ -961,6 +963,13 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   String? _menuCategory;
   final StoreCart _cart = StoreCart();
 
+  /// Whose cart it is, on this phone (StoreCartStorage).
+  late final String _userId = JwtToken.userId(widget.token);
+
+  /// The cart they left here before is back; from then on every change of
+  /// it is kept.
+  late final Future<void> _cartReady = _restoreCart();
+
   /// [ShopStoreScreen.openItemId] was opened (once), after the store's
   /// details were read (open now? an order of theirs still open here?).
   bool _openedAsked = false;
@@ -979,6 +988,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(_cartReady);
     final first = widget.mirrorFirst;
     if (first != null) {
       _store = first.store;
@@ -1010,6 +1020,18 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     super.dispose();
   }
 
+  Future<void> _restoreCart() async {
+    if (_mirror) return;
+    final saved = await StoreCartStorage.load(_userId, widget.store.id);
+    if (!mounted) return;
+    if (saved != null) _cart.restore(saved);
+    _cart.addListener(_keepCart);
+    if (saved == null && !_cart.isEmpty) _keepCart();
+  }
+
+  void _keepCart() =>
+      unawaited(StoreCartStorage.save(_userId, widget.store.id, _cart));
+
   /// The list being read now: one read at a time.
   Future<void>? _menuLoading;
 
@@ -1022,6 +1044,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     if (_mirror) return _refresh();
     try {
       final menu = await _catalog.menu(widget.token, widget.store.id);
+      await _cartReady;
       if (!mounted) return;
       setState(() {
         _menu = menu;
@@ -1029,13 +1052,19 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         final ids = menu.map((category) => category.id);
         if (!ids.contains(_menuCategory)) _menuCategory = ids.firstOrNull;
       });
-      final removed = _cart.refresh(menu.expand((category) => category.items));
-      if (removed > 0 && mounted) {
-        AppFeedback.info(
-          context,
+      final changes = _cart.refresh(menu.expand((category) => category.items));
+      final said = [
+        if (changes.removed > 0)
           AppLocalization.get(context, 'store_cart_items_gone'),
-        );
-      }
+        if (changes.repriced.isNotEmpty)
+          AppLocalization.get(context, 'store_cart_prices_moved').replaceAll(
+            '{names}',
+            changes.repriced.join(
+              AppLocalization.isArabic(context) ? '، ' : ', ',
+            ),
+          ),
+      ];
+      if (said.isNotEmpty) AppFeedback.info(context, said.join('\n'));
       _openAskedItem(menu);
     } on StoreRequestException catch (e) {
       if (mounted) setState(() => _menuError = e.message);
@@ -1358,7 +1387,12 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: _cart,
-        builder: (context, _) => _cart.isEmpty || !_canOrder || _gone != null
+        builder: (context, _) =>
+            _cart.isEmpty ||
+                !_canOrder ||
+                _gone != null ||
+                // A kept cart, and the store has no list any more.
+                (!_store.hasCatalog && _menu == null)
             ? const SizedBox.shrink()
             : _cartBar(context),
       ),

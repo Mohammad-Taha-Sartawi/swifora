@@ -9,6 +9,7 @@ import '../services/localization_service.dart';
 import '../services/order_request_id.dart';
 import '../services/saved_dropoff_places.dart';
 import '../services/store_cart.dart';
+import '../services/store_cart_storage.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/store_weight.dart';
@@ -310,6 +311,10 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
       // Sent: the cart is done.
       cart?.removeListener(_cartChanged);
       cart?.clear();
+      // Also when the store's page was closed meanwhile.
+      if (cart != null) {
+        unawaited(StoreCartStorage.forget(_userId, widget.store.id));
+      }
       if (point != null) {
         unawaited(SavedDropoffPlaces.remember(_userId, point, label: location));
       }
