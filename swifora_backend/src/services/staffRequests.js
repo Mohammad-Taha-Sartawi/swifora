@@ -130,7 +130,7 @@ class StaffRequestError extends Error {
 }
 
 const round2 = (value) => Math.round(Number(value) * 100) / 100;
-const money = (value) => `${round2(value)} شيكل`;
+const money = (value) => `${round2(value).toFixed(2)} ₪`;
 const validId = (value) => typeof value === 'string' && mongoose.isValidObjectId(value) && /^[a-f0-9]{24}$/i.test(value);
 const cleanText = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 

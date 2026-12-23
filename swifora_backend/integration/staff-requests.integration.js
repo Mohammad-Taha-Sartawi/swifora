@@ -209,7 +209,7 @@ test('a staff member resets a commission only after the owner approved that exac
   const asked = await staff.post('/admin/staff-requests', { kind: 'commissionReset', targetId: String(driver._id), reason: REASON }).expect(200);
   assert.equal(asked.body.success, true, asked.text);
   assert.equal(asked.body.existing, false);
-  assert.match(asked.body.request.summary, /سائق \d+ \(ID 77\d+\).*8 شيكل/);
+  assert.match(asked.body.request.summary, /سائق \d+ \(ID 77\d+\).*8\.00 ₪/);
   // The same request again is the same request.
   const again = await staff.post('/admin/staff-requests', { kind: 'commissionReset', targetId: String(driver._id), reason: REASON }).expect(200);
   assert.equal(again.body.existing, true);
@@ -304,7 +304,7 @@ test('undoing a payment, and changing what a driver owes, wait for the owner too
   // Undo.
   await staff.post(`/admin/commissions/undo/${paid.body.action.id}`).expect(403);
   const undoAsked = await staff.post('/admin/staff-requests', { kind: 'commissionUndo', actionId: paid.body.action.id, targetId: String(driver._id), reason: REASON }).expect(200);
-  assert.match(undoAsked.body.request.summary, /التراجع عن دفع 5 شيكل للسائق/);
+  assert.match(undoAsked.body.request.summary, /التراجع عن دفع 5\.00 ₪ للسائق/);
   await owner.post(`/admin/staff-requests/${undoAsked.body.request.id}/approve`).expect(200);
   const undone = await staff.post(`/admin/commissions/undo/${paid.body.action.id}`).expect(200);
   assert.equal(undone.body.success, true, undone.text);
@@ -319,7 +319,7 @@ test('undoing a payment, and changing what a driver owes, wait for the owner too
   assert.equal(refused.body.code, 'OWNER_APPROVAL_REQUIRED');
   assert.equal(await due(owner, driver), 5);
   const dueAsked = await staff.post('/admin/staff-requests', { kind: 'driverDueAdjust', targetId: String(driver._id), to: 2, reason: REASON }).expect(200);
-  assert.match(dueAsked.body.request.summary, /من 5 شيكل إلى 2 شيكل \(خصم 3 شيكل\)/);
+  assert.match(dueAsked.body.request.summary, /من 5\.00 ₪ إلى 2\.00 ₪ \(خصم 3\.00 ₪\)/);
   await owner.post(`/admin/staff-requests/${dueAsked.body.request.id}/approve`).expect(200);
   // Another amount than the approved one: refused.
   await staff.put(`/admin/drivers/${driver._id}/profile`, { ...profile, commissionDue: 1 }).expect(403);
@@ -362,7 +362,7 @@ test('a payment code, an insurance compensation and a refund wait for the owner'
   assert.equal((await User.findById(driver._id).lean()).insuranceDue || 0, 0, 'nothing changed');
 
   const asked = await staff.post('/admin/staff-requests', { kind: 'driverCode', targetId: String(driver._id), payKind: 'full', amount: 8, reason: REASON }).expect(200);
-  assert.match(asked.body.request.summary, /توليد رمز تأكيد دفع للسائق .*بـ8 شيكل \(سداد كامل\)/);
+  assert.match(asked.body.request.summary, /توليد رمز تأكيد دفع للسائق .*بـ8\.00 ₪ \(سداد كامل\)/);
   await owner.post(`/admin/staff-requests/${asked.body.request.id}/approve`).expect(200);
   // Another amount than the approved one: refused.
   assert.equal((await staff.post(`/admin/payment-confirmation/${driver._id}/code`, { kind: 'partial', amount: 3, graceDays: 3 }).expect(403)).body.code, 'OWNER_APPROVAL_REQUIRED');

@@ -91,7 +91,7 @@ function settingsInput(body) {
   if (typeof enabled !== 'boolean') return { error: 'حدد هل التأمين مفعّل.' };
   const fee = round2(body?.fee);
   if (!(fee > 0) || fee > MAX_FEE || cents(fee) % 50 !== 0) {
-    return { error: `مبلغ التأمين من 0.5 إلى ${MAX_FEE} شيكل، بأنصاف الشيكل.` };
+    return { error: `مبلغ التأمين من 0.5 إلى ${MAX_FEE} ₪، بأنصاف الشيكل.` };
   }
   return { value: { enabled, fee } };
 }

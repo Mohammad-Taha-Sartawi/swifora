@@ -39,7 +39,6 @@ import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/services/theme_service.dart';
-import 'package:swifora/widgets/governorate_scope_card.dart';
 import 'package:swifora/widgets/ui/app_tone.dart';
 
 import 'mock_api_server.dart';
@@ -139,6 +138,11 @@ void main() {
     );
   }
 
+  Future<void> openEarnings(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('nav_nav_earnings')));
+    await tester.pumpAndSettle();
+  }
+
   group('UX01-005 initial rendering', () {
     testWidgets('shows greeting, tiles with counts, and availability card', (
       tester,
@@ -165,16 +169,13 @@ void main() {
       expect(tester.takeException(), isNull);
       // Real providers stats were fetched through the mock adapter.
       expect(mockApi.statsRequests, 1);
-      // The user greeting and dashboard header are localized English text.
       expect(find.text('Ann Provider'), findsOneWidget);
-      // Compact availability row: it says the state itself (2026-12-08).
+      // One slim strip that says the state itself.
       expect(find.text('Available for orders'), findsOneWidget);
-      expect(find.text('On — new orders reach you'), findsOneWidget);
 
       // The loaded stats must survive the concurrent pending/offered loads.
       // Bloc 9 runs event handlers concurrently, and a stale pre-await state
       // snapshot previously overwrote the freshly loaded stats with zeros.
-      expect(find.text('You have 7 pending order(s)/offer(s)'), findsOneWidget);
       expect(find.text('4'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
 
@@ -184,7 +185,14 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SwitchListTile), findsNothing);
-      // «مواعيد دوامي» under it (2026-12-16).
+      // «مواعيد دوامي» is on the work settings page (2026-12-23).
+      expect(find.byKey(const Key('providerWorkHours')), findsNothing);
+      await tester.ensureVisible(
+        find.byKey(const Key('driverWorkSettingsRow')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('driverWorkSettingsRow')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('providerWorkHours')), findsOneWidget);
       expect(find.text('My working hours'), findsOneWidget);
     });
@@ -231,7 +239,7 @@ void main() {
           'pendingOrdersCount': 4,
           'offeredOrdersCount': 2,
           'ordersReportCount': 7,
-          'activeOrdersCount': 1,
+          'activeOrdersCount': 0,
           'isAvailable': false,
         };
 
@@ -240,17 +248,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Order reception is paused'), findsOneWidget);
-        expect(find.text('Paused — no new orders'), findsOneWidget);
+        expect(find.text('You are off'), findsOneWidget);
         expect(find.byType(SwitchListTile), findsNothing);
-        expect(
-          find.textContaining('4 order(s) are waiting for a price offer'),
-          findsOneWidget,
-        );
+        expect(find.text('Orders waiting for a price: 4'), findsOneWidget);
 
         // Only new-order work is faded and disabled.
         for (final key in const [
-          Key('pausedPendingWorkBanner'),
           Key('pausedPendingOrders'),
           Key('pausedOfferedOrders'),
         ]) {
@@ -285,20 +288,8 @@ void main() {
           find.byKey(const Key('statActiveOrders')).hitTestable(),
           findsOneWidget,
         );
-        await tester.ensureVisible(
-          find.byKey(const Key('followDeliveryButton')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('followDeliveryButton')).hitTestable(),
-          findsOneWidget,
-        );
-        await tester.ensureVisible(find.byKey(const Key('ordersReportRow')));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('ordersReportRow')).hitTestable(),
-          findsOneWidget,
-        );
+        // The orders report opens from the bottom navigation.
+        expect(find.text('Orders').hitTestable(), findsOneWidget);
 
         // Support (in the header) stays usable too.
         expect(find.byTooltip('Contact support'), findsOneWidget);
@@ -310,8 +301,17 @@ void main() {
         };
         await tester.pump(const Duration(seconds: 30));
         await tester.pumpAndSettle();
+        expect(find.text('Orders waiting for a price: 7'), findsOneWidget);
+
+        // A delivery under way keeps its button while the rest is paused.
+        mockApi.statsJson = <String, dynamic>{
+          ...mockApi.statsJson,
+          'activeOrdersCount': 1,
+        };
+        await tester.pump(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
         expect(
-          find.textContaining('7 order(s) are waiting for a price offer'),
+          find.byKey(const Key('followDeliveryButton')).hitTestable(),
           findsOneWidget,
         );
       },
@@ -358,13 +358,23 @@ void main() {
         // ...but everything needed to pay and get back to work is usable.
         for (final key in const [
           Key('followDeliveryButton'),
-          Key('payCommissionButton'),
           Key('commissionBillingPay'),
         ]) {
           await tester.ensureVisible(find.byKey(key));
           await tester.pumpAndSettle();
           expect(find.byKey(key).hitTestable(), findsOneWidget, reason: '$key');
         }
+        await openEarnings(tester);
+        for (final key in const [
+          Key('payCommissionButton'),
+          Key('driverInvoicesButton'),
+        ]) {
+          await tester.ensureVisible(find.byKey(key));
+          await tester.pumpAndSettle();
+          expect(find.byKey(key).hitTestable(), findsOneWidget, reason: '$key');
+        }
+        await tester.tap(find.byKey(const Key('nav_nav_home')));
+        await tester.pumpAndSettle();
 
         // Pay from the banner opens the payment screen.
         await tester.tap(find.byKey(const Key('commissionBillingPay')));
@@ -461,6 +471,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await openEarnings(tester);
         final payButton = find.byKey(const Key('payCommissionButton'));
         await tester.ensureVisible(payButton);
         await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -495,6 +506,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Pay now'), findsNothing);
+      await openEarnings(tester);
+      expect(find.byKey(const Key('driverCommissionCard')), findsOneWidget);
       expect(find.byKey(const Key('payCommissionButton')), findsNothing);
       expect(find.text('Pay now'), findsNothing);
     });
@@ -507,6 +521,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await openEarnings(tester);
       final row = find.byKey(const Key('earningsHistoryRow'));
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
@@ -600,9 +615,8 @@ void main() {
       final logicalHeight =
           tester.view.physicalSize.height / tester.view.devicePixelRatio;
 
-      // Scroll to the last card (work settings) so the bottom-most row is
-      // positioned in-viewport.
-      final lastTile = find.byType(GovernorateScopeCard).last;
+      // The last row of the home.
+      final lastTile = find.byKey(const Key('driverWorkSettingsRow'));
       expect(lastTile, findsOneWidget);
       await tester.ensureVisible(lastTile);
       await tester.pumpAndSettle(const Duration(milliseconds: 150));
@@ -693,7 +707,7 @@ void main() {
     });
   });
 
-  group('the waiting-work banner opens what is waiting, on the first tap', () {
+  group('what is waiting opens on the first tap', () {
     Map<String, dynamic> stats({
       int pending = 0,
       int offered = 0,
@@ -710,10 +724,10 @@ void main() {
       'isAvailable': true,
     };
 
-    Future<void> tapViewRequests(WidgetTester tester) async {
-      await tester.ensureVisible(find.byKey(const Key('viewRequestsButton')));
+    Future<void> tapKey(WidgetTester tester, String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('viewRequestsButton')));
+      await tester.tap(find.byKey(Key(key)));
       await tester.pumpAndSettle();
     }
 
@@ -741,7 +755,7 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
       await tester.pumpAndSettle();
 
-      await tapViewRequests(tester);
+      await tapKey(tester, 'statOfferedOrders');
       expect(find.byType(OfferedOrdersScreen), findsOneWidget);
       expect(find.text('Falafel'), findsOneWidget);
     });
@@ -755,12 +769,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tapViewRequests(tester);
+      await tapKey(tester, 'followDeliveryButton');
       expect(find.byType(ProviderActiveOrdersScreen), findsOneWidget);
     });
 
-    testWidgets('new orders come first, and open once', (tester) async {
-      mockApi.statsJson = stats(pending: 1, active: 1);
+    testWidgets('new orders: the big button opens them once', (tester) async {
+      mockApi.statsJson = stats(pending: 1);
       await tester.pumpWidget(
         screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
       );
@@ -779,7 +793,7 @@ void main() {
         },
       ];
 
-      await tapViewRequests(tester);
+      await tapKey(tester, 'viewRequestsButton');
       expect(find.byType(PendingOrdersScreen), findsOneWidget);
       expect(find.byType(ProviderActiveOrdersScreen), findsNothing);
     });

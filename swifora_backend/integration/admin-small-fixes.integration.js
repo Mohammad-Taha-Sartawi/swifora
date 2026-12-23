@@ -250,12 +250,12 @@ test('the staff log names a new driver and the driver of an undone payment', asy
   const paid = await owner.put(`/admin/commissions/pay/${driver._id}`).expect(200);
   assert.equal(paid.body.success, true, paid.text);
   const undone = await owner.post(`/admin/commissions/undo/${paid.body.action.id}`).expect(200);
-  assert.equal(undone.body.message, 'تم التراجع عن دفع 5 شيكل للسائق سائق المستحقات (66900)');
+  assert.equal(undone.body.message, 'تم التراجع عن دفع 5.00 ₪ للسائق سائق المستحقات (66900)');
 
   const all = await owner.put('/admin/commissions/reset-all').expect(200);
-  assert.match(all.body.message, /^صُفّرت عمولات 1 سائق \(5 شيكل\)/);
+  assert.match(all.body.message, /^صُفّرت عمولات 1 سائق \(5\.00 ₪\)/);
   const batch = await owner.post(`/admin/commissions/undo-batch/${all.body.batchId}`).expect(200);
-  assert.match(batch.body.message, /^تم التراجع عن تصفير الكل لـ 1 سائق \(5 شيكل\)/);
+  assert.match(batch.body.message, /^تم التراجع عن تصفير الكل لـ 1 سائق \(5\.00 ₪\)/);
 });
 
 test('saving a frozen driver\'s profile is not a status change', async () => {

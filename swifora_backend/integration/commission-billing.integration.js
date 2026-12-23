@@ -195,7 +195,7 @@ test('cycle end with commission due -> 3-day notice -> daily reminder -> freeze'
   assert.equal(new Date(state.graceEndsAt) - t1, 3 * DAY);
   const notices = await Notification.find({ userId: driver.id, type: 'commission_due' }).lean();
   assert.equal(notices.length, 1);
-  assert.match(notices[0].body, /4 شيكل/);
+  assert.match(notices[0].body, /4\.00 ₪/);
   assert.match(notices[0].body, /خلال 3 أيام/);
   assert.match(notices[0].body, /تجميد الخدمة/);
   assert.equal(notices[0].pinned, true);
@@ -543,7 +543,7 @@ test('undoing a "paid" freezes the driver again, with the old cycle, and tells t
   assert.equal(user.commissionBilling.availableAtFreeze, true);
   const notice = await Notification.findOne({ userId: driver.id, type: 'commission_frozen' })
     .sort({ createdAt: -1 }).lean();
-  assert.match(notice.body, /6 شيكل/);
+  assert.match(notice.body, /6\.00 ₪/);
 
   // And it is still frozen after the next sweep.
   await billing.runBillingSweep();
@@ -694,8 +694,8 @@ test('a partial payment unfreezes for the chosen days, then the freeze comes bac
   const invoice = await DriverInvoiceModel.findOne({ driverId: driver.id }).lean();
   assert.deepEqual([invoice.partial, invoice.paidAmount, invoice.remaining, invoice.totalDue], [true, 6, 4, 10]);
   const note = await Notification.findOne({ userId: driver.id, type: 'commission_confirmed' }).lean();
-  assert.match(note.body, /6 شيكل/);
-  assert.match(note.body, /المتبقي عليك 4 شيكل/);
+  assert.match(note.body, /6\.00 ₪/);
+  assert.match(note.body, /المتبقي عليك 4\.00 ₪/);
   const opened = await request(app).get(`/admin/payment-confirmation/${driver.id}`).expect(200);
   assert.equal(opened.body.driver.commissionDue, 4);
 

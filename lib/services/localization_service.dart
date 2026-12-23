@@ -843,15 +843,6 @@ class AppLocalization {
     'stat_new_requests': {'ar': 'طلبات جديدة', 'en': 'New requests'},
     'stat_my_offers': {'ar': 'عروضي', 'en': 'My offers'},
     'stat_active_delivery': {'ar': 'توصيل نشط', 'en': 'Active delivery'},
-    'awaiting_your_price': {
-      'ar': 'ينتظرون عرض السعر منك',
-      'en': 'Waiting for your price',
-    },
-    'view_requests': {'ar': 'عرض الطلبات', 'en': 'View requests'},
-    'active_delivery_title': {
-      'ar': 'لديك توصيل قيد التنفيذ',
-      'en': 'You have a delivery in progress',
-    },
     'active_delivery_body': {
       'ar': 'افتح الطلب لمتابعة التوصيل وتأكيد التسليم',
       'en': 'Open the order to continue and confirm delivery',
@@ -3308,10 +3299,6 @@ class AppLocalization {
       'ar': 'متوقف عن استقبال الطلبات',
       'en': 'Not taking orders',
     },
-    'active_delivery_route': {
-      'ar': 'من %from إلى %to',
-      'en': 'From %from to %to',
-    },
     'route_pickup_from': {'ar': 'الاستلام من', 'en': 'Pick up from'},
     'route_deliver_to': {'ar': 'التوصيل إلى', 'en': 'Deliver to'},
     'route_call_store': {'ar': 'اتصل', 'en': 'Call'},
@@ -3449,26 +3436,6 @@ class AppLocalization {
     'availability_updated': {
       'ar': 'تم تحديث حالة التوفر',
       'en': 'Availability updated',
-    },
-    'orders_paused_title': {
-      'ar': 'استقبال الطلبات متوقف',
-      'en': 'Order reception is paused',
-    },
-    'orders_paused_pending': {
-      'ar':
-          'يوجد %d طلب بانتظار عرض سعر. فعّل استقبال الطلبات لتتمكن من فتحها وتقديم عرض سعر.',
-      'en':
-          '%d order(s) are waiting for a price offer. Enable order reception to open them and submit an offer.',
-    },
-    'orders_paused_empty': {
-      'ar':
-          'لا توجد طلبات بانتظار عرض سعر حالياً. سيظهر العداد هنا فور وصول طلبات جديدة.',
-      'en':
-          'No orders are waiting for a price offer right now. The counter will update here when new orders arrive.',
-    },
-    'orders_paused_support_hint': {
-      'ar': 'التواصل مع الدعم متاح دائماً.',
-      'en': 'Contacting support remains available.',
     },
     'available_drivers_count': {
       'ar': 'السائقون المتاحون حالياً في منطقتك: %d',
@@ -4361,10 +4328,6 @@ class AppLocalization {
     'logout': {'ar': 'تسجيل الخروج', 'en': 'Log out'},
     'send': {'ar': 'إرسال', 'en': 'Send'},
     'my_orders_section': {'ar': 'طلباتي', 'en': 'My orders'},
-    'financial_summary_section': {
-      'ar': 'الأرباح والعمولة',
-      'en': 'Earnings & commission',
-    },
     'driver_orders_section': {'ar': 'الطلبات', 'en': 'Orders'},
     'work_settings_section': {'ar': 'إعدادات العمل', 'en': 'Work settings'},
     'support_contact_title': {
@@ -5748,6 +5711,184 @@ class AppLocalization {
     'offline_still': {
       'ar': 'لسا ما في إنترنت. تأكد من الشبكة وجرّب مرة ثانية.',
       'en': 'Still no internet. Check your connection and try again.',
+    },
+    // The driver's home, earnings and work settings (the owner, 2026-12-23).
+    'dues_title': {'ar': 'اللي عليك للمنصة', 'en': 'What you owe the platform'},
+    'dues_commission': {'ar': 'عمولة المنصة', 'en': 'Platform commission'},
+    'dues_orders': {'ar': 'عدد الطلبات: {n}', 'en': 'Orders: {n}'},
+    'dues_free': {'ar': 'مجاناً', 'en': 'Free'},
+    'dues_free_until': {
+      'ar': 'شهرك المجاني لغاية {date}',
+      'en': 'Your free month, until {date}',
+    },
+    'dues_vat': {'ar': 'ضريبة القيمة المضافة', 'en': 'VAT'},
+    'dues_vat_hint': {
+      'ar': '{vat}% على العمولة',
+      'en': '{vat}% on the commission',
+    },
+    'dues_subscription': {
+      'ar': 'الاشتراك الشهري',
+      'en': 'Monthly subscription',
+    },
+    'dues_insurance': {'ar': 'تأمين الطلبات', 'en': 'Order insurance'},
+    'dues_insurance_hint': {
+      'ar': 'قبضته من الزبائن للمنصة، مش من ربحك',
+      'en': 'Collected from customers for the platform, not from your earnings',
+    },
+    'dues_charged': {
+      'ar': 'مبلغ سجّله الفريق عليك لزبون',
+      'en': 'Charged by the team for a customer',
+    },
+    'dues_other': {'ar': 'باقي من قبل', 'en': 'Left from before'},
+    'dues_other_hint': {
+      'ar': 'من دفعة سابقة أو تعديل من الإدارة',
+      'en': 'From an earlier payment or a change by the team',
+    },
+    'dues_other_credit': {
+      'ar': 'رصيد إلك من قبل',
+      'en': 'Your credit from before',
+    },
+    'dues_compensation': {'ar': 'تعويض إلك', 'en': 'Compensation for you'},
+    'dues_compensation_hint': {
+      'ar': 'عن طلبات ما استلمها الزبون',
+      'en': 'For orders the customer did not take',
+    },
+    'dues_partial': {'ar': 'دفعات دفعتها', 'en': 'Parts you already paid'},
+    'dues_total': {'ar': 'المجموع', 'en': 'Total'},
+    'dues_credit': {
+      'ar': 'إلك رصيد {amount} ₪، بينخصم من مستحقاتك الجاية.',
+      'en': 'You have {amount} ₪ of credit, taken off your next dues.',
+    },
+    'dues_help': {'ar': 'كيف بينحسب؟', 'en': 'How is it calculated?'},
+    'dues_example': {
+      'ar': 'مثال: طلب سعّرته {price} ₪',
+      'en': 'Example: an order you priced at {price} ₪',
+    },
+    'dues_example_collect': {
+      'ar': 'بتقبض من الزبون',
+      'en': 'You collect from the customer',
+    },
+    'dues_example_insurance': {
+      'ar': 'تأمين الطلب، للمنصة',
+      'en': 'Order insurance, for the platform',
+    },
+    'dues_example_commission': {
+      'ar': 'العمولة، للمنصة',
+      'en': 'Commission, for the platform',
+    },
+    'dues_example_commission_vat': {
+      'ar': 'العمولة مع ضريبتها، للمنصة',
+      'en': 'Commission with its VAT, for the platform',
+    },
+    'dues_example_left': {'ar': 'بيضل إلك', 'en': 'You keep'},
+    'dues_help_subscription': {
+      'ar': 'بتدفع {amount} ₪ كل 30 يوم بدل العمولة على كل طلب.',
+      'en':
+          'You pay {amount} ₪ every 30 days instead of a commission on each order.',
+    },
+    'dues_help_insurance_q': {
+      'ar': 'شو هو التأمين؟',
+      'en': 'What is the insurance?',
+    },
+    'dues_help_insurance_a': {
+      'ar':
+          'مبلغ {fee} ₪ بينزاد على سعرك وبيدفعه الزبون. إنت بتقبضه منه وبتدفعه للمنصة، وما بينقص من سعرك.',
+      'en':
+          '{fee} ₪ added to your price and paid by the customer. You collect it and pay it to the platform; nothing is taken from your price.',
+    },
+    'dues_help_benefit_q': {
+      'ar': 'شو بستفيد منه؟',
+      'en': 'What do I gain from it?',
+    },
+    'dues_help_benefit_a': {
+      'ar':
+          'إذا الزبون ما استلم طلبه، بلّغ عنه من الطلب. الفريق بيراجع البلاغ وبيقرّر تعويضك، والتعويض بينخصم من اللي عليك.',
+      'en':
+          'If a customer does not take the order, report it from the order. The team reviews it and decides your compensation, taken off what you owe.',
+    },
+    'dues_help_free_q': {
+      'ar': 'وبالشهر المجاني؟',
+      'en': 'And in the free month?',
+    },
+    'dues_help_free_a': {
+      'ar': 'ما عليك عمولة لغاية {date}.',
+      'en': 'No commission until {date}.',
+    },
+    'dues_help_free_insurance': {
+      'ar': 'التأمين بيضل، لأنه مصاري الزبون مش عمولة عليك.',
+      'en':
+          'The insurance stays: it is the customer’s money, not a commission on you.',
+    },
+    'dues_help_agorot_q': {
+      'ar': 'ليش بيضل كسور؟',
+      'en': 'Why are there agorot left?',
+    },
+    'dues_help_agorot_a': {
+      'ar': 'بتدفع بالشيكل الصحيح، والأغورات بتضل مسجّلة للمرة الجاية.',
+      'en': 'You pay in whole shekels; the agorot stay recorded for next time.',
+    },
+    'driver_now_none_title': {
+      'ar': 'ما في طلبات جديدة',
+      'en': 'No new orders yet',
+    },
+    'driver_now_none_body': {
+      'ar': 'أول ما يوصل طلب بيرنّ التلفون، وبيبيّن هون.',
+      'en': 'Your phone rings as soon as one arrives, and it shows here.',
+    },
+    'driver_now_offers': {
+      'ar': 'عروضك اللي بتستنى رد الزبون: {n}',
+      'en': 'Your offers waiting for the customer: {n}',
+    },
+    'driver_now_new_title': {
+      'ar': 'طلبات بتستنى سعرك',
+      'en': 'orders waiting for your price',
+    },
+    // Beside the number 1, and in Arabic beside 11 and up.
+    'driver_now_new_title_one': {
+      'ar': 'طلب بيستنى سعرك',
+      'en': 'order waiting for your price',
+    },
+    'driver_now_new_last': {
+      'ar': 'آخر واحد إلى {area}',
+      'en': 'The latest one is to {area}',
+    },
+    'driver_now_active_title': {
+      'ar': 'معك توصيل هلّق',
+      'en': 'You have a delivery now',
+    },
+    'driver_now_active_count': {
+      'ar': 'عدد التوصيلات اللي معك: {n}',
+      'en': 'Deliveries with you: {n}',
+    },
+    'driver_now_off_title': {'ar': 'إنت متوقف', 'en': 'You are off'},
+    'driver_now_off_body': {
+      'ar': 'ما رح توصلك طلبات جديدة لحد ما تشغّل الاستقبال.',
+      'en': 'No new orders reach you until you start receiving again.',
+    },
+    'driver_now_off_waiting': {
+      'ar': 'في طلبات بتستنى سعر: {n}',
+      'en': 'Orders waiting for a price: {n}',
+    },
+    'driver_now_frozen_title': {
+      'ar': 'خدمتك متوقفة لحد ما تدفع',
+      'en': 'Your service is paused until you pay',
+    },
+    'driver_today_line': {
+      'ar': 'أرباحك اليوم: {amount} ₪ · الطلبات: {n}',
+      'en': 'Today: {amount} ₪ · orders: {n}',
+    },
+    'driver_action_start': {
+      'ar': 'ابدأ استقبال الطلبات',
+      'en': 'Start receiving orders',
+    },
+    'driver_action_view': {'ar': 'شوف الطلبات', 'en': 'See the orders'},
+    'driver_action_waiting': {
+      'ar': 'بنستنى طلب جديد…',
+      'en': 'Waiting for a new order…',
+    },
+    'work_settings_hint': {
+      'ar': 'مواعيد الدوام ونطاق المحافظة',
+      'en': 'Working hours and governorate range',
     },
     'pay_whole_shekels': {
       'ar': 'ادفع الآن {amount} ₪، والباقي {rest} ₪ يبقى للمرة القادمة.',

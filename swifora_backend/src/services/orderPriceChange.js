@@ -18,7 +18,7 @@ const ANSWER_MINUTES = 30;
 const MINUTE = 60 * 1000;
 const MAX_PRICE_NOTE = 200;
 
-const priceText = (value) => String(Math.round(Number(value) * 100) / 100);
+const priceText = (value) => (Math.round(Number(value) * 100) / 100).toFixed(2);
 
 /** The new price waiting for the customer's answer, or null. */
 function pendingOrderPriceChange(order, now = new Date()) {
@@ -113,7 +113,7 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
     orderId: order._id,
     type: 'offer_price_changed',
     title: `${name} عدّل عرضه`,
-    body: `السعر الجديد ${priceText(price)} شيكل بدل ${priceText(current.price)}.`,
+    body: `السعر الجديد ${priceText(price)} ₪ بدل ${priceText(current.price)} ₪.`,
   });
   return updated;
 }
@@ -139,7 +139,7 @@ async function requestOrderPriceChange({ io, providerId, orderId, price, note = 
   ).lean();
   if (!updated) return null;
 
-  const change = `من ${priceText(current.price)} إلى ${priceText(price)} شيكل${note ? ` (${note})` : ''}`;
+  const change = `من ${priceText(current.price)} إلى ${priceText(price)} ₪${note ? ` (${note})` : ''}`;
   if (io) io.to(`user:${updated.customerId}`).emit('order_status_changed', { orderId: updated._id, status: 'accepted' });
   await notify(io, {
     userId: updated.customerId,
@@ -209,13 +209,13 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPri
     orderId: updated._id,
     type: 'order_price_accepted',
     title: 'وافق الزبون على السعر الجديد',
-    body: `سعر التوصيل الآن ${priceText(updated.price)} شيكل.`,
+    body: `سعر التوصيل الآن ${priceText(updated.price)} ₪.`,
   } : {
     userId: updated.providerId,
     orderId: updated._id,
     type: 'order_price_refused',
     title: 'بقي سعر التوصيل كما هو',
-    body: `يبقى السعر ${priceText(updated.price)} شيكل كما قُبل.`,
+    body: `يبقى السعر ${priceText(updated.price)} ₪ كما قُبل.`,
   });
   return updated;
 }

@@ -1,4 +1,5 @@
 import '../services/money.dart';
+import 'driver_dues.dart';
 
 class ProviderStats {
   final double dailyEarnings;
@@ -8,6 +9,9 @@ class ProviderStats {
   final double dailyCommission;
   final double monthlyCommission;
   final double totalCommissionDue;
+
+  /// [totalCommissionDue] line by line; null from an older server.
+  final DriverDues? dues;
   final int pendingOrdersCount;
   final int offeredOrdersCount;
   final int ordersReportCount;
@@ -34,6 +38,7 @@ class ProviderStats {
     required this.dailyCommission,
     required this.monthlyCommission,
     this.totalCommissionDue = 0,
+    this.dues,
     required this.pendingOrdersCount,
     required this.offeredOrdersCount,
     this.ordersReportCount = 0,
@@ -57,6 +62,7 @@ class ProviderStats {
       dailyCommission: (json['dailyCommission'] ?? 0).toDouble(),
       monthlyCommission: (json['monthlyCommission'] ?? 0).toDouble(),
       totalCommissionDue: (json['totalCommissionDue'] ?? 0).toDouble(),
+      dues: DriverDues.fromJson(json['dues']),
       pendingOrdersCount: (json['pendingOrdersCount'] ?? 0).toInt(),
       offeredOrdersCount: (json['offeredOrdersCount'] ?? 0).toInt(),
       ordersReportCount: (json['ordersReportCount'] ?? 0).toInt(),

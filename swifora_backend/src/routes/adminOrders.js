@@ -544,7 +544,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       orderId: offer.orderId,
       type: 'offer_not_selected',
       title: 'رفض فريق Swifora عرض السعر',
-      body: `رفض فريق الدعم عرضك على هذا الطلب (${offer.price} شيكل). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
+      body: `رفض فريق الدعم عرضك على هذا الطلب (${Number(offer.price).toFixed(2)} ₪). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

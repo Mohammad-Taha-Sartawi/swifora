@@ -129,25 +129,13 @@ abstract final class AppTourSteps {
           'The order you are on now: pick-up, start the delivery, and at the end the customer\'s code.',
     ),
     AppTourStep(
-      target: Key('providerWorkHours'),
-      titleAr: 'مواعيد دوامي',
-      titleEn: 'My work hours',
-      bodyAr: 'حدّد أيامك وساعاتك، وتوفّرك بيشتغل ويطفى لحاله.',
-      bodyEn: 'Set your days and hours and your availability follows them.',
-    ),
-    AppTourStep(
-      target: Key('driverCommissionCard'),
-      titleAr: 'عمولة المنصة',
-      titleEn: 'Platform commission',
-      bodyAr: 'قديش عليك للمنصة، وكيف تدفع، وفواتيرك.',
-      bodyEn: 'What you owe the platform, how to pay, and your invoices.',
-    ),
-    AppTourStep(
-      target: Key('earningsHistoryRow'),
-      titleAr: 'سجل الأرباح',
-      titleEn: 'Earnings history',
-      bodyAr: 'طلباتك وأرباحك وعمولة المنصة لآخر 12 شهر.',
-      bodyEn: 'Your orders, earnings and commission for the last 12 months.',
+      target: Key('driverWorkSettingsRow'),
+      titleAr: 'إعدادات العمل',
+      titleEn: 'Work settings',
+      bodyAr:
+          'مواعيد دوامك عشان توفّرك يشتغل ويطفى لحاله، ومن وين بتستقبل طلبات.',
+      bodyEn:
+          'Your working hours, so your availability follows them, and where you receive orders from.',
     ),
     _support,
     AppTourStep(
@@ -161,8 +149,10 @@ abstract final class AppTourSteps {
       target: Key('nav_nav_earnings'),
       titleAr: 'الأرباح',
       titleEn: 'Earnings',
-      bodyAr: 'أرباحك بالتفصيل.',
-      bodyEn: 'Your earnings in detail.',
+      bodyAr:
+          'أرباحك، وقديش عليك للمنصة بالتفصيل وكيف تدفع، وفواتيرك وسجل آخر 12 شهر.',
+      bodyEn:
+          'Your earnings, what you owe the platform line by line and how to pay, your invoices and the last 12 months.',
     ),
     _account,
   ];

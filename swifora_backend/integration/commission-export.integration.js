@@ -227,8 +227,8 @@ test('one row per driver and per store with activity in the month, and the total
 
   const rows = csvRows(res.text);
   assert.deepEqual(rows[0], [
-    'النوع', 'الاسم', 'ID', 'الخطة', 'عدد الطلبات', 'العمولة قبل الضريبة (شيكل)',
-    'ضريبة القيمة المضافة (شيكل)', 'إجمالي العمولة (شيكل)', 'المدفوع (شيكل)', 'المتبقي (شيكل)',
+    'النوع', 'الاسم', 'ID', 'الخطة', 'عدد الطلبات', 'العمولة قبل الضريبة (₪)',
+    'ضريبة القيمة المضافة (₪)', 'إجمالي العمولة (₪)', 'المدفوع (₪)', 'المتبقي (₪)',
   ]);
   const body = rows.slice(1);
   assert.deepEqual(body, [

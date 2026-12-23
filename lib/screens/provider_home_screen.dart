@@ -1,9 +1,14 @@
 import 'dart:async';
+
 import '../services/new_order_sound.dart';
 import '../services/poll_gate.dart';
+
 import 'package:flutter/material.dart';
+
 import '../widgets/store_batch_parts.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../bloc/app/app_bloc.dart';
 import '../bloc/auth/auth_bloc.dart';
 import '../bloc/auth/auth_event.dart';
@@ -35,7 +40,6 @@ import '../widgets/new_order_ring_card.dart';
 import '../widgets/location_disclosure.dart';
 import '../widgets/ui/ad_banner_carousel.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
-import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -51,6 +55,7 @@ import '../services/ad_repository.dart';
 import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
+import 'driver_dues_help_screen.dart';
 import 'driver_invoices_screen.dart';
 import 'driver_work_hours_screen.dart';
 import 'earnings_history_screen.dart';
@@ -70,7 +75,12 @@ import 'feedback_screen.dart';
 import '../services/error_text.dart';
 import '../services/money.dart';
 import '../widgets/insurance_wallet_row.dart';
-import '../widgets/pay_now_text.dart';
+import '../widgets/driver_dues_card.dart';
+import '../widgets/driver_home_parts.dart';
+
+/// The driver's pages behind the bottom navigation: the home, «الأرباح» and
+/// «إعدادات العمل» (opened from the home).
+enum _DriverSection { home, earnings, workSettings }
 
 class ProviderHomeScreen extends StatefulWidget {
   final UserModel user;
@@ -134,7 +144,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   int _supportUnreadCount = 0;
   int _adRefreshTick = 0;
   late final ApiAdEvents _adEvents;
-  final GlobalKey _financeKey = GlobalKey();
+
+  /// The part of this screen on show; the live updates run under all.
+  _DriverSection _section = _DriverSection.home;
   late ChatService _supportChatService;
 
   Future<void> _loadSupportUnreadCount() async {
@@ -815,184 +827,212 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        bottomNavigationBar: SwiforaBottomNav(
-          items: [
-            const SwiforaNavItem(
-              icon: Icons.home_outlined,
-              selectedIcon: Icons.home_rounded,
-              labelKey: 'nav_home',
-            ),
-            SwiforaNavItem(
-              icon: Icons.assignment_outlined,
-              selectedIcon: Icons.assignment,
-              labelKey: 'nav_requests',
-              onTap: _openOrdersReport,
-            ),
-            SwiforaNavItem(
-              icon: Icons.account_balance_wallet_outlined,
-              selectedIcon: Icons.account_balance_wallet,
-              labelKey: 'nav_earnings',
-              onTap: _showEarnings,
-            ),
-            SwiforaNavItem(
-              icon: Icons.person_outline,
-              selectedIcon: Icons.person,
-              labelKey: 'nav_account',
-              onTap: _openAccountMenu,
-            ),
-          ],
-        ),
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              if (widget.user.demo)
-                Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    start: Responsive.paddingHorizontal(context),
-                    end: Responsive.paddingHorizontal(context),
-                    top: AppSpacing.sm,
-                  ),
-                  child: DemoSwitchBar(user: widget.user, token: widget.token),
-                ),
-              Padding(
-                padding: EdgeInsetsDirectional.only(
-                  start: Responsive.paddingHorizontal(context),
-                  end: Responsive.paddingHorizontal(context),
-                  top: AppSpacing.md,
-                  bottom: AppSpacing.sm,
-                ),
-                child: SwiforaHeader(
-                  actions: [
-                    SwiforaNotificationButton(token: widget.token),
-                    SwiforaHeaderAction(
-                      key: const Key('headerSupportButton'),
-                      icon: Icons.headset_mic_outlined,
-                      tooltip: AppLocalization.get(context, 'contact_support'),
-                      badgeCount: _supportUnreadCount,
-                      onPressed: _openSupport,
-                    ),
-                    SwiforaHeaderAction(
-                      key: const Key('headerReportButton'),
-                      icon: Icons.report_outlined,
-                      tooltip: AppLocalization.get(
-                        context,
-                        'store_report_title',
-                      ),
-                      onPressed: _openReportCustomer,
-                    ),
-                  ],
-                ),
+      // Back from the earnings or the work settings: the home first.
+      child: PopScope(
+        canPop: _section == _DriverSection.home,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _show(_DriverSection.home);
+        },
+        child: Scaffold(
+          bottomNavigationBar: SwiforaBottomNav(
+            selectedIndex: _section == _DriverSection.earnings ? 2 : 0,
+            items: [
+              SwiforaNavItem(
+                icon: Icons.home_outlined,
+                selectedIcon: Icons.home_rounded,
+                labelKey: 'nav_home',
+                onTap: () => _show(_DriverSection.home),
               ),
-              // Until the sign-up email's link is opened.
-              Padding(
-                padding: EdgeInsetsDirectional.symmetric(
-                  horizontal: Responsive.paddingHorizontal(context),
-                ),
-                child: EmailVerificationNotice(
-                  user: widget.user,
-                  token: widget.token,
-                ),
+              SwiforaNavItem(
+                icon: Icons.assignment_outlined,
+                selectedIcon: Icons.assignment,
+                labelKey: 'nav_requests',
+                onTap: _openOrdersReport,
               ),
-              // A new order rings (the owner, 2026-12-18).
-              Padding(
-                padding: EdgeInsetsDirectional.symmetric(
-                  horizontal: Responsive.paddingHorizontal(context),
-                ),
-                child: NewOrderRingCard(
-                  titleKey: 'new_order_ring_driver',
-                  onOpen: _openPendingOrders,
-                ),
+              SwiforaNavItem(
+                icon: Icons.account_balance_wallet_outlined,
+                selectedIcon: Icons.account_balance_wallet,
+                labelKey: 'nav_earnings',
+                onTap: () => _show(_DriverSection.earnings),
               ),
-              Expanded(
-                child: BlocListener<ProviderBloc, ProviderState>(
-                  listenWhen: (_, current) => current is ProviderStatsLoaded,
-                  listener: (context, state) {
-                    if (state is ProviderStatsLoaded) {
-                      // No new order left (taken by others, or the driver
-                      // stopped receiving): the sound stops ringing again.
-                      if (state.pendingOrders?.isEmpty == true ||
-                          !state.stats.isAvailable) {
-                        NewOrderSound.stopRepeating();
-                      }
-                      _scheduleUnblockRefresh(state.stats.blockedUntil);
-                      _maybeShowBillingNotice(state.stats);
-                      // On a delivery the location also goes out in the
-                      // background (directions in another app).
-                      DeliveryLocationSharing.instance.update(
-                        token: widget.token,
-                        onDelivery: state.stats.activeOrdersCount > 0,
-                        languageCode: AppLocalization.of(context),
-                      );
-                    }
-                  },
-                  child: BlocListener<ProviderBloc, ProviderState>(
-                    // Tell the driver once per failure streak that the figures on
-                    // screen are the last known values, not fresh ones.
-                    listenWhen: (previous, current) =>
-                        current is ProviderStatsLoaded &&
-                        current.refreshError != null &&
-                        (previous is! ProviderStatsLoaded ||
-                            previous.refreshError == null),
-                    listener: (context, state) {
-                      AppFeedback.error(
-                        context,
-                        AppLocalization.get(
-                          context,
-                          'dashboard_refresh_failed',
-                        ),
-                      );
-                    },
-                    child: BlocConsumer<ProviderBloc, ProviderState>(
-                      listenWhen: (previous, current) {
-                        if (current is ProviderStatsLoaded &&
-                            current.stats.isAvailable &&
-                            current.pendingOrders != null &&
-                            current.pendingOrders!.isNotEmpty) {
-                          final prev = previous is ProviderStatsLoaded
-                              ? previous.pendingOrders
-                              : null;
-                          return prev == null || prev.isEmpty;
-                        }
-                        return false;
-                      },
-                      listener: (context, state) {
-                        if (state is ProviderStatsLoaded &&
-                            state.stats.isAvailable &&
-                            state.pendingOrders != null &&
-                            state.pendingOrders!.isNotEmpty) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            _autoOpenPendingOrders();
-                          });
-                        }
-                      },
-                      builder: (context, state) {
-                        if (state is ProviderLoading) {
-                          return const AppLoadingState();
-                        }
-                        if (state is ProviderError) {
-                          return AppErrorState(
-                            message: AppLocalization.get(
-                              context,
-                              'dashboard_load_failed',
-                            ),
-                            retryLabel: AppLocalization.get(context, 'retry'),
-                            onRetry: () {
-                              _refreshDashboard();
-                            },
-                          );
-                        }
-                        if (state is ProviderStatsLoaded) {
-                          return _buildDashboard(context, state.stats);
-                        }
-                        return const SizedBox.shrink();
-                      },
-                    ),
-                  ),
-                ),
+              SwiforaNavItem(
+                icon: Icons.person_outline,
+                selectedIcon: Icons.person,
+                labelKey: 'nav_account',
+                onTap: _openAccountMenu,
               ),
             ],
+          ),
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                if (widget.user.demo)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: Responsive.paddingHorizontal(context),
+                      end: Responsive.paddingHorizontal(context),
+                      top: AppSpacing.sm,
+                    ),
+                    child: DemoSwitchBar(
+                      user: widget.user,
+                      token: widget.token,
+                    ),
+                  ),
+                if (_section == _DriverSection.home)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: Responsive.paddingHorizontal(context),
+                      end: Responsive.paddingHorizontal(context),
+                      top: AppSpacing.md,
+                      bottom: AppSpacing.sm,
+                    ),
+                    child: SwiforaHeader(
+                      actions: [
+                        SwiforaNotificationButton(token: widget.token),
+                        SwiforaHeaderAction(
+                          key: const Key('headerSupportButton'),
+                          icon: Icons.headset_mic_outlined,
+                          tooltip: AppLocalization.get(
+                            context,
+                            'contact_support',
+                          ),
+                          badgeCount: _supportUnreadCount,
+                          onPressed: _openSupport,
+                        ),
+                        SwiforaHeaderAction(
+                          key: const Key('headerReportButton'),
+                          icon: Icons.report_outlined,
+                          tooltip: AppLocalization.get(
+                            context,
+                            'store_report_title',
+                          ),
+                          onPressed: _openReportCustomer,
+                        ),
+                      ],
+                    ),
+                  ),
+                // Until the sign-up email's link is opened.
+                if (_section == _DriverSection.home)
+                  Padding(
+                    padding: EdgeInsetsDirectional.symmetric(
+                      horizontal: Responsive.paddingHorizontal(context),
+                    ),
+                    child: EmailVerificationNotice(
+                      user: widget.user,
+                      token: widget.token,
+                    ),
+                  ),
+                // A new order rings (the owner, 2026-12-18).
+                Padding(
+                  padding: EdgeInsetsDirectional.symmetric(
+                    horizontal: Responsive.paddingHorizontal(context),
+                  ),
+                  child: NewOrderRingCard(
+                    titleKey: 'new_order_ring_driver',
+                    onOpen: _openPendingOrders,
+                  ),
+                ),
+                Expanded(
+                  child: BlocListener<ProviderBloc, ProviderState>(
+                    listenWhen: (_, current) => current is ProviderStatsLoaded,
+                    listener: (context, state) {
+                      if (state is ProviderStatsLoaded) {
+                        // No new order left (taken by others, or the driver
+                        // stopped receiving): the sound stops ringing again.
+                        if (state.pendingOrders?.isEmpty == true ||
+                            !state.stats.isAvailable) {
+                          NewOrderSound.stopRepeating();
+                        }
+                        _scheduleUnblockRefresh(state.stats.blockedUntil);
+                        _maybeShowBillingNotice(state.stats);
+                        // On a delivery the location also goes out in the
+                        // background (directions in another app).
+                        DeliveryLocationSharing.instance.update(
+                          token: widget.token,
+                          onDelivery: state.stats.activeOrdersCount > 0,
+                          languageCode: AppLocalization.of(context),
+                        );
+                      }
+                    },
+                    child: BlocListener<ProviderBloc, ProviderState>(
+                      // Tell the driver once per failure streak that the figures on
+                      // screen are the last known values, not fresh ones.
+                      listenWhen: (previous, current) =>
+                          current is ProviderStatsLoaded &&
+                          current.refreshError != null &&
+                          (previous is! ProviderStatsLoaded ||
+                              previous.refreshError == null),
+                      listener: (context, state) {
+                        AppFeedback.error(
+                          context,
+                          AppLocalization.get(
+                            context,
+                            'dashboard_refresh_failed',
+                          ),
+                        );
+                      },
+                      child: BlocConsumer<ProviderBloc, ProviderState>(
+                        listenWhen: (previous, current) {
+                          if (current is ProviderStatsLoaded &&
+                              current.stats.isAvailable &&
+                              current.pendingOrders != null &&
+                              current.pendingOrders!.isNotEmpty) {
+                            final prev = previous is ProviderStatsLoaded
+                                ? previous.pendingOrders
+                                : null;
+                            return prev == null || prev.isEmpty;
+                          }
+                          return false;
+                        },
+                        listener: (context, state) {
+                          if (state is ProviderStatsLoaded &&
+                              state.stats.isAvailable &&
+                              state.pendingOrders != null &&
+                              state.pendingOrders!.isNotEmpty) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              _autoOpenPendingOrders();
+                            });
+                          }
+                        },
+                        builder: (context, state) {
+                          if (state is ProviderLoading) {
+                            return const AppLoadingState();
+                          }
+                          if (state is ProviderError) {
+                            return AppErrorState(
+                              message: AppLocalization.get(
+                                context,
+                                'dashboard_load_failed',
+                              ),
+                              retryLabel: AppLocalization.get(context, 'retry'),
+                              onRetry: () {
+                                _refreshDashboard();
+                              },
+                            );
+                          }
+                          if (state is ProviderStatsLoaded) {
+                            return switch (_section) {
+                              _DriverSection.home => _buildDashboard(
+                                context,
+                                state.stats,
+                              ),
+                              _DriverSection.earnings => _buildEarningsPage(
+                                context,
+                                state.stats,
+                              ),
+                              _DriverSection.workSettings =>
+                                _buildWorkSettingsPage(context),
+                            };
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1189,7 +1229,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       fullName: _user.fullName,
       accountVerified: _user.accountVerified,
       onProfile: _openProfile,
-      onAppTour: () => AppTour.show(context, steps: AppTourSteps.driver),
+      onAppTour: () {
+        // The tour lights the home's own buttons.
+        _show(_DriverSection.home);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) AppTour.show(context, steps: AppTourSteps.driver);
+        });
+      },
       onFeedback: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
@@ -1230,16 +1276,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
-  /// Bottom-nav "Earnings": scroll to the financial summary.
-  void _showEarnings() {
-    final target = _financeKey.currentContext;
-    if (target != null) {
-      Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
-    }
+  void _show(_DriverSection section) {
+    if (_section != section) setState(() => _section = section);
   }
 
   /// "سجل الأرباح": the last 12 months, each opening its days.
@@ -1309,18 +1347,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
-  /// The banner's "عرض الطلبات": the screen of what is waiting, in this
-  /// order: new orders, then this driver's offers, then their delivery.
-  void _openPendingWork(ProviderStats s) {
-    if (s.pendingOrdersCount > 0) {
-      _openPendingOrders();
-    } else if (s.offeredOrdersCount > 0) {
-      _openOfferedOrders();
-    } else {
-      _openActiveOrders();
-    }
-  }
-
   void _openActiveOrders() {
     Navigator.push(
       context,
@@ -1362,325 +1388,481 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
-  /// [cards] side by side with equal widths and a small gap between them.
-  /// The three counts in one strip, split by thin lines (approved
-  /// «واضح وكبير», 2026-12-15).
-  static Widget _buildStatsStrip(List<Widget> cells) => SwiforaCard(
-    padding: EdgeInsets.zero,
-    child: IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < cells.length; i++) ...[
-            if (i > 0) const VerticalDivider(width: 1, thickness: 1),
-            Expanded(child: cells[i]),
-          ],
-        ],
-      ),
-    ),
-  );
-
-  int _pendingWorkCount(ProviderStats s) =>
-      s.pendingOrdersCount + s.offeredOrdersCount + s.activeOrdersCount;
-
-  Widget _buildDashboard(BuildContext context, ProviderStats s) {
-    final theme = Theme.of(context);
-    final pendingWorkCount = _pendingWorkCount(s);
-    final refreshFailed = () {
-      final state = context.read<ProviderBloc>().state;
-      return state is ProviderStatsLoaded && state.refreshError != null;
-    }();
-
-    // SafeArea(false top) keeps the last action row clear of the system
-    // navigation/gesture inset on the bottom edge (UX01-006/007).
+  /// One of this screen's pages: centred, top down, pulled to refresh, clear
+  /// of the system inset; [action] stays under it while it scrolls.
+  Widget _page(
+    BuildContext context, {
+    required List<Widget> children,
+    Widget? action,
+  }) {
     return SafeArea(
       top: false,
-      // Centred across, at the top down: centred both ways, a page shorter
-      // than the screen sat mid-screen and jumped up as cards arrived.
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: Responsive.maxReadableContentWidth,
-          ),
-          child: RefreshIndicator(
-            onRefresh: _refreshDashboard,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: Responsive.pageInsets(context),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // A short greeting (approved «واضح وكبير», 2026-12-15).
-                  Text(
-                    AppLocalization.get(context, 'driver_greeting'),
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  NameWithBadge(
-                    key: const Key('driverHomeFullName'),
-                    name: _user.fullName,
-                    verified: _user.accountVerified,
-                    maxLines: 2,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
+      child: Column(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: Responsive.maxReadableContentWidth,
+                ),
+                child: RefreshIndicator(
+                  onRefresh: _refreshDashboard,
+                  child: SingleChildScrollView(
+                    key: PageStorageKey('driver_${_section.name}'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: Responsive.pageInsets(context),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
                     ),
                   ),
-                  Text(
-                    AppLocalization.get(context, 'driver_greeting_subtitle'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildAvailabilityCard(context, s),
-                  const SizedBox(height: AppSpacing.sm),
-                  // «مواعيد دوامي»: the availability on and off by itself.
-                  SwiforaActionRow(
-                    tapKey: const Key('providerWorkHours'),
-                    icon: Icons.schedule_outlined,
-                    tone: AppTone.primary,
-                    title: AppLocalization.get(context, 'work_hours_title'),
-                    subtitle: AppLocalization.get(
-                      context,
-                      'work_hours_row_hint',
-                    ),
-                    onTap: _openWorkHours,
-                  ),
-                  if (!s.isAvailable) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _buildOrdersPausedCard(context, s),
-                  ],
-                  // Advertisements: right after the main card and before
-                  // the orders (same place on the customer's home).
-                  AdBannerCarousel(
-                    token: widget.token,
-                    refreshTick: _adRefreshTick,
-                    events: _adEvents,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  // While reception is paused (by the driver or by a
-                  // commission freeze) only new-order work is faded and
-                  // disabled. The delivery under way, paying the
-                  // commission, invoices, earnings and settings stay usable.
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // A payment is due or the service is frozen:
-                      // always shown, whatever the commission-card
-                      // setting is.
-                      if (s.commissionBilling.asksToPay(
-                        s.totalCommissionDue,
-                      )) ...[
-                        CommissionBillingBanner(
-                          billing: s.commissionBilling,
-                          dueAmount: s.totalCommissionDue,
-                          onPay: () => _openCommissionPayment(s),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      if (pendingWorkCount > 0) ...[
-                        _pausedWhenUnavailable(
-                          s,
-                          key: const Key('pausedPendingWorkBanner'),
-                          child: _buildPendingWorkBanner(
-                            context,
-                            s,
-                            pendingWorkCount,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      SwiforaSectionTitle(
-                        title: AppLocalization.get(
-                          context,
-                          'driver_orders_section',
-                        ),
-                      ),
-                      if (refreshFailed)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            bottom: AppSpacing.sm,
-                          ),
-                          child: Text(
-                            AppLocalization.get(context, 'stale_figures_note'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error,
-                            ),
-                          ),
-                        ),
-                      // The three counts always, 0 included (the owner,
-                      // 2026-12-08): the driver sees at once what waits for
-                      // them, and each opens its list.
-                      _buildStatsStrip([
-                        _pausedWhenUnavailable(
-                          s,
-                          key: const Key('pausedPendingOrders'),
-                          child: _buildStatCard(
-                            context,
-                            key: const Key('statPendingOrders'),
-                            count: s.pendingOrdersCount,
-                            label: AppLocalization.get(
-                              context,
-                              'stat_new_requests',
-                            ),
-                            semanticTitle: AppLocalization.get(
-                              context,
-                              'pending_orders_btn',
-                            ),
-                            tone: AppTone.primary,
-                            loading: _loadingList == 'pending',
-                            onTap: _openPendingOrders,
-                          ),
-                        ),
-                        _pausedWhenUnavailable(
-                          s,
-                          key: const Key('pausedOfferedOrders'),
-                          child: _buildStatCard(
-                            context,
-                            key: const Key('statOfferedOrders'),
-                            count: s.offeredOrdersCount,
-                            label: AppLocalization.get(
-                              context,
-                              'stat_my_offers',
-                            ),
-                            semanticTitle: AppLocalization.get(
-                              context,
-                              'offered_orders_btn',
-                            ),
-                            tone: AppTone.warning,
-                            loading: _loadingList == 'offered',
-                            onTap: _openOfferedOrders,
-                          ),
-                        ),
-                        _buildStatCard(
-                          context,
-                          key: const Key('statActiveOrders'),
-                          count: s.activeOrdersCount,
-                          label: AppLocalization.get(
-                            context,
-                            'stat_active_delivery',
-                          ),
-                          semanticTitle: AppLocalization.get(
-                            context,
-                            'active_orders_btn',
-                          ),
-                          tone: AppTone.success,
-                          onTap: _openActiveOrders,
-                        ),
-                      ]),
-                      if (s.activeOrdersCount > 0) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        _buildActiveDeliveryCard(
-                          context,
-                          s.activeOrdersCount,
-                          batch: s.storeBatch,
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.md),
-                      SwiforaActionRow(
-                        tapKey: const Key('ordersReportRow'),
-                        icon: Icons.assignment_outlined,
-                        tone: AppTone.neutral,
-                        title: AppLocalization.get(
-                          context,
-                          'rejected_orders_btn',
-                        ),
-                        count: s.ordersReportCount,
-                        onTap: _openOrdersReport,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      KeyedSubtree(
-                        key: _financeKey,
-                        child: SwiforaSectionTitle(
-                          title: AppLocalization.get(
-                            context,
-                            'financial_summary_section',
-                          ),
-                        ),
-                      ),
-                      _buildEarnings(context, s),
-                      const SizedBox(height: AppSpacing.md),
-                      SwiforaActionRow(
-                        tapKey: const Key('earningsHistoryRow'),
-                        icon: Icons.calendar_month_outlined,
-                        tone: AppTone.success,
-                        title: AppLocalization.get(context, 'earnings_history'),
-                        subtitle: AppLocalization.get(
-                          context,
-                          'earnings_history_subtitle',
-                        ),
-                        onTap: _openEarningsHistory,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _buildCommissionCard(context, s),
-                      const SizedBox(height: AppSpacing.md),
-                      const SizedBox(height: AppSpacing.sm),
-                      SwiforaSectionTitle(
-                        title: AppLocalization.get(
-                          context,
-                          'work_settings_section',
-                        ),
-                      ),
-                      GovernorateScopeCard(
-                        key: ValueKey(
-                          '${_user.area}-${_user.governorate}-$_governorateLevel',
-                        ),
-                        token: widget.token,
-                        initialEnabled: _governorateLevel,
-                        isProvider: true,
-                        governorateName: _user.governorate.trim().isNotEmpty
-                            ? _user.governorate
-                            : _user.area,
-                        onChanged: (enabled) {
-                          setState(() => _governorateLevel = enabled);
-                          // The server joins the governorate socket room only
-                          // when the setting is enabled; reconnect to apply it.
-                          SocketService.instance.connect(
-                            token: widget.token,
-                            area: ApiConfig.detectedArea,
-                          );
-                          context.read<ProviderBloc>().add(
-                            LoadPendingOrders(token: widget.token),
-                          );
-                          context.read<ProviderBloc>().add(
-                            LoadProviderStats(token: widget.token),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      CrossGovernorateCard(
-                        token: widget.token,
-                        initialEnabled: _crossGovOptIn,
-                        governorateName: LocationCatalog.localize(
-                          context,
-                          _user.governorate.trim().isNotEmpty
-                              ? _user.governorate
-                              : _user.area,
-                        ),
-                        onChanged: (enabled) {
-                          setState(() => _crossGovOptIn = enabled);
-                          // Say where the driver is right away.
-                          if (enabled) {
-                            LocationService.syncToBackend(widget.token);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  // Last on the home (the owner, 2026-12-18).
-                  const SizedBox(height: AppSpacing.md),
-                  InsuranceWalletRow(token: widget.token, customer: false),
-                  const SizedBox(height: AppSpacing.xl),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          if (action != null)
+            Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: Responsive.paddingHorizontal(context),
+                vertical: AppSpacing.sm,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: Responsive.maxReadableContentWidth,
+                ),
+                child: SizedBox(width: double.infinity, child: action),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  /// One "quick overview" counter that opens its list.
+  /// The home (the look the owner approved 2026-12-23): on one screen, with
+  /// one big button at the bottom. The money and the work settings have their
+  /// own pages.
+  Widget _buildDashboard(BuildContext context, ProviderStats s) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    final refreshFailed = () {
+      final state = context.read<ProviderBloc>().state;
+      return state is ProviderStatsLoaded && state.refreshError != null;
+    }();
+    const gap = SizedBox(height: AppSpacing.md);
+
+    return _page(
+      context,
+      action: _buildMainAction(context, s),
+      children: [
+        NameWithBadge(
+          key: const Key('driverHomeFullName'),
+          name: _user.fullName,
+          verified: _user.accountVerified,
+          maxLines: 1,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        DriverAvailabilityStrip(
+          available: s.isAvailable,
+          updating: _updatingAvailability,
+          onChanged: _setAvailability,
+        ),
+        gap,
+        // A payment is due or the service is frozen: always first.
+        if (s.commissionBilling.asksToPay(s.totalCommissionDue)) ...[
+          CommissionBillingBanner(
+            billing: s.commissionBilling,
+            dueAmount: s.totalCommissionDue,
+            onPay: () => _openCommissionPayment(s),
+          ),
+          gap,
+        ],
+        _buildNowCard(context, s),
+        // Advertisements: right after the main card and before the orders
+        // (same place on the customer's home).
+        AdBannerCarousel(
+          token: widget.token,
+          refreshTick: _adRefreshTick,
+          events: _adEvents,
+        ),
+        gap,
+        if (refreshFailed)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
+            child: Text(
+              t('stale_figures_note'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        // The three counts always, 0 included (the owner, 2026-12-08): the
+        // driver sees at once what waits for them, and each opens its list.
+        // While reception is paused only new-order work is faded and
+        // disabled; the delivery under way stays usable.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _pausedWhenUnavailable(
+                  s,
+                  key: const Key('pausedPendingOrders'),
+                  child: DriverCountTile(
+                    tapKey: const Key('statPendingOrders'),
+                    count: s.pendingOrdersCount,
+                    label: t('stat_new_requests'),
+                    semanticTitle: t('pending_orders_btn'),
+                    tone: AppTone.warning,
+                    loading: _loadingList == 'pending',
+                    onTap: _openPendingOrders,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _pausedWhenUnavailable(
+                  s,
+                  key: const Key('pausedOfferedOrders'),
+                  child: DriverCountTile(
+                    tapKey: const Key('statOfferedOrders'),
+                    count: s.offeredOrdersCount,
+                    label: t('stat_my_offers'),
+                    semanticTitle: t('offered_orders_btn'),
+                    tone: AppTone.neutral,
+                    loading: _loadingList == 'offered',
+                    onTap: _openOfferedOrders,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: DriverCountTile(
+                  tapKey: const Key('statActiveOrders'),
+                  count: s.activeOrdersCount,
+                  label: t('stat_active_delivery'),
+                  semanticTitle: t('active_orders_btn'),
+                  tone: AppTone.primary,
+                  onTap: _openActiveOrders,
+                ),
+              ),
+            ],
+          ),
+        ),
+        gap,
+        SwiforaActionRow(
+          tapKey: const Key('driverWorkSettingsRow'),
+          icon: Icons.tune_rounded,
+          tone: AppTone.primary,
+          title: t('work_settings_section'),
+          subtitle: t('work_settings_hint'),
+          onTap: () => _show(_DriverSection.workSettings),
+        ),
+      ],
+    );
+  }
+
+  /// What is going on now, in the order that matters to the driver: the
+  /// delivery with them, being off, new orders, or nothing yet.
+  Widget _buildNowCard(BuildContext context, ProviderStats s) {
+    String t(String key) => AppLocalization.get(context, key);
+    final today = Text(
+      t('driver_today_line')
+          .replaceAll('{amount}', moneyNumber(s.dailyEarnings))
+          .replaceAll('{n}', '${s.dailyOrderCount}'),
+      key: const Key('driverTodayLine'),
+      style: const TextStyle(fontWeight: FontWeight.w800),
+    );
+
+    if (s.activeOrdersCount > 0) {
+      if (_activeOrderFor != s.activeOrdersCount) {
+        _activeOrderFor = s.activeOrdersCount;
+        unawaited(_loadActiveOrder());
+      }
+      final (from, to) = _activeRoute(context);
+      final batchNote = _storeBatchNote(context, s.storeBatch);
+      return DriverNowCard(
+        key: const Key('driverNowActive'),
+        tone: AppTone.primary,
+        title: t('driver_now_active_title'),
+        children: [
+          if (s.activeOrdersCount > 1)
+            Text(
+              t(
+                'driver_now_active_count',
+              ).replaceAll('{n}', '${s.activeOrdersCount}'),
+            ),
+          if (to.isEmpty) Text(t('active_delivery_body')),
+          if (to.isNotEmpty && from.isNotEmpty)
+            DriverPlaceLine(icon: Icons.storefront_outlined, text: from),
+          if (to.isNotEmpty)
+            DriverPlaceLine(
+              key: const Key('activeDeliveryRoute'),
+              icon: Icons.place_outlined,
+              text: to,
+            ),
+          ?batchNote,
+        ],
+      );
+    }
+    if (!s.isAvailable) {
+      final frozen = s.commissionBilling.isFrozen;
+      return DriverNowCard(
+        key: const Key('driverNowOff'),
+        title: t(frozen ? 'driver_now_frozen_title' : 'driver_now_off_title'),
+        children: [
+          if (!frozen) Text(t('driver_now_off_body')),
+          if (s.pendingOrdersCount > 0)
+            Text(
+              t(
+                'driver_now_off_waiting',
+              ).replaceAll('{n}', '${s.pendingOrdersCount}'),
+            ),
+          today,
+        ],
+      );
+    }
+    if (s.pendingOrdersCount > 0) {
+      final area = _latestPendingArea(context);
+      return DriverNowCard(
+        key: const Key('driverNowNew'),
+        tone: AppTone.warning,
+        count: s.pendingOrdersCount,
+        title: t(
+          s.pendingOrdersCount == 1 ||
+                  (s.pendingOrdersCount > 10 &&
+                      AppLocalization.of(context) == 'ar')
+              ? 'driver_now_new_title_one'
+              : 'driver_now_new_title',
+        ),
+        children: [
+          if (area.isNotEmpty)
+            Text(t('driver_now_new_last').replaceAll('{area}', area)),
+        ],
+      );
+    }
+    return DriverNowCard(
+      key: const Key('driverNowNone'),
+      title: t('driver_now_none_title'),
+      children: [
+        Text(
+          s.offeredOrdersCount > 0
+              ? t(
+                  'driver_now_offers',
+                ).replaceAll('{n}', '${s.offeredOrdersCount}')
+              : t('driver_now_none_body'),
+        ),
+        today,
+      ],
+    );
+  }
+
+  /// The area the newest waiting order goes to; '' until the list loads.
+  String _latestPendingArea(BuildContext context) {
+    final state = context.read<ProviderBloc>().state;
+    final orders = state is ProviderStatsLoaded ? state.pendingOrders : null;
+    if (orders == null || orders.isEmpty) return '';
+    String at(Map<String, dynamic> order) =>
+        order['createdAt']?.toString() ?? '';
+    final newest = orders.reduce((a, b) => at(b).compareTo(at(a)) > 0 ? b : a);
+    final area = (newest['area'] ?? '').toString().trim();
+    return area.isEmpty ? '' : LocationCatalog.localize(context, area);
+  }
+
+  /// The big button: the next thing to do.
+  Widget _buildMainAction(BuildContext context, ProviderStats s) {
+    String t(String key) => AppLocalization.get(context, key);
+    if (s.activeOrdersCount > 0) {
+      return DriverMainAction(
+        buttonKey: const Key('followDeliveryButton'),
+        icon: Icons.map_outlined,
+        label: t('follow_delivery'),
+        onPressed: _openActiveOrders,
+      );
+    }
+    if (s.commissionBilling.isFrozen) {
+      return DriverMainAction(
+        buttonKey: const Key('mainPayButton'),
+        icon: Icons.payments_outlined,
+        label: t('pay_now'),
+        onPressed: () => _openCommissionPayment(s),
+      );
+    }
+    if (!s.isAvailable) {
+      return DriverMainAction(
+        buttonKey: const Key('startReceivingButton'),
+        label: t('driver_action_start'),
+        busy: _updatingAvailability,
+        onPressed: () => _setAvailability(true),
+      );
+    }
+    if (s.pendingOrdersCount > 0) {
+      return DriverMainAction(
+        buttonKey: const Key('viewRequestsButton'),
+        icon: Icons.notifications_active_rounded,
+        tone: AppTone.warning,
+        label: t('driver_action_view'),
+        busy: _loadingList == 'pending',
+        onPressed: _openPendingOrders,
+      );
+    }
+    return DriverMainAction(
+      buttonKey: const Key('waitingForOrders'),
+      label: t('driver_action_waiting'),
+    );
+  }
+
+  Widget _pageTitle(BuildContext context, String key, {bool back = false}) {
+    final title = Semantics(
+      header: true,
+      child: Text(
+        AppLocalization.get(context, key),
+        style: Theme.of(
+          context,
+        ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.md),
+      child: back
+          ? Row(
+              children: [
+                BackButton(onPressed: () => _show(_DriverSection.home)),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(child: title),
+              ],
+            )
+          : title,
+    );
+  }
+
+  /// «الأرباح»: what came in, what is owed line by line, and their papers.
+  Widget _buildEarningsPage(BuildContext context, ProviderStats s) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    const gap = SizedBox(height: AppSpacing.md);
+    void open(Widget screen) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
+    return _page(
+      context,
+      children: [
+        _pageTitle(context, 'nav_earnings'),
+        _buildEarnings(context, s),
+        gap,
+        DriverDuesCard(
+          stats: s,
+          onPay: () => _openCommissionPayment(s),
+          onHelp: () => open(DriverDuesHelpScreen(dues: s.dues!)),
+        ),
+        gap,
+        SwiforaActionRow(
+          tapKey: const Key('driverInvoicesButton'),
+          icon: Icons.receipt_long_outlined,
+          tone: AppTone.primary,
+          title: t('my_invoices'),
+          onTap: () => open(DriverInvoicesScreen(token: widget.token)),
+        ),
+        gap,
+        SwiforaActionRow(
+          tapKey: const Key('earningsHistoryRow'),
+          icon: Icons.calendar_month_outlined,
+          tone: AppTone.primary,
+          title: t('earnings_history'),
+          subtitle: t('earnings_history_subtitle'),
+          onTap: _openEarningsHistory,
+        ),
+        gap,
+        InsuranceWalletRow(token: widget.token, customer: false),
+        gap,
+        Row(
+          children: [
+            Icon(
+              Icons.share_outlined,
+              size: AppSizes.iconSm,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                t('recommend_driver_share_hint'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// «إعدادات العمل»: the hours, and how far orders come from.
+  Widget _buildWorkSettingsPage(BuildContext context) {
+    const gap = SizedBox(height: AppSpacing.md);
+    return _page(
+      context,
+      children: [
+        _pageTitle(context, 'work_settings_section', back: true),
+        // «مواعيد دوامي»: the availability on and off by itself.
+        SwiforaActionRow(
+          tapKey: const Key('providerWorkHours'),
+          icon: Icons.schedule_outlined,
+          tone: AppTone.primary,
+          title: AppLocalization.get(context, 'work_hours_title'),
+          subtitle: AppLocalization.get(context, 'work_hours_row_hint'),
+          onTap: _openWorkHours,
+        ),
+        gap,
+        GovernorateScopeCard(
+          key: ValueKey(
+            '${_user.area}-${_user.governorate}-$_governorateLevel',
+          ),
+          token: widget.token,
+          initialEnabled: _governorateLevel,
+          isProvider: true,
+          governorateName: _user.governorate.trim().isNotEmpty
+              ? _user.governorate
+              : _user.area,
+          onChanged: (enabled) {
+            setState(() => _governorateLevel = enabled);
+            // The server joins the governorate socket room only when the
+            // setting is enabled; reconnect to apply it.
+            SocketService.instance.connect(
+              token: widget.token,
+              area: ApiConfig.detectedArea,
+            );
+            context.read<ProviderBloc>().add(
+              LoadPendingOrders(token: widget.token),
+            );
+            context.read<ProviderBloc>().add(
+              LoadProviderStats(token: widget.token),
+            );
+          },
+        ),
+        gap,
+        CrossGovernorateCard(
+          token: widget.token,
+          initialEnabled: _crossGovOptIn,
+          governorateName: LocationCatalog.localize(
+            context,
+            _user.governorate.trim().isNotEmpty
+                ? _user.governorate
+                : _user.area,
+          ),
+          onChanged: (enabled) {
+            setState(() => _crossGovOptIn = enabled);
+            // Say where the driver is right away.
+            if (enabled) LocationService.syncToBackend(widget.token);
+          },
+        ),
+      ],
+    );
+  }
+
   /// New-order work (new requests, sent offers) faded and disabled while
   /// reception is paused. Nothing else on the page is.
   Widget _pausedWhenUnavailable(
@@ -1699,67 +1881,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
-  Widget _buildStatCard(
-    BuildContext context, {
-    required Key key,
-    required int count,
-    required String label,
-    required String semanticTitle,
-    required AppTone tone,
-    required VoidCallback onTap,
-    bool loading = false,
-  }) {
-    final theme = Theme.of(context);
-    final style = appToneStyle(context, tone);
-    return Semantics(
-      button: true,
-      label: '$semanticTitle: $count',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        key: key,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // The number keeps its place while its list loads.
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Visibility.maintain(
-                    visible: !loading,
-                    child: Text(
-                      '$count',
-                      style: theme.textTheme.headlineLarge?.copyWith(
-                        color: style.solid,
-                      ),
-                    ),
-                  ),
-                  if (loading) const AppButtonLoadingIndicator(size: 24),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Shortcut to the delivery in progress (details live in the active
-  /// orders screen; the dashboard only knows the count).
   /// The orders of one store with this driver (up to 3, the owner
   /// 2026-12-20): room for more before pick-up, or the full count.
   Widget? _storeBatchNote(BuildContext context, StoreBatch? batch) {
@@ -1789,74 +1910,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
-  Widget _buildActiveDeliveryCard(
-    BuildContext context,
-    int activeCount, {
-    StoreBatch? batch,
-  }) {
-    final batchNote = _storeBatchNote(context, batch);
-    final theme = Theme.of(context);
-    if (_activeOrderFor != activeCount) {
-      _activeOrderFor = activeCount;
-      unawaited(_loadActiveOrder());
-    }
-    final route = _activeRouteText(context);
-    return SwiforaCard(
-      borderColor: appToneStyle(context, AppTone.success).border,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const SwiforaIconTile(
-                icon: Icons.local_shipping_outlined,
-                tone: AppTone.success,
-                size: 48,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppLocalization.get(context, 'active_delivery_title'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      route ??
-                          AppLocalization.get(context, 'active_delivery_body'),
-                      key: const Key('activeDeliveryRoute'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: route == null
-                          ? theme.textTheme.bodySmall
-                          : theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (batchNote != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            batchNote,
-          ],
-          const SizedBox(height: AppSpacing.md),
-          ElevatedButton.icon(
-            key: const Key('followDeliveryButton'),
-            onPressed: _openActiveOrders,
-            icon: const Icon(Icons.map_outlined),
-            label: Text(AppLocalization.get(context, 'follow_delivery')),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// The first delivery under way (started first, else accepted).
   Future<void> _loadActiveOrder() async {
     try {
@@ -1875,112 +1928,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     }
   }
 
-  /// "من nimer إلى بيت لحم" (a store order), or "التوصيل إلى: بيت لحم".
-  String? _activeRouteText(BuildContext context) {
+  /// Where the delivery under way is from (a store's order) and to.
+  (String, String) _activeRoute(BuildContext context) {
     final order = _activeOrder;
-    if (order == null) return null;
+    if (order == null) return ('', '');
     final to = [
       LocationCatalog.localize(context, (order['area'] ?? '').toString()),
       (order['location'] ?? '').toString().trim(),
     ].where((part) => part.trim().isNotEmpty).join(' · ');
-    if (to.isEmpty) return null;
     final store = order['store'];
     final from =
         (store is Map ? store['name'] : order['storeName'])
             ?.toString()
             .trim() ??
         '';
-    if (from.isEmpty) {
-      return '${AppLocalization.get(context, 'route_deliver_to')}: $to';
-    }
-    return AppLocalization.get(
-      context,
-      'active_delivery_route',
-    ).replaceAll('%from', from).replaceAll('%to', to);
-  }
-
-  Widget _buildOrdersPausedCard(BuildContext context, ProviderStats s) {
-    final theme = Theme.of(context);
-    final tone = appToneStyle(context, AppTone.warning);
-    final hasOrders = s.pendingOrdersCount > 0;
-    final message = hasOrders
-        ? AppLocalization.get(
-            context,
-            'orders_paused_pending',
-          ).replaceAll('%d', '${s.pendingOrdersCount}')
-        : AppLocalization.get(context, 'orders_paused_empty');
-
-    return Material(
-      color: tone.background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
-        side: BorderSide(color: tone.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.pause_circle_outline,
-              color: tone.foreground,
-              size: AppSizes.iconLg,
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppLocalization.get(context, 'orders_paused_title'),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: tone.foreground,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    message,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: tone.foreground,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    AppLocalization.get(context, 'orders_paused_support_hint'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: tone.foreground.withValues(alpha: 0.82),
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Container(
-              constraints: const BoxConstraints(minWidth: 42),
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: tone.solid,
-                borderRadius: BorderRadiusDirectional.circular(AppRadius.pill),
-              ),
-              child: Text(
-                '${s.pendingOrdersCount}',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: tone.onSolid,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return (from, to);
   }
 
   /// "الإبلاغ": about a customer or a store (audit 2026-12-10).
@@ -2012,172 +1974,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
     if (saved == null || !mounted) return;
     context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
-  }
-
-  Widget _buildAvailabilityCard(BuildContext context, ProviderStats s) {
-    final theme = Theme.of(context);
-    final tone = appToneStyle(
-      context,
-      s.isAvailable ? AppTone.success : AppTone.danger,
-    );
-    // Says the state itself (the owner, 2026-12-08): "متاح لاستقبال
-    // الطلبات" or "متوقف عن استقبال الطلبات", then what it means.
-    final title = AppLocalization.get(
-      context,
-      s.isAvailable ? 'availability_on_title' : 'availability_off_title',
-    );
-    final section = AppLocalization.get(context, 'availability_title');
-    final status = AppLocalization.get(
-      context,
-      s.isAvailable ? 'availability_on_short' : 'availability_off_short',
-    );
-
-    return Semantics(
-      button: true,
-      toggled: s.isAvailable,
-      enabled: !_updatingAvailability,
-      label: '$section. $title. $status',
-      excludeSemantics: true,
-      child: Material(
-        color: tone.background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
-          side: BorderSide(color: tone.solid, width: 2),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const Key('providerAvailabilityToggle'),
-          onTap: _updatingAvailability
-              ? null
-              : () => _setAvailability(!s.isAvailable),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: AppSpacing.lg,
-              end: AppSpacing.md,
-              top: AppSpacing.md,
-              bottom: AppSpacing.md,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  s.isAvailable
-                      ? Icons.check_circle_rounded
-                      : Icons.pause_circle_rounded,
-                  color: tone.solid,
-                  size: AppSizes.iconMd,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: tone.foreground,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        status,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: tone.foreground,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // Visual state only; the whole row is the tap target.
-                ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: Switch(
-                      activeTrackColor: tone.solid,
-                      activeThumbColor: tone.onSolid,
-                      value: s.isAvailable,
-                      onChanged: _updatingAvailability ? null : (_) {},
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPendingWorkBanner(
-    BuildContext context,
-    ProviderStats s,
-    int total,
-  ) {
-    final theme = Theme.of(context);
-    final tone = appToneStyle(context, AppTone.warning);
-
-    // The button under the text, full width: beside it the text wrapped
-    // onto three lines.
-    return SwiforaCard(
-      color: tone.background,
-      borderColor: tone.border,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: tone.solid.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                ),
-                child: Icon(
-                  Icons.notifications_active_outlined,
-                  color: tone.solid,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppLocalization.get(
-                        context,
-                        'pending_items_alert',
-                      ).replaceAll('%d', '$total'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: tone.foreground,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      AppLocalization.get(context, 'awaiting_your_price'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tone.foreground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FilledButton(
-            key: const Key('viewRequestsButton'),
-            style: FilledButton.styleFrom(
-              backgroundColor: tone.solid,
-              foregroundColor: tone.onSolid,
-            ),
-            onPressed: () => _openPendingWork(s),
-            child: Text(AppLocalization.get(context, 'view_requests')),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildEarnings(BuildContext context, ProviderStats s) {
@@ -2303,126 +2099,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
               const SizedBox(height: AppSpacing.xs),
               footer,
             ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCommissionCard(BuildContext context, ProviderStats s) {
-    final theme = Theme.of(context);
-    final tone = appToneStyle(context, AppTone.warning);
-
-    return Material(
-      key: const Key('driverCommissionCard'),
-      color: tone.background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
-        side: BorderSide(color: tone.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppLocalization.get(context, 'platform_commission'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: tone.foreground,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              moneyText(s.totalCommissionDue),
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: tone.foreground,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            PayNowLine(
-              owed: s.totalCommissionDue,
-              payable: s.commissionBilling.payable,
-              color: tone.foreground,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              AppLocalization.get(context, 'commission_due_note'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: tone.foreground.withValues(alpha: 0.84),
-              ),
-            ),
-            // Under one shekel waits for next time (the owner, 2026-12-23).
-            if (s.commissionBilling.payableOf(s.totalCommissionDue) >= 1 ||
-                s.commissionBilling.isFrozen) ...[
-              const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  key: const Key('payCommissionButton'),
-                  onPressed: () => _openCommissionPayment(s),
-                  icon: const Icon(Icons.payments_outlined, size: 20),
-                  label: Text(AppLocalization.get(context, 'pay_now')),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.md,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                key: const Key('driverInvoicesButton'),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => DriverInvoicesScreen(token: widget.token),
-                  ),
-                ),
-                icon: Icon(
-                  Icons.receipt_long_outlined,
-                  size: AppSizes.iconSm,
-                  color: tone.foreground,
-                ),
-                label: Text(
-                  AppLocalization.get(context, 'my_invoices'),
-                  style: TextStyle(
-                    color: tone.foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, AppSizes.minTouchTarget),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Divider(height: 1, color: tone.border),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.share_outlined,
-                  size: 16,
-                  color: tone.foreground.withValues(alpha: 0.8),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    AppLocalization.get(context, 'recommend_driver_share_hint'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: tone.foreground.withValues(alpha: 0.86),
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ],
         ),
       ),

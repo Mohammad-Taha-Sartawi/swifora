@@ -217,6 +217,11 @@ void main() {
       }
     }
 
+    Future<void> earnings(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('nav_nav_earnings')));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
     testWidgets('the driver\'s home asks for nothing under one shekel', (
       tester,
     ) async {
@@ -224,14 +229,15 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await home(tester, 0.84);
+      expect(find.byKey(const Key('commissionBillingBanner')), findsNothing);
+      expect(find.byKey(const Key('commissionBillingDialog')), findsNothing);
+      await earnings(tester);
       expect(find.text('0.84 ₪'), findsOneWidget);
       expect(
         find.text('أقل من شيكل واحد: لا شيء تدفعه الآن، ويبقى للمرة القادمة.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('payCommissionButton')), findsNothing);
-      expect(find.byKey(const Key('commissionBillingBanner')), findsNothing);
-      expect(find.byKey(const Key('commissionBillingDialog')), findsNothing);
     });
 
     testWidgets('one shekel or more: the button, and what waits', (
@@ -241,6 +247,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await home(tester, 48.84);
+      final dialog = find.byKey(const Key('commissionBillingDialog'));
+      expect(dialog, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.byType(TextButton)),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await earnings(tester);
       final card = find.byKey(const Key('driverCommissionCard'));
       expect(
         find.descendant(
@@ -252,7 +265,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('payCommissionButton')), findsOneWidget);
-      expect(find.byKey(const Key('commissionBillingDialog')), findsOneWidget);
     });
 
     testWidgets('an offer of 12.5 reads 12.50, not 13', (tester) async {

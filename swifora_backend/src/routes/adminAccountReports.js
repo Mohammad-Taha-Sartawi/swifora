@@ -119,7 +119,7 @@ router.get('/:kind/:id/export.csv', async (req, res) => {
     const format = timeFormatOf(req);
     const other = statement.perspective === 'driver' ? 'الزبون' : 'السائق';
     const rows = [
-      ['التاريخ', 'الوقت', 'الحركة', 'رقم الطلب', other, 'المبلغ (شيكل)', 'العمولة (شيكل)', 'بواسطة', 'تفاصيل'],
+      ['التاريخ', 'الوقت', 'الحركة', 'رقم الطلب', other, 'المبلغ (₪)', 'العمولة (₪)', 'بواسطة', 'تفاصيل'],
       ...statement.entries.map((entry) => [
         time.formatDate(entry.at),
         time.formatTime(entry.at, format),

@@ -29,21 +29,10 @@ void main() {
     expect(source, contains("statuses: const {'pending', 'offered'}"));
   });
 
-  test('provider home shows the pending work alert', () {
-    final source = File('lib/screens/provider_home_screen.dart').readAsStringSync();
-
-    expect(source, contains("'pending_items_alert'"));
-
-    expect(
-      source,
-      contains(
-        's.pendingOrdersCount + s.offeredOrdersCount + s.activeOrdersCount',
-      ),
-    );
-  });
-
   test('pending alert text is localized in both languages', () {
-    final source = File('lib/services/localization_service.dart').readAsStringSync();
+    final source = File(
+      'lib/services/localization_service.dart',
+    ).readAsStringSync();
 
     expect(source, contains("'pending_items_alert'"));
 

@@ -890,7 +890,7 @@ router.put('/:id/price-change', auth, requireRole('provider'), priceChangeLimite
     const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
     if (price === null) {
       return res.status(400).json({
-        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} ₪.`,
         code: 'INVALID_OFFER_INPUT',
       });
     }

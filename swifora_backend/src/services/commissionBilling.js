@@ -311,14 +311,14 @@ function paymentRequest({ kind, amount, graceDays }, due, stage) {
     return bad('اكتب المبلغ بالشيكل، حتى منزلتين بعد الفاصلة.');
   }
   if (cents(value) > cents(due)) {
-    return bad(`المبلغ أكبر من المستحق على السائق (${due.toFixed(2)} شيكل).`, 409);
+    return bad(`المبلغ أكبر من المستحق على السائق (${due.toFixed(2)} ₪).`, 409);
   }
   if (kind === 'full') {
     // All that is due, or its whole shekels: the code is for the whole
     // shekels, and the agorot stay owed for next time.
     const payable = payableOf(due);
     if (cents(value) !== cents(due) && cents(value) !== cents(payable)) {
-      return bad(`تغيّر المستحق على السائق وأصبح ${due.toFixed(2)} شيكل. أعد فتح نافذة تأكيد الدفع وتأكد.`, 409);
+      return bad(`تغيّر المستحق على السائق وأصبح ${due.toFixed(2)} ₪. أعد فتح نافذة تأكيد الدفع وتأكد.`, 409);
     }
     if (payable === 0) {
       return bad(`المستحق على السائق أقل من شيكل (${due.toFixed(2)} ₪)، فبيضل عليه للمرة الجاية.`, 409);
@@ -851,14 +851,14 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   ]);
 
   const rest = remaining > 0
-    ? ` المتبقي عليك ${round2(remaining)} شيكل${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
+    ? ` المتبقي عليك ${round2(remaining).toFixed(2)} ₪${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
     : '';
   await createUserNotification({
     io,
     userId: driver._id,
     type: 'commission_confirmed',
     title: 'تم تأكيد دفعة من المستحقات',
-    body: `تم تأكيد دفع ${round2(paid)} شيكل من عمولة المنصة${unfrozen ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
+    body: `تم تأكيد دفع ${round2(paid).toFixed(2)} ₪ من عمولة المنصة${unfrozen ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
     push: false,
   }).catch(() => {});
 
@@ -896,7 +896,7 @@ function dueNotice(amount, graceEndsAt) {
   return {
     type: 'commission_due',
     title: 'عمولة المنصة مستحقة',
-    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount)} شيكل) خلال ${GRACE_DAYS} أيام، قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
+    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪) خلال ${GRACE_DAYS} أيام، قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
   };
 }
 
@@ -904,7 +904,7 @@ function frozenNotice(amount) {
   return {
     type: 'commission_frozen',
     title: 'تم تجميد الحساب',
-    body: `تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة (${round2(amount)} شيكل). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع من شاشة «ادفع الآن».`,
+    body: `تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع من شاشة «ادفع الآن».`,
   };
 }
 

@@ -69,7 +69,7 @@ void main() {
     await expectLastAndOpens(tester, customer: true);
   });
 
-  testWidgets("last on the driver's home", (tester) async {
+  testWidgets("last on the driver's earnings", (tester) async {
     tallPhone(tester);
     await tester.pumpWidget(
       harness.app(
@@ -78,6 +78,8 @@ void main() {
         locale: const Locale('ar'),
       ),
     );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('nav_nav_earnings')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('اللي جمعته للمنصة واللي رجعلك'), findsOneWidget);
     await expectLastAndOpens(tester, customer: false);
