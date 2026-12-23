@@ -7,6 +7,7 @@ const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { splitCommission } = require('../services/commissionLedger');
+const { payableOf } = require('../services/wholeShekels');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
 const {
   billingState,
@@ -43,6 +44,8 @@ async function driverDetails(driver, now = new Date()) {
     isAvailable: driver.isAvailable !== false,
     accountVerified: driver.accountVerified === true,
     commissionDue: unpaid,
+    // What «سداد كامل» is now: whole shekels, the agorot stay owed.
+    payable: payableOf(unpaid),
     commissionPaidAt: driver.commissionPaidAt || null,
     billing: billingState(driver, now),
     activeCode: await activeCodeSummary(driver._id, now),

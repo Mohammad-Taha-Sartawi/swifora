@@ -309,6 +309,9 @@ function invoiceView(invoice, { names = false } = {}) {
     subscription: round2(invoice.subscription),
     adjustment: invoice.adjustment,
     insurance: round2(invoice.insurance),
+    // «دفعات سابقة»: paid in part before this payment, already taken off
+    // [totalDue] (commission + subscription + adjustment + insurance less it).
+    partialPaid: round2(invoice.partialPaid),
     totalDue: invoice.totalDue,
     net: invoice.net,
     paidAmount: invoice.paidAmount,

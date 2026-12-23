@@ -225,7 +225,7 @@ test('the plan changes only with nothing owed; the subscription is charged when 
   assert.equal((await driver.as(request(app).put('/api/provider/commission-plan')).send({ plan: 'gold' })).status, 400);
 
   // Paid from the dashboard: the invoice shows the VAT.
-  await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  await request(app).put(`/admin/commissions/pay/${driver.id}`).send({ amount: 1.16 }).expect(200);
   const invoice = await DriverInvoice.findOne({ driverId: driver.id }).lean();
   assert.equal(invoice.vat, 0.16);
   assert.equal(invoice.vatPercent, 16);

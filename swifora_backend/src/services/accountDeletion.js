@@ -32,6 +32,8 @@ const DeletedAccount = require('../models/DeletedAccount');
 const { archiveAccount } = require('./deletedAccounts');
 const { reopenIfNoLiveOffer } = require('./orderLifecycle');
 const { storeDeletionBlock } = require('./storeDeletion');
+const { customerDebt } = require('./insurance');
+const { isWorthAsking } = require('./wholeShekels');
 
 const IN_PROGRESS_STATUSES = ['accepted', 'fulfilling'];
 const OPEN_ORDER_STATUSES = ['pending', 'offered'];
@@ -105,6 +107,16 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
     ]);
     if (storeOrders > 0) {
       throw new AccountDeletionBlockedError(storeOrdersBlockMessage(storeOrders, pickups), storeOrders);
+    }
+    // An insurance debt would vanish with the account, and the driver or
+    // store it is for would never be paid (the owner, 2026-12-23).
+    const debt = await customerDebt(user._id);
+    if (isWorthAsking(debt)) {
+      throw new AccountDeletionBlockedError(
+        `لا يمكن حذف الحساب لأن على الزبون دين تأمين ${debt.toFixed(2)} ₪. خليه يدفعه مع طلب، أو اشطبه من صفحة التأمين، أو ارفض الطلب وابعتله السبب.`,
+        0,
+        'CUSTOMER_OWES_INSURANCE',
+      );
     }
   }
 

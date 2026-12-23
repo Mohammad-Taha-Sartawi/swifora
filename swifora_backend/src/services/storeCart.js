@@ -12,8 +12,9 @@ const StoreOrder = require('../models/StoreOrder');
 const Store = require('../models/Store');
 const { storeText } = require('./storeFields');
 const { priceNow } = require('./storeDealPrice');
-const { bookStoreCommission } = require('./storeBilling');
-const { bookStoreInsurance, currentFee } = require('./insurance');
+const { bookAgreedOrder } = require('./storeBilling');
+const { SOLD_STORE_ORDER, STORE_ORDER_NOT_COMPLETED } = require('./storeOrderSales');
+const { currentFee } = require('./insurance');
 const storeOrders = require('./storeOrders');
 
 const MAX_LINES = 50;
@@ -226,16 +227,13 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
         pricedAt: now,
         confirmedAt: now,
         prepMinutes,
-        ...(straight ? { agreedAt: now } : {}),
+        ...(straight ? { agreedAt: now, moneyPending: true } : {}),
       },
     },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
-  if (straight) {
-    await bookStoreCommission(updated);
-    await bookStoreInsurance(updated);
-  }
+  if (straight) await bookAgreedOrder(updated);
   const store = await Store.findById(updated.storeId).select('name').lean();
   const storeName = store?.name || 'المتجر';
   const price = storeOrders.priceText(goodsPrice);
@@ -331,15 +329,14 @@ async function editCartOrder({ io, storeUserId = null, customerId = null, storeO
 
 /**
  * This month (Palestine time) for the store's home: orders customers agreed
- * to and their goods, without those cancelled or brought back, and its five
- * items ordered most (by quantity, from its list's orders).
+ * to and their goods, without those cancelled (also by the customer once
+ * with a driver), left with no driver or brought back, and its five items ordered most (by quantity, from its list's orders).
  */
 async function monthFigures(storeUserId, period) {
   const match = {
     storeUserId,
     agreedAt: { $gte: period.from, $lt: period.to },
-    status: { $ne: 'cancelled' },
-    returnedAt: null,
+    ...SOLD_STORE_ORDER,
   };
   const [totals, top] = await Promise.all([
     StoreOrder.aggregate([
@@ -365,7 +362,8 @@ async function monthFigures(storeUserId, period) {
  * «مبيعاتي» (the owner, 2026-12-18): for [period] ({ from, to }), what
  * [monthFigures] says (orders agreed, sales: the goods prices agreed,
  * without delivery or insurance, its top items) and the orders that did
- * not go through: refused, cancelled, expired or brought back.
+ * not go through: refused, cancelled (before or while delivered), expired
+ * or brought back.
  */
 async function salesFigures(storeUserId, period) {
   const [figures, missed] = await Promise.all([
@@ -373,7 +371,7 @@ async function salesFigures(storeUserId, period) {
     StoreOrder.countDocuments({
       storeUserId,
       createdAt: { $gte: period.from, $lt: period.to },
-      $or: [{ status: { $in: ['refused', 'cancelled', 'expired'] } }, { returnedAt: { $ne: null } }],
+      ...STORE_ORDER_NOT_COMPLETED,
     }),
   ]);
   return {

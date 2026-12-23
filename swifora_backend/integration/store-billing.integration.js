@@ -555,8 +555,8 @@ test('plans: the sign-up plan is applied on approval; per order adds VAT; the su
   assert.equal(refused.body.code, 'COMMISSION_DUE');
   assert.equal(refused.body.amount, 1.16);
 
-  // Paid in the dashboard: the invoice shows the VAT.
-  const paid = await owner.post(`/admin/stores/${store._id}/billing/payments`, {}).expect(200);
+  // Paid in the dashboard (to the agora, as typed): the invoice shows the VAT.
+  const paid = await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'partial', amount: 1.16 }).expect(200);
   const invoice = await StoreInvoice.findOne({ storeId: store._id }).lean();
   assert.equal(invoice.vatTotal, 0.16);
   assert.equal(invoice.vatPercent, 16);

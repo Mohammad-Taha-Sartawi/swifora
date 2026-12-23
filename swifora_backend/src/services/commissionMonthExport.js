@@ -65,6 +65,7 @@ const DriverSubscriptionCharge = require('../models/DriverSubscriptionCharge');
 const { bookedInPeriodPipeline, reportTimeZone, zonedMidnight } = require('./commissionReport');
 const { commissionCutoff, commissionDueAt } = require('./commissionLedger');
 const { money } = require('./displayTime');
+const { SOLD_STORE_ORDER } = require('./storeOrderSales');
 
 // Any month from the first one the platform could have up to this one
 // (the dashboard's picker offers this month and the 23 before it).
@@ -259,12 +260,7 @@ function soldStoreOrdersPipeline(period) {
     {
       $match: {
         agreedAt: { $gte: period.from, $lt: period.to },
-        status: { $nin: ['cancelled', 'refused', 'expired'] },
-        deliveryCancelledAt: null,
-        returnedAt: null,
-        // Goods the store would not take back stayed sold (its commission
-        // stays too: services/storeReturns.js).
-        $or: [{ deliveryClosedAt: null }, { deliveredAt: { $ne: null } }, { returnRefusedAt: { $ne: null } }],
+        ...SOLD_STORE_ORDER,
       },
     },
     { $group: { _id: '$storeId', orders: { $sum: 1 } } },

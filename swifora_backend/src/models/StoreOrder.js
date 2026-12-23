@@ -110,6 +110,9 @@ const storeOrderSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
   pricedAt: { type: Date, default: null },
   agreedAt: { type: Date, default: null },
+  // Agreed, its commission and insurance not booked yet: removed once they
+  // are (services/storeBilling.js bookAgreedOrder, storeMoneyRepair.js).
+  moneyPending: { type: Boolean, default: undefined },
   readyAt: { type: Date, default: null },
   refusedAt: { type: Date, default: null },
   cancelledAt: { type: Date, default: null },
@@ -183,6 +186,7 @@ storeOrderSchema.index({ status: 1, pricedAt: 1 });
 // The sweep that tells everyone when no driver offered in time.
 storeOrderSchema.index({ status: 1, noDriverAlertAt: 1, readyAt: 1 });
 storeOrderSchema.index({ orderId: 1 });
+storeOrderSchema.index({ moneyPending: 1 }, { partialFilterExpression: { moneyPending: true } });
 // The pickup sweep (services/storePickupFlow.js, runPickupSweep): the open
 // pickups by readyAt, and the ones closed as not sold in the last 48 hours.
 storeOrderSchema.index(

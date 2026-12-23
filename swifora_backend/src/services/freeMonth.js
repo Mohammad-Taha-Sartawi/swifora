@@ -76,10 +76,40 @@ function freeMonthView(startedAt, freeUntil, now = new Date()) {
   };
 }
 
-/** The new end after extending by [days]: from today if it had ended. */
-function extendedFreeUntil(freeUntil, days, now = new Date()) {
-  const base = freeUntil && new Date(freeUntil) > now ? new Date(freeUntil) : now;
+/**
+ * The new end after extending by [days]: from today if it had ended, and
+ * from the end of a subscription month already charged ([chargedUntil]):
+ * the free days come after it, not on top of it (the owner, 2026-12-23).
+ */
+function extendedFreeUntil(freeUntil, days, now = new Date(), chargedUntil = null) {
+  const base = [freeUntil, chargedUntil].reduce(
+    (latest, date) => (date && new Date(date) > latest ? new Date(date) : latest),
+    new Date(now),
+  );
   return addDays(base, days);
+}
+
+/**
+ * The end of the subscription month each of [rows] is in and was charged
+ * for, by account id; none for an account on another plan. [kind]: 'stores'
+ * (rows with billing.plan) or 'drivers' (rows with commissionPlan).
+ */
+async function chargedUntilOf(kind, rows, now = new Date()) {
+  const running = { amount: { $gt: 0 }, periodFrom: { $lte: now }, periodTo: { $gt: now } };
+  const onIt = (plan) => rows.filter((row) => plan(row) === 'subscription').map((row) => row._id);
+  let charges;
+  if (kind === 'stores') {
+    const storeIds = onIt((row) => row.billing?.plan);
+    charges = storeIds.length === 0 ? [] : (await require('../models/StoreBillingEntry')
+      .find({ storeId: { $in: storeIds }, kind: 'subscription', voidedAt: null, ...running })
+      .select('storeId periodTo').lean()).map((row) => [row.storeId, row.periodTo]);
+  } else {
+    const driverIds = onIt((row) => row.commissionPlan);
+    charges = driverIds.length === 0 ? [] : (await require('../models/DriverSubscriptionCharge')
+      .find({ driverId: { $in: driverIds }, ...running })
+      .select('driverId periodTo').lean()).map((row) => [row.driverId, row.periodTo]);
+  }
+  return new Map(charges.map(([id, periodTo]) => [String(id), periodTo]));
 }
 
 function extendDaysOf(value) {
@@ -163,11 +193,14 @@ async function runFreeMonthNotices({ io = null, now = new Date() } = {}) {
 /**
  * Extends [account]'s free month by [days] (the owner). Returns the new
  * end and the $set to save: the notices are sent again for the new end.
+ * [freeFrom]: when the added days start, if a charged month comes first.
  */
-function extendFields(account, days, now = new Date()) {
-  const freeUntil = extendedFreeUntil(account?.freeUntil, days, now);
+function extendFields(account, days, now = new Date(), chargedUntil = null) {
+  const freeUntil = extendedFreeUntil(account?.freeUntil, days, now, chargedUntil);
+  const before = extendedFreeUntil(account?.freeUntil, days, now);
   return {
     freeUntil,
+    freeFrom: freeUntil > before ? new Date(chargedUntil) : null,
     set: { freeUntil, freeSoonNoticeAt: null, freeEndedNoticeAt: null },
   };
 }
@@ -180,9 +213,10 @@ const CHANGE_MODES = Object.freeze(['extend', 'shorten', 'end']);
  * month: 'extend' by [days], 'shorten' by [days] (to today at most), or
  * 'end' it now. Returns { freeUntil, set, told } or { error }.
  * [told]: 'extended', 'changed' (shortened, still free) or 'ended'.
+ * [chargedUntil]: from chargedUntilOf, for 'extend'.
  */
-function changeFreeMonth(account, mode, days, now = new Date()) {
-  if (mode === 'extend') return { ...extendFields(account, days, now), told: 'extended' };
+function changeFreeMonth(account, mode, days, now = new Date(), chargedUntil = null) {
+  if (mode === 'extend') return { ...extendFields(account, days, now, chargedUntil), told: 'extended' };
   if (!isFreeAt(account, now)) return { error: NOT_FREE_ERROR };
   if (mode === 'shorten') {
     const freeUntil = addDays(account.freeUntil, -days);
@@ -204,9 +238,9 @@ function changeInput(body = {}) {
 }
 
 /** Tells the account what changed in its free month. */
-async function notifyChanged(io, userId, told, freeUntil, role) {
+async function notifyChanged(io, userId, told, freeUntil, role, freeFrom = null) {
   if (!userId) return;
-  if (told === 'extended') return notifyExtended(io, userId, freeUntil);
+  if (told === 'extended') return notifyExtended(io, userId, freeUntil, freeFrom);
   const { createUserNotification } = require('./mobileNotifications');
   const notice = told === 'ended'
     ? freeEndedNotice(role)
@@ -219,8 +253,11 @@ async function notifyChanged(io, userId, told, freeUntil, role) {
     .catch((error) => console.error('Free month notice failed:', error.message));
 }
 
-/** Tells the account its free month was extended to [freeUntil]. */
-async function notifyExtended(io, userId, freeUntil) {
+/**
+ * Tells the account its free month was extended to [freeUntil], and from
+ * when ([freeFrom]) if the month it was charged for ends first.
+ */
+async function notifyExtended(io, userId, freeUntil, freeFrom = null) {
   if (!userId) return;
   const { createUserNotification } = require('./mobileNotifications');
   await createUserNotification({
@@ -228,7 +265,9 @@ async function notifyExtended(io, userId, freeUntil) {
     userId,
     type: 'account_status',
     title: 'تمدّد شهرك المجاني 🎉',
-    body: `فريق سويفورا مدّد شهرك المجاني لحد يوم ${formatDay(freeUntil)}.`,
+    body: freeFrom
+      ? `فريق سويفورا عطاك أيام مجانية: بتبلّش بعد ما يخلص شهر الاشتراك المحسوب عليك يوم ${formatDay(freeFrom)}، ولحد يوم ${formatDay(freeUntil)}.`
+      : `فريق سويفورا مدّد شهرك المجاني لحد يوم ${formatDay(freeUntil)}.`,
     pinned: true,
   }).catch((error) => console.error('Free month notice failed:', error.message));
 }
@@ -236,7 +275,8 @@ async function notifyExtended(io, userId, freeUntil) {
 /**
  * Extends the free month of every driver ([kind] 'drivers') or every store
  * ([kind] 'stores') by [days], each from its own end (or from today when it
- * is over or never had one), and tells each account. Returns how many.
+ * is over or never had one; after a subscription month already charged),
+ * and tells each account. Returns how many.
  */
 async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } = {}) {
   const User = require('../models/User');
@@ -244,18 +284,19 @@ async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } =
   const stores = kind === 'stores';
   const Model = stores ? Store : User;
   const rows = stores
-    ? await Store.find({}).select('_id userId freeUntil').lean()
-    : await User.find({ role: 'provider', deleted: { $ne: true } }).select('_id freeUntil').lean();
-  const done = rows.map((row) => ({ row, ...extendFields(row, days, now) }));
+    ? await Store.find({}).select('_id userId freeUntil billing.plan').lean()
+    : await User.find({ role: 'provider', deleted: { $ne: true } }).select('_id freeUntil commissionPlan').lean();
+  const charged = await chargedUntilOf(kind, rows, now);
+  const done = rows.map((row) => ({ row, ...extendFields(row, days, now, charged.get(String(row._id))) }));
   for (let i = 0; i < done.length; i += 500) {
     await Model.bulkWrite(done.slice(i, i + 500).map(({ row, set }) => ({
       updateOne: { filter: { _id: row._id }, update: { $set: set } },
     })), { ordered: false });
   }
   for (let i = 0; i < done.length; i += 20) {
-    await Promise.all(done.slice(i, i + 20).map(async ({ row, freeUntil }) => {
+    await Promise.all(done.slice(i, i + 20).map(async ({ row, freeUntil, freeFrom }) => {
       const userId = stores ? row.userId : row._id;
-      await notifyExtended(io, userId, freeUntil);
+      await notifyExtended(io, userId, freeUntil, freeFrom);
       if (stores && io && userId) io.to(`user:${userId}`).emit('store_billing_changed', {});
     }));
   }
@@ -269,6 +310,7 @@ module.exports = {
   NOT_FREE_ERROR,
   changeFreeMonth,
   changeInput,
+  chargedUntilOf,
   notifyChanged,
   extendAllFreeMonths,
   notifyExtended,

@@ -205,7 +205,7 @@ test('manual commission payments leave an auditable payment record', () => {
   const adminDrivers = source('src/routes/adminDrivers.js');
 
   assert.match(commissions, /CommissionPayment\.create/);
-  assert.match(commissions, /amount: unpaid/);
+  assert.match(commissions, /amount: paidAmount/);
   assert.match(model, /driverId/);
   assert.match(model, /amount/);
   assert.match(model, /paidAt/);

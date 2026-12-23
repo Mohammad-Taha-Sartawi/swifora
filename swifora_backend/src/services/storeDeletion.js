@@ -11,6 +11,7 @@ const Order = require('../models/Order');
 const { deliveryStage } = require('./storeHandover');
 const { openPickupFilter } = require('./storePickup');
 const storeBilling = require('./storeBilling');
+const { isWorthAsking } = require('./wholeShekels');
 
 const ACTIVE_STORE_ORDER = ['pending', 'priced', 'preparing'];
 const OUT_WITH_DRIVER = ['waiting_driver', 'driver_on_way', 'picked_up', 'returning'];
@@ -59,7 +60,8 @@ async function storeDeletionBlock(store) {
     };
   }
   const owed = await storeBilling.balanceOf(store._id);
-  if (owed > 0) {
+  // Under one shekel never blocks (services/wholeShekels.js).
+  if (isWorthAsking(owed)) {
     return {
       code: 'STORE_OWES',
       count: 0,
