@@ -97,10 +97,10 @@ class ProviderHomeScreen extends StatefulWidget {
 class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     with WidgetsBindingObserver, BroadcastPopupHost, ImportantAlertHost {
   final ProviderService _providerService = ProviderService();
-  // The delivery under way, for its route on the dashboard card (loaded
-  // again when the count of active orders changes).
+  // The delivery under way, for its route on the dashboard card. Loaded again
+  // with every refresh of the stats: the next delivery has the same count.
   Map<String, dynamic>? _activeOrder;
-  int? _activeOrderFor;
+  ProviderStats? _activeOrderFor;
   Timer? _notifTimer;
   Timer? _dashboardRefreshTimer;
   final PollGate _notifPoll = PollGate();
@@ -1578,9 +1578,14 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       style: const TextStyle(fontWeight: FontWeight.w800),
     );
 
+    if (s.activeOrdersCount == 0) {
+      // The one just delivered is never shown for the next one.
+      _activeOrderFor = null;
+      _activeOrder = null;
+    }
     if (s.activeOrdersCount > 0) {
-      if (_activeOrderFor != s.activeOrdersCount) {
-        _activeOrderFor = s.activeOrdersCount;
+      if (!identical(_activeOrderFor, s)) {
+        _activeOrderFor = s;
         unawaited(_loadActiveOrder());
       }
       final (from, to) = _activeRoute(context);
@@ -1922,9 +1927,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       }
 
       final order = pick('fulfilling') ?? pick('accepted');
-      if (mounted) setState(() => _activeOrder = order);
+      if (mounted && _activeOrderFor != null) {
+        setState(() => _activeOrder = order);
+      }
     } catch (_) {
-      // The card keeps its general line.
+      // The card keeps its general line until the next refresh.
     }
   }
 

@@ -202,6 +202,50 @@ void main() {
       expect(find.byType(CommissionPaymentScreen), findsOneWidget);
     });
 
+    testWidgets('the next delivery never shows the last one\'s address', (
+      tester,
+    ) async {
+      Map<String, dynamic> delivery(String id, String street) => {
+        '_id': id,
+        'status': 'accepted',
+        'area': 'البيرة',
+        'location': street,
+      };
+      Future<void> refresh(int count) async {
+        harness.api.statsJson = {
+          ...harness.api.statsJson,
+          'activeOrdersCount': count,
+        };
+        await tester.pump(const Duration(seconds: 31));
+        await settle(tester);
+      }
+
+      Finder street(String text) => find.descendant(
+        of: key('driverNowActive'),
+        matching: find.textContaining(text),
+      );
+
+      harness.api.activeOrders = [delivery('a', 'شارع القدس')];
+      await open(tester, {'activeOrdersCount': 1});
+      expect(street('شارع القدس'), findsOneWidget);
+      // Straight to another one: the count stays 1.
+      harness.api.activeOrders = [delivery('b', 'شارع نابلس')];
+      await refresh(1);
+      expect(street('شارع القدس'), findsNothing);
+      expect(street('شارع نابلس'), findsOneWidget);
+      // None, then one whose details do not load at first.
+      await refresh(0);
+      expect(key('driverNowActive'), findsNothing);
+      harness.api.activeOrders = [delivery('c', 'شارع يافا')];
+      harness.api.offlinePaths = {'/api/provider/orders'};
+      await refresh(1);
+      expect(key('driverNowActive'), findsOneWidget);
+      expect(street('شارع نابلس'), findsNothing);
+      harness.api.offlinePaths = {};
+      await refresh(1);
+      expect(street('شارع يافا'), findsOneWidget);
+    });
+
     testWidgets('a delivery comes before new orders', (tester) async {
       await open(tester, {'activeOrdersCount': 2, 'pendingOrdersCount': 4});
       expect(inside('driverNowActive', 'معك توصيل هلّق'), findsOneWidget);
