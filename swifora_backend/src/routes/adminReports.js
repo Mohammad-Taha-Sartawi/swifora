@@ -10,6 +10,7 @@ const {
   createUserNotification,
 } = require('../services/mobileNotifications');
 const { sendSupportMessage } = require('../services/supportMessage');
+const { assertMayWrite, sendLockedError } = require('../services/supportLock');
 
 // A reply opens with the report it answers (the support chat holds them all).
 const replyHeading = (reportId) => `بخصوص بلاغك #${reportId}:\n`;
@@ -49,7 +50,7 @@ router.post('/reply/:id', async (req, res) => {
       : '';
 
     const report = await Report.findOne({ reportId: req.params.id });
-    if (!report) return res.json({ success: false, message: 'الإبلاغ غير موجود' });
+    if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود' });
     if (!text || (replyHeading(report.reportId) + text).length > 2000) {
       return res.status(400).json({
         success: false,
@@ -70,6 +71,10 @@ router.post('/reply/:id', async (req, res) => {
         message: 'اختار لمين بدك تبعت الرد.',
       });
     }
+
+    // The reply goes into each one's support chat, so not while a colleague
+    // answers them there (services/supportLock.js); before anything is saved.
+    for (const person of recipients) await assertMayWrite(person.id, req.adminUser);
 
     report.replies.push({
       sender: 'admin',
@@ -97,6 +102,7 @@ router.post('/reply/:id', async (req, res) => {
 
     res.json({ success: true, report, sentTo: recipients.map(personLabel) });
   } catch (err) {
+    if (sendLockedError(res, err)) return;
     sendInternalServerFailure(res, err);
   }
 });
@@ -118,7 +124,9 @@ router.put('/:id/status', async (req, res) => {
     }
 
     const report = await Report.findOne({ reportId: req.params.id });
-    if (!report) return res.json({ success: false, message: 'الإبلاغ غير موجود' });
+    if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود' });
+    // Already so (two employees at once): nothing new to tell the reporter.
+    if (report.status === req.body.status) return res.json({ success: true, status: report.status });
     report.status = req.body.status;
     // A closed report is kept a year from closing; reopened, it stays.
     if (CLOSED_REPORT_STATUSES.includes(report.status)) {
@@ -149,7 +157,7 @@ router.put('/:id/status', async (req, res) => {
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
-    res.json({ success: true });
+    res.json({ success: true, status: report.status });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
@@ -157,7 +165,8 @@ router.put('/:id/status', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    await Report.findOneAndDelete({ reportId: req.params.id });
+    const report = await Report.findOneAndDelete({ reportId: req.params.id });
+    if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود. حدّث القائمة.' });
     res.json({ success: true });
   } catch (err) {
     sendInternalServerFailure(res, err);

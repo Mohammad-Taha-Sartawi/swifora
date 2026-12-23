@@ -2,9 +2,9 @@ const { sendInternalServerError } = require('../security/errorResponse');
 const express = require('express');
 const mongoose = require('mongoose');
 const ChatMessage = require('../models/ChatMessage');
-const { signatureFor } = require('../services/supportSignature');
+const { replyUnderLock, sendLockedError } = require('../services/supportLock');
+const { sendSupportMessage } = require('../services/supportMessage');
 const User = require('../models/User');
-const { sendPushToUser, supportReplyPush } = require('../services/pushNotifications');
 const { pageRequest, pageInfo } = require('../services/listPage');
 
 const router = express.Router();
@@ -116,31 +116,13 @@ router.post('/send/:type/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'الطرف غير موجود' });
     }
 
-    // The name on the line: the owner's choice for this conversation, or a
-    // staff account's own name (services/supportSignature.js).
-    const signature = await signatureFor(req.adminUser, target._id);
-    const message = await ChatMessage.create({
-      userId: target._id,
-      sender: 'admin',
-      text,
-      read: false,
-      ...(signature ? { signature } : {}),
-    });
-
+    // The same rule as the support inbox: one employee at a time answers
+    // (services/supportLock.js), and the line carries the same name.
     const io = req.app.get('io');
-
-    if (io) {
-      io.to(`user:${target._id}`).emit('support_reply', {
-        _id: message._id,
-        userId: target._id,
-        sender: 'admin',
-        text: message.text,
-        createdAt: message.createdAt,
-        ...(signature ? { signature } : {}),
-      });
-    }
-
-    sendPushToUser(target._id, supportReplyPush(text)).catch(() => {});
+    await replyUnderLock(
+      { io, key: String(target._id), adminUser: req.adminUser },
+      () => sendSupportMessage({ io, userId: target._id, text, adminUser: req.adminUser }),
+    );
 
     // After sending, the conversation shows its newest page again.
     const paging = pageRequest({});
@@ -153,6 +135,7 @@ router.post('/send/:type/:id', async (req, res) => {
       ...pageInfo(total, paging),
     });
   } catch (err) {
+    if (sendLockedError(res, err)) return undefined;
     return sendInternalServerError(res, err);
   }
 });

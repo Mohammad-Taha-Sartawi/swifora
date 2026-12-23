@@ -87,7 +87,8 @@ test('the support inbox under /api/chat/admin goes through the permission check 
     const matched = ruleFor(method, samplePath('/api/chat', routePath));
     assert.ok(matched, `${method} /api/chat${routePath}`);
     // «باسم مين بترد» is the owner's alone (services/supportVoice.js).
-    if (routePath === '/admin/voice/:userId') assert.equal(requiredPermission(matched), 'owner');
+    // Taking a conversation from an employee too (services/supportLock.js).
+    if (['/admin/voice/:userId', '/admin/lock/:userId/take'].includes(routePath)) assert.equal(requiredPermission(matched), 'owner');
     else assert.match(requiredPermission(matched), /^chat\./);
   }
   assert.equal(requiredPermission(ruleFor('DELETE', '/api/chat/admin/resolve/507f1f77bcf86cd799439011')), 'chat.resolve');

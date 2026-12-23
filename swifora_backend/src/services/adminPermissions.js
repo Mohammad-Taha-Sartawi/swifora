@@ -413,6 +413,10 @@ const ROUTE_RULES = Object.freeze([
   // Who the owner speaks as in a conversation (services/supportVoice.js).
   R('GET', '/api/chat/admin/voice/:userId', 'owner', 'عرض باسم مين بترد بمحادثة دعم', { quiet: true }),
   R('PUT', '/api/chat/admin/voice/:userId', 'owner', 'تغيير باسم مين بترد بمحادثة دعم', { target: ['account', 'userId'] }),
+  // One employee at a time answers a conversation (services/supportLock.js).
+  R('GET', '/api/chat/admin/lock/:userId', 'chat.view', 'معرفة مين بيرد بمحادثة دعم', { quiet: true }),
+  R('POST', '/api/chat/admin/lock/:userId/take', 'owner', 'استلام محادثة دعم من موظف', { target: ['account', 'userId'] }),
+  R('POST', '/api/chat/admin/lock/:userId/release', 'chat.send', 'تسليم محادثة دعم ليرد عليها غيره', { target: ['account', 'userId'] }),
   R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'حل مشكلة ونقل المحادثة إلى الأرشيف', { target: ['account', 'userId'] }),
   R('POST', '/api/chat/admin/resolve-all', 'chat.resolve', 'حل كل محادثات الدعم المفتوحة دفعة واحدة'),
   R('GET', '/api/chat/admin/archive', 'chat.view', 'عرض أرشيف محادثات الدعم'),

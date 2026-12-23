@@ -40,6 +40,8 @@ const COLLECTION_TOPICS = Object.freeze({
   customerratings: ['users'],
   chatmessages: ['support-chat'],
   contactrequests: ['support-chat'],
+  // Who is answering a conversation (services/supportLock.js).
+  supportlocks: ['support-chat'],
   broadcastmessages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
   appupdatenotices: ['app-update'],
   ads: ['ads'],

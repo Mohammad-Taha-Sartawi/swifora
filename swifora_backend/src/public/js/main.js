@@ -579,6 +579,8 @@ function switchPage(pageId) {
 // (middleware/requireAdminPermission and services/adminPermissions.js).
 // ================================================
 const adminAccount = Object.freeze({
+  // Which account this is: whose support conversation it is (support-lock.js).
+  id: document.body.dataset.adminId || '',
   isOwner: document.body.dataset.adminOwner !== '0',
   permissions: new Set((document.body.dataset.adminPermissions || '').split(/\s+/).filter(Boolean)),
   // Permissions that show a page or a list: a staff member may ask the
@@ -13505,12 +13507,19 @@ function connectSupportSocket() {
     if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
     if (document.getElementById('page-support-chat').classList.contains('active-page')) {
       loadConversations();
-      if (activeChatUserId === data.userId) {
-        appendChatMessage('user', data.text, data.createdAt);
+      if (activeChatUserId === data.userId && !chatLineShown(data._id)) {
+        appendChatMessage('user', data.text, data.createdAt, null, { id: data._id });
         // The conversation is open in front of us: the user sees two blue ticks.
         markActiveChatSeen();
       }
     }
+    if (typeof accountSupportLive === 'function') accountSupportLive({ ...data, sender: 'user' });
+  });
+  // A colleague (or this account elsewhere) answered: the line appears for
+  // whoever has the conversation open (the owner, 2026-12-23).
+  supportSocket.on('support_staff_reply', onSupportStaffReply);
+  supportSocket.on('support_lock', (data) => {
+    if (typeof onSupportLock === 'function') onSupportLock(data);
   });
   // The user opened the conversation in the app: our lines turn blue.
   supportSocket.on('support_read', (data) => {
@@ -13518,6 +13527,15 @@ function connectSupportSocket() {
       markChatTicksRead();
     }
   });
+}
+
+function onSupportStaffReply(data) {
+  if (!data?.userId) return;
+  const open = document.getElementById('page-support-chat')?.classList.contains('active-page');
+  if (open && String(activeChatUserId) === String(data.userId) && !chatLineShown(data._id)) {
+    appendChatMessage('admin', data.text, data.createdAt, data.signature || null, { kind: data.kind || null, id: data._id });
+  }
+  if (typeof accountSupportLive === 'function') accountSupportLive({ ...data, sender: 'admin' });
 }
 
 document.getElementById('conversationSearchInput')?.addEventListener('input', () => renderConversations());
@@ -13530,14 +13548,22 @@ async function loadConversations() {
   try {
     const loadedAt = new Date().toISOString();
     const res = await adminFetch('/api/chat/admin/conversations');
-    conversations = await res.json();
+    const list = await res.json();
+    if (!res.ok || !Array.isArray(list)) throw new Error(`Conversations failed with HTTP ${res.status}`);
+    conversations = list;
     conversationsLoadedAt = loadedAt;
+    if (typeof rememberSupportLocks === 'function') rememberSupportLocks(list);
     renderConversations();
     updateSupportBadge();
     adminAlertsReady('chat');
   } catch (err) {
     adminAlertsReady('chat');
     console.error('Load conversations:', err);
+    const container = document.getElementById('chatConversations');
+    // Nothing loaded yet: say so, instead of loading for ever.
+    if (container && !(conversations || []).length && supportChatView !== 'archive') {
+      container.innerHTML = '<p class="chat-empty">تعذّر تحميل المحادثات. حدّث الصفحة أو جرّب كمان شوي.</p>';
+    }
   }
 }
 
@@ -13620,6 +13646,18 @@ function renderConversations() {
     info.appendChild(name);
     info.appendChild(preview);
 
+    // Who is answering it now (support-lock.js).
+    const lock = typeof supportLockOf === 'function' ? supportLockOf(userId) : null;
+    if (lock) {
+      const holder = document.createElement('div');
+      holder.className = 'conv-lock';
+      const lockIcon = document.createElement('i');
+      lockIcon.className = 'fas fa-user-lock';
+      lockIcon.setAttribute('aria-hidden', 'true');
+      holder.append(lockIcon, supportLockIsMine(lock) ? ' معك' : ` مع ${lock.name || 'موظف ثاني'}`);
+      info.appendChild(holder);
+    }
+
     item.appendChild(avatar);
     item.appendChild(info);
 
@@ -13660,7 +13698,7 @@ async function openSupportChat(
       <div class="chat-header">
         <i class="fas fa-user-circle"></i>
         <span id="chatHeaderIdentity"></span>
-        <button id="resolveChatButton" data-presentation="p031">
+        <button id="resolveChatButton" data-presentation="p031" data-lock-box="${escapeHtml(userId)}">
           <i class="fas fa-check"></i> حل المشكلة
         </button>
       </div>
@@ -13670,7 +13708,8 @@ async function openSupportChat(
       <p class="guest-reply-note">
         زائر غير مسجل — يصله ردك داخل التطبيق في نافذة "التواصل مع الدعم"، وعلى بريده الإلكتروني إن كان قد كتبه.
       </p>
-      <div class="chat-input-area">
+      <div class="chat-lock" data-lock-of="${escapeHtml(userId)}" role="status" hidden></div>
+      <div class="chat-input-area" data-lock-box="${escapeHtml(userId)}">
         ${adminCan('chat.send') ? '<button type="button" id="quickRepliesButton" class="quick-replies-button" aria-haspopup="dialog" aria-expanded="false" title="ردود جاهزة"><i class="fas fa-bolt" aria-hidden="true"></i><span>ردود جاهزة</span></button>' : ''}
         <input
           type="text"
@@ -13686,7 +13725,7 @@ async function openSupportChat(
       <div class="chat-header">
         <i class="fas fa-user-circle"></i>
         <span id="chatHeaderIdentity"></span>
-        <button id="resolveChatButton" data-presentation="p031">
+        <button id="resolveChatButton" data-presentation="p031" data-lock-box="${escapeHtml(userId)}">
           <i class="fas fa-check"></i> حل المشكلة
         </button>
       </div>
@@ -13694,7 +13733,8 @@ async function openSupportChat(
       <div class="chat-messages" id="chatMessagesArea">
         <p data-presentation="p006">جاري التحميل...</p>
       </div>
-      <div class="chat-input-area">
+      <div class="chat-lock" data-lock-of="${escapeHtml(userId)}" role="status" hidden></div>
+      <div class="chat-input-area" data-lock-box="${escapeHtml(userId)}">
         ${adminCan('chat.send') ? '<button type="button" id="quickRepliesButton" class="quick-replies-button" aria-haspopup="dialog" aria-expanded="false" title="ردود جاهزة"><i class="fas fa-bolt" aria-hidden="true"></i><span>ردود جاهزة</span></button>' : ''}
         <input
           type="text"
@@ -13717,7 +13757,7 @@ async function openSupportChat(
     identity.textContent =
       `${userName}${publicIdText} (${role})`;
     // The name opens the account's file in a popup (the owner, 2026-12-18).
-    const kind = { 'سائق': 'driver', 'مستخدم': 'user' }[role];
+    const kind = { 'سائق': 'driver', 'مستخدم': 'user', 'متجر': 'store' }[role];
     if (kind && !isPublicContact && (userPublicId || userId)) {
       identity.innerHTML = `${quickAccountLink(kind, userPublicId || userId, userName)}${escapeHtml(publicIdText)} (${escapeHtml(role)})`;
     }
@@ -13758,6 +13798,7 @@ async function openSupportChat(
 
   // «باسم مين بترد» above the conversation, the owner only (support-voice.js).
   if (!isPublicContact && typeof window.renderSupportVoice === 'function') window.renderSupportVoice(userId);
+  if (typeof drawSupportLocks === 'function') drawSupportLocks();
   loadChatMessages(userId);
 }
 
@@ -13781,9 +13822,13 @@ async function loadChatMessages(userId) {
   try {
     const res = await adminFetch(`/api/chat/admin/messages/${userId}`);
     const messages = await res.json();
+    if (!res.ok || !Array.isArray(messages)) throw new Error(`Messages failed with HTTP ${res.status}`);
+    // Another conversation was opened meanwhile: these lines are not its.
+    if (activeChatUserId !== userId) return;
     const area = document.getElementById('chatMessagesArea');
+    if (!area) return;
     area.innerHTML = '';
-    chatHistoryLines(messages).forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read, kind: m.kind }));
+    chatHistoryLines(messages).forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read, kind: m.kind, id: m._id }));
     area.scrollTop = area.scrollHeight;
 
     const readRes = await adminFetch(
@@ -13800,7 +13845,14 @@ async function loadChatMessages(userId) {
     } else {
       loadConversations();
     }
-  } catch (err) { console.error(err); }
+  } catch (err) {
+    console.error(err);
+    const area = document.getElementById('chatMessagesArea');
+    // Only over «جاري التحميل», never over lines already shown.
+    if (activeChatUserId === userId && area && !area.querySelector('.chat-msg, .chat-end')) {
+      area.innerHTML = '<p class="chat-empty">تعذّر تحميل المحادثة. افتحها كمان مرة.</p>';
+    }
+  }
 }
 
 // A user line came while their conversation is open: tell the server it was
@@ -13870,7 +13922,14 @@ function chatCopyMark(text) {
   return mark;
 }
 
-function appendChatMessage(sender, text, time, signature = null, { read = false, kind = null } = {}) {
+/** Whether the line [id] is already in the open conversation. */
+function chatLineShown(id) {
+  if (!id) return false;
+  return [...(document.getElementById('chatMessagesArea')?.children || [])]
+    .some((line) => line.dataset.messageId === String(id));
+}
+
+function appendChatMessage(sender, text, time, signature = null, { read = false, kind = null, id = null } = {}) {
   const area = document.getElementById('chatMessagesArea');
   if (!area) return;
 
@@ -13882,6 +13941,7 @@ function appendChatMessage(sender, text, time, signature = null, { read = false,
     const when = document.createElement('small');
     when.textContent = time ? formatDisplayDateTime(time) : '';
     end.append(line, when);
+    if (id) end.dataset.messageId = String(id);
     area.appendChild(end);
     area.scrollTop = area.scrollHeight;
     return;
@@ -13889,6 +13949,7 @@ function appendChatMessage(sender, text, time, signature = null, { read = false,
 
   const div = document.createElement('div');
   div.className = `chat-msg ${sender}`;
+  if (id) div.dataset.messageId = String(id);
 
   if (signature?.name && signature?.title) {
     const sign = document.createElement('div');
@@ -13929,12 +13990,23 @@ async function sendAdminReply(presetText = null) {
   const preset = typeof presetText === 'string';
   const text = (preset ? presetText : input.value).trim();
   if (!text) return;
+  // The conversation it was written in, whichever one is open afterwards.
+  const userId = activeChatUserId;
 
   if (!preset) input.value = '';
 
+  // Not sent: the text goes back to the box; or, when another conversation
+  // is open by now or something new is typed there, it is in the message.
+  const notSent = (why) => {
+    const box = document.getElementById('adminChatInput');
+    const back = Boolean(box) && activeChatUserId === userId && !box.value.trim();
+    if (back) box.value = text;
+    adminAlert(back ? `${why}\nالنص رجع للمربع.` : `${why}\nالنص اللي ما انبعت:\n${text}`);
+  };
+
   try {
     const res = await adminFetch(
-      `/api/chat/admin/reply/${activeChatUserId}`,
+      `/api/chat/admin/reply/${userId}`,
       {
         method: 'POST',
         headers: {
@@ -13944,23 +14016,25 @@ async function sendAdminReply(presetText = null) {
       },
     );
 
-    if (!res.ok) {
-      throw new Error(
-        `Reply failed with HTTP ${res.status}`,
-      );
-    }
-
     // The saved line: its time, and the owner's name when set.
     const sent = await res.json().catch(() => ({}));
-    appendChatMessage(
-      'admin',
-      text,
-      sent.createdAt || new Date().toISOString(),
-      sent.signature || null,
-    );
+    if (!res.ok) {
+      notSent(supportReplyRefused(userId, res.status, sent));
+      return;
+    }
+    if (activeChatUserId === userId && !chatLineShown(sent._id)) {
+      appendChatMessage(
+        'admin',
+        text,
+        sent.createdAt || new Date().toISOString(),
+        sent.signature || null,
+        { id: sent._id },
+      );
+    }
     loadConversations();
   } catch (err) {
     console.error(err);
+    notSent('ما انبعت ردّك: ما في اتصال بالسيرفر. جرّب كمان مرة.');
   }
 }
 
@@ -14135,14 +14209,24 @@ async function resolveChat(userId) {
   if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل للأرشيف وبتضل محفوظة سنة كاملة، ثم تُحذف تلقائياً. وتبقى ظاهرة في تطبيق المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي منه.')) return;
   try {
     const res = await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error(`Resolve failed with HTTP ${res.status}`);
-    activeChatUserId = null;
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data.code === 'CHAT_LOCKED' && typeof setSupportLock === 'function') setSupportLock(userId, data.lock);
+      adminAlert(data.code === 'CHAT_LOCKED'
+        ? `${data.lock?.text || 'موظف ثاني يباشر مع المستخدم'}، وهو اللي بيحلّها. المحادثة لسا مفتوحة.`
+        : `ما انحلّت المشكلة، والمحادثة لسا مفتوحة. ${data.message || 'جرّب كمان مرة.'}`);
+      return;
+    }
     archivedConversations = null;
-    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.</p></div>';
     loadConversations();
-    setInlineDisplay(document.getElementById('chatBadge'), false);
-    document.getElementById('chatBadge').textContent = '0';
-  } catch (err) { console.error(err); }
+    // Another conversation was opened meanwhile: it stays in front of us.
+    if (activeChatUserId !== userId) return;
+    activeChatUserId = null;
+    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.</p></div>';
+  } catch (err) {
+    console.error(err);
+    adminAlert('ما انحلّت المشكلة: ما في اتصال بالسيرفر. المحادثة لسا مفتوحة، جرّب كمان مرة.');
+  }
 }
 
 // «تم الحل للكل» (the owner, 2026-12-21): above the open conversations, for

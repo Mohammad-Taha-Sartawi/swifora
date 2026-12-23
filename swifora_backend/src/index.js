@@ -832,6 +832,8 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
     // What this account may see and do: the page hides the rest (the
     // server refuses it anyway, middleware/requireAdminPermission.js).
     adminAccount: {
+      // Whose support conversation it is (js/support-lock.js).
+      id: req.adminUser?.id ? String(req.adminUser.id) : '',
       fullName: req.adminUser?.fullName || '',
       isOwner: req.adminUser?.isOwner === true,
       permissions: req.adminUser?.permissions || [],
