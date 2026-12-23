@@ -78,6 +78,8 @@ const { publicHours } = require('../services/storeHours');
 const storeOrderChat = require('../services/storeOrderChat');
 const { sendImage } = require('../services/orderChat');
 const freeMonth = require('../services/freeMonth');
+const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../services/accountEmailChange');
+const { forgetOtherPhones } = require('../services/pushDevices');
 
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
@@ -813,15 +815,17 @@ router.put('/:id/free-month', async (req, res) => {
     const input = freeMonth.changeInput(req.body || {});
     if (input.error) return fail(res, 400, input.error);
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'المتجر غير موجود');
-    const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt').lean();
+    const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt billing.plan').lean();
     if (!store) return fail(res, 404, 'المتجر غير موجود');
-    const change = freeMonth.changeFreeMonth(store, input.mode, input.days);
+    const now = new Date();
+    const charged = await freeMonth.chargedUntilOf('stores', [store], now);
+    const change = freeMonth.changeFreeMonth(store, input.mode, input.days, now, charged.get(String(store._id)));
     if (change.error) return fail(res, 400, change.error);
     await Store.updateOne({ _id: store._id }, { $set: change.set });
     const io = req.app.get('io');
-    await freeMonth.notifyChanged(io, store.userId, change.told, change.freeUntil, 'store');
+    await freeMonth.notifyChanged(io, store.userId, change.told, change.freeUntil, 'store', change.freeFrom);
     if (io && store.userId) io.to(`user:${store.userId}`).emit('store_billing_changed', {});
-    return res.json({ success: true, told: change.told, freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, change.freeUntil) });
+    return res.json({ success: true, told: change.told, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, change.freeUntil) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -1347,7 +1351,14 @@ router.put('/:id/profile', async (req, res) => {
       if (other && !other._id.equals(owner._id)) return fail(res, 409, 'البريد الإلكتروني مستخدم في حساب آخر.');
     }
 
-    await executeTransaction({
+    // The email opens the account: a staff member needs the owner's approval.
+    const emailChanged = email !== owner.email;
+    if (emailChanged && !await emailChangeAllowed(req, res, { role: 'store', targetId: store._id, email })) {
+      return undefined;
+    }
+    const emailUpdate = emailChanged ? emailChangeUpdate(owner) : null;
+
+    const saved = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
         const set = { name, description, phone, sectionId, ...place };
@@ -1356,15 +1367,12 @@ router.put('/:id/profile', async (req, res) => {
           set['autoOpen.lastAuto'] = null;
           if (hours === null) set['autoOpen.enabled'] = false;
         }
-        await Store.updateOne(
-          { _id: store._id },
-          { $set: set },
-          { runValidators: true, session },
-        );
-        await User.updateOne(
-          { _id: owner._id, role: 'store' },
+        const written = await User.updateOne(
+          { _id: owner._id, role: 'store', ...emailUpdate?.filter },
           {
+            ...(emailUpdate ? { $inc: emailUpdate.inc } : {}),
             $set: {
+              ...emailUpdate?.set,
               fullName: ownerName,
               name: ownerName,
               email,
@@ -1374,8 +1382,17 @@ router.put('/:id/profile', async (req, res) => {
           },
           { runValidators: true, session },
         );
+        if (written.matchedCount !== 1) return false;
+        await Store.updateOne(
+          { _id: store._id },
+          { $set: set },
+          { runValidators: true, session },
+        );
+        return true;
       },
     });
+    if (!saved) return fail(res, 409, 'تغيّر حساب المتجر للتو. حدّث الصفحة وأعد المحاولة.');
+    if (emailChanged) await afterEmailChange(req, owner, email);
     // New hours with auto open on: open or close it by them now.
     if (hours) {
       const fresh = await Store.findById(store._id).select('userId hours open autoOpen billing.frozenAt').lean();
@@ -1480,6 +1497,7 @@ router.put('/:id/password', async (req, res) => {
       password: await bcrypt.hash(password, PASSWORD_HASH_ROUNDS),
       mustChangePassword: true,
     });
+    await forgetOtherPhones(found.owner._id);
     signOut(req.app.get('io'), found.owner._id);
     return res.json({
       success: true,

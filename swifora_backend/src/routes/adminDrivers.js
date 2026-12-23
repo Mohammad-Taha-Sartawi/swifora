@@ -18,7 +18,7 @@ const {
   providerDocumentDownloadName,
 } = require('../services/providerDocumentStorage');
 const { executeTransaction } = require('../services/transaction');
-const { splitCommission } = require('../services/commissionLedger');
+const { adjustmentForDue, splitCommission } = require('../services/commissionLedger');
 const { notAcceptedOrderIds } = require('../services/driverOrderStats');
 const {
   resolveRegistrationLocation,
@@ -80,7 +80,9 @@ const { normalizeHours, publicHours } = require('../services/storeHours');
 const { applyDriverHours } = require('../services/workHours');
 const { generatePublicId, isValidAdminPublicId } = require('../utils/publicId');
 const { profileReportStatus, clearProfileReports } = require('../services/profileReports');
-const { latestUndoableAction, actionSummary } = require('../services/commissionActions');
+const { latestUndoableAction, actionSummary, commissionStateFilter, snapshot } = require('../services/commissionActions');
+const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../services/accountEmailChange');
+const { forgetOtherPhones } = require('../services/pushDevices');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
   MAX_MOBILE_PASSWORD_LENGTH,
@@ -189,13 +191,16 @@ router.put('/:id/free-month', async (req, res) => {
     if (input.error) return res.status(400).json({ success: false, message: input.error });
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
     const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } })
-      .select('freeUntil createdAt').lean();
+      .select('freeUntil createdAt commissionPlan').lean();
     if (!driver) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
-    const change = freeMonth.changeFreeMonth(driver, input.mode, input.days);
+    const now = new Date();
+    const charged = await freeMonth.chargedUntilOf('drivers', [driver], now);
+    const change = freeMonth.changeFreeMonth(driver, input.mode, input.days, now, charged.get(String(driver._id)));
     if (change.error) return res.status(400).json({ success: false, message: change.error });
     await User.updateOne({ _id: driver._id }, { $set: change.set });
-    await freeMonth.notifyChanged(req.app.get('io'), driver._id, change.told, change.freeUntil, 'provider');
-    res.json({ success: true, told: change.told, freeMonth: freeMonth.freeMonthView(driver.createdAt, change.freeUntil) });
+    await freeMonth.notifyChanged(req.app.get('io'), driver._id, change.told, change.freeUntil, 'provider', change.freeFrom);
+    // [freeFrom]: the added days start then, after the month already charged.
+    res.json({ success: true, told: change.told, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(driver.createdAt, change.freeUntil) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
@@ -891,8 +896,10 @@ router.put('/:id/profile', async (req, res) => {
       workHours = { hours: checked.hours, auto };
     }
 
-    let commissionAdjustment =
-      Number(driver.commissionAdjustment) || 0;
+    // Written only when the due was really changed, on the state read here
+    // (null: left alone, whatever orders or payments do meanwhile).
+    let commissionAdjustment = null;
+    const dueState = snapshot(driver);
     // The due amount before and after a manual change (statement line).
     let dueChange = null;
 
@@ -911,11 +918,9 @@ router.put('/:id/profile', async (req, res) => {
         status: { $in: ['accepted', 'fulfilling', 'completed'] },
       }).lean();
       const { unpaid } = splitCommission(commissionOrders, driver);
-      const baseDue = unpaid - commissionAdjustment;
-      const adjustment = Math.max(targetDue - baseDue, -baseDue);
-      commissionAdjustment = Math.round(adjustment * 100) / 100;
       if (Math.round(targetDue * 100) !== Math.round(unpaid * 100)) {
         dueChange = { from: unpaid, to: Math.max(0, targetDue) };
+        commissionAdjustment = adjustmentForDue(commissionOrders, driver, targetDue);
       }
     }
 
@@ -951,6 +956,11 @@ router.put('/:id/profile', async (req, res) => {
       && !await requireApproval(req, res, 'driverDueAdjust', { targetId: driver._id, to: dueChange.to })) {
       return undefined;
     }
+    // So is the email, which opens the account.
+    const emailChanged = email !== driver.email;
+    if (emailChanged && !await emailChangeAllowed(req, res, { role: 'provider', targetId: driver._id, email })) {
+      return undefined;
+    }
 
     const updates = {
       fullName,
@@ -967,8 +977,10 @@ router.put('/:id/profile', async (req, res) => {
       vehicleType,
       isAvailable: status === 'active' ? isAvailableRequested : false,
       status,
-      commissionAdjustment,
+      ...(commissionAdjustment === null ? {} : { commissionAdjustment }),
     };
+    const emailUpdate = emailChanged ? emailChangeUpdate(driver) : null;
+    if (emailUpdate) Object.assign(updates, emailUpdate.set);
 
     if (publicId) {
       updates.publicId = publicId;
@@ -991,11 +1003,14 @@ router.put('/:id/profile', async (req, res) => {
       status !== 'active'
       && driver.status === 'active';
 
-    const updated = await User.findByIdAndUpdate(
-      driver._id,
+    const updated = await User.findOneAndUpdate(
+      {
+        _id: driver._id,
+        $and: [emailUpdate?.filter || {}, commissionAdjustment === null ? {} : commissionStateFilter(dueState)],
+      },
       {
         $set: updates,
-        ...(shouldRevokeSession ? { $inc: { sessionVersion: 1 } } : {}),
+        ...(shouldRevokeSession || emailUpdate ? { $inc: { sessionVersion: 1 } } : {}),
       },
       {
         returnDocument: 'after',
@@ -1004,11 +1019,13 @@ router.put('/:id/profile', async (req, res) => {
     ).lean();
 
     if (!updated) {
-      return res.status(404).json({
+      return res.status(409).json({
         success: false,
-        message: 'السائق غير موجود',
+        code: 'DRIVER_CHANGED',
+        message: 'تغيّر حساب السائق للتو (دفعة أو تعديل). حدّث الصفحة وأعد المحاولة.',
       });
     }
+    if (emailChanged) await afterEmailChange(req, driver, email);
 
     await recordActivity([
       dueChange && {
@@ -1290,6 +1307,7 @@ router.put('/:id/password', async (req, res) => {
         'Concurrent credential rotation',
       );
     }
+    await forgetOtherPhones(driver._id);
 
     const io = req.app.get('io');
 

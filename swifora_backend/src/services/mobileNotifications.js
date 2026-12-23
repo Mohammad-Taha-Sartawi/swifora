@@ -47,7 +47,8 @@ async function createUserNotification({
     });
   }
   if (push) {
-    sendPushToUser(userId, {
+    // 'wait': the caller needs it sent before it goes on.
+    const sent = sendPushToUser(userId, {
       title,
       body,
       data: {
@@ -55,6 +56,7 @@ async function createUserNotification({
         ...(orderId ? { orderId: orderId.toString() } : {}),
       },
     }).catch(() => {});
+    if (push === 'wait') await sent;
   }
   return notification;
 }

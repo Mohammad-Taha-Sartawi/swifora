@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { noteDriverSeen } = require('../services/driverPresence');
 const { requestDevice } = require('../services/deviceIdentity');
+const { inactiveAccountMessage, inactiveAccountState } = require('../services/accountFreeze');
 const { noteDevicesNow } = require('../services/accountBans');
 const {
   loadSecurityConfig,
@@ -87,7 +88,7 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId demoKitId vehicleType',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId demoKitId vehicleType freezeReason reviewHold',
       );
     } catch (err) {
       return next(err);
@@ -100,6 +101,21 @@ function createAuthMiddleware({
       return rejectInvalidSession(res);
     }
 
+    // Before the session's version: freezing an account ends its sessions
+    // too, and the app must say why (as sign-in does), not «sign in again».
+    if (
+      !isActiveMobileAccount(
+        user,
+        decoded.role,
+      )
+    ) {
+      return res.status(403).json({
+        error: inactiveAccountMessage(user),
+        code: 'ACCOUNT_INACTIVE',
+        state: inactiveAccountState(user),
+      });
+    }
+
       if (
         !mobileSessionVersionMatches(
           user,
@@ -108,18 +124,6 @@ function createAuthMiddleware({
       ) {
         return rejectInvalidSession(res);
       }
-
-    if (
-      !isActiveMobileAccount(
-        user,
-        decoded.role,
-      )
-    ) {
-      return res.status(403).json({
-        error: 'Account is not active',
-        code: 'ACCOUNT_INACTIVE',
-      });
-    }
 
     if (user.mustChangePassword === true) {
       const baseUrl = req.baseUrl || '';

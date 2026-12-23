@@ -20,6 +20,9 @@ const mongoose =
 const User =
   require('../src/models/User');
 
+const PushToken =
+  require('../src/models/PushToken');
+
 const PasswordRecoveryChallenge =
   require('../src/models/PasswordRecoveryChallenge');
 
@@ -152,6 +155,9 @@ const originalMethods = {
   userUpdateOne:
     User.updateOne,
 
+  pushTokenDeleteMany:
+    PushToken.deleteMany,
+
   challengeFindOneAndUpdate:
     PasswordRecoveryChallenge
       .findOneAndUpdate,
@@ -170,6 +176,9 @@ const originalMethods = {
 // ============================================================
 
 const disconnects = [];
+
+// Accounts whose phones stopped getting notifications.
+const forgottenPhones = [];
 
 const app =
   express();
@@ -254,6 +263,10 @@ after(
       originalMethods
         .userUpdateOne;
 
+    PushToken.deleteMany =
+      originalMethods
+        .pushTokenDeleteMany;
+
     PasswordRecoveryChallenge
       .findOneAndUpdate =
         originalMethods
@@ -307,6 +320,12 @@ beforeEach(
     sentRecoveryCodes.length = 0;
     sentChangedNotices.length = 0;
     disconnects.length = 0;
+    forgottenPhones.length = 0;
+
+    PushToken.deleteMany =
+      async (filter) => {
+        forgottenPhones.push(filter);
+      };
 
     User.findOne =
       () => {
@@ -1104,6 +1123,17 @@ test(
     assert.equal(
       response.status,
       200,
+    );
+
+    // A lost phone stops showing the account's notifications.
+    assert.equal(
+      forgottenPhones.length,
+      1,
+    );
+
+    assert.equal(
+      'device' in forgottenPhones[0],
+      false,
     );
 
     assert.equal(

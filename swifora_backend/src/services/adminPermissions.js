@@ -541,7 +541,7 @@ const ROUTE_RULES = Object.freeze([
       names.push(name);
       return '([^/]+)';
     });
-  return Object.freeze({ ...rule, regex: new RegExp(`^${pattern}/?$`), names });
+  return Object.freeze({ ...rule, regex: new RegExp(`^${pattern}/?$`, 'i'), names });
 }));
 
 /** The first rule for this request (method + full path), with its params. */
