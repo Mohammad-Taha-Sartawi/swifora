@@ -214,9 +214,18 @@ async function noteStoreApp(req, { capable = req.query?.pickup === '1', now = ne
   }
 }
 
-/** The team says the store's old phones are gone (sold, lost, thrown away). */
+/**
+ * The team says the store's old phones are gone (sold, lost, thrown away).
+ * Answers how many were on record.
+ */
 async function clearLegacyStoreApps(storeId) {
-  await Store.updateOne({ _id: storeId }, { $set: { 'pickupApp.legacyDevices': [] } });
+  const before = await Store.findOneAndUpdate(
+    { _id: storeId },
+    { $set: { 'pickupApp.legacyDevices': [] } },
+    { returnDocument: 'before', projection: { pickupApp: 1 } },
+  ).lean();
+  const list = before?.pickupApp?.legacyDevices;
+  return Array.isArray(list) ? list.length : 0;
 }
 
 /** The store's file in the dashboard: which app it runs. Never a phone's hash. */

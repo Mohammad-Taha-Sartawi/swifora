@@ -45,6 +45,22 @@ class AccountDeletionBlockedError extends Error {
 }
 
 /**
+ * Why a customer with [count] store orders not finished yet cannot be
+ * deleted; [pickups] of them are «استلام من المحل», which nobody delivers:
+ * the customer takes them at the store. With no pickup: the words as they
+ * always were.
+ */
+function storeOrdersBlockMessage(count, pickups = 0) {
+  if (pickups > 0 && pickups >= count) {
+    return `لا يمكن حذف الحساب لأن لديه ${count} طلب استلام من المحل لم يستلمه بعد. يستلمه من المتجر أولاً، أو يلغيه المتجر أو الإدارة.`;
+  }
+  if (pickups > 0) {
+    return `لا يمكن حذف الحساب لأن لديه ${count} طلب من متجر قيد التحضير أو التوصيل أو بانتظار استلامه من المحل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.`;
+  }
+  return `لا يمكن حذف الحساب لأن لديه ${count} طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.`;
+}
+
+/**
  * Deletes [user] (a User document of role customer, provider or store): archives it
  * in DeletedAccount, then removes it and its sign-in data. Throws
  * AccountDeletionBlockedError while an order is in progress. [deletedBy] is
@@ -79,15 +95,16 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
     );
   }
   if (user.role === 'customer') {
-    const storeOrders = await StoreOrder.countDocuments({
+    const open = {
       customerId: user._id,
       $or: [{ status: 'preparing' }, { status: 'ready', deliveryClosedAt: null }],
-    });
+    };
+    const [storeOrders, pickups] = await Promise.all([
+      StoreOrder.countDocuments(open),
+      StoreOrder.countDocuments({ ...open, fulfillment: 'pickup' }),
+    ]);
     if (storeOrders > 0) {
-      throw new AccountDeletionBlockedError(
-        `لا يمكن حذف الحساب لأن لديه ${storeOrders} طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.`,
-        storeOrders,
-      );
+      throw new AccountDeletionBlockedError(storeOrdersBlockMessage(storeOrders, pickups), storeOrders);
     }
   }
 
@@ -185,4 +202,5 @@ async function removeAccount(user, { io }) {
 module.exports = {
   deleteAccount,
   AccountDeletionBlockedError,
+  storeOrdersBlockMessage,
 };

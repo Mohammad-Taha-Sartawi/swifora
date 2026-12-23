@@ -72,6 +72,43 @@ StorePickupStage? _pickupStageOf(Object? value) => switch (value) {
 DateTime? _dateOf(Object? value) =>
     value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
+const _httpMonths = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+final _httpDate = RegExp(
+  r'^[A-Za-z]{3}, (\d{2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$',
+);
+
+/// The server's time when it answered, from the answer's `Date` header
+/// ("Tue, 22 Dec 2026 10:00:00 GMT"); null when there is none to read (a
+/// browser hides it from a page of another site).
+DateTime? _answeredAt(Response? res) {
+  final header = res?.headers['date']?.firstOrNull?.trim() ?? '';
+  final match = _httpDate.firstMatch(header);
+  if (match == null) return null;
+  final month = _httpMonths.indexOf(match[2]!) + 1;
+  if (month == 0) return null;
+  return DateTime.utc(
+    int.parse(match[3]!),
+    month,
+    int.parse(match[1]!),
+    int.parse(match[4]!),
+    int.parse(match[5]!),
+    int.parse(match[6]!),
+  ).toLocal();
+}
+
 /// A new price the store wrote after the customer agreed, waiting for the
 /// customer's yes until [expiresAt] (then the agreed price stays).
 class StorePriceChange {
@@ -202,6 +239,10 @@ class StoreOrderItem {
   final String storeGovernorate;
   final String phone;
 
+  /// The store's town or village inside its governorate (the customer's
+  /// side; '' from a server that does not send it).
+  final String storeArea;
+
   /// The customer's first name and place, for the store.
   final String customerName;
   final String customerArea;
@@ -295,6 +336,10 @@ class StoreOrderItem {
   final DateTime? noShowAt;
   final DateTime? noShowAllowedAt;
 
+  /// The server's time when it sent this pickup (`pickup.serverNow`), the
+  /// clock [noShowAllowedAt] is counted on; null when it does not say.
+  final DateTime? serverNow;
+
   /// What the customer pays the store at the counter, as the server worked
   /// it out (goods + insurance + debt part); null until the store's price.
   final double? collectTotal;
@@ -323,6 +368,7 @@ class StoreOrderItem {
     this.storePublicId = '',
     this.storeVerified = false,
     this.storeGovernorate = '',
+    this.storeArea = '',
     this.phone = '',
     this.customerName = '',
     this.customerArea = '',
@@ -361,6 +407,7 @@ class StoreOrderItem {
     this.handedOverAt,
     this.noShowAt,
     this.noShowAllowedAt,
+    this.serverNow,
     this.collectTotal,
     this.storeLat,
     this.storeLng,
@@ -379,6 +426,15 @@ class StoreOrderItem {
       status == StoreOrderStatus.priced ||
       status == StoreOrderStatus.preparing ||
       waitingForCustomer;
+
+  /// A pickup that ended with no sale: cancelled by anyone («الزبون ما إجا»
+  /// too), refused, or left unanswered. Nothing was collected for it and
+  /// nothing of it is charged to the store.
+  bool get pickupUnsold =>
+      isPickup &&
+      (status == StoreOrderStatus.cancelled ||
+          status == StoreOrderStatus.refused ||
+          status == StoreOrderStatus.expired);
 
   /// What the customer pays the store at the counter (a pickup).
   double get pickupTotal =>
@@ -429,6 +485,7 @@ class StoreOrderItem {
       storePublicId: field(store, 'publicId'),
       storeVerified: store is Map && store['verified'] == true,
       storeGovernorate: field(store, 'governorate'),
+      storeArea: field(store, 'area'),
       phone: json['phone']?.toString() ?? '',
       customerName: field(customer, 'name'),
       customerArea: field(customer, 'area'),
@@ -478,6 +535,7 @@ class StoreOrderItem {
       handedOverAt: pickupDate('handedOverAt'),
       noShowAt: pickupDate('noShowAt'),
       noShowAllowedAt: pickupDate('noShowAllowedAt'),
+      serverNow: pickupDate('serverNow'),
       collectTotal: number(pickup, 'collectTotal'),
       storeLat: number(storeLocation, 'lat'),
       storeLng: number(storeLocation, 'lng'),
@@ -509,6 +567,11 @@ class StoreOrderList {
   final double monthSales;
   final List<({String name, int quantity})> topItems;
 
+  /// The server's time when it sent the list (a pickup's own `serverNow`,
+  /// else the answer's `Date` header): the clock «الزبون ما إجا» waits on.
+  /// Null when the answer says neither.
+  final DateTime? serverNow;
+
   const StoreOrderList({
     this.orders = const [],
     this.pending = 0,
@@ -521,6 +584,7 @@ class StoreOrderList {
     this.monthOrders = 0,
     this.monthSales = 0,
     this.topItems = const [],
+    this.serverNow,
   });
 }
 
@@ -648,6 +712,7 @@ class StoreOrderService {
           storeOrderId: data['storeOrderId']?.toString(),
           itemId: data['itemId']?.toString(),
           allowedAt: _dateOf(data['allowedAt']),
+          serverNow: _dateOf(data['serverNow']) ?? _answeredAt(e.response),
         );
       }
       throw StoreRequestException(ErrorText.of(e));
@@ -883,8 +948,15 @@ class StoreOrderService {
             ? Map<String, dynamic>.from(data['counts'] as Map)
             : const <String, dynamic>{};
         int count(String key) => (counts[key] as num?)?.toInt() ?? 0;
+        final orders = _many(data['orders']);
         return StoreOrderList(
-          orders: _many(data['orders']),
+          orders: orders,
+          serverNow:
+              orders
+                  .map((order) => order.serverNow)
+                  .whereType<DateTime>()
+                  .firstOrNull ??
+              _answeredAt(res),
           pending: count('pending'),
           priced: count('priced'),
           preparing: count('preparing'),

@@ -46,6 +46,7 @@ const InsuranceCase = require('../src/models/InsuranceCase');
 const AccountActivity = require('../src/models/AccountActivity');
 const StaffActivity = require('../src/models/StaffActivity');
 const DeletedAccount = require('../src/models/DeletedAccount');
+const AccountDeletionRequest = require('../src/models/AccountDeletionRequest');
 const AppFeature = require('../src/models/AppFeature');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const emptyBody = require('../src/middleware/emptyBody');
@@ -64,6 +65,7 @@ const storeBilling = require('../src/services/storeBilling');
 const { expireStoreOrders } = require('../src/services/storeOrders');
 const { alertStoreOrdersWithoutDriver } = require('../src/services/storeHandover');
 const { deleteAccount } = require('../src/services/accountDeletion');
+const { presentActivity } = require('../src/services/staffActivity');
 const { storeDeletionBlock } = require('../src/services/storeDeletion');
 const storePickup = require('../src/services/storePickup');
 const { runPickupSweep } = require('../src/services/storePickupFlow');
@@ -99,7 +101,7 @@ const MODELS = [
   Admin, User, Store, StoreSection, StoreOrder, Order, Notification, AccountActivity, AppFeature,
   StoreOrderChatMessage, StoreOrderChatImage, PushToken, StoreRating,
   StoreBillingEntry, StoreInvoice, StorePaymentCode, InsuranceEntry, InsuranceCase,
-  StaffActivity, DeletedAccount, CommissionSetting,
+  StaffActivity, DeletedAccount, CommissionSetting, AccountDeletionRequest,
 ];
 
 before(async () => {
@@ -134,6 +136,7 @@ before(async () => {
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
   app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
   app.use('/admin/deleted-accounts', ...gate, require('../src/routes/adminDeletedAccounts'));
+  app.use('/admin/deletion-requests', ...gate, require('../src/routes/adminDeletionRequests'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
       page: 'dashboard',
@@ -2174,10 +2177,14 @@ test('the dashboard: the filter by how the order is taken, the pickup\'s stage o
 
   // The stores list and the store's file: the ready ones that are pickups.
   const stores = (await owner.get('/admin/stores').expect(200)).body.stores;
-  assert.deepEqual(stores.find((item) => item.id === String(shop.store._id)).orders, { total: 6, active: 2, ready: 3, pickup: 2 });
+  // Of the two ready pickups one still waits for its customer (the ready
+  // delivery and the no-show are not waiting pickups).
+  assert.deepEqual(stores.find((item) => item.id === String(shop.store._id)).orders, { total: 6, active: 2, ready: 3, pickup: 2, pickupWaiting: 1 });
   const file = (await owner.get(`/admin/stores/${shop.store._id}`).expect(200)).body.store;
   assert.equal(file.orders.pickup, 2);
   assert.equal(file.orders.ready, 3);
+  assert.equal(file.orders.active, 2);
+  assert.equal(file.orders.pickupWaiting, 1);
 
   // The order lookup (by the end of its number).
   const lookup = async (id) => (await owner.get(`/admin/api/order-lookup?q=${id.slice(-6)}`).expect(200)).body.storeOrders
@@ -2456,6 +2463,8 @@ test("the store's file says which app it runs, and the team clears its old phone
   const toldStore = await notificationsOf(shop.user);
   const cleared = await editor.delete(`/admin/stores/${shop.store._id}/pickup-app/old-phones`).expect(200);
   assert.equal(cleared.body.success, true);
+  assert.equal(cleared.body.clearedPhones, 1);
+  assert.equal(JSON.stringify(cleared.body).includes(entry.device), false);
   assert.equal(cleared.body.message, 'تم مسح الجوالات القديمة لهذا المتجر. إن كان أحدها ما زال يُستعمل بنسخة قديمة فسيعود للقائمة عند أول استعمال.');
   assert.deepEqual(await oldPhonesOf(shop), []);
   assert.equal(new Date(await capableAtOf(shop)).toISOString(), capableAt);
@@ -2469,11 +2478,144 @@ test("the store's file says which app it runs, and the team clears its old phone
   const line = await staffLine({ actorId: editor.id, action: 'مسح الجوالات القديمة لمتجر (استلام من المحل)', denied: { $ne: true }, 'target.id': String(shop.store._id) });
   assert.ok(line, 'the clear is in the staff log');
   assert.equal(line.target.kind, 'store');
+  // The line says how many were cleared, and holds no phone's hash: which
+  // phones a store runs is not copied out of the store's record.
+  assert.deepEqual(line.changes, []);
+  assert.deepEqual(line.details.map((detail) => [detail.key, detail.label, detail.value]), [['clearedPhones', 'عدد الجوالات الممسوحة', '1']]);
+  assert.equal(JSON.stringify(line).includes(entry.device), false, 'no hash in the staff log');
+  assert.equal(JSON.stringify(line).includes('legacyDevices'), false);
+  const shown = presentActivity(line);
+  assert.deepEqual(shown.details, [{ label: 'عدد الجوالات الممسوحة', value: '1' }]);
+  assert.equal(JSON.stringify(shown).includes(entry.device.slice(0, 16)), false);
+  // Nor does any other line of the log (the refused try, the reads).
+  const all = await StaffActivity.find({}).lean();
+  assert.ok(all.length > 1);
+  assert.equal(JSON.stringify(all).includes('pickupApp'), false);
+  assert.equal(JSON.stringify(all).includes(phoneKey(2)), false);
 
   // A wrong press corrects itself: the old phone is used again.
   await api(shop.token, deviceHeader(2)).get('/store?tab=new').expect(200);
   assert.equal((await fileOf()).store.pickupApp.oldPhones, 1);
   assert.equal(await pickupOffered(shop), false);
+});
+
+test("a store whose only open order is a pickup waiting for its customer: its figures say what keeps it from being deleted", async () => {
+  const { shop, id } = await readyPickup();
+  const owner = await ownerBrowser();
+  const figures = async () => {
+    const list = (await owner.get('/admin/stores').expect(200)).body.stores.find((item) => item.id === String(shop.store._id)).orders;
+    const { last, ...file } = (await owner.get(`/admin/stores/${shop.store._id}`).expect(200)).body.store.orders;
+    assert.ok(last);
+    assert.deepEqual(file, list, 'the list and the file agree');
+    return list;
+  };
+
+  // Nothing is being priced or prepared, yet one order is still at the store.
+  const waiting = await figures();
+  assert.deepEqual(waiting, { total: 1, active: 0, ready: 1, pickup: 1, pickupWaiting: 1 });
+  // The same orders the deletion check and «عند المتجر» of the orders page count.
+  const block = await storeDeletionBlock(shop.store);
+  assert.equal(block.code, 'STORE_HAS_ACTIVE_ORDERS');
+  assert.equal(block.count, waiting.active + waiting.pickupWaiting);
+  const refused = await owner.delete(`/admin/stores/${shop.store._id}`);
+  assert.equal(refused.status, 409, refused.text);
+  assert.match(refused.body.message, /عنده 1 طلب لم يُسلَّم بعد/);
+  const atStore = (await owner.get(`/admin/stores/orders?status=active&storeId=${shop.store._id}`).expect(200)).body;
+  assert.equal(atStore.total, waiting.active + waiting.pickupWaiting);
+  assert.deepEqual(atStore.orders.map((row) => row.id), [id]);
+
+  // Handed over: a ready pickup still, but nothing is at the store any more.
+  await shopApp(shop).put(`/store/${id}/picked-up`).expect(200);
+  assert.deepEqual(await figures(), { total: 1, active: 0, ready: 1, pickup: 1 });
+  assert.notEqual((await storeDeletionBlock(shop.store))?.code, 'STORE_HAS_ACTIVE_ORDERS');
+
+  // A no-show is not a waiting pickup either; a pickup being prepared is in
+  // «active», as it always was.
+  const gone = await readyPickup({ shop, buyer: await customer() });
+  assert.equal((await figures()).pickupWaiting, 1);
+  await ageReady(gone.id, 61);
+  await shopApp(shop).put(`/store/${gone.id}/no-show`).expect(200);
+  assert.deepEqual(await figures(), { total: 2, active: 0, ready: 1, pickup: 1 });
+  await preparingPickup({ shop, buyer: await customer() });
+  assert.deepEqual(await figures(), { total: 3, active: 1, ready: 1, pickup: 1 });
+  // A document from before the closing field: still a waiting pickup.
+  const bare = await readyPickup({ shop: await openStore({ name: 'مخبز السنابل' }), buyer: await customer() });
+  await StoreOrder.collection.updateOne({ _id: new mongoose.Types.ObjectId(bare.id) }, { $unset: { deliveryClosedAt: '' } });
+  const bareList = (await owner.get('/admin/stores').expect(200)).body.stores.find((item) => item.id === String(bare.shop.store._id)).orders;
+  assert.deepEqual(bareList, { total: 1, active: 0, ready: 1, pickup: 1, pickupWaiting: 1 });
+  assert.equal((await storeDeletionBlock(bare.shop.store)).count, 1);
+});
+
+test('a deletion request of a customer with a pickup not taken yet: counted apart from the orders on their way', async () => {
+  const { shop, buyer, id } = await readyPickup();
+  const owner = await ownerBrowser();
+  await AccountDeletionRequest.create({
+    userId: buyer.user._id, role: 'customer', fullName: buyer.user.fullName, email: buyer.user.email, publicId: buyer.user.publicId,
+  });
+  const check = async () => {
+    const [row] = (await owner.get('/admin/deletion-requests').expect(200)).body.requests;
+    assert.equal(row.status, 'pending');
+    return [row.storeOrdersInProgress, row.storePickupsInProgress];
+  };
+  const refusal = async () => {
+    try {
+      await deleteAccount(await User.findById(buyer.user._id), { io: fakeIo(), source: 'deletion_request' });
+    } catch (error) {
+      assert.equal(error.code, 'ACCOUNT_HAS_ACTIVE_ORDERS');
+      return error.message;
+    }
+    return assert.fail('the account was deleted');
+  };
+
+  // Only the pickup, waiting at the store: nothing will arrive.
+  assert.deepEqual(await check(), [1, 1]);
+  assert.equal(await refusal(), 'لا يمكن حذف الحساب لأن لديه 1 طلب استلام من المحل لم يستلمه بعد. يستلمه من المتجر أولاً، أو يلغيه المتجر أو الإدارة.');
+
+  // And a delivery being prepared at another store.
+  const other = await openStore({ name: 'مخبز السنابل' });
+  const delivery = await placeOrder(buyer.token, other.store);
+  await shopApp(other).put(`/store/${delivery.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(buyer.token).put(`/${delivery.id}/agree`).expect(200);
+  assert.deepEqual(await check(), [2, 1]);
+  assert.match(await refusal(), /2 طلب من متجر قيد التحضير أو التوصيل أو بانتظار استلامه من المحل/);
+
+  // The pickup is taken: the delivery alone blocks it, in the words it always had.
+  await shopApp(shop).put(`/store/${id}/picked-up`).expect(200);
+  assert.deepEqual(await check(), [1, 0]);
+  assert.equal(await refusal(), 'لا يمكن حذف الحساب لأن لديه 1 طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.');
+  assert.ok(await User.exists({ _id: buyer.user._id }));
+
+  // A pickup still being prepared is one too (it will not be delivered).
+  const cook = await preparingPickup({ shop, buyer: await customer() });
+  await AccountDeletionRequest.deleteMany({});
+  await AccountDeletionRequest.create({ userId: cook.buyer.user._id, role: 'customer', fullName: 'زبون', email: cook.buyer.user.email, publicId: cook.buyer.user.publicId });
+  assert.deepEqual(await check(), [1, 1]);
+});
+
+test("the store's file says whether the feature itself is switched on, apart from the store's app", async () => {
+  const shop = await openStore();
+  const owner = await ownerBrowser();
+  const file = async () => (await owner.get(`/admin/stores/${shop.store._id}`).expect(200)).body.store;
+
+  // As it ships: off. The store's app is updated, yet no customer is offered a pickup.
+  await capableStore(shop.token);
+  let read = await file();
+  assert.equal(read.pickupEnabled, false);
+  assert.equal(read.pickupApp.ready, true);
+  assert.equal(await pickupOffered(shop), false);
+
+  await owner.put('/admin/stores/pickup', { enabled: true }).expect(200);
+  read = await file();
+  assert.equal(read.pickupEnabled, true);
+  assert.equal(read.pickupApp.ready, true);
+  assert.equal(await pickupOffered(shop), true);
+
+  // Switched off again: the file follows at once.
+  await owner.put('/admin/stores/pickup', { enabled: false }).expect(200);
+  assert.equal((await file()).pickupEnabled, false);
+  assert.equal(await pickupOffered(shop), false);
+  // The app's own figures keep their shape (no phone's hash, no switch inside).
+  assert.deepEqual(Object.keys((await file()).pickupApp).sort(), ['capableAt', 'lastOldAt', 'oldPhones', 'ready']);
 });
 
 // ------------------------------------------------------------------

@@ -518,6 +518,10 @@ class StoreRequestException implements Exception {
   /// PICKUP_NO_SHOW_TOO_EARLY).
   final DateTime? allowedAt;
 
+  /// The server's time when it refused, when the answer says it: a wait
+  /// like the one above is counted on the server's clock, not the phone's.
+  final DateTime? serverNow;
+
   const StoreRequestException(
     this.message, {
     this.code,
@@ -525,6 +529,7 @@ class StoreRequestException implements Exception {
     this.storeOrderId,
     this.itemId,
     this.allowedAt,
+    this.serverNow,
   });
 
   @override

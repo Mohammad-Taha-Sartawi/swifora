@@ -413,3 +413,57 @@ test('how the pieces are wired: no cycle, the late require the tests rely on, th
     'right after the orders with no driver',
   );
 });
+
+// ---- Added after the review ----
+
+test('the staff log never copies which phones a store runs: no hash in a line, and the clear says how many', () => {
+  const { diffRecords, presentActivity } = require('../src/services/staffActivity');
+  const hash = '9b9fb8fdbf442c707c534f3ddcac364426e5360bfecaa346a86fb6e359fed958';
+  const shop = (pickupApp, extra = {}) => ({ _id: 's1', name: 'مطعم الزيتون', open: true, pickupApp, ...extra });
+  const withPhone = { capableAt: null, legacyDevices: [{ device: hash, at: new Date(NOW) }] };
+  const cleared = { capableAt: null, legacyDevices: [] };
+
+  // «مسح الجوالات القديمة»: the store's record before and after.
+  assert.deepEqual(diffRecords(shop(withPhone), shop(cleared)), []);
+  // A store's own request stamps its app while the team edits something
+  // else: only what the team changed is listed.
+  const edited = diffRecords(shop(withPhone), shop({ capableAt: new Date(NOW), legacyDevices: [] }, { name: 'مطعم الزيتون الجديد' }));
+  assert.deepEqual(edited.map((change) => change.field), ['name']);
+  // A new store: its empty list is not something it was created with.
+  const created = diffRecords(null, new Store({ name: 'مخبز', phone: '0599123456' }).toObject());
+  assert.equal(created.some((change) => change.field === 'pickupApp'), false);
+  assert.ok(created.some((change) => change.field === 'name'));
+  for (const changes of [diffRecords(shop(withPhone), shop(cleared)), edited, created]) {
+    assert.equal(JSON.stringify(changes).includes(hash.slice(0, 16)), false);
+    assert.equal(JSON.stringify(changes).includes('legacyDevices'), false);
+  }
+
+  // What the owner reads of the clear: how many, never which.
+  const line = presentActivity({
+    action: 'مسح الجوالات القديمة لمتجر (استلام من المحل)',
+    target: { kind: 'store', id: 's1', label: 'متجر: مطعم الزيتون' },
+    changes: diffRecords(shop(withPhone), shop(cleared)),
+    details: [{ key: 'clearedPhones', label: 'عدد الجوالات الممسوحة', value: '1' }],
+    success: true,
+  });
+  assert.deepEqual(line.changes, []);
+  assert.deepEqual(line.details, [{ label: 'عدد الجوالات الممسوحة', value: '1' }]);
+  assert.equal(JSON.stringify(line).includes(hash.slice(0, 16)), false);
+  // The route hands the count to the log, and the log names it.
+  assert.match(read('src/routes/adminStores.js'), /const clearedPhones = await storePickup\.clearLegacyStoreApps\(found\.store\._id\);/);
+  assert.match(read('src/services/staffActivity.js'), /Number\.isInteger\(responseBody\?\.clearedPhones\)/);
+});
+
+test('a customer who cannot be deleted for a pickup is not said to wait for a delivery', () => {
+  const { storeOrdersBlockMessage } = require('../src/services/accountDeletion');
+  // Deliveries only: the words as they always were.
+  const delivery = 'لا يمكن حذف الحساب لأن لديه 2 طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.';
+  assert.equal(storeOrdersBlockMessage(2, 0), delivery);
+  assert.equal(storeOrdersBlockMessage(2), delivery);
+  // Pickups only: nobody delivers them.
+  const pickup = storeOrdersBlockMessage(1, 1);
+  assert.equal(pickup, 'لا يمكن حذف الحساب لأن لديه 1 طلب استلام من المحل لم يستلمه بعد. يستلمه من المتجر أولاً، أو يلغيه المتجر أو الإدارة.');
+  assert.doesNotMatch(pickup, /التوصيل/);
+  // Both.
+  assert.equal(storeOrdersBlockMessage(3, 1), 'لا يمكن حذف الحساب لأن لديه 3 طلب من متجر قيد التحضير أو التوصيل أو بانتظار استلامه من المحل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.');
+});

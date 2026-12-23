@@ -2599,3 +2599,13 @@ Done means: `npm run check` and `npm test` green (from `swifora_backend/`).
    «جاهز» is refused with "update the app", the team gets a dashboard alert once for
    that order and the order's row shows a warning; nothing is cancelled by itself.
    To confirm, or ask for the order to be cancelled automatically instead.
+
+## 16. Changes made after the review (2026-12-23) — these override the sections named
+
+- 10.3: the «الزبون ما إجا» gate counts on the server's clock (offset taken from `pickup.serverNow` when sent, else the answer's HTTP `Date` header), not on the phone's clock; a `PICKUP_NO_SHOW_TOO_EARLY` refusal re-syncs it.
+- 9.x / 10.x texts: the agree window, the store's price note, the open-order notice and the pickup ready box have pickup wordings (`store_pickup_agree_body`, `store_pickup_price_note`, `shop_open_order_body_pickup`, store town beside the governorate). Unsold pickups in «السابقة» show no "collect" lines.
+- 11.2: the store file and the stores list also carry `orders.pickupWaiting` (ready pickups not closed), counted in «عند المتجر الآن».
+- 11.3: `GET /admin/stores/:id` also answers `pickupEnabled`; the store file says so when the global switch is off.
+- 11.5: the switch is not disabled for staff without `stores.pickup`: the server refuses and the owner is asked (the dashboard-wide rule).
+- Staff log: `pickupApp` is never diffed or stored (no device hash in the log); clearing old phones logs the number of phones cleared.
+- Deletion requests: a customer with a waiting pickup gets a pickup wording (`storePickupsInProgress`).

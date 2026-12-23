@@ -1635,6 +1635,27 @@ class AppLocalization {
       'ar': 'انتهت محادثة المتجر لهذا الطلب: يمكنك قراءتها فقط.',
       'en': 'The store chat for this order has ended: you can only read it.',
     },
+    'store_pickup_chat_empty_customer': {
+      'ar': 'يمكنك مراسلة المتجر هنا بخصوص طلبك حتى تستلمه.',
+      'en':
+          'You can message the store about your order here until you collect it.',
+    },
+    // The customer agrees to the price of a pickup: no door and no driver;
+    // what happens when they do not come is the store's «الزبون ما إجا».
+    'store_pickup_agree_body': {
+      'ar':
+          'يبدأ المتجر بتجهيز طلبيتك خصيصاً لك فوراً، فلا يمكنك بعد الموافقة إلغاؤها أو إرجاعها. إن لم تأتِ لاستلامها من المحل خلال ساعة من جاهزيتها يحق للمتجر إلغاؤها.',
+      'en':
+          'The store starts making your order for you at once, so after you agree you can\'t cancel or return it. If you don\'t come to collect it at the store within an hour of it being ready, the store may cancel it.',
+    },
+    // The open-order notice on the page of a store that offers pickup: the
+    // open order may be either way.
+    'shop_open_order_body_pickup': {
+      'ar':
+          'إن نسيت شيئاً اكتبه للمتجر في محادثة الطلب، وسيعدّل السعر إن لزم. تقدر تطلب من جديد بعد توصيل طلبك أو استلامه.',
+      'en':
+          'If you forgot something, write it to the store in the order chat; it will change the price if needed. You can order again once it is delivered or collected.',
+    },
     'store_answer_left_store': {
       'ar': 'باقي لرد المتجر',
       'en': 'Time left for the store to answer',
@@ -2721,6 +2742,24 @@ class AppLocalization {
     'store_pickup_no_show_toast': {
       'ar': 'أُلغي الطلب وأُبلغ الزبون.',
       'en': 'The order was cancelled and the customer was told.',
+    },
+    // A pickup on the store's side where a delivery's words name the driver
+    // or «جاهز للتسليم»: the price window and a price changed while preparing.
+    'store_pickup_price_note': {
+      'ar':
+          'يراه الزبون قبل أن يوافق، ويدفعه لك الزبون عند استلام طلبه من محلك.',
+      'en':
+          'The customer sees it before agreeing and pays it to you when collecting the order at your store.',
+    },
+    'store_pickup_price_change_sent': {
+      'ar': 'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «جاهز للاستلام».',
+      'en':
+          'The new price was sent to the customer. Wait for their answer before "Ready to collect".',
+    },
+    'store_pickup_price_change_waiting_body': {
+      'ar': 'لا يمكن «جاهز للاستلام» حتى يرد الزبون أو تنتهي المهلة.',
+      'en':
+          '"Ready to collect" waits until the customer answers or time is up.',
     },
     'shop_store_closed_note': {
       'ar': 'المتجر مغلق الآن ولا يستقبل طلبات.',

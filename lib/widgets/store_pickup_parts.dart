@@ -178,7 +178,11 @@ class StorePickupReadyBox extends StatelessWidget {
     String t(String key) => AppLocalization.get(context, key);
     String money(double amount) => '${storeOrderPrice(amount)} ₪';
     final goods = order.goodsPrice;
-    final place = LocationCatalog.localize(context, order.storeGovernorate);
+    // The governorate and the town, as the store's page writes them.
+    final place = [
+      LocationCatalog.localize(context, order.storeGovernorate),
+      LocationCatalog.localize(context, order.storeArea),
+    ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
     final lat = order.storeLat;
     final lng = order.storeLng;
     Widget row(String label, String value, {Key? key, bool total = false}) =>
@@ -275,7 +279,11 @@ class StorePickupReadyBox extends StatelessWidget {
                         ),
                       ),
                       if (place.isNotEmpty)
-                        Text(place, style: theme.textTheme.bodySmall),
+                        Text(
+                          place,
+                          key: const Key('storeOrderPickupPlace'),
+                          style: theme.textTheme.bodySmall,
+                        ),
                     ],
                   ),
                 ),
@@ -368,17 +376,26 @@ class StorePickupCollectLines extends StatelessWidget {
 /// «الزبون ما إجا» on the store's card of a waiting pickup. Until
 /// [allowedAt] (an hour after ready) only a line saying when the button
 /// appears, counting down each second; from then the button, by itself,
-/// without a refresh. The server stays the authority on the hour.
+/// without a refresh. The hour is the server's: [allowedAt] is its time, so
+/// the gate counts on the phone's clock moved by [serverAhead], and a phone
+/// whose clock is wrong still gets the button at the server's hour. The
+/// server stays the authority on the hour.
 class StorePickupNoShowGate extends StatefulWidget {
   const StorePickupNoShowGate({
     super.key,
     required this.allowedAt,
     required this.onPressed,
+    this.serverAhead = Duration.zero,
   });
 
   /// From when the store may press it; null when the server did not say
   /// (then the button never shows).
   final DateTime? allowedAt;
+
+  /// How far the server's clock is ahead of this phone's (negative when
+  /// behind), as [serverAheadOf] read it when the server's answer arrived;
+  /// zero when the server's time is not known.
+  final Duration serverAhead;
 
   /// Null while the card is busy.
   final VoidCallback? onPressed;
@@ -387,6 +404,11 @@ class StorePickupNoShowGate extends StatefulWidget {
   /// (`addTearDown(() => StorePickupNoShowGate.clock = DateTime.now)`).
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
+
+  /// How far [serverNow] (the server's time in an answer that just
+  /// arrived) is ahead of this phone's clock.
+  static Duration serverAheadOf(DateTime serverNow) =>
+      serverNow.difference(clock());
 
   @override
   State<StorePickupNoShowGate> createState() => _StorePickupNoShowGateState();
@@ -397,8 +419,9 @@ class _StorePickupNoShowGateState extends State<StorePickupNoShowGate> {
 
   /// What is left until the button, or null when there is no time to wait
   /// for (the server gave none).
-  Duration? get _left =>
-      widget.allowedAt?.difference(StorePickupNoShowGate.clock());
+  Duration? get _left => widget.allowedAt?.difference(
+    StorePickupNoShowGate.clock().add(widget.serverAhead),
+  );
 
   /// Still before [StorePickupNoShowGate.allowedAt].
   bool get _counting {
@@ -430,7 +453,10 @@ class _StorePickupNoShowGateState extends State<StorePickupNoShowGate> {
   @override
   void didUpdateWidget(StorePickupNoShowGate oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.allowedAt != widget.allowedAt) _restart();
+    if (oldWidget.allowedAt != widget.allowedAt ||
+        oldWidget.serverAhead != widget.serverAhead) {
+      _restart();
+    }
   }
 
   @override

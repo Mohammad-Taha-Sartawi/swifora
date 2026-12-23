@@ -2056,9 +2056,11 @@ body.side-panel-open { overflow: hidden; }
 .maintenance-banner-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .maintenance-panel { margin-bottom: 10px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 16px; box-shadow: var(--shadow-card); }
 .maintenance-panel .feature-bar { margin-bottom: 12px; padding: 0; border: 0; background: transparent; }
-.maintenance-panel .feature-bar[data-state="on"] .feature-bar-icon { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); }
-.maintenance-panel .feature-switch[aria-checked="true"] .feature-switch-track { background: var(--warning); }
-.maintenance-panel .feature-switch[aria-checked="true"] .feature-switch-label { color: var(--warning-text); }
+/* Maintenance switched on stops the apps: its switch is a warning. Another
+   switch in the same box (استلام من المحل) keeps the colours of a feature that is on. */
+#maintenancePanel .feature-bar[data-state="on"] .feature-bar-icon { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); }
+#maintenancePanel .feature-switch[aria-checked="true"] .feature-switch-track { background: var(--warning); }
+#maintenancePanel .feature-switch[aria-checked="true"] .feature-switch-label { color: var(--warning-text); }
 .maintenance-form { display: flex; flex-direction: column; gap: 8px; }
 .maintenance-form label { font-size: 14px; font-weight: 700; color: var(--text-strong); }
 .maintenance-text { width: 100%; min-height: 84px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 15px; line-height: 1.7; resize: vertical; outline: none; }

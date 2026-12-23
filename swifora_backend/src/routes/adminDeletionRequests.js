@@ -54,10 +54,16 @@ async function accountCheck(request, moneyVisible = true) {
   const check = { accountExists: true, openOrders, inProgressOrders };
   if (request.role === 'customer') {
     // Store orders being prepared or delivered block it too (accountDeletion.js).
-    check.storeOrdersInProgress = await StoreOrder.countDocuments({
+    // [storePickupsInProgress]: those of them that are «استلام من المحل»:
+    // nothing is on its way, the customer goes to the store for them.
+    const storeOrdersOpen = {
       customerId: user._id,
       $or: [{ status: 'preparing' }, { status: 'ready', deliveryClosedAt: null }],
-    });
+    };
+    [check.storeOrdersInProgress, check.storePickupsInProgress] = await Promise.all([
+      StoreOrder.countDocuments(storeOrdersOpen),
+      StoreOrder.countDocuments({ ...storeOrdersOpen, fulfillment: 'pickup' }),
+    ]);
   }
   if (request.role === 'provider') {
     const orders = await Order.find({

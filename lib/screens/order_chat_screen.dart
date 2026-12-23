@@ -405,9 +405,12 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
           'provider' => 'order_chat_empty_provider',
           'store' => 'store_chat_empty_store',
           _ =>
-            widget.store
-                ? 'store_chat_empty_customer'
-                : 'order_chat_empty_customer',
+            !widget.store
+                ? 'order_chat_empty_customer'
+                // A pickup's chat stays open until the hand-over.
+                : _storePickup
+                ? 'store_pickup_chat_empty_customer'
+                : 'store_chat_empty_customer',
         }),
       );
     }

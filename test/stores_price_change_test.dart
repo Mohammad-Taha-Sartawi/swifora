@@ -288,6 +288,58 @@ void main() {
       expect(find.byType(StoreOrderScreen), findsOneWidget);
     });
 
+    testWidgets('the notice says when a new order is possible, either way', (
+      tester,
+    ) async {
+      _tallView(tester);
+      Future<String> body(ShopStore shop) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          _app(
+            ShopStoreScreen(
+              token: 't',
+              store: shop,
+              service: _FakeStores(shop),
+              orderService: _FakeOrders([
+                _order('a', StoreOrderStatus.ready, price: 40),
+              ]),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return tester
+            .widget<Text>(find.byKey(const Key('shopStoreOpenOrderBody')))
+            .data!;
+      }
+
+      // A store that offers «استلام من المحل»: the open order may be one
+      // the customer collects, so the words do not promise a delivery only.
+      expect(
+        await body(
+          const ShopStore(
+            id: 's1',
+            name: 'مطعم الزيتون',
+            open: true,
+            openOrderId: 'a',
+            pickup: true,
+          ),
+        ),
+        'إن نسيت شيئاً اكتبه للمتجر في محادثة الطلب، وسيعدّل السعر إن لزم. تقدر تطلب من جديد بعد توصيل طلبك أو استلامه.',
+      );
+      // No pickup there (the feature off, an older server): as it was.
+      expect(
+        await body(
+          const ShopStore(
+            id: 's1',
+            name: 'مطعم الزيتون',
+            open: true,
+            openOrderId: 'a',
+          ),
+        ),
+        'إن نسيت شيئاً اكتبه للمتجر في محادثة الطلب، وسيعدّل السعر إن لزم. تقدر تطلب من جديد بعد توصيل طلبك.',
+      );
+    });
+
     testWidgets('without one, the order button is there', (tester) async {
       _tallView(tester);
       const shop = ShopStore(id: 's1', name: 'مطعم الزيتون', open: true);

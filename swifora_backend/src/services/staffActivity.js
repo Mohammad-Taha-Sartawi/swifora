@@ -57,6 +57,10 @@ const IGNORED_FIELDS = new Set([
   'messages',
   'images',
   'replies',
+  // Which app a store's phones run (services/storePickup.js): stamped by the
+  // store's own requests, and it holds the phones' keyed hashes, which stay
+  // in the store's record only.
+  'pickupApp',
 ]);
 
 const FIELD_LABELS = {
@@ -558,6 +562,10 @@ function logOnFinish(req, res, {
     // A team note that was removed: what it said (services/accountNotes.js).
     if (ok && !denied && req.method === 'DELETE' && typeof responseBody?.note === 'string') {
       details.push({ key: 'note', label: FIELD_LABELS.note, value: clip(responseBody.note) });
+    }
+    // «مسح الجوالات القديمة» (routes/adminStores.js): how many were cleared.
+    if (ok && !denied && Number.isInteger(responseBody?.clearedPhones)) {
+      details.push({ key: 'clearedPhones', label: 'عدد الجوالات الممسوحة', value: String(responseBody.clearedPhones) });
     }
     // The money a payment or a reset moved, as the server counted it.
     if (ok && !denied && Number.isFinite(responseBody?.amount)) {

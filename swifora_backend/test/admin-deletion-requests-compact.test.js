@@ -63,6 +63,46 @@ test('a store that owes or has orders out, and a customer with an order on its w
   assert.deepEqual(deletionBlockers({ ...store, status: 'approved' }), []);
 });
 
+test('a customer with an «استلام من المحل» not taken yet is not told to wait for it to arrive', () => {
+  const main = read('src/public/js/main.js');
+  const message = read('src/public/js/signup-message.js');
+  const kinds = main.match(/const DELETION_FILE_KINDS = [^\n]+\n/)[0];
+  const source = kinds + functions(main, ['deletionBlockers']) + functions(message, ['signupRejectionText', 'deletionRefusalReasons', 'deletionRefusalMessages']);
+  const { deletionBlockers, deletionRefusalReasons, deletionRefusalMessages, signupRejectionText } = new Function(
+    `${source}\nreturn { deletionBlockers, deletionRefusalReasons, deletionRefusalMessages, signupRejectionText };`)();
+  const customer = (extra) => driver({ role: 'customer', fullName: 'سارة', ...extra });
+
+  // Only a pickup: nothing is on its way, the customer goes to the store.
+  const pickup = customer({ storeOrdersInProgress: 1, storePickupsInProgress: 1 });
+  assert.deepEqual(deletionBlockers(pickup), [{
+    key: 'store-pickups',
+    label: '1 طلب استلام من المحل لسّا ما استلمه',
+    reason: 'عندك 1 طلب استلام من المحل لسّا ما استلمته',
+    fix: 'استلم طلبك من المتجر',
+  }]);
+  const picked = deletionRefusalReasons(pickup).filter((reason) => reason.picked);
+  assert.deepEqual(picked.map((reason) => reason.text), ['عندك 1 طلب استلام من المحل لسّا ما استلمته']);
+  const [ready] = deletionRefusalMessages(pickup, signupRejectionText(picked.map((reason) => reason.text), ''), picked.map((reason) => reason.fix));
+  assert.equal(ready.text, 'أهلاً سارة، ما قدرنا نحذف حسابك بسويفورا لأنه عندك 1 طلب استلام من المحل لسّا ما استلمته. استلم طلبك من المتجر، وبعدها ابعت طلب الحذف من جديد من التطبيق. لأي سؤال ردّ على هالرسالة.');
+  assert.doesNotMatch(JSON.stringify([deletionBlockers(pickup), ready]), /بالطريق|ما وصل|يوصلك/);
+
+  // A delivery on its way and a pickup: each with its own words and count.
+  const both = customer({ storeOrdersInProgress: 3, storePickupsInProgress: 1 });
+  assert.deepEqual(deletionBlockers(both).map((b) => [b.key, b.label, b.reason, b.fix]), [
+    ['store-orders', '2 طلب من متجر بالطريق', 'عندك 2 طلب من متجر لسّا ما وصل', 'استنى لحد ما يوصلك الطلب'],
+    ['store-pickups', '1 طلب استلام من المحل لسّا ما استلمه', 'عندك 1 طلب استلام من المحل لسّا ما استلمته', 'استلم طلبك من المتجر'],
+  ]);
+  // Deliveries only, and an answer without the new figure: as it was.
+  for (const delivery of [customer({ storeOrdersInProgress: 2, storePickupsInProgress: 0 }), customer({ storeOrdersInProgress: 2 })]) {
+    assert.deepEqual(deletionBlockers(delivery), [{
+      key: 'store-orders', label: '2 طلب من متجر بالطريق', reason: 'عندك 2 طلب من متجر لسّا ما وصل', fix: 'استنى لحد ما يوصلك الطلب',
+    }]);
+  }
+  // The figure never counts more than there are orders.
+  assert.deepEqual(deletionBlockers(customer({ storeOrdersInProgress: 1, storePickupsInProgress: 5 })).map((b) => b.label), ['1 طلب استلام من المحل لسّا ما استلمه']);
+  assert.deepEqual(deletionBlockers(customer({ storeOrdersInProgress: 0, storePickupsInProgress: 0 })), []);
+});
+
 test('«تفاصيل»: the live file, the deleted file kept 3 months, or «انمسح نهائياً»', () => {
   const { deletionStateHtml, deletionFileButton } = listHelpers();
   const deleted = driver({ status: 'approved', liveAccount: false, deletedAccountId: 'abc' });

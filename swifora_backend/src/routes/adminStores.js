@@ -506,12 +506,14 @@ router.get('/', async (req, res) => {
           freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, store.freeUntil),
           // Its orders: all of them, those still with the store, and those
           // it handed to the drivers ([pickup] of the ready ones, when there
-          // are any: «استلام من المحل», never sent to a driver).
+          // are any: «استلام من المحل», never sent to a driver; of those,
+          // [pickupWaiting] are still at the store, waiting for the customer).
           orders: {
             total: counts.total || 0,
             active: counts.active || 0,
             ready: counts.ready || 0,
             ...(counts.pickup > 0 ? { pickup: counts.pickup } : {}),
+            ...(counts.pickupWaiting > 0 ? { pickupWaiting: counts.pickupWaiting } : {}),
           },
         };
       }),
@@ -527,8 +529,12 @@ router.get('/', async (req, res) => {
 const ACTIVE_STORE_ORDER = ['pending', 'priced', 'preparing'];
 
 /**
- * Per store id: { total, active, ready, pickup } of its orders. [pickup]:
- * the ready ones that are «استلام من المحل» (never sent to the drivers).
+ * Per store id: { total, active, ready, pickup, pickupWaiting } of its
+ * orders. [pickup]: the ready ones that are «استلام من المحل» (never sent to
+ * the drivers). [pickupWaiting]: those of them the customer has not taken yet
+ * (services/storePickup.js openPickupFilter): still at the store, and with
+ * [active] what keeps the store from being deleted
+ * (services/storeDeletion.js activeStoreOrders).
  */
 async function storeOrderCounts(storeIds) {
   if (storeIds.length === 0) return new Map();
@@ -542,6 +548,18 @@ async function storeOrderCounts(storeIds) {
         ready: { $sum: { $cond: [{ $eq: ['$status', 'ready'] }, 1, 0] } },
         pickup: {
           $sum: { $cond: [{ $and: [{ $eq: ['$status', 'ready'] }, { $eq: ['$fulfillment', 'pickup'] }] }, 1, 0] },
+        },
+        pickupWaiting: {
+          $sum: {
+            $cond: [{
+              $and: [
+                { $eq: ['$status', 'ready'] },
+                { $eq: ['$fulfillment', 'pickup'] },
+                // A field that is missing is not `null` to $eq.
+                { $eq: [{ $ifNull: ['$deliveryClosedAt', null] }, null] },
+              ],
+            }, 1, 0],
+          },
         },
       },
     },
@@ -1176,7 +1194,7 @@ router.get('/:id', async (req, res) => {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const { store, owner } = found;
-    const [names, counts, sections, lastOrder, ratings, changeRequest, favoriteCount, salesMonth] = await Promise.all([
+    const [names, counts, sections, lastOrder, ratings, changeRequest, favoriteCount, salesMonth, pickupSwitch] = await Promise.all([
       sectionNames([store.sectionId]),
       storeOrderCounts([store._id]),
       StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).select('name').lean(),
@@ -1187,6 +1205,8 @@ router.get('/:id', async (req, res) => {
       User.countDocuments({ favoriteStores: store._id }),
       // What the store's «مبيعاتي» says for this month.
       storeCart.salesFigures(owner._id, reportPeriod('month')),
+      // The owner's switch of «استلام من المحل», as it is now.
+      storePickup.storePickupSettings({ fresh: true }),
     ]);
     const orders = counts.get(String(store._id)) || {};
     return res.json({
@@ -1205,6 +1225,9 @@ router.get('/:id', async (req, res) => {
         open: store.open === true,
         // «استلام من المحل»: which app the store runs (services/storePickup.js).
         pickupApp: storePickup.storeAppView(store),
+        // Whether the feature itself is switched on (for every store): with
+        // it off no customer is offered a pickup, whatever the store's app.
+        pickupEnabled: pickupSwitch.enabled === true,
         // The working hours the store set in its app (null until then):
         // shown read-only in its file.
         hours: publicHours(store.hours),
@@ -1230,8 +1253,10 @@ router.get('/:id', async (req, res) => {
           total: orders.total || 0,
           active: orders.active || 0,
           ready: orders.ready || 0,
-          // Of the ready ones, «استلام من المحل» (when there are any).
+          // Of the ready ones, «استلام من المحل» (when there are any), and
+          // those of them still waiting for their customer.
           ...(orders.pickup > 0 ? { pickup: orders.pickup } : {}),
+          ...(orders.pickupWaiting > 0 ? { pickupWaiting: orders.pickupWaiting } : {}),
           last: lastOrder?.createdAt || null,
         },
         // The customers' ratings: average, stars, the latest 20 with comments.
@@ -1506,9 +1531,11 @@ router.delete('/:id/pickup-app/old-phones', async (req, res) => {
   try {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
-    await storePickup.clearLegacyStoreApps(found.store._id);
+    const clearedPhones = await storePickup.clearLegacyStoreApps(found.store._id);
     return res.json({
       success: true,
+      // How many were on record: the staff log says it (never which phones).
+      clearedPhones,
       message: 'تم مسح الجوالات القديمة لهذا المتجر. إن كان أحدها ما زال يُستعمل بنسخة قديمة فسيعود للقائمة عند أول استعمال.',
     });
   } catch (err) {

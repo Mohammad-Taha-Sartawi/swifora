@@ -144,6 +144,18 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   Future<void> _loadAll() =>
       Future.wait(StoreOrderTab.values.map(_load)).then((_) {});
 
+  /// How far the server's clock is ahead of this phone's, read from each
+  /// answer as it arrives: «الزبون ما إجا» waits an hour of the server's,
+  /// and a phone whose clock is off would show the button early (each press
+  /// refused) or late. Zero until an answer says the server's time.
+  Duration _serverAhead = Duration.zero;
+
+  /// Only called inside a `setState`.
+  void _readServerClock(DateTime? serverNow) {
+    if (serverNow == null) return;
+    _serverAhead = StorePickupNoShowGate.serverAheadOf(serverNow);
+  }
+
   Future<void> _load(StoreOrderTab tab) async {
     try {
       final list = await _service.storeOrders(widget.token, tab);
@@ -151,6 +163,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
         setState(() {
           _lists[tab] = list;
           _errors.remove(tab);
+          _readServerClock(list.serverNow);
         });
       }
     } on StoreRequestException catch (e) {
@@ -202,7 +215,12 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       await action();
       if (mounted && done != null) AppFeedback.success(context, done);
     } on StoreRequestException catch (e) {
-      if (mounted) AppFeedback.error(context, e.message);
+      if (mounted) {
+        // A refusal says the server's time too («الزبون ما إجا» pressed
+        // too early by its clock: the card goes back to counting).
+        setState(() => _readServerClock(e.serverNow));
+        AppFeedback.error(context, e.message);
+      }
     } finally {
       if (mounted) setState(() => _busyId = null);
       await _loadAll();
@@ -216,7 +234,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     final prep = ValueNotifier(_prepMinutes);
     final price = await showDialog<double>(
       context: context,
-      builder: (_) => _GoodsPriceDialog(prep: prep),
+      builder: (_) => _GoodsPriceDialog(prep: prep, pickup: order.isPickup),
     );
     final minutes = prep.value;
     prep.dispose();
@@ -328,7 +346,11 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       ),
       done: AppLocalization.get(
         context,
-        agreed ? 'store_price_change_sent' : 'store_price_change_done',
+        !agreed
+            ? 'store_price_change_done'
+            : order.isPickup
+            ? 'store_pickup_price_change_sent'
+            : 'store_price_change_sent',
       ),
     );
   }
@@ -1052,9 +1074,13 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 ),
               // A pickup: the store collects the insurance and an earlier
               // insurance debt itself, each on its own line, and the total.
+              // Not on one that ended with no sale (cancelled, «الزبون ما
+              // إجا», unanswered): nothing was collected, nothing is owed.
               if (order.isPickup) ...[
-                const SizedBox(height: AppSpacing.xs),
-                StorePickupCollectLines(order: order),
+                if (!order.pickupUnsold) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  StorePickupCollectLines(order: order),
+                ],
               ] else if (order.insuranceFee > 0)
                 Text(
                   t('insurance_store_note')
@@ -1079,7 +1105,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 key: Key('storeOrderPriceChangePending-${order.id}'),
                 price: order.priceChange!.goodsPrice,
                 expiresAt: order.priceChange!.expiresAt,
-                bodyKey: 'store_price_change_waiting_body',
+                // The button it holds back, by its name on this card.
+                bodyKey: order.isPickup
+                    ? 'store_pickup_price_change_waiting_body'
+                    : 'store_price_change_waiting_body',
               ),
             ],
             if (order.status == StoreOrderStatus.refused &&
@@ -1321,6 +1350,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               StorePickupNoShowGate(
                 key: Key('storeOrderNoShowGate-${order.id}'),
                 allowedAt: order.noShowAllowedAt,
+                serverAhead: _serverAhead,
                 onPressed: busy ? null : () => _noShow(order),
               ),
             ],
@@ -1528,7 +1558,10 @@ class _GoodsPriceDialog extends StatefulWidget {
   /// «وقت التحضير» (the owner, 2026-12-18): the choice stays in it.
   final ValueNotifier<int> prep;
 
-  const _GoodsPriceDialog({required this.prep});
+  /// «استلام من المحل»: the customer pays the store, not a driver.
+  final bool pickup;
+
+  const _GoodsPriceDialog({required this.prep, this.pickup = false});
 
   @override
   State<_GoodsPriceDialog> createState() => _GoodsPriceDialogState();
@@ -1600,7 +1633,12 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              t('store_order_price_note'),
+              t(
+                widget.pickup
+                    ? 'store_pickup_price_note'
+                    : 'store_order_price_note',
+              ),
+              key: const Key('storeOrderPriceNote'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.md),

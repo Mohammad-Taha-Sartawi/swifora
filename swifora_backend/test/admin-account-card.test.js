@@ -397,6 +397,30 @@ test('the store page says whether its app can do «استلام من المحل�
   assert.match(withPickups, /<span>أُرسلت للسائقين<\/span><strong>3<\/strong>/);
   assert.match(without, /<dt>أُرسلت للسائقين<\/dt><dd>2<\/dd><dt>آخر طلب<\/dt>/);
   assert.match(without, /<span>أُرسلت للسائقين<\/span><strong>2<\/strong>/);
+
+  // A pickup waiting for its customer is still at the store: «عند المتجر
+  // الآن» counts it (it keeps the store from being deleted), in the warning
+  // colour, and the orders section names it.
+  const waiting = draw('store', { ...store, orders: { total: 3, active: 0, ready: 2, pickup: 2, pickupWaiting: 1, last: '2026-12-01' } });
+  assert.match(waiting, /<div class="acct-kpi" data-tone="warn"><span>عند المتجر الآن<\/span><strong>1<\/strong><\/div>/);
+  assert.match(waiting, /<dt>عند المتجر الآن<\/dt><dd>1<\/dd><dt>منها استلام من المحل بانتظار الزبون<\/dt><dd>1<\/dd><dt>أُرسلت للسائقين<\/dt><dd>0<\/dd><dt>استلام من المحل<\/dt><dd>2<\/dd>/);
+  const both = draw('store', { ...store, orders: { total: 9, active: 1, ready: 5, pickup: 3, pickupWaiting: 2, last: '2026-12-01' } });
+  assert.match(both, /<span>عند المتجر الآن<\/span><strong>3<\/strong>/);
+  assert.match(both, /<dt>عند المتجر الآن<\/dt><dd>3<\/dd><dt>منها استلام من المحل بانتظار الزبون<\/dt><dd>2<\/dd>/);
+  // None waiting (all handed over), and nothing at the store: as it was.
+  assert.match(withPickups, /<div class="acct-kpi" data-tone="warn"><span>عند المتجر الآن<\/span><strong>1<\/strong><\/div>/);
+  assert.match(withPickups, /<dt>عند المتجر الآن<\/dt><dd>1<\/dd><dt>أُرسلت للسائقين<\/dt>/);
+  const idle = draw('store', { ...store, orders: { total: 2, active: 0, ready: 2, pickup: 2, last: '2026-12-01' } });
+  assert.match(idle, /<div class="acct-kpi"><span>عند المتجر الآن<\/span><strong>0<\/strong><\/div>/);
+  assert.doesNotMatch(waiting + both + idle, /undefined|NaN/);
+
+  // With the feature itself switched off, an updated app is not «متاح».
+  const off = draw('store', { ...store, pickupEnabled: false, pickupApp: { ready: true, capableAt: '2026-12-20', oldPhones: 0, lastOldAt: null } });
+  assert.match(manage(off), /<dt>استلام من المحل<\/dt><dd>غير متاح الآن: الميزة متوقفة لكل المتاجر من «طلبات المتاجر» \(تطبيق المتجر محدَّث وجاهز لها\)<\/dd>/);
+  assert.equal(manage(off).includes('<dd>متاح'), false);
+  const on = draw('store', { ...store, pickupEnabled: true, pickupApp: { ready: true, capableAt: '2026-12-20', oldPhones: 0, lastOldAt: null } });
+  assert.match(manage(on), /<dt>استلام من المحل<\/dt><dd>متاح: تطبيق المتجر محدَّث<\/dd>/);
+  assert.deepEqual(sections(off), allSections);
 });
 
 test('«الدعم» and «رسالة له وحده» only for whoever may use them', () => {

@@ -6532,8 +6532,17 @@ function deletionBlockers(request) {
   } else if (count(request.inProgressOrders) > 0) {
     blockers.push({ key: 'orders', label: `${count(request.inProgressOrders)} طلب قيد التنفيذ`, reason: `عندك ${count(request.inProgressOrders)} طلب لسّا قيد التنفيذ`, fix: 'كمّل الطلبات اللي معك' });
   }
-  if (request.role === 'customer' && count(request.storeOrdersInProgress) > 0) {
-    blockers.push({ key: 'store-orders', label: `${count(request.storeOrdersInProgress)} طلب من متجر بالطريق`, reason: `عندك ${count(request.storeOrdersInProgress)} طلب من متجر لسّا ما وصل`, fix: 'استنى لحد ما يوصلك الطلب' });
+  if (request.role === 'customer') {
+    // «استلام من المحل» is counted apart: nothing is on its way, the
+    // customer goes to the store for it.
+    const pickups = Math.min(count(request.storePickupsInProgress), count(request.storeOrdersInProgress));
+    const deliveries = count(request.storeOrdersInProgress) - pickups;
+    if (deliveries > 0) {
+      blockers.push({ key: 'store-orders', label: `${deliveries} طلب من متجر بالطريق`, reason: `عندك ${deliveries} طلب من متجر لسّا ما وصل`, fix: 'استنى لحد ما يوصلك الطلب' });
+    }
+    if (pickups > 0) {
+      blockers.push({ key: 'store-pickups', label: `${pickups} طلب استلام من المحل لسّا ما استلمه`, reason: `عندك ${pickups} طلب استلام من المحل لسّا ما استلمته`, fix: 'استلم طلبك من المتجر' });
+    }
   }
   return blockers;
 }
@@ -11011,6 +11020,10 @@ function renderStoreFile(store) {
   const orders = store.orders || {};
   // Of its ready orders, «استلام من المحل» never went to a driver.
   const sentToDrivers = (orders.ready || 0) - (orders.pickup || 0);
+  // A pickup waiting for its customer is still at the store (and keeps the
+  // store from being deleted, as the orders it has not finished do).
+  const pickupWaiting = Number(orders.pickupWaiting) || 0;
+  const atStore = (Number(orders.active) || 0) + pickupWaiting;
   const approved = store.approvedAt ? formatDisplayDate(store.approvedAt) : '';
   const lastOrder = orders.last ? formatDisplayDate(orders.last) : '';
   const openChip = store.open ? accountChip('مفتوح الآن', 'ok', 'door-open') : accountChip('مغلق', '', 'door-closed');
@@ -11032,7 +11045,7 @@ function renderStoreFile(store) {
     sections: [
       accountSummarySection([
         accountKpi('كل الطلبات', escapeHtml(orders.total || 0)),
-        accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : ''),
+        accountKpi('عند المتجر الآن', escapeHtml(atStore), atStore > 0 ? 'warn' : ''),
         accountKpi('أُرسلت للسائقين', escapeHtml(sentToDrivers)),
         accountKpi('التقييم', storeRatingText(store.ratings)),
         accountKpi('بالمفضلة عند', `${escapeHtml(store.favoriteCount || 0)} زبون`),
@@ -11056,7 +11069,8 @@ function renderStoreFile(store) {
         title: 'الطلبات',
         fields: accountFields([
           ['كل الطلبات', escapeHtml(orders.total || 0)],
-          ['عند المتجر الآن', escapeHtml(orders.active || 0)],
+          ['عند المتجر الآن', escapeHtml(atStore)],
+          pickupWaiting > 0 ? ['منها استلام من المحل بانتظار الزبون', escapeHtml(pickupWaiting)] : null,
           ['أُرسلت للسائقين', escapeHtml(sentToDrivers)],
           orders.pickup > 0 ? ['استلام من المحل', escapeHtml(orders.pickup)] : null,
           ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
@@ -11140,7 +11154,7 @@ function renderStoreFile(store) {
           ['حالة الحساب', getStatusBadge(store.status)],
           ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
-          ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp))]] : []),
+          ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
           ['التوثيق', store.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
           freezeReasonField(store),
         ]),
@@ -11210,14 +11224,22 @@ function storeRatingsHtml(ratings) {
   return `<p><strong>${storeRatingText(ratings)}</strong><br><small>${spread}</small></p>${rows}`;
 }
 
-/** «استلام من المحل» at this store: can its app do it, and what stands in the way. */
-function storePickupAppText(app) {
+/**
+ * «استلام من المحل» at this store: can its app do it, and what stands in the
+ * way. [enabled] false: the feature itself is switched off for every store
+ * (the switch above «طلبات المتاجر»), so an updated app is ready for it, not
+ * offering it. (Not sent by an older server: the app alone is spoken of.)
+ */
+function storePickupAppText(app, enabled) {
   if (!app) return '';
   if (app.oldPhones > 0) {
     return `غير متاح: ${app.oldPhones} جوال على نسخة قديمة من التطبيق`
       + (app.lastOldAt ? `، آخر استعمال ${formatDisplayDate(app.lastOldAt)}` : '');
   }
-  return app.capableAt ? 'متاح: تطبيق المتجر محدَّث' : 'غير متاح: المتجر لم يفتح النسخة الجديدة من التطبيق بعد';
+  if (!app.capableAt) return 'غير متاح: المتجر لم يفتح النسخة الجديدة من التطبيق بعد';
+  return enabled === false
+    ? 'غير متاح الآن: الميزة متوقفة لكل المتاجر من «طلبات المتاجر» (تطبيق المتجر محدَّث وجاهز لها)'
+    : 'متاح: تطبيق المتجر محدَّث';
 }
 
 function freezeStore(id, who) {
@@ -11255,7 +11277,7 @@ async function closeStoreNow(id) {
 // «مسح الجوالات القديمة» (services/storePickup.js): the store's phone on an
 // old app is gone, so «استلام من المحل» is not held back by it any more.
 async function clearStoreOldPhones(id) {
-  if (!await adminConfirm('امسح فقط إذا أكّد المتجر أن الجوال القديم لم يعد يُستعمل (بيع أو تعطّل أو حُدّث). بعدها يظهر «استلام من المحل» للزبائن عند هذا المتجر. متابعة؟')) return;
+  if (!await adminConfirm('امسح فقط إذا أكّد المتجر أن الجوال القديم لم يعد يُستعمل (بيع أو تعطّل أو حُدّث). بعدها لا يمنع هذا الجوال «استلام من المحل» عند هذا المتجر: يظهر للزبائن ما دامت الميزة مشغّلة من «طلبات المتاجر». متابعة؟')) return;
   storeRequest(id, '/pickup-app/old-phones', { method: 'DELETE' });
 }
 
@@ -11614,13 +11636,18 @@ function storeOrderStatusBadge(order) {
 
 /**
  * A store's order counts in the stores list. Of its ready orders, the
- * «استلام من المحل» ones never went to a driver: counted apart.
+ * «استلام من المحل» ones never went to a driver: counted apart. Those of
+ * them still waiting for their customer are at the store, as the orders it
+ * has not finished are.
  */
 function storeOrderCountsHtml(orders) {
   const counts = orders || {};
   if (!counts.total) return '<small>لا توجد طلبات</small>';
-  const pickup = counts.pickup > 0 ? ` · استلام من المحل: ${escapeHtml(counts.pickup)}` : '';
-  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml(counts.active || 0)} · أُرسلت للسائقين: ${escapeHtml((counts.ready || 0) - (counts.pickup || 0))}${pickup}</small>`;
+  const waiting = Number(counts.pickupWaiting) || 0;
+  const pickup = counts.pickup > 0
+    ? ` · استلام من المحل: ${escapeHtml(counts.pickup)}${waiting > 0 ? ` (بانتظار الزبون: ${escapeHtml(waiting)})` : ''}`
+    : '';
+  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml((Number(counts.active) || 0) + waiting)} · أُرسلت للسائقين: ${escapeHtml((counts.ready || 0) - (counts.pickup || 0))}${pickup}</small>`;
 }
 
 function storeOrderPrice(value) {

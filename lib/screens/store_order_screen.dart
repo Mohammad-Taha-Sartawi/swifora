@@ -1186,7 +1186,12 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                         seenPrice: order.goodsPrice,
                       ),
                       title: t('store_order_agree_title'),
-                      message: t('store_order_agree_body'),
+                      // A pickup has no door and no driver: its own words.
+                      message: t(
+                        order.isPickup
+                            ? 'store_pickup_agree_body'
+                            : 'store_order_agree_body',
+                      ),
                     ),
               icon: const Icon(Icons.check),
               label: Text(t('store_order_agree')),

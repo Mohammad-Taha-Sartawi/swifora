@@ -52,6 +52,9 @@ String _en(String key) => AppLocalization.getForLanguage('en', key);
 class _Server implements HttpClientAdapter {
   final List<RequestOptions> requests = [];
   int status = 200;
+
+  /// The answer's `Date` header (the server's time), when it has one.
+  String? date;
   Map<String, dynamic> answer = {
     'order': {'id': 'o1', 'status': 'ready'},
     'orders': [],
@@ -72,6 +75,7 @@ class _Server implements HttpClientAdapter {
       status,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
+        if (date case final value?) 'date': [value],
       },
     );
   }
@@ -389,6 +393,7 @@ StoreOrderItem _myPickup(
   String reason = '',
   bool canRate = false,
   bool coords = true,
+  String? area,
 }) {
   final priced = status != 'pending';
   return StoreOrderItem.fromJson({
@@ -409,6 +414,7 @@ StoreOrderItem _myPickup(
       'id': 's1',
       'name': 'مطعم الزيتون',
       'governorate': 'Ramallah',
+      'area': ?area,
       'location': coords ? {'lat': 31.9, 'lng': 35.2} : null,
     },
     'pickup': {
@@ -465,10 +471,12 @@ StoreOrderItem _pickup(
   String reason = '',
   DateTime? allowedAt,
   bool noAllowedAt = false,
+  Map<String, dynamic>? priceChange,
 }) => StoreOrderItem.fromJson({
   'id': id,
   'status': status,
   'description': 'طلبية $id',
+  'priceChange': priceChange,
   'goodsPrice': price,
   'insuranceFee': fee,
   'debtCharge': debt,
@@ -498,10 +506,12 @@ StoreOrderItem _delivery(
   String status = 'preparing',
   String? stage,
   String code = '',
+  Map<String, dynamic>? priceChange,
 }) => StoreOrderItem.fromJson({
   'id': id,
   'status': status,
   'description': 'توصيل $id',
+  'priceChange': priceChange,
   'goodsPrice': status == 'pending' ? null : 20,
   'insuranceFee': status == 'pending' ? 0 : 1,
   'orderId': stage == null ? null : 'order-$id',
@@ -527,10 +537,14 @@ class _StoreOrders extends StoreOrderService {
   int loads = 0;
   StoreRequestException? noShowError;
 
+  /// The server's time its lists say, when they say it.
+  DateTime Function()? serverNow;
+
   @override
   Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) async {
     loads++;
     return StoreOrderList(
+      serverNow: serverNow?.call(),
       orders: orders[tab] ?? const [],
       preparing: orders[StoreOrderTab.preparing]?.length ?? 0,
       withDriver: orders[StoreOrderTab.withDriver]?.length ?? 0,
@@ -557,6 +571,17 @@ class _StoreOrders extends StoreOrderService {
     final next = _pickup(id);
     _move(id, StoreOrderTab.preparing, next, StoreOrderTab.pickup);
     return next;
+  }
+
+  @override
+  Future<StoreOrderItem> changePrice(
+    String token,
+    String id,
+    double goodsPrice, {
+    String note = '',
+  }) async {
+    calls.add('changePrice:$id:$goodsPrice');
+    return orders.values.expand((list) => list).firstWhere((o) => o.id == id);
   }
 
   @override
@@ -878,6 +903,63 @@ void main() {
       },
     );
 
+    test('the store\'s town, the server\'s time, a pickup not sold', () {
+      final order = StoreOrderItem.fromJson({
+        'id': 'a',
+        'status': 'ready',
+        'fulfillment': 'pickup',
+        'store': {'name': 'محل', 'governorate': 'Qalqilya', 'area': 'Azzun'},
+        'pickup': {
+          'stage': 'waiting_customer',
+          'noShowAllowedAt': '2026-12-22T11:00:00.000Z',
+          'serverNow': '2026-12-22T10:20:00.000Z',
+        },
+      });
+      expect(order.storeArea, 'Azzun');
+      expect(order.serverNow?.toUtc(), DateTime.utc(2026, 12, 22, 10, 20));
+      expect(order.pickupUnsold, isFalse);
+      // A server that says neither the town nor its time.
+      final plain = StoreOrderItem.fromJson({
+        'id': 'b',
+        'status': 'ready',
+        'fulfillment': 'pickup',
+        'store': {'governorate': 'Qalqilya'},
+        'pickup': {'stage': 'handed_over', 'serverNow': 5},
+      });
+      expect(plain.storeArea, '');
+      expect(plain.serverNow, isNull);
+      expect(plain.pickupUnsold, isFalse);
+      // Ended with no sale: cancelled (by anyone, «الزبون ما إجا» too),
+      // unanswered or refused. Only a pickup; an open one is not.
+      for (final status in const ['cancelled', 'expired', 'refused']) {
+        expect(
+          StoreOrderItem.fromJson({
+            'id': 'c',
+            'status': status,
+            'fulfillment': 'pickup',
+          }).pickupUnsold,
+          isTrue,
+          reason: status,
+        );
+        expect(
+          StoreOrderItem.fromJson({'id': 'c', 'status': status}).pickupUnsold,
+          isFalse,
+          reason: status,
+        );
+      }
+      for (final status in const ['pending', 'priced', 'preparing', 'ready']) {
+        expect(
+          StoreOrderItem.fromJson({
+            'id': 'c',
+            'status': status,
+            'fulfillment': 'pickup',
+          }).pickupUnsold,
+          isFalse,
+          reason: status,
+        );
+      }
+    });
+
     group('requests', () {
       late _Server server;
       late StoreOrderService service;
@@ -920,6 +1002,70 @@ void main() {
           (await service.storeOrders('t', StoreOrderTab.newOrders)).pickup,
           0,
         );
+      });
+
+      test('the store\'s lists say the server\'s time', () async {
+        Future<DateTime?> time() async => (await service.storeOrders(
+          't',
+          StoreOrderTab.pickup,
+        )).serverNow?.toUtc();
+        // Nothing says it: the app goes by the phone's clock, as before.
+        expect(await time(), isNull);
+        // The answer's `Date` header, as every server sends it.
+        server.date = 'Tue, 22 Dec 2026 10:00:07 GMT';
+        expect(await time(), DateTime.utc(2026, 12, 22, 10, 0, 7));
+        // A header that is not a time is no time.
+        for (final junk in const [
+          'yesterday',
+          'Tue, 22 Foo 2026 10:00:07 GMT',
+          '2026-12-22T10:00:07Z',
+        ]) {
+          server.date = junk;
+          expect(await time(), isNull, reason: junk);
+        }
+        // A pickup that says the server's time itself is believed first.
+        server
+          ..date = 'Tue, 22 Dec 2026 10:00:07 GMT'
+          ..answer = {
+            'orders': [
+              {'id': 'd', 'status': 'preparing'},
+              {
+                'id': 'a',
+                'status': 'ready',
+                'fulfillment': 'pickup',
+                'pickup': {
+                  'stage': 'waiting_customer',
+                  'serverNow': '2026-12-22T10:00:07.450Z',
+                },
+              },
+            ],
+            'counts': {'pickup': 1},
+          };
+        expect(await time(), DateTime.utc(2026, 12, 22, 10, 0, 7, 450));
+      });
+
+      test('a refusal says the server\'s time too', () async {
+        Future<DateTime?> refusedAt() async {
+          try {
+            await service.noShow('t', 'o1');
+          } on StoreRequestException catch (e) {
+            return e.serverNow?.toUtc();
+          }
+          fail('not refused');
+        }
+
+        server
+          ..status = 409
+          ..answer = {
+            'error': 'يمكنك الضغط بعد ساعة من جاهزية الطلب.',
+            'code': 'PICKUP_NO_SHOW_TOO_EARLY',
+            'allowedAt': '2026-12-22T11:00:00.000Z',
+          };
+        expect(await refusedAt(), isNull);
+        server.date = 'Tue, 22 Dec 2026 10:40:00 GMT';
+        expect(await refusedAt(), DateTime.utc(2026, 12, 22, 10, 40));
+        server.answer['serverNow'] = '2026-12-22T10:40:00.900Z';
+        expect(await refusedAt(), DateTime.utc(2026, 12, 22, 10, 40, 0, 900));
       });
 
       test('ready, handed over and did not come', () async {
@@ -1803,6 +1949,98 @@ void main() {
       expect(_text(tester, 'storeOrderPickupTotal'), '26 ₪');
     });
 
+    testWidgets('ready: the store\'s town is named with its governorate', (
+      tester,
+    ) async {
+      // A store with no place on the map: the town is all the customer has.
+      await _page(
+        tester,
+        _myPickup(
+          'ready',
+          stage: 'waiting_customer',
+          coords: false,
+          area: 'Azzun',
+        ),
+      );
+      final governorate = LocationCatalog.arabicName('Ramallah');
+      expect(
+        _text(tester, 'storeOrderPickupPlace'),
+        '$governorate - ${LocationCatalog.arabicName('Azzun')}',
+      );
+      // A server that sends no town: the governorate alone, as before; and
+      // a town named as its governorate is not written twice.
+      await _page(
+        tester,
+        _myPickup('ready', stage: 'waiting_customer', coords: false),
+      );
+      expect(_text(tester, 'storeOrderPickupPlace'), governorate);
+      await _page(
+        tester,
+        _myPickup(
+          'ready',
+          stage: 'waiting_customer',
+          coords: false,
+          area: 'Ramallah',
+        ),
+      );
+      expect(_text(tester, 'storeOrderPickupPlace'), governorate);
+    });
+
+    testWidgets('agreeing to a pickup\'s price: no door and no driver', (
+      tester,
+    ) async {
+      await _page(tester, _myPickup('priced'));
+      await _tap(tester, find.byKey(const Key('storeOrderAgree')));
+      final dialog = find.byType(AlertDialog);
+      Finder says(String text) =>
+          find.descendant(of: dialog, matching: find.textContaining(text));
+      expect(says('الموافقة على السعر؟'), findsOneWidget);
+      expect(
+        says(
+          'يبدأ المتجر بتجهيز طلبيتك خصيصاً لك فوراً، فلا يمكنك بعد الموافقة إلغاؤها أو إرجاعها. إن لم تأتِ لاستلامها من المحل خلال ساعة من جاهزيتها يحق للمتجر إلغاؤها.',
+        ),
+        findsOneWidget,
+      );
+      expect(says('الباب'), findsNothing);
+      expect(says('السائق'), findsNothing);
+      expect(_en('store_pickup_agree_body'), isNot(contains('door')));
+      expect(_en('store_pickup_agree_body'), isNot(contains('driver')));
+    });
+
+    testWidgets('agreeing to a delivery\'s price keeps its words', (
+      tester,
+    ) async {
+      _view(tester);
+      const order = StoreOrderItem(
+        id: 'd',
+        status: StoreOrderStatus.priced,
+        description: 'شاورما',
+        location: 'البيرة',
+        goodsPrice: 25,
+        storeName: 'مطعم الزيتون',
+      );
+      await tester.pumpWidget(
+        _app(
+          StoreOrderScreen(
+            token: 't',
+            orderId: 'd',
+            service: _CustomerOrders([order]),
+            chatService: _Chat(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byKey(const Key('storeOrderAgree')));
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(_ar('store_order_agree_body')),
+        ),
+        findsOneWidget,
+      );
+      expect(_ar('store_order_agree_body'), contains('السائق'));
+    });
+
     testWidgets('no rating before the hand-over, whatever the server says', (
       tester,
     ) async {
@@ -2357,6 +2595,110 @@ void main() {
       },
     );
 
+    testWidgets(
+      'a phone whose clock is behind: the button at the server\'s hour',
+      (tester) async {
+        // The server's time; the phone's clock is two hours behind it.
+        var server = _allowedAt.subtract(const Duration(minutes: 2));
+        _clock(() => server.subtract(const Duration(hours: 2)));
+        final service = _StoreOrders({
+          StoreOrderTab.pickup: [_pickup('a')],
+        })..serverNow = () => server;
+        await _openOrders(tester, service);
+        final wait = find.byKey(const Key('storeOrderNoShowWait'));
+        final button = find.byKey(const Key('storeOrderNoShow'));
+        // What is left of the server's hour, not the phone's 2:02:00.
+        expect(tester.widget<Text>(wait).data, endsWith(' 2:00'));
+        expect(button, findsNothing);
+
+        // The server's hour came (the phone still says an hour and more).
+        server = _allowedAt.add(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(button, findsOneWidget);
+        expect(wait, findsNothing);
+        await _press(tester, button);
+        await _answer(tester, _dialogConfirm);
+        expect(service.calls, ['noShow:a']);
+        expect(find.text('أُلغي الطلب وأُبلغ الزبون.'), findsOneWidget);
+        await _close(tester);
+      },
+    );
+
+    testWidgets(
+      'a phone whose clock is ahead: no button before the server\'s hour',
+      (tester) async {
+        // 20 minutes after ready by the server; the phone is 80 minutes
+        // ahead of it, so by itself it would show the button already.
+        var server = _allowedAt.subtract(const Duration(minutes: 40));
+        _clock(() => server.add(const Duration(minutes: 80)));
+        final service = _StoreOrders({
+          StoreOrderTab.pickup: [_pickup('a')],
+        })..serverNow = () => server;
+        await _openOrders(tester, service);
+        final wait = find.byKey(const Key('storeOrderNoShowWait'));
+        final button = find.byKey(const Key('storeOrderNoShow'));
+        expect(tester.widget<Text>(wait).data, endsWith(' 40:00'));
+        expect(button, findsNothing);
+        // «تم التسليم» does not wait for it.
+        expect(find.byKey(const Key('storeOrderPickedUp-a')), findsOneWidget);
+
+        server = _allowedAt;
+        await tester.pump(const Duration(seconds: 1));
+        expect(button, findsOneWidget);
+        expect(service.calls, isEmpty);
+        await _close(tester);
+      },
+    );
+
+    testWidgets(
+      'too early by the server, and it says its time: back to counting',
+      (tester) async {
+        // The lists say no time, and the phone's clock runs ahead: the
+        // button shows before the server's hour.
+        final phone = _allowedAt.add(const Duration(minutes: 1));
+        _clock(() => phone);
+        final service =
+            _StoreOrders({
+                StoreOrderTab.pickup: [_pickup('a')],
+              })
+              ..noShowError = StoreRequestException(
+                'يمكنك الضغط على «الزبون ما إجا» بعد ساعة من جاهزية الطلب.',
+                code: 'PICKUP_NO_SHOW_TOO_EARLY',
+                allowedAt: _allowedAt,
+                serverNow: _allowedAt.subtract(const Duration(minutes: 3)),
+              );
+        await _openOrders(tester, service);
+        final button = find.byKey(const Key('storeOrderNoShow'));
+        await _press(tester, button);
+        await _answer(tester, _dialogConfirm);
+        expect(service.calls, ['noShow:a']);
+        expect(
+          find.text(
+            'يمكنك الضغط على «الزبون ما إجا» بعد ساعة من جاهزية الطلب.',
+          ),
+          findsOneWidget,
+        );
+        // The card is back to the wait, with what is left by the server.
+        expect(button, findsNothing);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('storeOrderNoShowWait')))
+              .data,
+          endsWith(' 3:00'),
+        );
+        expect(find.byKey(const Key('storeOrder-a')), findsOneWidget);
+        expect(
+          tester
+              .widget<ElevatedButton>(
+                find.byKey(const Key('storeOrderPickedUp-a')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        await _close(tester);
+      },
+    );
+
     testWidgets('no time from the server: «الزبون ما إجا» never shows', (
       tester,
     ) async {
@@ -2461,6 +2803,186 @@ void main() {
       }
       await _close(tester);
     });
+
+    testWidgets('«السابقة»: a pickup that was not sold asks for no money', (
+      tester,
+    ) async {
+      final service = _StoreOrders({
+        StoreOrderTab.past: [
+          _pickup(
+            'n',
+            status: 'cancelled',
+            stage: 'no_show',
+            cancelledBy: 'store',
+            reason: 'الزبون لم يحضر لاستلام الطلب',
+            debt: 5.5,
+          ),
+          _pickup(
+            'c',
+            status: 'cancelled',
+            stage: null,
+            cancelledBy: 'admin',
+            reason: 'طلب الزبون',
+            debt: 5.5,
+          ),
+          _pickup('x', status: 'expired', stage: null, debt: 5.5),
+          _pickup('h', stage: 'handed_over', debt: 5.5),
+        ],
+      });
+      await _openOrders(tester, service, tab: StoreOrderTab.past);
+      for (final id in const ['n', 'c', 'x']) {
+        // Nothing was collected and nothing is owed: no line says to
+        // collect or to pay the platform.
+        expect(find.byKey(Key('storeOrderPickupCollect-$id')), findsNothing);
+        expect(find.byKey(Key('storeOrderPickupInsurance-$id')), findsNothing);
+        expect(find.byKey(Key('storeOrderPickupDebt-$id')), findsNothing);
+        expect(find.byKey(Key('storeOrderPickupTotal-$id')), findsNothing);
+        // Nor a delivery's insurance note in their place.
+        expect(find.byKey(Key('storeOrderInsurance-$id')), findsNothing);
+        final card = find.byKey(Key('storeOrder-$id'));
+        expect(
+          find.descendant(of: card, matching: find.textContaining('تقبض')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: card, matching: find.textContaining('للمنصة')),
+          findsNothing,
+        );
+        // The goods price it wrote stays on the card.
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.text('${_ar('store_order_goods_price')}: 25 ₪'),
+          ),
+          findsOneWidget,
+        );
+      }
+      // Handed over: what it collected stays, line by line.
+      expect(
+        _text(tester, 'storeOrderPickupInsurance-h'),
+        'تأمين الطلب: 1 ₪ (تدفعه للمنصة مع عمولتها)',
+      );
+      expect(
+        _text(tester, 'storeOrderPickupDebt-h'),
+        'دين تأمين على الزبون: 5.50 ₪ (تقبضه منه وتدفعه للمنصة)',
+      );
+      expect(
+        _text(tester, 'storeOrderPickupTotal-h'),
+        'المجموع الذي تقبضه من الزبون: 31.50 ₪',
+      );
+      await _close(tester);
+    });
+
+    testWidgets('the price window of a written pickup: the customer pays', (
+      tester,
+    ) async {
+      final service = _StoreOrders({
+        StoreOrderTab.newOrders: [
+          _pickup('a', status: 'pending', stage: null, price: null, fee: 0),
+          _delivery('d', status: 'pending'),
+        ],
+      });
+      await _openOrders(tester, service, tab: StoreOrderTab.newOrders);
+      final dialog = find.byType(AlertDialog);
+      await _press(tester, find.byKey(const Key('storeOrderPrice-a')));
+      expect(
+        _text(tester, 'storeOrderPriceNote'),
+        'يراه الزبون قبل أن يوافق، ويدفعه لك الزبون عند استلام طلبه من محلك.',
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.textContaining('السائق')),
+        findsNothing,
+      );
+      expect(_en('store_pickup_price_note'), isNot(contains('driver')));
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text(_ar('cancel'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(dialog, findsNothing);
+
+      // A delivery: the driver pays the store, as it said.
+      await _press(tester, find.byKey(const Key('storeOrderPrice-d')));
+      expect(
+        _text(tester, 'storeOrderPriceNote'),
+        _ar('store_order_price_note'),
+      );
+      expect(_ar('store_order_price_note'), contains('السائق'));
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text(_ar('cancel'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(service.calls, isEmpty);
+      await _close(tester);
+    });
+
+    testWidgets('a new price waiting on a pickup names the pickup\'s button', (
+      tester,
+    ) async {
+      const change = {'goodsPrice': 30, 'note': '', 'expiresAt': null};
+      final service = _StoreOrders({
+        StoreOrderTab.preparing: [
+          _pickup('b', status: 'preparing', stage: null, priceChange: change),
+          _delivery('e', priceChange: change),
+        ],
+      });
+      await _openOrders(tester, service, tab: StoreOrderTab.preparing);
+      Finder box(String id, String text) => find.descendant(
+        of: find.byKey(Key('storeOrderPriceChangePending-$id')),
+        matching: find.text(text),
+      );
+      // The button the card shows is the one the box names.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('storeOrderReady-b')),
+          matching: find.text('جاهز للاستلام'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        box('b', 'لا يمكن «جاهز للاستلام» حتى يرد الزبون أو تنتهي المهلة.'),
+        findsOneWidget,
+      );
+      expect(box('b', _ar('store_price_change_waiting_body')), findsNothing);
+      // A delivery: «جاهز للتسليم», as it was.
+      expect(
+        box('e', 'لا يمكن «جاهز للتسليم» حتى يرد الزبون أو تنتهي المهلة.'),
+        findsOneWidget,
+      );
+      await _close(tester);
+    });
+
+    for (final (id, name, said) in const [
+      (
+        'b',
+        'a pickup',
+        'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «جاهز للاستلام».',
+      ),
+      (
+        'e',
+        'a delivery',
+        'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «جاهز للتسليم».',
+      ),
+    ]) {
+      testWidgets('a new price sent while preparing $name: its button', (
+        tester,
+      ) async {
+        final service = _StoreOrders({
+          StoreOrderTab.preparing: [
+            _pickup('b', status: 'preparing', stage: null),
+            _delivery('e'),
+          ],
+        });
+        await _openOrders(tester, service, tab: StoreOrderTab.preparing);
+        await _press(tester, find.byKey(Key('storeOrderChangePrice-$id')));
+        await tester.enterText(find.byKey(const Key('priceChangeField')), '30');
+        await _answer(tester, find.byKey(const Key('priceChangeSend')));
+        expect(service.calls, ['changePrice:$id:30.0']);
+        expect(find.text(said), findsOneWidget);
+        await _close(tester);
+      });
+    }
 
     testWidgets('a ready delivery is as it was: its step and its code', (
       tester,
@@ -2583,6 +3105,61 @@ void main() {
       expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets(
+      'the hour is the server\'s, however the phone\'s clock is set',
+      (tester) async {
+        // The phone says 10:00; the server's clock is two hours ahead of it.
+        final now = DateTime(2026, 12, 22, 10);
+        _clock(() => now);
+        final allowedAt = DateTime(2026, 12, 22, 12, 1, 30);
+        var ahead = StorePickupNoShowGate.serverAheadOf(
+          DateTime(2026, 12, 22, 12),
+        );
+        expect(ahead, const Duration(hours: 2));
+        late StateSetter rebuild;
+        await tester.pumpWidget(
+          host(
+            StatefulBuilder(
+              builder: (context, setState) {
+                rebuild = setState;
+                return StorePickupNoShowGate(
+                  allowedAt: allowedAt,
+                  serverAhead: ahead,
+                  onPressed: () {},
+                );
+              },
+            ),
+          ),
+        );
+        final wait = find.byKey(const Key('storeOrderNoShowWait'));
+        final button = find.byKey(const Key('storeOrderNoShow'));
+        // A minute and a half of the server's hour, not the phone's 2:01:30.
+        expect(tester.widget<Text>(wait).data, endsWith(' 1:30'));
+        expect(button, findsNothing);
+
+        // A later answer of the server: its hour has come.
+        rebuild(
+          () => ahead = StorePickupNoShowGate.serverAheadOf(
+            DateTime(2026, 12, 22, 12, 1, 30),
+          ),
+        );
+        await tester.pump();
+        expect(button, findsOneWidget);
+        expect(wait, findsNothing);
+
+        // And a phone ahead of the server: back to the wait.
+        rebuild(
+          () => ahead = StorePickupNoShowGate.serverAheadOf(
+            DateTime(2026, 12, 22, 9, 0),
+          ),
+        );
+        await tester.pump();
+        expect(button, findsNothing);
+        expect(tester.widget<Text>(wait).data, endsWith(' 181:30'));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
 
     testWidgets('already past when the card opens: the button at once', (
       tester,
@@ -2719,6 +3296,24 @@ void main() {
       );
       await open(tester, _Chat(open: false, fulfillment: 'pickup'));
       expect(note(tester), _ar('store_pickup_chat_closed'));
+    });
+
+    testWidgets('an empty chat says until when the customer may write', (
+      tester,
+    ) async {
+      // A pickup's chat stays open after «جاهز», until the hand-over.
+      await open(tester, _Chat(fulfillment: 'pickup'));
+      expect(
+        find.text('يمكنك مراسلة المتجر هنا بخصوص طلبك حتى تستلمه.'),
+        findsOneWidget,
+      );
+      expect(find.text(_ar('store_chat_empty_customer')), findsNothing);
+      // A delivery, or an older server: until it is ready, as it said.
+      await open(tester, _Chat());
+      expect(find.text(_ar('store_chat_empty_customer')), findsOneWidget);
+      await open(tester, _Chat(fulfillment: 'delivery'));
+      expect(find.text(_ar('store_chat_empty_customer')), findsOneWidget);
+      expect(_ar('store_chat_empty_customer'), contains('حتى يصبح جاهزاً'));
     });
 
     testWidgets('a delivery, or an older server: the notes they had', (

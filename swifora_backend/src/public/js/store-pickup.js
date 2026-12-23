@@ -3,6 +3,10 @@
 // pickup orders, those already placed go on to their end.
 // The server: routes/adminStores.js (/admin/stores/pickup), services/storePickup.js.
 // Uses main.js: adminFetch, adminDialog, adminCan, adminAccountRestricted.
+// A staff member without «تشغيل أو إيقاف الاستلام من المحل» (stores.pickup)
+// still presses the switch, as every change in the dashboard (the owner,
+// 2026-12-14): the server refuses it and main.js offers to send the request
+// to the owner, whose approval runs it.
 (function storePickupSwitch() {
   const panel = document.getElementById('storePickupPanel');
   const bar = document.getElementById('storePickupBar');
@@ -98,7 +102,14 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success !== true) {
-        setNote(data.message || 'تعذر الحفظ', 'error');
+        // No permission for it, but the owner may be asked: main.js
+        // (offerOwnerRequest) has already said so and offered to send him
+        // the request, so no red refusal is left under the switch.
+        if (res.status === 403 && data.code === 'ADMIN_PERMISSION_DENIED' && data.requestable === true && data.change === true) {
+          setNote('لم يتغيّر شيء: تشغيل أو إيقاف «استلام من المحل» يحتاج موافقة المدير.');
+        } else {
+          setNote(data.message || 'تعذر الحفظ', 'error');
+        }
         return;
       }
       saving = false;

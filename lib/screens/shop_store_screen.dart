@@ -1275,7 +1275,16 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(t('shop_open_order_body')),
+          // Which way the open order goes is not said here: where the store
+          // offers «استلام من المحل» the words cover both ways.
+          Text(
+            t(
+              _store.pickup
+                  ? 'shop_open_order_body_pickup'
+                  : 'shop_open_order_body',
+            ),
+            key: const Key('shopStoreOpenOrderBody'),
+          ),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
