@@ -76,9 +76,12 @@ class ProviderBloc extends Bloc<ProviderEvent, ProviderState> {
     Emitter<ProviderState> emit,
   ) async {
     try {
-      _pendingOrders = await _service.getPendingOrders(event.token);
+      final orders = await _service.getPendingOrders(event.token);
+      _pendingOrders = orders;
       _emitLoaded(emit);
+      event.fresh?.complete(orders);
     } catch (_) {
+      event.fresh?.complete(null);
       // Keep the last good list; the stats request reports connectivity.
     }
   }
@@ -88,9 +91,12 @@ class ProviderBloc extends Bloc<ProviderEvent, ProviderState> {
     Emitter<ProviderState> emit,
   ) async {
     try {
-      _offeredOrders = await _service.getOfferedOrders(event.token);
+      final orders = await _service.getOfferedOrders(event.token);
+      _offeredOrders = orders;
       _emitLoaded(emit);
+      event.fresh?.complete(orders);
     } catch (_) {
+      event.fresh?.complete(null);
       // Keep the last good list; the stats request reports connectivity.
     }
   }

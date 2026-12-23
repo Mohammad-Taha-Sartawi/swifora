@@ -3,6 +3,13 @@ import 'package:flutter/foundation.dart';
 import 'store_catalog_service.dart';
 import 'store_weight.dart';
 
+/// A cart kept on the phone: its lines and its note for the store.
+typedef SavedStoreCart = ({List<StoreCartEntry> lines, String note});
+
+/// What the store's list changed in a cart: how many lines were taken out,
+/// and the names of the items whose price is another one now.
+typedef StoreCartChanges = ({int removed, List<String> repriced});
+
 /// One line of the customer's cart: an item, its chosen options, how many
 /// (or how many kilos, in quarters, for an item sold by weight), and a note
 /// for the store.
@@ -77,11 +84,53 @@ class StoreCartEntry {
   };
 }
 
+/// A line as it is kept on the phone: what was chosen, and enough of the
+/// item to show it before the store's list is read.
+Map<String, dynamic> _encodeLine(StoreCartEntry line) => {
+  'item': {
+    'id': line.item.id,
+    'name': line.item.name,
+    'price': line.item.price,
+    'unit': line.item.unit,
+    'sellBy': line.item.byWeight ? 'weight' : 'piece',
+  },
+  'options': [
+    for (final option in line.options) {'id': option.id, ...option.toJson()},
+  ],
+  'quantity': line.quantity,
+  if (line.byAmount) 'amount': line.amount,
+  if (line.note.isNotEmpty) 'note': line.note,
+};
+
+StoreCartEntry? _decodeLine(Object? json) {
+  if (json is! Map || json['item'] is! Map) return null;
+  final item = StoreCatalogItem.fromCustomerJson({
+    ...json['item'] as Map,
+    'available': true,
+  });
+  final quantity = json['quantity'];
+  final amount = json['amount'];
+  if (item.id.isEmpty || quantity is! num || quantity <= 0) return null;
+  if (amount != null && (amount is! num || amount <= 0)) return null;
+  return StoreCartEntry(
+    item: item,
+    options: [
+      for (final option
+          in json['options'] is List ? json['options'] as List : const [])
+        if (option is Map) StoreItemOption.fromJson(option),
+    ],
+    quantity: StoreCart.fit(item, quantity.toDouble()),
+    note: json['note'] is String ? json['note'] as String : '',
+    amount: (amount as num?)?.toDouble(),
+  );
+}
+
 double _money(double value) => (value * 100).roundToDouble() / 100;
 
-/// The customer's cart at one official store (owner 2026-12-15), while
-/// they are on its page and its cart: lines, a note for the store, the
-/// total. The server prices it again from the store's list when it is sent.
+/// The customer's cart at one official store (owner 2026-12-15): lines, a
+/// note for the store, the total. Kept on the phone between visits
+/// (StoreCartStorage). The server prices it again from the store's list
+/// when it is sent.
 class StoreCart extends ChangeNotifier {
   /// The server's limits (src/services/storeCart.js).
   static const maxLines = 50;
@@ -90,7 +139,62 @@ class StoreCart extends ChangeNotifier {
   static const maxNoteLength = 300;
 
   final List<StoreCartEntry> _lines = [];
-  String note = '';
+  String _note = '';
+  bool _disposed = false;
+
+  String get note => _note;
+  set note(String value) {
+    if (value == _note) return;
+    _note = value;
+    notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    // An order still on its way may end after the store's page is closed.
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// As it is kept on the phone, and read back ([decode]).
+  Map<String, dynamic> encode() => {
+    'note': _note,
+    'lines': [for (final line in _lines) _encodeLine(line)],
+  };
+
+  /// The cart [json] holds, or null when there is nothing in it. A line
+  /// that cannot be read is left out.
+  static SavedStoreCart? decode(Object? json) {
+    if (json is! Map || json['lines'] is! List) return null;
+    final lines = (json['lines'] as List)
+        .map(_decodeLine)
+        .whereType<StoreCartEntry>()
+        .take(maxLines)
+        .toList();
+    if (lines.isEmpty) return null;
+    return (
+      lines: lines,
+      note: json['note'] is String ? json['note'] as String : '',
+    );
+  }
+
+  /// Puts a kept cart back, before anything added meanwhile.
+  void restore(SavedStoreCart saved) {
+    final added = List.of(_lines);
+    _lines
+      ..clear()
+      ..addAll(saved.lines);
+    if (_note.isEmpty) _note = saved.note;
+    for (final line in added) {
+      add(line);
+    }
+    notifyListeners();
+  }
 
   List<StoreCartEntry> get lines => List.unmodifiable(_lines);
   bool get isEmpty => _lines.isEmpty;
@@ -140,9 +244,7 @@ class StoreCart extends ChangeNotifier {
     } else if (_lines.length < maxLines) {
       _lines.add(
         entry.byAmount
-            ? entry.copyWith(
-                amount: fitAmount(entry.amount!, entry.unitPrice),
-              )
+            ? entry.copyWith(amount: fitAmount(entry.amount!, entry.unitPrice))
             : entry.copyWith(quantity: fit(entry.item, entry.quantity)),
       );
     }
@@ -204,16 +306,18 @@ class StoreCart extends ChangeNotifier {
 
   void clear() {
     _lines.clear();
-    note = '';
+    _note = '';
     notifyListeners();
   }
 
   /// The store's list read again: each line takes the item's price and
-  /// options now; a line whose item is gone, ran out, or whose chosen
-  /// options no longer exist is taken out. Returns how many were taken out.
-  int refresh(Iterable<StoreCatalogItem> items) {
+  /// options now; a line whose item is gone, ran out, is sold another way
+  /// (by the piece, by the kilo), or whose chosen options no longer exist
+  /// is taken out. Returns what changed.
+  StoreCartChanges refresh(Iterable<StoreCatalogItem> items) {
     final byId = {for (final item in items) item.id: item};
     var removed = 0;
+    final repriced = <String>{};
     for (var index = _lines.length - 1; index >= 0; index--) {
       final line = _lines[index];
       final item = byId[line.item.id];
@@ -227,15 +331,20 @@ class StoreCart extends ChangeNotifier {
             ];
       if (item == null ||
           item.status != StoreItemStatus.available ||
+          item.byWeight != line.item.byWeight ||
           options == null ||
           options.length != line.options.length) {
         _lines.removeAt(index);
         removed++;
       } else {
-        _lines[index] = line.copyWith(item: item, options: options);
+        final now = line.copyWith(item: item, options: options);
+        if (now.unitPrice != line.unitPrice) repriced.add(item.name);
+        _lines[index] = now.byAmount
+            ? now.copyWith(amount: fitAmount(now.amount!, now.unitPrice))
+            : now;
       }
     }
     notifyListeners();
-    return removed;
+    return (removed: removed, repriced: repriced.toList().reversed.toList());
   }
 }

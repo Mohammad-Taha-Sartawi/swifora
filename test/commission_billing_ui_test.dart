@@ -133,7 +133,7 @@ void main() {
       expect(find.text('عمولة المنصة مستحقة'), findsOneWidget);
       expect(
         find.textContaining(
-          '(12 شيكل) خلال 3 أيام، قبل 20/12/2026 \u200E6:30 PM',
+          '(12.00 ₪) خلال 3 أيام، قبل 20/12/2026 \u200E6:30 PM',
         ),
         findsOneWidget,
       );
@@ -157,7 +157,7 @@ void main() {
         ),
       );
       expect(find.text('تم تجميد الحساب'), findsOneWidget);
-      expect(find.textContaining('(7.50 شيكل)'), findsOneWidget);
+      expect(find.textContaining('(7.50 ₪)'), findsOneWidget);
       expect(find.textContaining('تواصل مع الدعم'), findsOneWidget);
       expect(find.text('تأكيد الدفع'), findsOneWidget);
     });

@@ -1,0 +1,4 @@
+# Installed as /etc/cron.d/swifora-mongo-backup: every night at 00:15 (server time).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+15 0 * * * root /usr/local/sbin/swifora-mongo-backup 2>&1 | logger -t swifora-mongo-backup

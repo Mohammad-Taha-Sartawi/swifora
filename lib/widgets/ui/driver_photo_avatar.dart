@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../services/localization_service.dart';
+import 'sized_picture.dart';
 
 /// Loads the accepted driver's photo (OrderService.getDriverPhoto); null
 /// when there is none or it may not be shown.
@@ -79,8 +80,13 @@ class _DriverPhotoAvatarState extends State<DriverPhotoAvatar> {
       image: true,
       label: AppLocalization.get(context, 'driver_photo'),
       child: ClipOval(
-        child: Image.memory(
-          photo,
+        child: Image(
+          image: sizedPicture(
+            context,
+            MemoryImage(photo),
+            width: size,
+            height: size,
+          ),
           width: size,
           height: size,
           fit: BoxFit.cover,

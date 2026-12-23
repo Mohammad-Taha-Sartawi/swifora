@@ -249,7 +249,7 @@ test("the team rejecting an offer tells the driver, and the customer's offers li
 
   const notice = await Notification.findOne({ userId: driver.id, type: 'offer_not_selected' }).lean();
   assert.equal(notice.title, 'رفض فريق Swifora عرض السعر');
-  assert.match(notice.body, /20 شيكل/);
+  assert.match(notice.body, /20\.00 ₪/);
   assert.ok(notice.expireAt, 'it goes away like the other notices');
   // Nothing for the customer: the offer only leaves the list.
   assert.equal(await Notification.countDocuments({ userId: customer.id }), 0);

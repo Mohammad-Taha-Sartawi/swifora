@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/driver_earnings.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
@@ -15,14 +16,6 @@ typedef EarningsMonthsLoader = Future<List<EarningsMonth>> Function();
 /// Loads one month's totals and days ([monthKey] is `YYYY-MM`).
 typedef EarningsMonthLoader =
     Future<EarningsMonthDays> Function(String monthKey);
-
-/// Amounts as the home finance card shows them: `12 ILS`, `12.50 ILS`.
-String _shekels(double value) {
-  final text = value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
-  return '$text ILS';
-}
 
 String _monthTitle(BuildContext context, int year, int month) =>
     '${AppLocalization.get(context, 'earnings_month_$month')} $year';
@@ -407,7 +400,7 @@ class _FiguresRow extends StatelessWidget {
         Expanded(
           child: _Figure(
             label: AppLocalization.get(context, 'earnings_driver'),
-            value: _shekels(figures.earnings),
+            value: moneyText(figures.earnings),
             color: color ?? success,
           ),
         ),
@@ -415,7 +408,7 @@ class _FiguresRow extends StatelessWidget {
         Expanded(
           child: _Figure(
             label: AppLocalization.get(context, 'earnings_commission'),
-            value: _shekels(figures.commission),
+            value: moneyText(figures.commission),
             color: color ?? warning,
           ),
         ),

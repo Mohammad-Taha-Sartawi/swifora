@@ -32,6 +32,7 @@ const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport'
 
 const { dropoffPoint } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
+const { SOLD_STORE_ORDER } = require('../services/storeOrderSales');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -313,8 +314,7 @@ router.get('/store', requireRole('store'), async (req, res) => {
         { $match: {
           storeUserId,
           agreedAt: { $gte: today.from, $lt: today.to },
-          status: { $ne: 'cancelled' },
-          returnedAt: null,
+          ...SOLD_STORE_ORDER,
         } },
         { $group: { _id: null, n: { $sum: 1 }, sales: { $sum: { $ifNull: ['$goodsPrice', 0] } } } },
       ]),

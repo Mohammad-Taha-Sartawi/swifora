@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'device_identity.dart';
 import 'error_text.dart';
+import 'important_notice.dart';
 import 'maintenance_service.dart';
 import 'signup_push.dart';
 
@@ -182,13 +183,22 @@ class AuthService implements AuthGateway {
       final status = e.response?.statusCode;
 
       if (status == 401 || status == 403) {
+        // Frozen or deleted while the app was closed: the sign-in screen
+        // says so, with the team's reason.
+        final data = e.response?.data;
+        final kind = data is Map
+            ? ImportantNotice.kindOfState(data['state'])
+            : null;
+        if (kind != null) {
+          ImportantNotice.keep(ImportantNotice(kind, _serverMessage(e) ?? ''));
+        }
         throw SessionRejectedException(
           statusCode: status,
-          message: _serverMessage(e) ?? 'Session is no longer valid.',
+          message: _serverMessage(e) ?? ErrorText.text('session'),
         );
       }
 
-      throw Exception(_serverMessage(e) ?? _dioErrorMessage(e));
+      throw Exception(_dioErrorMessage(e));
     }
   }
 

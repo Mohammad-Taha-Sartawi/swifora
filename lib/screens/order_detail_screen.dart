@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
 import '../bloc/app/app_bloc.dart';
 import '../bloc/offer/offer_bloc.dart';
+import '../services/live_refresh.dart';
 import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/order_service.dart';
@@ -17,6 +18,7 @@ import '../widgets/order_card_parts.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_phone_link.dart';
+import '../widgets/ui/app_stale_note.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../widgets/ui/app_status_chip.dart';
@@ -25,6 +27,7 @@ import '../widgets/ui/governorate_scope_warning.dart';
 import '../widgets/ui/private_car_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/error_text.dart';
+import '../services/money.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final String token;
@@ -40,7 +43,7 @@ class OrderDetailScreen extends StatefulWidget {
 }
 
 class _OrderDetailScreenState extends State<OrderDetailScreen>
-    with AppBusyActions {
+    with AppBusyActions, LiveRefresh {
   final OrderService _orderService = OrderService();
   final ProviderService _providerService = ProviderService();
 
@@ -88,13 +91,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
         if (data['orderId']?.toString() != widget.orderId) return;
 
         _load();
-        final price = (data['price'] as num?)?.toInt() ?? 0;
+        final price = moneyOf(data['price']);
         AppFeedback.warning(
           context,
           AppLocalization.get(
             context,
             'another_driver_selected_body',
-          ).replaceAll('%d', '$price'),
+          ).replaceAll('%s', moneyNumber(price)),
         );
       }),
     );
@@ -108,17 +111,25 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
     super.dispose();
   }
 
+  @override
+  Future<void> refreshLive() => _load();
+
+  /// Once the order is on screen a reload is silent; one that fails keeps
+  /// it, with the "not refreshed" line above.
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (_order == null) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
 
     try {
       final order = await _orderService.getOrder(widget.token, widget.orderId);
       if (!mounted) return;
       setState(() {
         _order = order;
+        _error = null;
         _loading = false;
       });
     } catch (error) {
@@ -366,15 +377,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_error != null) {
-      return AppErrorState(message: _error!, onRetry: _load);
-    }
-
     final order = _order;
     if (order == null) {
-      return const SizedBox();
+      return _error == null
+          ? const SizedBox()
+          : AppErrorState(message: _error!, onRetry: _load);
     }
+    if (_error == null) return _buildOrder(context, order);
+    return Column(
+      children: [
+        AppStaleNote(onRetry: _load),
+        Expanded(child: _buildOrder(context, order)),
+      ],
+    );
+  }
 
+  Widget _buildOrder(BuildContext context, Map<String, dynamic> order) {
     final status = order['status']?.toString() ?? '';
     final completionRequested =
         order['completionRequestedAt'] != null &&
@@ -438,7 +456,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                 if (price > 0) ...[
                   const SizedBox(height: 10),
                   Text(
-                    '${AppLocalization.get(context, 'price')}: $price ${AppLocalization.get(context, 'shekel')}',
+                    '${AppLocalization.get(context, 'price')}: ${moneyText(price)}',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: appToneStyle(context, AppTone.success).foreground,
@@ -458,7 +476,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                     ),
                     child: Text(
                       '${AppLocalization.get(context, 'your_price')}: '
-                      '${myOffer['price']} ${AppLocalization.get(context, 'shekel')}'
+                      '${moneyText(moneyOf(myOffer['price']))}'
                       ' · '
                       '${AppLocalization.get(context, 'est_time').replaceAll('%d', '${myOffer['estimatedTime'] ?? 0}')}',
                       style: TextStyle(

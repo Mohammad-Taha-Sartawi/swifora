@@ -89,14 +89,14 @@
 
     <div class="money-grid">
       <% if (isDriver) { %>
-        <div class="money"><span>قيمة الطلبات المقبولة في الفترة</span><strong><%= money(statement.money.gross) %> شيكل</strong></div>
-        <div class="money"><span>عمولة المنصة عليها</span><strong><%= money(statement.money.commission) %> شيكل</strong></div>
-        <div class="money"><span>صافي ربح السائق</span><strong><%= money(statement.money.net) %> شيكل</strong></div>
-        <div class="money"><span>دفعات للمنصة في الفترة</span><strong><%= money(statement.money.paid) %> شيكل</strong></div>
-        <div class="money money-due"><span>العمولة المستحقة عليه الآن</span><strong><%= money(statement.money.currentDue) %> شيكل</strong></div>
+        <div class="money"><span>قيمة الطلبات المقبولة في الفترة</span><strong><%= money(statement.money.gross) %> ₪</strong></div>
+        <div class="money"><span>عمولة المنصة عليها</span><strong><%= money(statement.money.commission) %> ₪</strong></div>
+        <div class="money"><span>صافي ربح السائق</span><strong><%= money(statement.money.net) %> ₪</strong></div>
+        <div class="money"><span>دفعات للمنصة في الفترة</span><strong><%= money(statement.money.paid) %> ₪</strong></div>
+        <div class="money money-due"><span>العمولة المستحقة عليه الآن</span><strong><%= money(statement.money.currentDue) %> ₪</strong></div>
       <% } else { %>
         <div class="money"><span>طلبات مكتملة في الفترة</span><strong><%= statement.money.completedOrders %></strong></div>
-        <div class="money"><span>ما دفعه للسائقين عليها (نقداً)</span><strong><%= money(statement.money.spent) %> شيكل</strong></div>
+        <div class="money"><span>ما دفعه للسائقين عليها (نقداً)</span><strong><%= money(statement.money.spent) %> ₪</strong></div>
       <% } %>
     </div>
   </section>
@@ -115,7 +115,7 @@
           <% if (o.createdAt) { %><span class="muted">أُنشئ <span dir="ltr"><%= fmtDateTime(o.createdAt) %></span></span><% } %>
           <% if (o.area) { %><span class="muted"><%= [o.governorate, o.area].filter(Boolean).join(' — ') %></span><% } %>
           <% if (o.price !== null && o.price !== undefined) { %>
-            <span class="order-price">السعر النهائي: <strong><%= money(o.price) %></strong> شيكل · العمولة: <%= money(o.commission) %></span>
+            <span class="order-price">السعر النهائي: <strong><%= money(o.price) %> ₪</strong> · العمولة: <%= money(o.commission) %></span>
           <% } %>
         </header>
         <% if (o.description) { %><p class="order-desc" dir="auto"><%= o.description %></p><% } %>

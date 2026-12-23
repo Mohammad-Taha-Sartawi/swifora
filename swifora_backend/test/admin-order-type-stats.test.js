@@ -14,20 +14,16 @@ function source(file) {
   return fs.readFileSync(path.join(backendRoot, file), 'utf8');
 }
 
-test('order counters split today and the full current month', () => {
-  const now = new Date(2026, 10, 9, 15, 30, 0);
-  const { startOfToday, startOfMonth } = orderStatBoundaries(now);
+test("order counters use Palestine's day and month, not the server's clock", () => {
+  // 1 November 2026, 00:30 in Palestine: still October in UTC.
+  const night = orderStatBoundaries(new Date('2026-10-31T22:30:00.000Z'));
+  assert.equal(night.startOfToday.toISOString(), '2026-10-31T22:00:00.000Z');
+  assert.equal(night.startOfMonth.toISOString(), '2026-10-31T22:00:00.000Z');
 
-  assert.equal(startOfToday.getFullYear(), 2026);
-  assert.equal(startOfToday.getMonth(), 10);
-  assert.equal(startOfToday.getDate(), 9);
-  assert.equal(startOfToday.getHours(), 0);
-  assert.equal(startOfToday.getMinutes(), 0);
-
-  assert.equal(startOfMonth.getFullYear(), 2026);
-  assert.equal(startOfMonth.getMonth(), 10);
-  assert.equal(startOfMonth.getDate(), 1);
-  assert.equal(startOfMonth.getHours(), 0);
+  // In summer time midnight is 21:00 UTC.
+  const summer = orderStatBoundaries(new Date('2026-07-09T12:30:00.000Z'));
+  assert.equal(summer.startOfToday.toISOString(), '2026-07-08T21:00:00.000Z');
+  assert.equal(summer.startOfMonth.toISOString(), '2026-06-30T21:00:00.000Z');
 });
 
 test('order type counters always include every customer order type', () => {
@@ -46,7 +42,7 @@ test('order type counters always include every customer order type', () => {
 });
 
 test('admin stats aggregate customer orders by type and period', () => {
-  const adminApi = source('src/routes/adminApi.js');
+  const adminApi = source('src/services/dashboardStats.js');
 
   assert.match(adminApi, /orderStatBoundaries/);
   assert.match(adminApi, /normalizeOrderTypeCounts/);

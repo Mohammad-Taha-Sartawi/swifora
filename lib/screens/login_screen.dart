@@ -41,6 +41,7 @@ import '../widgets/missing_fields.dart';
 import 'forgot_password_screen.dart';
 import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
+import 'offline_start_screen.dart';
 import 'force_change_password_screen.dart';
 import 'guest_support_screen.dart';
 import '../widgets/ui/area_picker_field.dart';
@@ -74,6 +75,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   /// The logo covers the form while the saved session is checked at start.
   late bool _startupCover = context.read<AuthBloc>().state is AuthRestoring;
+
+  /// The saved session could not be checked: the «ما في إنترنت» screen.
+  late AuthOffline? _offline = switch (context.read<AuthBloc>().state) {
+    final AuthOffline state => state,
+    _ => null,
+  };
   final AppleSignInService _appleSignIn = AppleSignInService();
   late final GoogleAuthApi _appleAuthApi = GoogleAuthApi(provider: 'apple');
   bool _appleLoading = false;
@@ -379,11 +386,26 @@ class _LoginScreenState extends State<LoginScreen> {
     // While the saved session is checked at start, the logo covers the form
     // (still built underneath, so its listener moves on to the home screen).
     // A restored session keeps the cover until the home screen is in front.
+    // Without internet the «ما في إنترنت» screen is over it instead.
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
+        final starting = _startupCover || _offline != null;
+        final offline = state is AuthOffline ? state : null;
         final cover =
-            state is AuthRestoring || (state is AuthSuccess && _startupCover);
-        if (cover != _startupCover) setState(() => _startupCover = cover);
+            state is AuthRestoring || (state is AuthSuccess && starting);
+        if (cover != _startupCover || offline != _offline) {
+          setState(() {
+            _startupCover = cover;
+            _offline = offline;
+          });
+        }
+        if (starting && state is AuthInitial) {
+          // Frozen or deleted while the app was closed.
+          _showWhySessionEnded();
+          // What the form needs, if it could not be read without internet.
+          if (_areasFailed) _loadAreas();
+          if (!_storesEnabled) _loadStoresStatus();
+        }
       },
       child: Stack(
         fit: StackFit.expand,
@@ -395,8 +417,16 @@ class _LoginScreenState extends State<LoginScreen> {
               if (didPop) return;
               _signupStep > 0 ? _previousSignupStep() : _toggleAuthMode();
             },
-            child: page,
+            child: ExcludeFocus(
+              excluding: _offline != null,
+              child: ExcludeSemantics(excluding: _offline != null, child: page),
+            ),
           ),
+          if (_offline case final offline?)
+            OfflineStartScreen(
+              checking: offline.checking,
+              onRetry: () => context.read<AuthBloc>().add(CheckAuthEvent()),
+            ),
           if (_startupCover) const StartupCover(),
         ],
       ),

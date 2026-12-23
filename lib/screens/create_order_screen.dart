@@ -25,6 +25,7 @@ import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/leave_guard.dart';
 import '../widgets/insurance_debt_dialog.dart';
 import '../widgets/missing_fields.dart';
 import '../widgets/ui/area_picker_field.dart';
@@ -217,7 +218,24 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     }
     // A store's order goes out from the store's place: nothing to ask.
     if (store == null && widget.user.governorate.trim().isEmpty) _loadPlaces();
+    _opened = _written();
   }
+
+  /// What was typed or put on the map, to know whether leaving loses it.
+  late final String _opened;
+  String _written() => [
+    for (final field in _fields) field.text.trim(),
+    '$_dropoff',
+    '$_pickupPoint',
+  ].join('\u0001');
+
+  List<TextEditingController> get _fields => [
+    _descController,
+    _phoneController,
+    _locationController,
+    _pickupController,
+    _shopController,
+  ];
 
   /// "Order from another governorate": a switch, then the governorate.
   List<Widget> _otherGovernorateFields(BuildContext context) {
@@ -686,7 +704,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LeaveGuard(
+    changed: () => _written() != _opened,
+    fields: _fields,
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 

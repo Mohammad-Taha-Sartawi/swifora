@@ -102,9 +102,10 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // «عروض المتاجر» (2026-12-17): its empty and error lines (+2).
   // The free month (2026-12-19): «ما في سائقين/متاجر بالشهر المجاني» (+2).
   // «مراجعة الصور» by store (2026-12-20): one store's error line (+1).
+  // Reports (2026-12-23): «حل / ارفض / رجّعه مفتوح» are account buttons (-2).
   assert.equal(
     tokenMatches.length,
-    89,
+    87,
   );
 
   const tokens = new Set(
@@ -186,7 +187,8 @@ test('delegated browser actions replace legacy inline handlers', () => {
     // +1: «بالشهر المجاني بس» on the drivers and stores lists (2026-12-19).
     // +3: «مراجعة الصور» by store (2026-12-20): open a store, «كل المتاجر», «قبول الكل».
     // +3: طلبات الحذف short (2026-12-21): the deleted file, and «رفض» / «احذف» in the file's box.
-    103,
+    // -2: «حل» on a report is built by reportStatusButtons (2026-12-23).
+    101,
   );
 
   assert.equal(
@@ -260,14 +262,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: «بالشهر المجاني بس» (one helper, 2026-12-19).
   // +3: «مراجعة الصور» by store: open a store, «كل المتاجر», «قبول الكل» (2026-12-20).
   // +3: طلبات الحذف short: the deleted file, and «رفض» / «احذف» in the file's box (2026-12-21).
+  // -2: «حل» on a report is built by reportStatusButtons (2026-12-23).
   assert.equal(
     generatedActions.length,
-    64,
+    62,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    64, // +3: طلبات الحذف (2026-12-21), +1: «بتستناك» قبول / رفض (2026-12-18), +1: «بالشهر المجاني بس» (2026-12-19), +1: «تمديد المجاني للكل» (2026-12-19), +3: «مراجعة الصور» by store (2026-12-20)
+    62, // +3: طلبات الحذف (2026-12-21), +1: «بتستناك» قبول / رفض (2026-12-18), +1: «بالشهر المجاني بس» (2026-12-19), +1: «تمديد المجاني للكل» (2026-12-19), +3: «مراجعة الصور» by store (2026-12-20)
   );
 
   const generatedActionLines = browserSource

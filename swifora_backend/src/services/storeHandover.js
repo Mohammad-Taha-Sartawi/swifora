@@ -477,7 +477,15 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
     if (!order.crossGovernorate && !order.sentWider) {
       wider = await Order.findOneAndUpdate(
         { _id: order._id, status: 'pending' },
-        { $set: { sentWider: true } },
+        {
+          $set: {
+            sentWider: true,
+            // Its own village turned it down already: open again for the rest.
+            ...(order.offerSuspendedUntil
+              ? { offerSuspendedUntil: null, offerWindowExpiredAt: null, offersWaitFrom: now }
+              : {}),
+          },
+        },
         { returnDocument: 'after' },
       ).lean() || order;
       announceOrderToDrivers(io, wider).catch((error) => {

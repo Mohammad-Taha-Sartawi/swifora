@@ -3,15 +3,13 @@ import 'package:flutter/material.dart';
 import '../models/provider_stats.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/theme_service.dart';
+import 'pay_now_text.dart';
 import 'ui/app_tone.dart';
 
 /// Day/month/year and 12-hour time in Palestine, as every time in the app.
 String formatBillingDeadline(DateTime value) => formatDisplayDateTime(value);
-
-String _amount(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(2);
 
 /// The notice for a driver who must pay now, or null when nothing is due.
 ({String title, String message})? commissionBillingNotice(
@@ -19,26 +17,33 @@ String _amount(double value) => value == value.roundToDouble()
   CommissionBilling billing,
   double dueAmount,
 ) {
+  if (!billing.asksToPay(dueAmount)) return null;
+  final whole = payNowText(context, dueAmount, payable: billing.payable);
+  String message(String text) => whole == null ? text : '$text $whole';
   if (billing.isFrozen) {
     return (
       title: AppLocalization.get(context, 'commission_frozen_title'),
-      message: AppLocalization.get(
-        context,
-        'commission_frozen_message',
-      ).replaceAll('{amount}', _amount(dueAmount)),
+      message: message(
+        AppLocalization.get(
+          context,
+          'commission_frozen_message',
+        ).replaceAll('{amount}', moneyNumber(dueAmount)),
+      ),
     );
   }
   if (billing.isInGrace) {
     final deadline = billing.graceEndsAt;
     return (
       title: AppLocalization.get(context, 'commission_grace_title'),
-      message: AppLocalization.get(context, 'commission_grace_message')
-          .replaceAll('{amount}', _amount(dueAmount))
-          .replaceAll('{days}', billing.graceDays.toString())
-          .replaceAll(
-            '{deadline}',
-            deadline == null ? '—' : formatBillingDeadline(deadline),
-          ),
+      message: message(
+        AppLocalization.get(context, 'commission_grace_message')
+            .replaceAll('{amount}', moneyNumber(dueAmount))
+            .replaceAll('{days}', billing.graceDays.toString())
+            .replaceAll(
+              '{deadline}',
+              deadline == null ? '—' : formatBillingDeadline(deadline),
+            ),
+      ),
     );
   }
   return null;

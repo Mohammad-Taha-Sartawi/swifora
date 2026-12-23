@@ -170,6 +170,11 @@ async function releaseProviderOffers(providerId, acceptedAt, session) {
   );
 }
 
+// What suspendIfUnanswered and canProviderSeeOrder read of an order: with a
+// field missing, a widened order looked like its own village's only.
+const RESPONDER_FIELDS = '_id customerId area governorate governorateLevel sentWider crossGovernorate '
+  + 'targetProviderIds crossGovernorateDispatchedAt demoKitId type vehicleKind';
+
 async function suspendIfUnanswered(order, now = new Date()) {
   // An order from another governorate is not judged before its drivers
   // were chosen (right after the drivers' locations are refreshed).
@@ -338,7 +343,7 @@ async function reopenIfNoLiveOffer(orderId, now = new Date()) {
   if (await Offer.exists(liveOffer)) return false;
 
   const order = await Order.findById(orderId)
-    .select('_id area crossGovernorate targetProviderIds crossGovernorateDispatchedAt')
+    .select(RESPONDER_FIELDS)
     .lean();
   if (!order) return false;
 
@@ -1610,6 +1615,7 @@ module.exports = {
   OFFER_VALIDITY_MS,
   BLOCKING_REJECTION,
   OFFER_SUSPENSION_MS,
+  RESPONDER_FIELDS,
   UNANSWERED_ORDER_MS,
   OFFER_COOLDOWN_MS,
   LifecycleConflict,

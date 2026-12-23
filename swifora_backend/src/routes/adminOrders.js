@@ -413,6 +413,9 @@ router.post('/:id/end-suspension', async (req, res) => {
         orderId: ended._id,
         customerId: ended.customerId,
       });
+      // A store's delivery: it is told, and owes no commission for it (as
+      // when the suspension ends by itself).
+      await storeDeliveryEvent(req.app.get('io'), ended, 'expired');
     }
 
     if (!ended) {
@@ -541,7 +544,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       orderId: offer.orderId,
       type: 'offer_not_selected',
       title: 'رفض فريق Swifora عرض السعر',
-      body: `رفض فريق الدعم عرضك على هذا الطلب (${offer.price} شيكل). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
+      body: `رفض فريق الدعم عرضك على هذا الطلب (${Number(offer.price).toFixed(2)} ₪). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

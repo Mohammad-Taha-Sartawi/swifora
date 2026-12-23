@@ -293,18 +293,24 @@ class SwiforaNavItem {
   });
 }
 
-/// Bottom navigation. The first item is the current home screen; the others
-/// open their existing screens (or the account menu), so routes and back
-/// behaviour stay as they were.
+/// Bottom navigation. The first item is the current home screen, unless
+/// [selectedIndex] says otherwise; the others open their existing screens (or
+/// the account menu), so routes and back behaviour stay as they were.
 class SwiforaBottomNav extends StatelessWidget {
   final List<SwiforaNavItem> items;
 
-  const SwiforaBottomNav({super.key, required this.items});
+  final int selectedIndex;
+
+  const SwiforaBottomNav({
+    super.key,
+    required this.items,
+    this.selectedIndex = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     return NavigationBar(
-      selectedIndex: 0,
+      selectedIndex: selectedIndex,
       onDestinationSelected: (index) => items[index].onTap?.call(),
       destinations: [
         for (final item in items)

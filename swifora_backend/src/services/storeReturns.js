@@ -29,6 +29,7 @@ const Report = require('../models/Report');
 const StoreOrder = require('../models/StoreOrder');
 const DeliveryReturn = require('../models/DeliveryReturn');
 const InsuranceCase = require('../models/InsuranceCase');
+const { creditPaidCommission } = require('./commissionCredit');
 const { executeTransaction } = require('./transaction');
 const { recordActivity } = require('./accountActivity');
 const { createUserNotification } = require('./mobileNotifications');
@@ -271,6 +272,9 @@ async function refuseReturn({ io = null, storeUserId, storeOrderId, now = new Da
         ).lean();
         // Delivered or closed another way a moment ago: nothing to refuse.
         if (!order) throw new DeliveryMovedOn();
+        // The driver's commission on it comes back if he had paid it, as in
+        // every other cancellation (the owner, 2026-12-23).
+        await creditPaidCommission({ ...order, status: 'fulfilling' }, { session });
         await Offer.updateMany(
           { orderId: order._id, status: 'pending' },
           { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },

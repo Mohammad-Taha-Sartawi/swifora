@@ -385,7 +385,7 @@ test('the figures count the accounts on Android, iPhone and the web link, each o
     hash: 'h1', kind: 'install', platform: 'ios', firstSeenAt: now, lastSeenAt: now,
     users: [{ userId: d._id, role: 'customer', firstSeenAt: now, lastSeenAt: now }, { userId: b._id, role: 'provider', firstSeenAt: now, lastSeenAt: now }],
   });
-  const stats = (await owner.get('/admin/api/stats').expect(200)).body;
+  const stats = (await owner.get('/admin/api/stats?fresh=1').expect(200)).body;
   // The web link too (2026-12-18): b also signed in there.
   assert.deepEqual(stats.phoneUsers, { android: 2, ios: 3, web: 1 });
 });

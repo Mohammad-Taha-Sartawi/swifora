@@ -363,7 +363,7 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
   const stores = await owner.get('/admin/stores').expect(200);
   assert.deepEqual(stores.body.stores[0].orders, { total: 1, active: 0, ready: 1 });
   // The home page's stores row: one store, open.
-  const stats = await owner.get('/admin/api/stats').expect(200);
+  const stats = await owner.get('/admin/api/stats?fresh=1').expect(200);
   assert.deepEqual(
     [stats.body.totalStores, stats.body.openStores, stats.body.closedStores],
     [1, 1, 0],
@@ -1210,7 +1210,9 @@ test('leaving a store order at the door: a warning first, then the account is fr
   assert.equal(account_.storeRefusals.length, 2);
   assert.equal(account_.status, 'blocked');
   assert.match(account_.freezeReason, /رفض استلام طلبيات المتاجر/);
-  assert.equal((await asUser(buyerToken).post('/api/orders', {})).status, 401, 'the old session is ended');
+  const old = await asUser(buyerToken).post('/api/orders', {});
+  assert.equal(old.status, 403, 'the old session is ended');
+  assert.equal(old.body.code, 'ACCOUNT_INACTIVE', 'and the app says why');
   assert.ok(await Notification.exists({ userId: buyer._id, type: 'account_status', title: 'تم تجميد حسابك' }));
   const report = await Report.findOne({ reportedUserId: buyer._id, category: 'رفض استلام طلبيات المتاجر' }).lean();
   assert.ok(report, 'reported to the team');

@@ -1,17 +1,17 @@
+const { reportPeriod } = require('./commissionReport');
+
 const ORDER_TYPES = ['product', 'people', 'goods'];
 
 /**
- * Dashboard order counters use the server's local calendar day/month.
+ * Dashboard order counters use Palestine's day and month, as the commission
+ * figures beside them (services/commissionReport.js), not the server's clock
+ * (UTC): an order after midnight is today's.
  */
 function orderStatBoundaries(now = new Date()) {
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  );
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-  return { startOfToday, startOfMonth };
+  return {
+    startOfToday: reportPeriod('today', now).from,
+    startOfMonth: reportPeriod('month', now).from,
+  };
 }
 
 /**

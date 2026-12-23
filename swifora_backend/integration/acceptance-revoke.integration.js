@@ -148,7 +148,7 @@ test('taking back an acceptance reopens the order and drops the commission and e
   assert.ok(toDriver.includes('order_status_changed'));
   const note = await Notification.findOne({ userId: driver.id, type: 'acceptance_revoked' }).lean();
   assert.ok(note, 'the driver gets a notification');
-  assert.match(note.body, /20 شيكل/);
+  assert.match(note.body, /20\.00 ₪/);
 
   // Both drivers see the order again and may send new offers.
   assert.deepEqual(ids(await driver.as(request(app).get('/api/provider/pending-orders')).expect(200)), [String(orderId)]);

@@ -157,6 +157,10 @@ class DriverInvoice {
   /// The order insurance collected for the platform, less what customers'
   /// debts paid back (services/insurance.js).
   final double insurance;
+
+  /// Paid in part earlier in the period, already taken off [totalDue]
+  /// (0 from an older server, which leaves it out).
+  final double partialPaid;
   final double totalDue;
   final double net;
   final double paidAmount;
@@ -186,6 +190,7 @@ class DriverInvoice {
     this.subscription = 0,
     this.adjustment = 0,
     this.insurance = 0,
+    this.partialPaid = 0,
     this.totalDue = 0,
     this.net = 0,
     this.paidAmount = 0,
@@ -234,6 +239,7 @@ class DriverInvoice {
       subscription: _money(json['subscription']),
       adjustment: _money(json['adjustment']),
       insurance: _money(json['insurance']),
+      partialPaid: _money(json['partialPaid']),
       totalDue: _money(json['totalDue']),
       net: _money(json['net']),
       paidAmount: _money(json['paidAmount']),

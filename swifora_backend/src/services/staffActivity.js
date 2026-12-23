@@ -569,7 +569,7 @@ function logOnFinish(req, res, {
     }
     // The money a payment or a reset moved, as the server counted it.
     if (ok && !denied && Number.isFinite(responseBody?.amount)) {
-      details.push({ key: 'amount', label: 'المبلغ', value: `${Math.round(responseBody.amount * 100) / 100} شيكل` });
+      details.push({ key: 'amount', label: 'المبلغ', value: `${responseBody.amount.toFixed(2)} ₪` });
     }
     // Done with the owner's approval (services/staffRequests.js).
     // (req.staffRun: a request the owner approved, services/permissionRequests.js.)

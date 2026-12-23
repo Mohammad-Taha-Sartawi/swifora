@@ -23,6 +23,12 @@ const pushTokenSchema = new mongoose.Schema({
     type: Number,
     default: null,
   },
+  // The phone it belongs to (services/pushDevices.js), hashed; empty for
+  // an app that does not send it.
+  device: {
+    type: String,
+    default: '',
+  },
   createdAt: {
     type: Date,
     default: Date.now,

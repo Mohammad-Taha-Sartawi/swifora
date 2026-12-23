@@ -8,6 +8,7 @@ import '../models/store_billing.dart';
 import 'date_format.dart';
 import 'driver_invoice_pdf.dart' show InvoiceText;
 import 'invoice_pdf_text.dart';
+import 'money.dart';
 
 const _fontAsset = 'assets/fonts/NotoNaskhArabic-Regular.ttf';
 
@@ -16,10 +17,6 @@ const _muted = PdfColor.fromInt(0xFF526B7B);
 const _accent = PdfColor.fromInt(0xFF007D89);
 const _line = PdfColor.fromInt(0xFFD7E2E6);
 const _soft = PdfColor.fromInt(0xFFEEF4F6);
-
-String _money(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(2);
 
 String _date(DateTime? value) =>
     value == null ? '' : formatDisplayDateTime(value);
@@ -38,8 +35,6 @@ Future<Uint8List> buildStoreInvoicePdf(
       invoicePdfPlain(text(key, fallback));
   final say = invoicePdfSay(latin: latin, rtl: rtl);
 
-  final shekel = t('shekel');
-  String money(double value) => '${_money(value)} $shekel';
   // pw.Table keeps its columns left to right: reverse them for Arabic.
   List<T> ordered<T>(List<T> cells) => rtl ? cells.reversed.toList() : cells;
 
@@ -217,8 +212,8 @@ Future<Uint8List> buildStoreInvoicePdf(
                   _date(order.agreedAt),
                   order.customerPublicId.isEmpty ? '-' : order.customerPublicId,
                   t('store_invoice_status_${order.statusKey}', order.status),
-                  _money(order.goodsPrice),
-                  _money(order.commission),
+                  moneyText(order.goodsPrice),
+                  moneyText(order.commission),
                 ],
             ],
           ),
@@ -230,44 +225,47 @@ Future<Uint8List> buildStoreInvoicePdf(
           )
         else
           table(
-            ['#', t('store_invoice_line'), t('invoice_issued_at'), shekel],
+            ['#', t('store_invoice_line'), t('invoice_issued_at'), '₪'],
             [
               for (final (index, line) in invoice.lines.indexed)
                 [
                   '${index + 1}',
                   line.description,
                   _date(line.at),
-                  _money(line.amount),
+                  moneyNumber(line.amount),
                 ],
             ],
           ),
         heading(t('invoice_totals')),
         if (invoice.goodsTotal > 0)
-          pair(t('store_invoice_goods_total'), say(money(invoice.goodsTotal))),
+          pair(
+            t('store_invoice_goods_total'),
+            say(moneyText(invoice.goodsTotal)),
+          ),
         if (invoice.vatTotal > 0) ...[
           pair(
             t('invoice_commission_before_vat'),
-            say(money(invoice.totalBeforeVat)),
+            say(moneyText(invoice.totalBeforeVat)),
           ),
           pair(
             t(
               'invoice_vat_line',
-            ).replaceAll('{vat}', _money(invoice.vatPercent)),
-            say(money(invoice.vatTotal)),
+            ).replaceAll('{vat}', plainNumber(invoice.vatPercent)),
+            say(moneyText(invoice.vatTotal)),
           ),
         ] else if (invoice.plan == 'subscription')
-          pair(t('invoice_vat_zero'), say(money(0))),
-        pair(t('invoice_total_due'), say(money(invoice.totalDue))),
+          pair(t('invoice_vat_zero'), say(moneyText(0))),
+        pair(t('invoice_total_due'), say(moneyText(invoice.totalDue))),
         pw.Divider(color: _line),
         pair(
           t('invoice_paid'),
           say(
-            money(invoice.paidAmount),
+            moneyText(invoice.paidAmount),
             style: const pw.TextStyle(fontSize: 13, color: _ink),
           ),
         ),
         if (invoice.remaining > 0)
-          pair(t('invoice_remaining'), say(money(invoice.remaining))),
+          pair(t('invoice_remaining'), say(moneyText(invoice.remaining))),
         if (invoice.partial)
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 6),

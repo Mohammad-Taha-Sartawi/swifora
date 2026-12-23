@@ -416,7 +416,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('storeOrderChangePrice-a')));
       await tester.pumpAndSettle();
-      expect(find.text('السعر الحالي: 40 ₪'), findsOneWidget);
+      expect(find.text('السعر الحالي: 40.00 ₪'), findsOneWidget);
 
       // The same price is not a change.
       await tester.enterText(find.byKey(const Key('priceChangeField')), '40');
@@ -434,7 +434,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(orders.calls, ['change a 45.0 زدت بيبسي']);
-      expect(find.textContaining('45 ₪'), findsWidgets);
+      expect(find.textContaining('45.00 ₪'), findsWidgets);
       expect(find.byKey(const Key('storeOrderPriceChanged-a')), findsOne);
     });
 
@@ -534,11 +534,11 @@ void main() {
       final dialog = find.byKey(const Key('storePriceChangeDialog'));
       expect(dialog, findsOneWidget);
       expect(
-        find.descendant(of: dialog, matching: find.text('40 ₪')),
+        find.descendant(of: dialog, matching: find.text('40.00 ₪')),
         findsOne,
       );
       expect(
-        find.descendant(of: dialog, matching: find.text('46 ₪')),
+        find.descendant(of: dialog, matching: find.text('46.00 ₪')),
         findsOne,
       );
       expect(
@@ -559,7 +559,7 @@ void main() {
       expect(orders.calls, ['accept a 46.0']);
       expect(dialog, findsNothing);
       expect(find.byKey(const Key('storeOrderPriceChange')), findsNothing);
-      expect(find.text('46 ₪'), findsOneWidget);
+      expect(find.text('46.00 ₪'), findsOneWidget);
       expect(find.byKey(const Key('storeOrderPriceChanged')), findsOneWidget);
     });
 
@@ -594,7 +594,10 @@ void main() {
         final pinned = find.byKey(const Key('storeChatPinnedPrice'));
         expect(pinned, findsOneWidget);
         expect(
-          find.descendant(of: pinned, matching: find.text('من 40 ₪ إلى 46 ₪')),
+          find.descendant(
+            of: pinned,
+            matching: find.text('من 40.00 ₪ إلى 46.00 ₪'),
+          ),
           findsOne,
         );
         expect(
@@ -645,7 +648,7 @@ void main() {
         await tester.tap(find.byKey(const Key('storePriceChangeKeep')));
         await tester.pumpAndSettle();
         expect(orders.calls, ['refuse a 46.0']);
-        expect(find.text('40 ₪'), findsOneWidget);
+        expect(find.text('40.00 ₪'), findsOneWidget);
         expect(find.byKey(const Key('storeOrderPriceChange')), findsNothing);
 
         // The card, after closing the popup.

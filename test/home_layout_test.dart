@@ -28,25 +28,23 @@ void main() {
     },
   );
 
-  test('provider home: availability, ad, orders, finance, settings', () {
+  test('provider home: availability, now, ad, orders, settings', () {
     final home = File(
       'lib/screens/provider_home_screen.dart',
     ).readAsStringSync();
 
-    final availabilityIndex = home.indexOf(
-      '_buildAvailabilityCard(context, s)',
-    );
+    final availabilityIndex = home.indexOf('DriverAvailabilityStrip(');
+    final nowIndex = home.indexOf('_buildNowCard(context, s)');
     final adIndex = home.indexOf('AdBannerCarousel(');
-    final ordersIndex = home.indexOf("'driver_orders_section'");
-    final financeIndex = home.indexOf("'financial_summary_section'");
-    final settingsIndex = home.indexOf("'work_settings_section'");
+    final ordersIndex = home.indexOf("Key('statPendingOrders')");
+    final settingsIndex = home.indexOf("Key('driverWorkSettingsRow')");
 
     expect(availabilityIndex, greaterThanOrEqualTo(0));
     // Same place as on the customer's home: after the main card.
-    expect(adIndex, greaterThan(availabilityIndex));
+    expect(nowIndex, greaterThan(availabilityIndex));
+    expect(adIndex, greaterThan(nowIndex));
     expect(ordersIndex, greaterThan(adIndex));
-    expect(financeIndex, greaterThan(ordersIndex));
-    expect(settingsIndex, greaterThan(financeIndex));
+    expect(settingsIndex, greaterThan(ordersIndex));
     // Help and report moved to the header.
     expect(home, isNot(contains("'help_and_report_section'")));
   });

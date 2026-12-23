@@ -70,6 +70,7 @@ const { findActiveAccountByPublicId } = require('../services/accountRelease');
 const { isValidAdminPublicId } = require('../utils/publicId');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
+const { openStateFilter, openWithoutPhone, storeOrderSearch } = require('../services/storeListing');
 const storePickup = require('../services/storePickup');
 const { cancelReadyPickupByAdmin } = require('../services/storePickupFlow');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
@@ -78,6 +79,8 @@ const { publicHours } = require('../services/storeHours');
 const storeOrderChat = require('../services/storeOrderChat');
 const { sendImage } = require('../services/orderChat');
 const freeMonth = require('../services/freeMonth');
+const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../services/accountEmailChange');
+const { forgetOtherPhones } = require('../services/pushDevices');
 
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
@@ -472,16 +475,20 @@ router.get('/', async (req, res) => {
     const filter = (await storeSearchFilter(req.query.q)) || {};
     // «بالشهر المجاني»: stores whose free month is still on.
     if (String(req.query.free || '') === 'on') filter.freeUntil = { $gt: new Date() };
+    // «مفتوحة» or «مغلقة»: the home page's two cards.
+    const openState = await openStateFilter(req.query.open);
+    if (openState) filter.$and = [openState];
     const [stores, total] = await Promise.all([
       Store.find(filter).sort({ approvedAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
       Store.countDocuments(filter),
     ]);
     const [names, owners] = await Promise.all([
       sectionNames(stores.map((store) => store.sectionId)),
-      User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('fullName email status publicId accountVerified').lean(),
+      User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('fullName email status publicId accountVerified demoKitId').lean(),
     ]);
     const ownerById = new Map(owners.map((owner) => [String(owner._id), owner]));
     const orderCounts = await storeOrderCounts(stores.map((store) => store._id));
+    const unreached = await openWithoutPhone(stores, owners);
     return res.json({
       stores: stores.map((store) => {
         const owner = ownerById.get(String(store.userId)) || {};
@@ -501,6 +508,8 @@ router.get('/', async (req, res) => {
           accountVerified: owner.accountVerified === true,
           status: owner.status || '',
           open: store.open === true,
+          // Open, and no phone of it gets the orders' notifications.
+          openWithoutPhone: unreached.has(String(store.userId)),
           approvedAt: store.approvedAt,
           // «بلّش · صرله» and the free month (services/freeMonth.js).
           freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, store.freeUntil),
@@ -666,6 +675,10 @@ router.get('/orders', async (req, res) => {
       if (!mongoose.isValidObjectId(orderId)) return fail(res, 400, 'الطلب غير موجود');
       match._id = new mongoose.Types.ObjectId(orderId);
     }
+    const storesFound = await storeSearchFilter(req.query.q);
+    const search = storesFound
+      && await storeOrderSearch(req.query.q, await Store.find(storesFound).distinct('_id'));
+    if (search) match.$and = [search];
 
     // The figures follow the store only, never the other filters.
     const ofStore = match.storeId ? { storeId: match.storeId } : {};
@@ -813,15 +826,17 @@ router.put('/:id/free-month', async (req, res) => {
     const input = freeMonth.changeInput(req.body || {});
     if (input.error) return fail(res, 400, input.error);
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'المتجر غير موجود');
-    const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt').lean();
+    const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt billing.plan').lean();
     if (!store) return fail(res, 404, 'المتجر غير موجود');
-    const change = freeMonth.changeFreeMonth(store, input.mode, input.days);
+    const now = new Date();
+    const charged = await freeMonth.chargedUntilOf('stores', [store], now);
+    const change = freeMonth.changeFreeMonth(store, input.mode, input.days, now, charged.get(String(store._id)));
     if (change.error) return fail(res, 400, change.error);
     await Store.updateOne({ _id: store._id }, { $set: change.set });
     const io = req.app.get('io');
-    await freeMonth.notifyChanged(io, store.userId, change.told, change.freeUntil, 'store');
+    await freeMonth.notifyChanged(io, store.userId, change.told, change.freeUntil, 'store', change.freeFrom);
     if (io && store.userId) io.to(`user:${store.userId}`).emit('store_billing_changed', {});
-    return res.json({ success: true, told: change.told, freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, change.freeUntil) });
+    return res.json({ success: true, told: change.told, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, change.freeUntil) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -1208,6 +1223,7 @@ router.get('/:id', async (req, res) => {
       // The owner's switch of «استلام من المحل», as it is now.
       storePickup.storePickupSettings({ fresh: true }),
     ]);
+    const unreached = await openWithoutPhone([store], [owner]);
     const orders = counts.get(String(store._id)) || {};
     return res.json({
       success: true,
@@ -1223,6 +1239,7 @@ router.get('/:id', async (req, res) => {
         area: store.area,
         location: store.location,
         open: store.open === true,
+        openWithoutPhone: unreached.size > 0,
         // «استلام من المحل»: which app the store runs (services/storePickup.js).
         pickupApp: storePickup.storeAppView(store),
         // Whether the feature itself is switched on (for every store): with
@@ -1347,7 +1364,14 @@ router.put('/:id/profile', async (req, res) => {
       if (other && !other._id.equals(owner._id)) return fail(res, 409, 'البريد الإلكتروني مستخدم في حساب آخر.');
     }
 
-    await executeTransaction({
+    // The email opens the account: a staff member needs the owner's approval.
+    const emailChanged = email !== owner.email;
+    if (emailChanged && !await emailChangeAllowed(req, res, { role: 'store', targetId: store._id, email })) {
+      return undefined;
+    }
+    const emailUpdate = emailChanged ? emailChangeUpdate(owner) : null;
+
+    const saved = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
         const set = { name, description, phone, sectionId, ...place };
@@ -1356,15 +1380,12 @@ router.put('/:id/profile', async (req, res) => {
           set['autoOpen.lastAuto'] = null;
           if (hours === null) set['autoOpen.enabled'] = false;
         }
-        await Store.updateOne(
-          { _id: store._id },
-          { $set: set },
-          { runValidators: true, session },
-        );
-        await User.updateOne(
-          { _id: owner._id, role: 'store' },
+        const written = await User.updateOne(
+          { _id: owner._id, role: 'store', ...emailUpdate?.filter },
           {
+            ...(emailUpdate ? { $inc: emailUpdate.inc } : {}),
             $set: {
+              ...emailUpdate?.set,
               fullName: ownerName,
               name: ownerName,
               email,
@@ -1374,8 +1395,17 @@ router.put('/:id/profile', async (req, res) => {
           },
           { runValidators: true, session },
         );
+        if (written.matchedCount !== 1) return false;
+        await Store.updateOne(
+          { _id: store._id },
+          { $set: set },
+          { runValidators: true, session },
+        );
+        return true;
       },
     });
+    if (!saved) return fail(res, 409, 'تغيّر حساب المتجر للتو. حدّث الصفحة وأعد المحاولة.');
+    if (emailChanged) await afterEmailChange(req, owner, email);
     // New hours with auto open on: open or close it by them now.
     if (hours) {
       const fresh = await Store.findById(store._id).select('userId hours open autoOpen billing.frozenAt').lean();
@@ -1480,6 +1510,7 @@ router.put('/:id/password', async (req, res) => {
       password: await bcrypt.hash(password, PASSWORD_HASH_ROUNDS),
       mustChangePassword: true,
     });
+    await forgetOtherPhones(found.owner._id);
     signOut(req.app.get('io'), found.owner._id);
     return res.json({
       success: true,

@@ -298,12 +298,12 @@ void main() {
     await tester.tap(find.byKey(const Key('storeItemAction-deal')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('storeDealSheet')), findsOneWidget);
-    expect(find.textContaining('سعره الآن: 35 ₪'), findsOneWidget);
+    expect(find.textContaining('سعره الآن: 35.00 ₪'), findsOneWidget);
 
     // Not below its price: refused, the button off.
     await tester.enterText(find.byKey(const Key('storeDealPrice')), '35');
     await tester.pump();
-    expect(find.text('سعر العرض لازم يكون أقل من 35 ₪'), findsOneWidget);
+    expect(find.text('سعر العرض لازم يكون أقل من 35.00 ₪'), findsOneWidget);
     FilledButton save() =>
         tester.widget<FilledButton>(find.byKey(const Key('storeDealSave')));
     expect(save().onPressed, isNull);
@@ -312,7 +312,10 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('storeDealPercent')), findsOneWidget);
     expect(find.text(storeDealPercent(20)), findsOneWidget);
-    expect(find.text('الزبون بيشوف 35 ₪ مشطوب وجنبه 28 ₪'), findsOneWidget);
+    expect(
+      find.text('الزبون بيشوف 35.00 ₪ مشطوب وجنبه 28.00 ₪'),
+      findsOneWidget,
+    );
     // A week is chosen to start with; the end date is shown.
     expect(find.byKey(const Key('storeDealEnds')), findsOneWidget);
 
@@ -335,7 +338,7 @@ void main() {
     // The row: the offer price, the old one struck, «عرض -20% · باقي 3 أيام».
     expect(find.byKey(const Key('storeCatalogDeal-b1')), findsOneWidget);
     expect(find.textContaining('باقي 3 أيام'), findsOneWidget);
-    final struck = tester.widget<Text>(find.text('35 ₪'));
+    final struck = tester.widget<Text>(find.text('35.00 ₪'));
     expect(struck.style?.decoration, TextDecoration.lineThrough);
 
     // Stop it early.
@@ -361,9 +364,9 @@ void main() {
         ),
       ),
     );
-    expect(find.text('15 ₪'), findsOneWidget);
+    expect(find.text('15.00 ₪'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.text('20 ₪')).style?.decoration,
+      tester.widget<Text>(find.text('20.00 ₪')).style?.decoration,
       TextDecoration.lineThrough,
     );
     expect(find.byKey(const Key('storeMenuDeal-i2')), findsOneWidget);

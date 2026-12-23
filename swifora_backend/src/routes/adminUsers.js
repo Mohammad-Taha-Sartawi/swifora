@@ -8,6 +8,8 @@ router.use(require('../services/accountNotes').accountNotesRoutes('user'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
+const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../services/accountEmailChange');
+const { forgetOtherPhones } = require('../services/pushDevices');
 const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
@@ -71,6 +73,12 @@ router.get('/', async (req, res) => {
       role: 'customer',
       deleted: { $ne: true },
     };
+    // The customers behind a card of the home page, counted as it counts
+    // them (services/dashboardStats.js).
+    if (['all', 'active', 'inactive'].includes(req.query.state)) {
+      filter.demoKitId = null;
+      if (req.query.state !== 'all') filter.status = req.query.state === 'active' ? 'active' : { $ne: 'active' };
+    }
     const paging = pageRequest(req.query);
     const [users, total] = await Promise.all([
       User.find(filter)
@@ -270,10 +278,19 @@ router.put('/:id/profile', async (req, res) => {
       }
     }
 
-    const updated = await User.findByIdAndUpdate(
-      customer._id,
+    // The email opens the account: a staff member needs the owner's approval.
+    const emailChanged = email !== customer.email;
+    if (emailChanged && !await emailChangeAllowed(req, res, { role: 'customer', targetId: customer._id, email })) {
+      return undefined;
+    }
+    const emailUpdate = emailChanged ? emailChangeUpdate(customer) : null;
+
+    const updated = await User.findOneAndUpdate(
+      { _id: customer._id, ...emailUpdate?.filter },
       {
+        ...(emailUpdate ? { $inc: emailUpdate.inc } : {}),
         $set: {
+          ...emailUpdate?.set,
           fullName,
           name: fullName,
           email,
@@ -287,6 +304,10 @@ router.put('/:id/profile', async (req, res) => {
       },
       { returnDocument: 'after', runValidators: true },
     ).lean();
+    if (!updated) {
+      return res.status(409).json({ success: false, message: 'تغيّر الحساب للتو. حدّث الصفحة وأعد المحاولة.' });
+    }
+    if (emailChanged) await afterEmailChange(req, customer, email);
 
     res.json({
       success: true,
@@ -502,6 +523,7 @@ router.put('/:id/password', async (req, res) => {
         'Concurrent credential rotation',
       );
     }
+    await forgetOtherPhones(user._id);
 
     const io = req.app.get('io');
 

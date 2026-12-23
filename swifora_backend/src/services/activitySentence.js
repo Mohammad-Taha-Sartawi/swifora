@@ -3,7 +3,7 @@
 // the two happened. This works out, from what the line saved (the fields
 // before and after, what was sent), the exact action on the exact record:
 // "تجميد حساب السائق أحمد علي (62014)", with the one fact that matters
-// next to it ("السبب: شكوى من زبون", "المبلغ: 38 شيكل", why it failed).
+// next to it ("السبب: شكوى من زبون", "المبلغ: 38.00 ₪", why it failed).
 // Old lines are read the same way: nothing in the database changes.
 
 const ACCOUNT_KINDS = new Set(['driver', 'user', 'account']);
@@ -126,7 +126,9 @@ const isYes = (value) => value === 'نعم' || value === 'true' || value === tru
 function money(value) {
   const text = String(value ?? '').trim();
   if (!text) return '';
-  return /شيكل/.test(text) ? text : `${text} شيكل`;
+  // Lines written before 2026-12-23 hold «38 شيكل».
+  const amount = Number(text.replace(/شيكل|₪|,/g, ''));
+  return Number.isFinite(amount) ? `${amount.toFixed(2)} ₪` : text;
 }
 
 // Route names that hide which of two things happened, or leave out the one

@@ -454,7 +454,7 @@ void main() {
     expect(provider, contains('OfferedOrdersScreen('));
     expect(provider, contains('RejectedOrdersScreen('));
     expect(provider, contains('_scheduleUnblockRefresh'));
-    expect(provider, contains('providerAvailabilityToggle'));
+    expect(provider, contains('DriverAvailabilityStrip('));
   });
 
   test(

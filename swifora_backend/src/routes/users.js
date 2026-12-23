@@ -27,6 +27,14 @@ const currentPasswordLimiter = createActionLimiter({
   limit: 5,
 });
 
+// Adding or changing a phone number: each answers whether a number has an
+// account, so a few an hour (2026-12-23 audit).
+const phoneChangeLimiter = createActionLimiter({
+  prefix: 'account-phone-change',
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+});
+
 // Sending and withdrawing a deletion request: a few times an hour is plenty.
 const deletionRequestLimiter = createActionLimiter({
   prefix: 'account-deletion-request',
@@ -76,6 +84,9 @@ const {
   INVALID_PHONE_MESSAGE,
 } = require('../services/phoneNumbers');
 const { PHONE_IN_USE, phoneInUse } = require('../services/accountBans');
+const { forgetOtherPhones, pushDeviceOf } = require('../services/pushDevices');
+const { customerDebt, debtBlocksDeletionMessage } = require('../services/insurance');
+const { isWorthAsking } = require('../services/wholeShekels');
 
 const router = express.Router();
 
@@ -133,6 +144,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
             ? platform
             : 'unknown',
           appBuild,
+          device: pushDeviceOf(req),
           updatedAt: new Date(),
         },
         $setOnInsert: { createdAt: new Date() },
@@ -532,6 +544,7 @@ router.put('/password', currentPasswordLimiter, async (req, res) => {
         'Concurrent credential rotation',
       );
     }
+    await forgetOtherPhones(user._id, { exceptDevice: pushDeviceOf(req) });
 
     const io = req.app.get('io');
 
@@ -707,6 +720,7 @@ router.put('/email', currentPasswordLimiter, async (req, res) => {
         'Concurrent recovery identity rotation',
       );
     }
+    await forgetOtherPhones(user._id, { exceptDevice: pushDeviceOf(req) });
 
     const io = req.app.get('io');
 
@@ -880,7 +894,7 @@ router.get('/phones', async (req, res) => {
   }
 });
 
-router.post('/phones', async (req, res) => {
+router.post('/phones', phoneChangeLimiter, async (req, res) => {
   try {
     const number = normalizePhoneNumber(req.body?.number);
     if (!number) return res.status(400).json({ error: 'Phone required' });
@@ -904,7 +918,7 @@ router.post('/phones', async (req, res) => {
 
 // Changes one of the account's numbers in place; a primary number stays
 // primary, so the driver or customer can switch to a new number directly.
-router.put('/phones', async (req, res) => {
+router.put('/phones', phoneChangeLimiter, async (req, res) => {
   try {
     const number = typeof req.body?.number === 'string' ? req.body.number : '';
     const newNumber = normalizePhoneNumber(req.body?.newNumber);
@@ -939,6 +953,10 @@ router.delete('/phones', async (req, res) => {
     const user = await User.findById(req.userId);
     const phone = user.phoneNumbers.find(p => p.number === number);
     if (phone?.primary) return res.status(400).json({ error: 'Cannot remove primary phone. Set another as primary first.' });
+    // An account always keeps a number, whatever is marked primary.
+    if (phone && user.phoneNumbers.length <= 1) {
+      return res.status(400).json({ error: 'لازم يضل رقم واحد على الأقل على حسابك.', code: 'LAST_PHONE' });
+    }
     user.phoneNumbers = user.phoneNumbers.filter(p => p.number !== number);
     await user.save();
     res.json({ phones: user.phoneNumbers });
@@ -952,6 +970,10 @@ router.put('/phones/primary', async (req, res) => {
     const { number } = req.body;
     if (!number) return res.status(400).json({ error: 'Phone required' });
     const user = await User.findById(req.userId);
+    // Of the account's own numbers only, or it would be left with no primary.
+    if (!user.phoneNumbers.some((entry) => entry.number === number)) {
+      return res.status(404).json({ error: 'الرقم غير موجود في حسابك.', code: 'PHONE_NOT_FOUND' });
+    }
     for (let i = 0; i < user.phoneNumbers.length; i++) {
       user.phoneNumbers[i].primary = user.phoneNumbers[i].number === number;
     }
@@ -1000,6 +1022,11 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     const existing = await AccountDeletionRequest.findOne({ userId: user._id, status: 'pending' }).lean();
     if (existing) return res.json({ request: deletionRequestView(existing) });
+    // An insurance debt is paid (or forgiven by the team) first.
+    const debt = user.role === 'customer' ? await customerDebt(user._id) : 0;
+    if (isWorthAsking(debt)) {
+      return res.status(409).json({ error: debtBlocksDeletionMessage(debt), code: 'INSURANCE_DEBT', amount: debt });
+    }
     const { reason, reasonText, error } = deletionReasonFrom(user.role, req.body);
     if (error) return res.status(400).json({ error, code: 'INVALID_DELETION_REASON' });
 

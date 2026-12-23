@@ -16,8 +16,9 @@ months. Every Sunday 5% of the stored data is read back and checked.
 The owner is emailed (with the backend's SMTP settings) when a run fails,
 and when no backup has succeeded for 26 hours (server off, timer stopped).
 
-It replaces `/etc/cron.d/swifora-mongo-backup` (deployment/mongodb), which
-copies only the database, to the same disk.
+Until it is installed the nightly copy is `swifora-mongo-backup`
+(deployment/mongodb): the database, uploads and drivers' documents, not
+encrypted, on the server's own disk. This one replaces it.
 
 ## Files
 
@@ -57,7 +58,7 @@ sudo swifora-backup --list
 sudo swifora-backup --alert-test        # check that the alert email arrives
 ```
 
-After the first backup succeeds, stop the old database-only copy:
+After the first backup succeeds, stop the simple nightly copy:
 
 ```sh
 sudo rm /etc/cron.d/swifora-mongo-backup

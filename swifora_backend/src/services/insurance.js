@@ -91,7 +91,7 @@ function settingsInput(body) {
   if (typeof enabled !== 'boolean') return { error: 'حدد هل التأمين مفعّل.' };
   const fee = round2(body?.fee);
   if (!(fee > 0) || fee > MAX_FEE || cents(fee) % 50 !== 0) {
-    return { error: `مبلغ التأمين من 0.5 إلى ${MAX_FEE} شيكل، بأنصاف الشيكل.` };
+    return { error: `مبلغ التأمين من 0.5 إلى ${MAX_FEE} ₪، بأنصاف الشيكل.` };
   }
   return { value: { enabled, fee } };
 }
@@ -126,6 +126,11 @@ async function settledBalance(accountId, { session = null, role = 'customer' } =
 /** What a customer owes now, in shekels (0 when nothing). */
 async function customerDebt(customerId, options = {}) {
   return round2(Math.max(0, -(await settledBalance(customerId, options))));
+}
+
+/** Why a customer who owes [debt] cannot delete the account, to them. */
+function debtBlocksDeletionMessage(debt) {
+  return `لا يمكن حذف حسابك لأن عليك ${debt.toFixed(2)} ₪ دين تأمين. ادفعه مع طلبك الجاي أو احكي مع الدعم، وبعدها اطلب الحذف.`;
 }
 
 // ---- Paying those harmed ----------------------------------------------------
@@ -266,9 +271,9 @@ async function recordAcceptedFee({ order, fee, acceptedAt, session = null }) {
 /**
  * The customer agreed to a store's price: the store owes the platform the
  * fee on it (voided with the commission if the order is not sold), and the
- * customer's fee waits for the delivery. Never throws.
+ * customer's fee waits for the delivery. Never throws, unless [strict].
  */
-async function bookStoreInsurance(storeOrder, { now = new Date() } = {}) {
+async function bookStoreInsurance(storeOrder, { now = new Date(), strict = false } = {}) {
   const fee = round2(storeOrder?.insuranceFee);
   if (!(fee > 0)) return;
   try {
@@ -282,13 +287,17 @@ async function bookStoreInsurance(storeOrder, { now = new Date() } = {}) {
       note: `تأمين طلب #${shortId(storeOrder._id)}`,
     });
   } catch (error) {
-    if (error?.code !== 11000) console.error('Store insurance booking failed:', error.message);
+    if (error?.code !== 11000) {
+      console.error('Store insurance booking failed:', error.message);
+      if (strict) throw error;
+    }
   }
   try {
     await InsuranceEntry.updateOne(
       { storeOrderId: storeOrder._id, kind: 'fee', source: 'store' },
       {
-        $set: {
+        // Agreed once: done again (storeMoneyRepair.js) it changes nothing.
+        $setOnInsert: {
           accountId: storeOrder.customerId,
           role: 'customer',
           amount: fee,
@@ -302,6 +311,7 @@ async function bookStoreInsurance(storeOrder, { now = new Date() } = {}) {
     );
   } catch (error) {
     console.error('Customer store insurance failed:', error.message);
+    if (strict) throw error;
   }
 }
 
@@ -335,6 +345,40 @@ async function voidStoreInsurance(storeOrderId, reason, { now = new Date() } = {
 }
 
 /**
+ * The order was delivered in the end: a case still open on it closes by
+ * itself, nothing is owed for it (2026-12-23 audit). Inside the completing
+ * transaction.
+ */
+async function closeCaseOfCompleted(orderId, { session = null, now = new Date() } = {}) {
+  await InsuranceCase.updateMany(
+    { orderId, status: 'open' },
+    {
+      $set: {
+        status: 'waived',
+        decisionReason: 'اكتمل الطلب ووصل للزبون.',
+        decidedAt: now,
+        decidedBy: { adminId: null, name: 'تلقائي' },
+      },
+    },
+    { session },
+  );
+}
+
+/**
+ * The customer's fees of an order closed on their word alone
+ * (deliveryReturns.answerReturn) are dropped: no insurance money moves.
+ */
+async function voidFeesOfOrder(order, { session = null, now = new Date() } = {}) {
+  const feeFilter = [{ orderId: order._id, source: 'delivery' }];
+  if (order.storeOrderId) feeFilter.push({ storeOrderId: order.storeOrderId, source: 'store' });
+  await InsuranceEntry.updateMany(
+    { kind: 'fee', state: 'pending', $or: feeFilter },
+    { $set: { state: 'voided', settledAt: now } },
+    { session },
+  );
+}
+
+/**
  * A delivered order, once: the customer's fees become credit, the driver
  * owes the platform the insurance and the debt part he took, and that money
  * goes to the customer's debts first. Inside the completing transaction.
@@ -347,6 +391,7 @@ async function settleCompletedOrder(order, { session = null, now = new Date() } 
     { session },
   );
   if (claimed.modifiedCount !== 1) return null;
+  await closeCaseOfCompleted(order._id, { session, now });
 
   const feeFilter = [{ orderId: order._id, source: 'delivery' }];
   if (order.storeOrderId) feeFilter.push({ storeOrderId: order.storeOrderId, source: 'store' });
@@ -673,6 +718,9 @@ async function decideCase({ caseId, decision, providerAmount, storeAmount, reaso
 
   let beneficiaries = [];
   if (decision === 'debt') {
+    if (await Order.exists({ _id: current.orderId, status: 'completed' })) {
+      throw new InsuranceError('ORDER_COMPLETED', 'الطلب اكتمل ووصل للزبون، فما بينحط عليه دين. سكّر البلاغ بدون دين.', 409);
+    }
     const forDriver = current.providerId ? amountInput(providerAmount, 'تعويض السائق') : 0;
     const forStore = current.storeId ? amountInput(storeAmount, 'تعويض المتجر') : 0;
     if (!(forDriver + forStore > 0)) throw new InsuranceError('INVALID_AMOUNT', 'اكتب مبلغ التعويض.');
@@ -704,13 +752,7 @@ async function decideCase({ caseId, decision, providerAmount, storeAmount, reaso
       );
       if (!insuranceCase) throw new InsuranceError('CASE_DECIDED', 'تم القرار على هذا البلاغ من قبل.', 409);
       // The order was not delivered: its fees were never paid.
-      const feeFilter = [{ orderId: current.orderId, source: 'delivery' }];
-      if (current.storeOrderId) feeFilter.push({ storeOrderId: current.storeOrderId, source: 'store' });
-      await InsuranceEntry.updateMany(
-        { kind: 'fee', state: 'pending', $or: feeFilter },
-        { $set: { state: 'voided', settledAt: now } },
-        { session },
-      );
+      await voidFeesOfOrder({ _id: current.orderId, storeOrderId: current.storeOrderId }, { session, now });
       if (decision === 'debt') {
         await InsuranceEntry.create([{
           accountId: current.customerId,
@@ -900,24 +942,33 @@ async function accountInsurance(userId) {
   const user = await User.findById(userId).select('role fullName publicId').lean();
   if (!user || !['customer', 'provider', 'store'].includes(user.role)) return null;
   const role = user.role;
-  if (role === 'customer') await reconcilePending(user._id);
-  const caseFilter = role === 'customer' ? { customerId: user._id } : role === 'provider' ? { providerId: user._id } : { storeUserId: user._id };
+  // A store that ordered a driver for itself is that order's customer: its
+  // lines there have the role 'customer'.
+  const asCustomer = role === 'customer' || role === 'store';
+  if (asCustomer) await reconcilePending(user._id);
+  const caseFilter = role === 'customer'
+    ? { customerId: user._id }
+    : role === 'provider'
+      ? { providerId: user._id }
+      : { $or: [{ storeUserId: user._id }, { customerId: user._id }] };
   const [entries, rawCases] = await Promise.all([
-    InsuranceEntry.find({ accountId: user._id, role }).sort({ at: -1 }).limit(200).lean(),
+    InsuranceEntry.find({ accountId: user._id, role: role === 'store' ? { $in: ['store', 'customer'] } : role }).sort({ at: -1 }).limit(200).lean(),
     InsuranceCase.find(caseFilter).sort({ createdAt: -1 }).limit(100).lean(),
   ]);
   const cases = await withNames(rawCases);
   const sum = (kind, state = 'settled') => round2(entries.filter((e) => e.kind === kind && e.state === state).reduce((s, e) => s + e.amount, 0));
-  let summary;
-  if (role === 'customer') {
+  let summary = {};
+  if (asCustomer) {
     const balance = await settledBalance(user._id);
     summary = {
       credit: round2(Math.max(0, balance)),
       debt: round2(Math.max(0, -balance)),
       pending: sum('fee', 'pending'),
     };
-  } else {
+  }
+  if (role !== 'customer') {
     summary = {
+      ...summary,
       collected: sum('collected'),
       compensation: sum('compensation'),
       charged: round2(-sum('charged')),
@@ -1119,6 +1170,7 @@ module.exports = {
   creditCustomer,
   currentFee,
   customerDebt,
+  debtBlocksDeletionMessage,
   debtForNewOrder,
   decideCase,
   insuranceSettings,
@@ -1136,6 +1188,8 @@ module.exports = {
   settleCompletedOrder,
   settlePickedUpStoreOrder,
   settledBalance,
+  closeCaseOfCompleted,
+  voidFeesOfOrder,
   voidStoreInsurance,
   voidStoreOrderFee,
   walletOf,

@@ -13,6 +13,7 @@ import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
+import '../services/money.dart';
 
 class OrderReportScreen extends StatefulWidget {
   final String token;
@@ -340,7 +341,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                   _infoRow(
                     Icons.monetization_on_outlined,
                     AppLocalization.get(context, 'price'),
-                    '$price ${AppLocalization.get(context, 'shekel')}',
+                    moneyText(price),
                   ),
                 if (suspensionSeconds > 0)
                   Padding(
@@ -474,7 +475,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                     const SizedBox(height: 6),
                     Text(
                       '${AppLocalization.get(context, 'price')}: '
-                      '${offer.price} ${AppLocalization.get(context, 'shekel')}'
+                      '${moneyText(offer.price)}'
                       ' · '
                       '${AppLocalization.get(context, 'est_time').replaceAll('%d', '${offer.estimatedTime}')}',
                       style: TextStyle(

@@ -38,10 +38,6 @@ void main() {
 
     expect(home, contains('RejectedOrdersScreen'));
 
-    expect(home, contains("'rejected_orders_btn'"));
-
-    expect(home, contains('ordersReportCount'));
-
     expect(screen, contains("'rejected_orders_btn'"));
 
     expect(screen, contains("'no_rejected_orders'"));

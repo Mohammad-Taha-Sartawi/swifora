@@ -46,6 +46,13 @@ test('every minute the badges and the support number are read again', () => {
   assert.deepEqual(calls, ['stats', 'chat']);
 });
 
+test('while nobody looks at the tab nothing is read every minute', () => {
+  const { context, calls, timers } = harness('orders');
+  context.document.hidden = true;
+  timers[0][0]();
+  assert.deepEqual(calls, []);
+});
+
 test('on the support page the page itself reloads the chats', () => {
   const { calls, timers } = harness('support-chat');
   timers[0][0]();

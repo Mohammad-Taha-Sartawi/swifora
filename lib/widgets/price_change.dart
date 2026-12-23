@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../screens/store_order_screen.dart' show StoreOrderCountdown;
 import '../services/localization_service.dart';
-import '../services/store_order_service.dart' show storeOrderPrice;
+import '../services/money.dart';
 import '../services/theme_service.dart';
 import 'ui/app_tone.dart';
 
@@ -121,7 +121,7 @@ class _PriceChangeDialogState extends State<_PriceChangeDialog> {
               if (current != null)
                 Text(
                   '${t('store_price_change_current')}: '
-                  '${storeOrderPrice(current)} ₪',
+                  '${moneyText(current)}',
                   key: const Key('priceChangeCurrent'),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -212,7 +212,7 @@ class PendingPriceBox extends StatelessWidget {
               Expanded(
                 child: Text(
                   '${AppLocalization.get(context, 'store_price_change_waiting')}'
-                  ' ${storeOrderPrice(price)} ₪',
+                  ' ${moneyText(price)}',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: tone.foreground,
                     fontWeight: FontWeight.w800,
@@ -269,7 +269,7 @@ class PriceChangeCompare extends StatelessWidget {
               Text(label, style: theme.textTheme.bodySmall),
               const SizedBox(height: AppSpacing.xxs),
               Text(
-                value == null ? '—' : '${storeOrderPrice(value)} ₪',
+                value == null ? '—' : moneyText(value),
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: isNew ? warning.foreground : null,

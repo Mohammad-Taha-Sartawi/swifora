@@ -273,7 +273,21 @@ function stopDeletedAccountsPurge() {
  * are not charged).
  */
 function restoredStore(store, now = new Date()) {
-  const billing = { ...(store.billing || {}) };
+  return { ...store, open: false, billing: restoredBilling(store.billing, now) };
+}
+
+/**
+ * The archived driver as it goes back: like a store, with a new month from
+ * now when its last one ended while it was deleted, so the months it was
+ * gone are not charged (the owner, 2026-12-23).
+ */
+function restoredDriver(driver, now = new Date()) {
+  if (!driver.commissionBilling) return driver;
+  return { ...driver, commissionBilling: restoredBilling(driver.commissionBilling, now) };
+}
+
+function restoredBilling(kept, now) {
+  const billing = { ...(kept || {}) };
   if (billing.cycleEndsAt && new Date(billing.cycleEndsAt) <= now) {
     const days = Number(billing.cycleDays) || 30;
     billing.cycleStartedAt = now;
@@ -281,7 +295,7 @@ function restoredStore(store, now = new Date()) {
     billing.graceEndsAt = null;
     billing.lastReminderAt = null;
   }
-  return { ...store, open: false, billing };
+  return billing;
 }
 
 /**
@@ -338,7 +352,7 @@ async function restoreDeletedAccount(archiveId) {
 
   try {
     await User.collection.insertOne({
-      ...account,
+      ...(account.role === 'provider' ? restoredDriver(account) : account),
       deleted: false,
       sessionVersion: (Number(account.sessionVersion) || 0) + 1,
     });
@@ -363,6 +377,12 @@ async function restoreDeletedAccount(archiveId) {
       .catch((error) => console.error('Restored store month not charged:', error.message));
   }
 
+  if (account.role === 'provider') {
+    const { chargeSubscription } = require('./commissionBilling');
+    await chargeSubscription(account._id)
+      .catch((error) => console.error('Restored driver month not charged:', error.message));
+  }
+
   if (archive.supportMessages?.length) {
     try {
       await ChatMessage.collection.insertMany(archive.supportMessages, { ordered: false });
@@ -382,6 +402,7 @@ module.exports = {
   purgeDeletedAccount,
   purgeExpiredDeletedAccounts,
   restoreDeletedAccount,
+  restoredDriver,
   restoredStore,
   startDeletedAccountsPurge,
   stopDeletedAccountsPurge,

@@ -3,11 +3,6 @@ import 'api_config.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
 
-/// "1" for 1.0, "2.50" for 2.5: shekel amounts of the order insurance.
-String insuranceMoney(double value) => value == value.roundToDouble()
-    ? value.toInt().toString()
-    : value.toStringAsFixed(2);
-
 double _amount(Object? value) => (value as num?)?.toDouble() ?? 0;
 
 /// One line of a wallet (services/insurance.js entryView).
@@ -101,7 +96,10 @@ class InsuranceWallet {
         ? Map<String, dynamic>.from(json['summary'] as Map)
         : const <String, dynamic>{};
     List<Map<String, dynamic>> maps(Object? list) => list is List
-        ? list.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList()
+        ? list
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList()
         : const [];
     return InsuranceWallet(
       enabled: json['enabled'] == true,
@@ -133,7 +131,9 @@ class InsuranceDebtRequired implements Exception {
   /// The refusal in a failed answer's body, or null.
   static InsuranceDebtRequired? of(Object? data) {
     if (data is! Map || data['code'] != 'INSURANCE_DEBT_UNPAID') return null;
-    final reasons = data['reasons'] is List ? data['reasons'] as List : const [];
+    final reasons = data['reasons'] is List
+        ? data['reasons'] as List
+        : const [];
     return InsuranceDebtRequired(
       data['error']?.toString() ?? '',
       InsuranceWallet(
@@ -170,7 +170,9 @@ class InsuranceService {
   Future<InsuranceWallet> mine(String token) async {
     try {
       final res = await _dio.get('/insurance/me', options: _bearer(token));
-      return InsuranceWallet.fromJson(Map<String, dynamic>.from(res.data as Map));
+      return InsuranceWallet.fromJson(
+        Map<String, dynamic>.from(res.data as Map),
+      );
     } on DioException catch (e) {
       throw Exception(ErrorText.of(e));
     }

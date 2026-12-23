@@ -4,7 +4,7 @@ import '../screens/shop_store_screen.dart' show ShopStoreLogo;
 import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
-import '../services/store_order_service.dart' show storeOrderPrice;
+import '../services/money.dart';
 import '../services/theme_service.dart';
 import 'store_identity.dart';
 import 'ui/app_phone_link.dart';
@@ -662,7 +662,7 @@ class GoodsPriceStrip extends StatelessWidget {
                   AppLocalization.get(
                     context,
                     'goods_price_amount',
-                  ).replaceFirst('%s', storeOrderPrice(price)),
+                  ).replaceFirst('%s', moneyNumber(price)),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -672,8 +672,8 @@ class GoodsPriceStrip extends StatelessWidget {
                 if (storeFee > 0)
                   Text(
                     AppLocalization.get(context, 'insurance_goods_breakdown')
-                        .replaceFirst('%s', storeOrderPrice(goods))
-                        .replaceFirst('%s', storeOrderPrice(storeFee)),
+                        .replaceFirst('%s', moneyNumber(goods))
+                        .replaceFirst('%s', moneyNumber(storeFee)),
                     key: Key('goodsInsurance:${order['_id'] ?? ''}'),
                     style: TextStyle(fontSize: 13, color: tone.foreground),
                   ),
@@ -717,7 +717,7 @@ class InsuranceCollectStrip extends StatelessWidget {
     final total = price + fee + debt + goods + storeFee;
     final tone = appToneStyle(context, AppTone.info);
     String t(String key) => AppLocalization.get(context, key);
-    String money(double value) => '${storeOrderPrice(value)} ${t('shekel')}';
+    String money(double value) => moneyText(value);
     final rows = <(String, String)>[
       (t('insurance_collect_yours'), money(price)),
       if (goods > 0) (t('insurance_collect_store'), money(goods + storeFee)),
@@ -727,8 +727,8 @@ class InsuranceCollectStrip extends StatelessWidget {
           debt > 0
               ? t('insurance_collect_platform_detail')
                     .replaceFirst('%s', money(fee + debt))
-                    .replaceFirst('%s', storeOrderPrice(fee))
-                    .replaceFirst('%s', storeOrderPrice(debt))
+                    .replaceFirst('%s', moneyNumber(fee))
+                    .replaceFirst('%s', moneyNumber(debt))
               : money(fee),
         ),
     ];
@@ -787,9 +787,9 @@ class CustomerPayStrip extends StatelessWidget {
     final insurance = fee + storeFee;
     final tone = appToneStyle(context, AppTone.info);
     String t(String key) => AppLocalization.get(context, key);
-    String money(double value) => '${storeOrderPrice(value)} ${t('shekel')}';
+    String money(double value) => moneyText(value);
     String withFee(double base, double extra, String breakdown) => extra > 0
-        ? '${money(base + extra)} (${t(breakdown).replaceFirst('%s', storeOrderPrice(base)).replaceFirst('%s', storeOrderPrice(extra))})'
+        ? '${money(base + extra)} (${t(breakdown).replaceFirst('%s', moneyNumber(base)).replaceFirst('%s', moneyNumber(extra))})'
         : money(base);
     final rows = <(String, String)>[
       (
@@ -834,7 +834,7 @@ class CustomerPayStrip extends StatelessWidget {
             Text(
               t(
                 'customer_pay_credit_note',
-              ).replaceFirst('%s', storeOrderPrice(insurance)),
+              ).replaceFirst('%s', moneyNumber(insurance)),
               style: TextStyle(fontSize: 12, color: tone.foreground),
             ),
           ],

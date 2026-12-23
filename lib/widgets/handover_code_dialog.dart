@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/theme_service.dart';
 
 /// Picking a store order up (docs/stores/requirements.md, "The hand-over"):
@@ -82,11 +83,7 @@ class _HandoverCodeDialogState extends State<_HandoverCodeDialog> {
     final goods = widget.order['goodsPrice'];
     final storeFee = widget.order['storeInsuranceFee'];
     final price = goods is num && storeFee is num ? goods + storeFee : goods;
-    final priceText = price is num
-        ? (price == price.roundToDouble()
-              ? price.toInt().toString()
-              : price.toStringAsFixed(2))
-        : '';
+    final priceText = price is num ? moneyNumber(price) : '';
     final r = widget.returning;
     final note = t(r ? 'return_code_note' : 'handover_code_note')
         .replaceAll(

@@ -9,8 +9,9 @@
 //   the app and confirm the payment, but cannot become available, receive
 //   new orders or send offers. Orders already accepted can be finished.
 // - The payment is confirmed with an 8-digit code generated from the
-//   dashboard for that driver only. It settles the commission due when it
-//   was generated, unfreezes the driver and starts a new cycle.
+//   dashboard for that driver only. It settles its own amount (whole
+//   shekels: services/wholeShekels.js), unfreezes the driver and starts a
+//   new cycle; dues added since stay owed.
 // - A payment or reset recorded from the dashboard does the same.
 // - The monthly subscription (the owner, 2026-12-10) runs in months of 30
 //   days from when it started, whatever happens: frozen or not, working or
@@ -31,7 +32,8 @@ const {
   normalizePlan,
   planOf,
 } = require('./commissionSettings');
-const { splitCommission, commissionCutoff, insuranceCreditAfterPayment } = require('./commissionLedger');
+const { splitCommission, commissionCutoff, insuranceCreditAfterPayment, adjustmentAfterPayment } = require('./commissionLedger');
+const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
 const { snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
 const { executeTransaction } = require('./transaction');
 const { createUserNotification } = require('./mobileNotifications');
@@ -129,6 +131,13 @@ function unfreezeFields(user) {
   const billing = user?.commissionBilling || {};
   if (!billing.frozenAt) return {};
   return billing.availableAtFreeze === true ? { isAvailable: true } : {};
+}
+
+/** Whether the time to pay has passed: notified, frozen, or a cycle that just ended. */
+function isPastDue(user, now = new Date()) {
+  const billing = user?.commissionBilling || {};
+  return Boolean(billing.graceEndsAt || billing.frozenAt)
+    || (billing.enabled === true && Boolean(billing.cycleEndsAt) && new Date(billing.cycleEndsAt) <= now);
 }
 
 /** A driver on the subscription, whose months are running. */
@@ -286,8 +295,9 @@ const cents = (value) => Math.round(Number(value) * 100);
 
 /**
  * What the staff member asked for: 'full' (the amount must be what is due
- * now, as the dashboard filled it in) or 'partial' (a typed amount below it,
- * plus the days a frozen or notified driver gets to pay the rest).
+ * now or its whole shekels, as the dashboard filled it in) or 'partial' (a
+ * typed amount below it, plus the days a frozen or notified driver gets to
+ * pay the rest).
  */
 function paymentRequest({ kind, amount, graceDays }, due, stage) {
   const bad = (error, status = 400) => ({ ok: false, status, error });
@@ -301,16 +311,27 @@ function paymentRequest({ kind, amount, graceDays }, due, stage) {
     return bad('اكتب المبلغ بالشيكل، حتى منزلتين بعد الفاصلة.');
   }
   if (cents(value) > cents(due)) {
-    return bad(`المبلغ أكبر من المستحق على السائق (${due.toFixed(2)} شيكل).`, 409);
+    return bad(`المبلغ أكبر من المستحق على السائق (${due.toFixed(2)} ₪).`, 409);
   }
-  if (kind === 'full' && cents(value) !== cents(due)) {
-    return bad(`تغيّر المستحق على السائق وأصبح ${due.toFixed(2)} شيكل. أعد فتح نافذة تأكيد الدفع وتأكد.`, 409);
+  if (kind === 'full') {
+    // All that is due, or its whole shekels: the code is for the whole
+    // shekels, and the agorot stay owed for next time.
+    const payable = payableOf(due);
+    if (cents(value) !== cents(due) && cents(value) !== cents(payable)) {
+      return bad(`تغيّر المستحق على السائق وأصبح ${due.toFixed(2)} ₪. أعد فتح نافذة تأكيد الدفع وتأكد.`, 409);
+    }
+    if (payable === 0) {
+      return bad(`المستحق على السائق أقل من شيكل (${due.toFixed(2)} ₪)، فبيضل عليه للمرة الجاية.`, 409);
+    }
+    return { ok: true, kind, amount: payable, graceDays: null };
   }
-  if (kind === 'partial' && cents(value) === cents(due)) {
+  if (cents(value) === cents(due)) {
     return bad('المبلغ يساوي كل المستحق: اختر «سداد كامل».');
   }
+  // Under one shekel would be left: as good as all of it.
+  if (settlesDue(due, value)) return { ok: true, kind: 'full', amount: cents(value) / 100, graceDays: null };
   let days = null;
-  if (kind === 'partial' && (stage === 'grace' || stage === 'frozen')) {
+  if (stage === 'grace' || stage === 'frozen') {
     days = Number(graceDays);
     if (!Number.isInteger(days) || days < 1 || days > MAX_PARTIAL_GRACE_DAYS) {
       return bad(`اكتب عدد أيام السداد المؤقتة، من 1 إلى ${MAX_PARTIAL_GRACE_DAYS}.`);
@@ -426,9 +447,10 @@ function failure(status, code, error, extra = {}) {
 }
 
 /**
- * The driver enters a payment code in the app. On a match it settles the
- * commission due when the code was generated, lifts a freeze and starts a
- * new cycle. Wrong codes count; too many lock the box for an hour.
+ * The driver enters a payment code in the app. On a match it takes the
+ * code's amount off what he owes (dues added since stay owed; more than he
+ * owes now is his credit), lifts a freeze and starts a new cycle. Wrong
+ * codes count; too many lock the box for an hour.
  */
 async function confirmPaymentCode({ driverId, code, io = null, now = new Date() }) {
   const result = await confirmCode({ driverId, code, io, now });
@@ -512,7 +534,9 @@ async function confirmCode({ driverId, code, io, now }) {
   }
   if (claimed.kind === 'partial') return confirmPartialPayment({ driver, claimed, io, now });
 
-  // Settle the dues of the code's time. The write only lands while the
+  // Settle the code's own amount: what the driver handed over. Dues added
+  // after it was made stay owed, and when he owes less now (an order was
+  // cancelled) the rest is his credit. The write only lands while the
   // driver's dues are still what was read, so a payment recorded from the
   // dashboard at the same moment is never overwritten or counted twice: on
   // a clash the driver is read again and the dues decided again.
@@ -521,6 +545,7 @@ async function confirmCode({ driverId, code, io, now }) {
   let paid = 0;
   let payment = null;
   let insuranceDue = 0;
+  let adjustment = 0;
   for (let attempt = 0; ; attempt += 1) {
     orders = await commissionOrders(driver._id);
     previous = snapshot(driver);
@@ -534,17 +559,11 @@ async function confirmCode({ driverId, code, io, now }) {
     insuranceDue = round2(insuranceCreditAfterPayment(orders, atCode, claimed.cutoffAt) + insuranceLater);
     // A payment recorded from the dashboard after the code was generated
     // already covers it; then the code only lifts the freeze.
-    if (commissionCutoff(driver) >= claimed.cutoffAt) break;
+    // (An old account marked paid with no date is not one.)
+    if (driver.commissionPaidAt && commissionCutoff(driver) >= claimed.cutoffAt) break;
 
-    const before = splitCommission(orders, driver).unpaid;
-    const after = splitCommission(orders, {
-      commissionPaid: true,
-      commissionPaidAt: claimed.cutoffAt,
-      commissionResetAt: null,
-      commissionAdjustment: 0,
-      insuranceDue,
-    }).unpaid;
-    const amount = round2(before - after);
+    const amount = round2(claimed.amount);
+    adjustment = adjustmentAfterPayment(orders, driver, { amount, cutoff: claimed.cutoffAt, insuranceDue });
     const settled = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
@@ -555,7 +574,7 @@ async function confirmCode({ driverId, code, io, now }) {
               commissionPaid: true,
               commissionPaidAt: claimed.cutoffAt,
               commissionResetAt: null,
-              commissionAdjustment: 0,
+              commissionAdjustment: adjustment,
               insuranceDue,
             },
           },
@@ -577,7 +596,7 @@ async function confirmCode({ driverId, code, io, now }) {
       driver.commissionPaid = true;
       driver.commissionPaidAt = claimed.cutoffAt;
       driver.commissionResetAt = null;
-      driver.commissionAdjustment = 0;
+      driver.commissionAdjustment = adjustment;
       driver.insuranceDue = insuranceDue;
       payment = settled.payment;
       paid = payment ? amount : 0;
@@ -617,7 +636,7 @@ async function confirmCode({ driverId, code, io, now }) {
         commissionPaid: true,
         commissionPaidAt: claimed.cutoffAt,
         commissionResetAt: null,
-        commissionAdjustment: 0,
+        commissionAdjustment: adjustment,
         insuranceDue,
       },
       paymentId: payment._id,
@@ -690,10 +709,11 @@ async function confirmCode({ driverId, code, io, now }) {
 }
 
 /**
- * A partial payment code: what the driver paid comes off what is due (never
- * more than is due now). A frozen or notified driver gets the code's days to
- * pay the rest: the freeze is lifted and the notice runs until then; after
- * it, unpaid, the sweep freezes the driver as usual. The cycle is kept.
+ * A partial payment code: what the driver paid comes off what is due (more
+ * than is due now is his credit). A frozen or notified driver gets the
+ * code's days to pay the rest: the freeze is lifted and the notice runs
+ * until then; after it, unpaid, the sweep freezes the driver as usual. The
+ * cycle is kept.
  */
 async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   let driver = loaded;
@@ -706,7 +726,10 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
     orders = await commissionOrders(driver._id);
     previous = snapshot(driver);
     const due = splitCommission(orders, driver).unpaid;
-    const amount = round2(Math.min(Number(claimed.amount) || 0, due));
+    // More than is due now is kept as his credit, except after a payment
+    // recorded from the dashboard since, which already covered the code.
+    const covered = driver.commissionPaidAt && commissionCutoff(driver) >= claimed.cutoffAt;
+    const amount = round2(covered ? Math.min(Number(claimed.amount) || 0, due) : claimed.amount);
     adjustment = round2((Number(previous.commissionAdjustment) || 0) - amount);
     const settled = await executeTransaction({
       startSession: () => mongoose.startSession(),
@@ -748,8 +771,9 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   };
   let payBy = null;
   let unfrozen = false;
-  if (remaining <= 0) {
-    // Nothing left after all: as a full payment, a new cycle starts.
+  if (!isWorthAsking(remaining)) {
+    // Nothing (or under a shekel) left after all: as a full payment, a new
+    // cycle starts.
     Object.assign(billingUpdate, cycleAfterPaymentFields(driver, now));
     unfrozen = wasFrozen;
   } else if (
@@ -827,14 +851,14 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   ]);
 
   const rest = remaining > 0
-    ? ` المتبقي عليك ${round2(remaining)} شيكل${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
+    ? ` المتبقي عليك ${round2(remaining).toFixed(2)} ₪${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
     : '';
   await createUserNotification({
     io,
     userId: driver._id,
     type: 'commission_confirmed',
     title: 'تم تأكيد دفعة من المستحقات',
-    body: `تم تأكيد دفع ${round2(paid)} شيكل من عمولة المنصة${unfrozen ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
+    body: `تم تأكيد دفع ${round2(paid).toFixed(2)} ₪ من عمولة المنصة${unfrozen ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
     push: false,
   }).catch(() => {});
 
@@ -872,7 +896,7 @@ function dueNotice(amount, graceEndsAt) {
   return {
     type: 'commission_due',
     title: 'عمولة المنصة مستحقة',
-    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount)} شيكل) خلال ${GRACE_DAYS} أيام، قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
+    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪) خلال ${GRACE_DAYS} أيام، قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
   };
 }
 
@@ -880,7 +904,7 @@ function frozenNotice(amount) {
   return {
     type: 'commission_frozen',
     title: 'تم تجميد الحساب',
-    body: `تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة (${round2(amount)} شيكل). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع من شاشة «ادفع الآن».`,
+    body: `تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع من شاشة «ادفع الآن».`,
   };
 }
 
@@ -924,9 +948,9 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
     };
     const unpaid = await overdueCommission(driver);
 
-    // Turned off, or nothing due: start over (lifting any notice or freeze;
-    // the subscription's months stay as they are).
-    if (!billing.enabled || unpaid <= 0) {
+    // Turned off, or nothing due (or under a shekel): start over (lifting
+    // any notice or freeze; the subscription's months stay as they are).
+    if (!billing.enabled || !isWorthAsking(unpaid)) {
       const result = await User.updateOne(guard, {
         $set: { ...cycleAfterPaymentFields(driver, now), ...unfreezeFields(driver) },
       });
@@ -1104,7 +1128,7 @@ async function rollSubscriptionMonths({ io = null, now = new Date() } = {}) {
       from = addDays(from, days);
     }
     const [lastFrom, lastTo] = months[months.length - 1];
-    const notice = unpaid > 0 && !billing.graceEndsAt && !billing.frozenAt;
+    const notice = isWorthAsking(unpaid) && !billing.graceEndsAt && !billing.frozenAt;
     const graceEndsAt = addDays(now, GRACE_DAYS);
     const set = {
       'commissionBilling.cycleStartedAt': lastFrom,
@@ -1155,7 +1179,7 @@ async function driverPlanState(driver, now = new Date()) {
     cycleStartedAt: billing.cycleStartedAt || null,
     cycleEndsAt: billing.cycleEndsAt || null,
     owed,
-    canChange: !(owed > 0),
+    canChange: !isWorthAsking(owed),
     settings,
     now,
   };
@@ -1176,7 +1200,7 @@ async function changeDriverPlan(driverId, plan, now = new Date()) {
   const driver = await User.findOne({ _id: driverId, role: 'provider' }).select(PLAN_FIELDS).lean();
   if (!driver) return { ok: false, status: 404, code: 'NOT_FOUND', error: 'السائق غير موجود' };
   const owed = await unpaidCommission(driver);
-  if (owed > 0) {
+  if (isWorthAsking(owed)) {
     return {
       ok: false,
       status: 409,
@@ -1215,8 +1239,10 @@ async function changeDriverPlan(driverId, plan, now = new Date()) {
 }
 
 /**
- * The team sets a driver's plan from the dashboard: at once, whatever is
- * owed; a move to the subscription starts its cycle now.
+ * The team sets a driver's plan from the dashboard, at once. A driver whose
+ * dues are late (notified or frozen) is not moved to the subscription before
+ * paying them (the owner, 2026-12-23); any other move to it starts a fresh
+ * month now, so no month before today is ever charged.
  */
 async function setDriverPlanByAdmin(driverId, plan, now = new Date()) {
   const wanted = normalizePlan(plan);
@@ -1227,14 +1253,25 @@ async function setDriverPlanByAdmin(driverId, plan, now = new Date()) {
     await User.updateOne({ _id: driver._id }, { $set: { pendingCommissionPlan: null } });
     return { ok: true };
   }
+  if (wanted === 'subscription' && isPastDue(driver, now)) {
+    const owed = await unpaidCommission(driver);
+    if (isWorthAsking(owed)) {
+      return {
+        ok: false,
+        status: 409,
+        code: 'COMMISSION_DUE',
+        amount: owed,
+        error: `على السائق ${owed.toFixed(2)} ₪ متأخرة للمنصة. لازم يدفعها أول، وبعدها بتنقله على الاشتراك الشهري بشهر جديد.`,
+      };
+    }
+  }
   const set = { commissionPlan: wanted, pendingCommissionPlan: null, commissionPlanChangedAt: now };
   if (wanted === 'subscription') {
     Object.assign(set, {
       'commissionBilling.enabled': true,
       'commissionBilling.cycleDays': PLAN_CYCLE_DAYS,
-      ...(driver.commissionBilling?.graceEndsAt || driver.commissionBilling?.frozenAt
-        ? {}
-        : freshCycleFields({ commissionBilling: { enabled: true, cycleDays: PLAN_CYCLE_DAYS } }, now)),
+      ...freshCycleFields({ commissionBilling: { enabled: true, cycleDays: PLAN_CYCLE_DAYS } }, now),
+      ...unfreezeFields(driver),
     });
   }
   await User.updateOne({ _id: driver._id }, { $set: set });

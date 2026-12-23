@@ -186,7 +186,7 @@ async function seed() {
   const so4 = await storeOrder(s1, { agreedAt: at('2025-05-31T20:00:00Z'), deliveredAt: at('2025-05-31T20:30:00Z'), deliveryClosedAt: at('2025-05-31T20:30:00Z') });
   await commissionLine(s1.store, so4, { amount: 11.6, vat: 1.6, at: so4.agreedAt });
   // A full payment on 10 June closes the lines booked so far.
-  await recordStorePayment({ storeId: s1.store._id, method: 'manual_admin', now: at('2025-06-10T09:00:00Z') });
+  await recordStorePayment({ storeId: s1.store._id, amount: 23.2, method: 'manual_admin', now: at('2025-06-10T09:00:00Z') });
   const so2 = await storeOrder(s1, { agreedAt: at('2025-06-25T10:00:00Z'), goodsPrice: 50 });
   await commissionLine(s1.store, so2, { amount: 5.8, vat: 0.8, at: so2.agreedAt });
   const so3 = await storeOrder(s1, { status: 'cancelled', agreedAt: at('2025-06-08T10:00:00Z'), cancelledAt: at('2025-06-08T11:00:00Z'), cancelledBy: 'store' });
@@ -227,8 +227,8 @@ test('one row per driver and per store with activity in the month, and the total
 
   const rows = csvRows(res.text);
   assert.deepEqual(rows[0], [
-    'النوع', 'الاسم', 'ID', 'الخطة', 'عدد الطلبات', 'العمولة قبل الضريبة (شيكل)',
-    'ضريبة القيمة المضافة (شيكل)', 'إجمالي العمولة (شيكل)', 'المدفوع (شيكل)', 'المتبقي (شيكل)',
+    'النوع', 'الاسم', 'ID', 'الخطة', 'عدد الطلبات', 'العمولة قبل الضريبة (₪)',
+    'ضريبة القيمة المضافة (₪)', 'إجمالي العمولة (₪)', 'المدفوع (₪)', 'المتبقي (₪)',
   ]);
   const body = rows.slice(1);
   assert.deepEqual(body, [

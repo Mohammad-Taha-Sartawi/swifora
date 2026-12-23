@@ -1,5 +1,5 @@
 /* Texts iOS shows when it asks for a permission (Info.plist keys). */
-"NSPhotoLibraryUsageDescription" = "Swifora uses your photo library to attach identity and driver-license documents during provider registration, and to send pictures in an order's chat between the customer and the driver.";
-"NSCameraUsageDescription" = "Swifora uses the camera when you take a picture to send in an order's chat, for example of an item or a substitute.";
+"NSPhotoLibraryUsageDescription" = "Swifora uses your photo library to add the pictures you choose: identity and driver-license documents when you register, pictures in an order's chat, and your store's photos and item pictures.";
+"NSCameraUsageDescription" = "Swifora uses the camera when you take a picture: for an order's chat, a photo of a delivered order, or your store's photos and item pictures.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Drivers who choose to receive orders while in other governorates share their location every 10 minutes, also when the app is closed. This increases battery use.";
 "NSLocationWhenInUseUsageDescription" = "Swifora uses your location to match orders and show your position to the customer during delivery, also while you follow directions in another app.";

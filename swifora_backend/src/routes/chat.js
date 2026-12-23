@@ -7,7 +7,8 @@ const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
 const { alertAdmins } = require('../services/adminAlerts');
-const { sendSupportMessage } = require('../services/supportMessage');
+const { sendSupportMessage, showToSupport } = require('../services/supportMessage');
+const supportLock = require('../services/supportLock');
 const { endVoice, setVoiceMode, voiceFor, voiceView } = require('../services/supportVoice');
 const { retentionEnd } = require('../services/dataRetention');
 const auth = require('../middleware/auth');
@@ -144,10 +145,11 @@ async function markSeen(req, userId, sender) {
 
 router.get('/history', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
-    const messages = await ChatMessage.find(await visibleToUser(req.userId))
-      .sort({ createdAt: 1 })
+    // The newest 200, oldest first: a long conversation opens at its end.
+    const messages = (await ChatMessage.find(await visibleToUser(req.userId))
+      .sort({ createdAt: -1, _id: -1 })
       .limit(200)
-      .lean();
+      .lean()).reverse();
 
     res.json(messages);
   } catch (err) {
@@ -200,6 +202,8 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
         createdAt: msg.createdAt,
       });
     }
+    // Whoever holds the conversation has an hour to answer.
+    await supportLock.customerWrote(io, req.userId, msg.createdAt).catch(() => {});
 
     res.status(201).json(msg.toObject());
   } catch (err) {
@@ -327,7 +331,12 @@ router.get('/admin/conversations', async (req, res) => {
       (a, b) => new Date(b.lastTime).getTime() - new Date(a.lastTime).getTime(),
     );
 
-    res.json(result);
+    // Who is answering each one now (services/supportLock.js).
+    const locks = await supportLock.locksFor(result.map((conversation) => conversation.userId));
+    res.json(result.map((conversation) => ({
+      ...conversation,
+      lock: supportLock.lockView(locks.get(conversation.userId)),
+    })));
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -353,6 +362,7 @@ router.get('/admin/messages/:userId', async (req, res) => {
         _id: message._id,
         sender: message.sender === 'admin' ? 'admin' : 'user',
         text: index === 0 ? formatContactMessage(contact) : message.text,
+        ...(message.kind ? { kind: message.kind } : {}),
         read: true,
         createdAt: message.createdAt,
       })));
@@ -468,6 +478,57 @@ router.put('/admin/voice/:userId', async (req, res) => {
   }
 });
 
+/** The conversation's key (a user's id or `contact:<id>`), or null. */
+function conversationKey(raw) {
+  const contactId = parseContactConversationId(raw);
+  if (contactId) return contactConversationId(contactId);
+  return !String(raw).startsWith('contact:') && mongoose.isValidObjectId(raw) ? String(raw) : null;
+}
+
+// Who is answering this conversation now (services/supportLock.js), for the
+// support tab of an account's file; the inbox has it on each conversation.
+router.get('/admin/lock/:userId', async (req, res) => {
+  try {
+    const key = conversationKey(req.params.userId);
+    if (!key) return res.status(400).json({ error: 'Invalid conversation id' });
+    return res.json({ success: true, lock: supportLock.lockView(await supportLock.lockOf(key)) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «استلمها أنت»: the owner answers from now on; the employee sees it at once.
+router.post('/admin/lock/:userId/take', async (req, res) => {
+  try {
+    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+    const key = conversationKey(req.params.userId);
+    if (!key) return res.status(400).json({ error: 'Invalid conversation id' });
+    return res.json({ success: true, lock: await supportLock.takeLock(req.app.get('io'), key, req.adminUser) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «سلّم المحادثة»: whoever holds it lets the others answer (or the owner does).
+router.post('/admin/lock/:userId/release', async (req, res) => {
+  try {
+    const key = conversationKey(req.params.userId);
+    if (!key) return res.status(400).json({ error: 'Invalid conversation id' });
+    if (!await supportLock.handOver(req.app.get('io'), key, req.adminUser)) {
+      const lock = supportLock.lockView(await supportLock.lockOf(key));
+      return res.status(409).json({
+        success: false,
+        code: 'CHAT_LOCKED',
+        message: `${lock?.text || 'المحادثة مع موظف ثاني'}، وهو أو المدير بيسلّمها.`,
+        lock,
+      });
+    }
+    return res.json({ success: true, lock: null });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 router.post('/admin/reply/:userId', async (req, res) => {
   try {
     const rawConversationId = req.params.userId;
@@ -482,34 +543,40 @@ router.post('/admin/reply/:userId', async (req, res) => {
         return res.status(404).json({ error: 'Contact request not found' });
       }
 
-      // Guests who left an email also get the reply there.
-      let emailed = false;
-      if (contact.email) {
-        try {
-          await getPasswordRecoveryMailer().sendSupportReply({
-            to: contact.email,
-            name: contact.name,
-            text: checked.text,
-          });
-          emailed = true;
-        } catch (_) {
-          // The reply is still available in the guest's app.
+      const io = req.app.get('io');
+      const sent = await supportLock.replyUnderLock({
+        io, key: contactConversationId(contact._id), adminUser: req.adminUser,
+      }, async () => {
+        // Guests who left an email also get the reply there.
+        let emailed = false;
+        if (contact.email) {
+          try {
+            await getPasswordRecoveryMailer().sendSupportReply({
+              to: contact.email,
+              name: contact.name,
+              text: checked.text,
+            });
+            emailed = true;
+          } catch (_) {
+            // The reply is still available in the guest's app.
+          }
         }
-      }
 
-      contact.messages.push({ sender: 'admin', text: checked.text, emailed });
-      contact.lastMessageAt = new Date();
-      contact.read = true;
-      await contact.save();
-      const saved = contact.messages[contact.messages.length - 1];
+        contact.messages.push({ sender: 'admin', text: checked.text, emailed });
+        contact.lastMessageAt = new Date();
+        contact.read = true;
+        await contact.save();
+        return { saved: contact.messages[contact.messages.length - 1], emailed };
+      });
+      showToSupport(io, contactConversationId(contact._id), sent.saved);
 
       return res.status(201).json({
-        _id: saved._id,
+        _id: sent.saved._id,
         userId: rawConversationId,
         sender: 'admin',
-        text: saved.text,
-        emailed,
-        createdAt: saved.createdAt,
+        text: sent.saved.text,
+        emailed: sent.emailed,
+        createdAt: sent.saved.createdAt,
       });
     }
 
@@ -535,15 +602,15 @@ router.post('/admin/reply/:userId', async (req, res) => {
       });
     }
 
-    const msg = await sendSupportMessage({
-      io: req.app.get('io'),
-      userId: rawConversationId,
-      text,
-      adminUser: req.adminUser,
-    });
+    const io = req.app.get('io');
+    const msg = await supportLock.replyUnderLock(
+      { io, key: rawConversationId, adminUser: req.adminUser },
+      () => sendSupportMessage({ io, userId: rawConversationId, text, adminUser: req.adminUser }),
+    );
 
     res.status(201).json(msg.toObject());
   } catch (err) {
+    if (supportLock.sendLockedError(res, err)) return;
     sendInternalServerError(res, err);
   }
 });
@@ -650,6 +717,8 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
       });
     }
 
+    await supportLock.customerWrote(io, contactConversationId(contact._id), saved.createdAt).catch(() => {});
+
     res.status(201).json({ _id: saved._id, sender: 'guest', text: saved.text, createdAt: saved.createdAt });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -658,7 +727,7 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
 
 // «تم الحل» for a guest's contact request: «تم إنهاء المحادثة» at the bottom,
 // then the archive for a year. False when it was not open.
-async function resolveContactConversation(contactId) {
+async function resolveContactConversation(req, contactId) {
   const result = await ContactRequest.updateOne(
     {
       _id: contactId,
@@ -675,7 +744,12 @@ async function resolveContactConversation(contactId) {
       $push: { messages: { sender: 'admin', text: SUPPORT_END_TEXT, kind: 'end' } },
     },
   );
-  return result.matchedCount === 1;
+  if (result.matchedCount !== 1) return false;
+  const io = req.app.get('io');
+  const key = contactConversationId(contactId);
+  showToSupport(io, key, { text: SUPPORT_END_TEXT, kind: 'end', createdAt: new Date() });
+  await supportLock.endLock(io, key);
+  return true;
 }
 
 // «تم الحل» for a user's conversation. Kept in the archive for a year, then
@@ -701,15 +775,20 @@ async function resolveUserConversation(req, userId) {
   await markSeen(req, userId, 'user');
   // The next conversation gets the next staff name (services/supportVoice.js).
   await endVoice(userId);
+  await supportLock.endLock(req.app.get('io'), userId);
 }
 
+// «تم الحل» writes a line and ends the conversation, so while somebody is
+// answering only they (or the owner) do it (services/supportLock.js).
 router.delete('/admin/resolve/:userId', async (req, res) => {
   try {
     const rawConversationId = req.params.userId;
     const contactId = parseContactConversationId(rawConversationId);
+    const key = conversationKey(rawConversationId);
+    if (key) await supportLock.assertMayWrite(key, req.adminUser);
 
     if (contactId) {
-      if (!await resolveContactConversation(contactId)) {
+      if (!await resolveContactConversation(req, contactId)) {
         return res.status(404).json({ error: 'Contact request not found' });
       }
 
@@ -733,6 +812,7 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
       message: 'تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.',
     });
   } catch (err) {
+    if (supportLock.sendLockedError(res, err)) return;
     sendInternalServerError(res, err);
   }
 });
@@ -754,7 +834,14 @@ router.post('/admin/resolve-all', async (req, res) => {
 
     let resolved = 0;
     let skipped = 0;
+    // Another employee's conversation stays with them; the owner closes all.
+    let held = 0;
+    const locks = req.adminUser?.isOwner ? new Map() : await supportLock.locksFor(ids);
     for (const id of ids) {
+      if (locks.has(id) && String(locks.get(id).adminId) !== String(req.adminUser?.id)) {
+        held += 1;
+        continue;
+      }
       const contactId = parseContactConversationId(id);
       if (contactId) {
         const contact = await ContactRequest.findOne({ _id: contactId, resolved: false }, 'messages').lean();
@@ -764,7 +851,7 @@ router.post('/admin/resolve-all', async (req, res) => {
           skipped += 1;
           continue;
         }
-        if (await resolveContactConversation(contactId)) resolved += 1;
+        if (await resolveContactConversation(req, contactId)) resolved += 1;
         continue;
       }
       if (!mongoose.isValidObjectId(id)) continue;
@@ -781,9 +868,12 @@ router.post('/admin/resolve-all', async (req, res) => {
       success: true,
       resolved,
       skipped,
-      message: skipped
-        ? `تم حل ${resolved} محادثة ونقلها للأرشيف. ${skipped} وصلها رسالة جديدة هلّق فضلّت مفتوحة.`
-        : `تم حل ${resolved} محادثة ونقلها للأرشيف.`,
+      held,
+      message: [
+        `تم حل ${resolved} محادثة ونقلها للأرشيف.`,
+        ...(skipped ? [`${skipped} وصلها رسالة جديدة هلّق فضلّت مفتوحة.`] : []),
+        ...(held ? [`${held} مع موظف ثاني فضلّت مفتوحة معه.`] : []),
+      ].join(' '),
     });
   } catch (err) {
     return sendInternalServerError(res, err);

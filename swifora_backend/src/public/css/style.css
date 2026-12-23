@@ -499,7 +499,6 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .commission-item.total-commission .info { width: 100%; display: flex; flex-direction: column; gap: 8px; }
 .commission-item.total-commission .info .title { font-size: 14px; line-height: 1.7; display: flex; align-items: center; gap: 8px; }
 .commission-item.total-commission .info .number { font-size: 30px; line-height: 1.25; margin-top: 0; letter-spacing: 0.3px; display: flex; align-items: baseline; gap: 8px; }
-.commission-item.total-commission .currency { font-size: 15px; font-weight: 700; color: var(--text-muted); }
 .commission-period-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .commission-item.month-commission { border-right-color: var(--success); }
 .commission-report-link { cursor: pointer; border-radius: 10px; }
@@ -2618,3 +2617,27 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .server-health-banner[data-level="critical"] { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, var(--surface)); }
 .server-health-banner[data-level="critical"] strong, .server-health-banner[data-level="critical"] > i { color: var(--danger-text); }
 @media (max-width: 600px) { .server-sizes { grid-template-columns: 1fr; gap: 2px; } .server-sizes dd { margin-bottom: 8px; } }
+
+/* Who is answering a support conversation (the owner, 2026-12-23): in place
+   of the reply box for the others, above it for its holder and the owner
+   (support-lock.js). */
+[data-lock-box][hidden], .chat-lock[hidden] { display: none; }
+.chat-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+.chat-lock-text { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; margin: 0; font-size: 15px; line-height: 1.6; }
+.chat-lock-text i { color: var(--primary-text); }
+.chat-lock-button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.chat-lock-button:hover { border-color: var(--primary); }
+.chat-lock-button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.chat-lock-button:disabled { opacity: .6; cursor: wait; }
+.chat-lock-note { flex-basis: 100%; color: var(--text-muted); font-size: 13px; }
+.acct-lock { margin: 10px 0 8px; border: 1px solid var(--border); border-radius: 10px; }
+.chat-conversations .conv-item .conv-lock { margin-top: 3px; color: var(--primary-text); font-size: 12px; font-weight: 700; }
+
+/* The figures could not be read: said above them, never shown as zero. */
+.dash-problem { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--danger); border-radius: 10px; background: var(--surface); color: var(--danger-text); font-weight: 700; line-height: 1.6; }
+.dash-problem[hidden] { display: none; }
+/* «فاتح وما بتوصله إشعارات» wraps as one mark in the narrow state column. */
+.unpaid-badge.store-unreached { display: inline-block; margin-top: 6px; border-radius: 12px; line-height: 1.5; }
+.money-due-who .unpaid-badge { width: fit-content; }
+/* The buttons that change a report are the size of the ones beside them. */
+.action-btn[data-admin-action="resolveReport"], .action-btn[data-admin-action="rejectReport"], .action-btn[data-admin-action="reopenReport"] { padding: 5px 12px; font-size: 12px; }

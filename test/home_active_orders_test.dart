@@ -193,8 +193,6 @@ void main() {
           findsOneWidget,
         );
       }
-      // The orders report (history) stays.
-      expect(find.byKey(const Key('ordersReportRow')), findsOneWidget);
     });
 
     testWidgets('each card has its own count', (tester) async {
@@ -239,10 +237,16 @@ void main() {
       ];
       await harness.pumpProviderHome(tester);
       await settle(tester);
-      final route = tester.widget<Text>(
-        find.byKey(const Key('activeDeliveryRoute')),
+      final to = find.byKey(const Key('activeDeliveryRoute'));
+      expect(
+        find.descendant(of: to, matching: find.text('Bethlehem')),
+        findsOneWidget,
       );
-      expect(route.data, 'From nimer to Bethlehem');
+      // The store above it: where to go first.
+      expect(
+        tester.getTopLeft(find.text('nimer')).dy,
+        lessThan(tester.getTopLeft(to).dy),
+      );
     });
   });
 

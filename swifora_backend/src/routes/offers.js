@@ -68,7 +68,7 @@ async function notifyOfferNotSelected(io, providerId, orderId, price) {
     orderId,
     type: 'offer_not_selected',
     title: 'تم اختيار سائق آخر',
-    body: `تم قبول عرض سائق آخر لهذا الطلب بقيمة ${price} شيكل.`,
+    body: `تم قبول عرض سائق آخر لهذا الطلب بقيمة ${Number(price).toFixed(2)} ₪.`,
     expireAt: notificationExpiry(),
   }).catch(() => {});
 }
@@ -117,7 +117,7 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
 
     if (rawPrice === null) {
       return res.status(400).json({
-        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} ₪.`,
         code: 'INVALID_OFFER_INPUT',
       });
     }
@@ -132,7 +132,7 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
 
     if (rawPrice < MIN_OFFER_PRICE) {
       return res.status(400).json({
-        error: `أقل سعر مسموح لعرض التوصيل هو ${MIN_OFFER_PRICE} شيكل.`,
+        error: `أقل سعر مسموح لعرض التوصيل هو ${MIN_OFFER_PRICE} ₪.`,
         code: 'OFFER_PRICE_TOO_LOW',
         minPrice: MIN_OFFER_PRICE,
       });
@@ -168,7 +168,7 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
       orderId,
       type: 'new_offer',
       title: 'عرض سعر جديد',
-      body: `قدم ${result.providerName} عرض سعر بقيمة ${price} شيكل.`,
+      body: `قدم ${result.providerName} عرض سعر بقيمة ${Number(price).toFixed(2)} ₪.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -189,7 +189,7 @@ router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, asyn
     const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
     if (price === null) {
       return res.status(400).json({
-        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} ₪.`,
         code: 'INVALID_OFFER_INPUT',
         minPrice: MIN_OFFER_PRICE,
       });
@@ -258,7 +258,7 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole(...ORDER_OWNER_ROLE
         orderId: result.orderId,
         type: 'acceptance_revoked',
         title: 'ألغى الزبون قبول عرض السعر',
-        body: `ألغى الزبون قبول عرض سعرك (${result.price} شيكل) لهذا الطلب قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك. عاد الطلب مفتوحاً ويمكنك تقديم عرض جديد عليه.`,
+        body: `ألغى الزبون قبول عرض سعرك (${Number(result.price).toFixed(2)} ₪) لهذا الطلب قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك. عاد الطلب مفتوحاً ويمكنك تقديم عرض جديد عليه.`,
         expireAt: notificationExpiry(),
       }).catch(() => {});
     }

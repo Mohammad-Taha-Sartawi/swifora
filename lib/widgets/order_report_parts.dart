@@ -29,11 +29,6 @@ String reportDayLabel(BuildContext context, DateTime? day, {DateTime? now}) {
 String reportTimeOf(DateTime? time) =>
     time == null ? '' : formatDisplayTime(time);
 
-/// `35` or `35.50`.
-String reportMoney(double value) => value == value.roundToDouble()
-    ? '${value.toInt()}'
-    : value.toStringAsFixed(2);
-
 /// The card's title: "طلبية من nimer" for a store order, else its kind.
 String reportTitleOf(BuildContext context, Map<String, dynamic> order) {
   final store = order['store'];

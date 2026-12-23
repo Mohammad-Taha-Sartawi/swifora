@@ -3,6 +3,8 @@
 /// the price is worked out. The server's limits: src/services/storeCart.js.
 library;
 
+import 'money.dart';
+
 /// A quarter of a kilo: the smallest weight and the step.
 const storeWeightStep = 0.25;
 
@@ -69,11 +71,11 @@ String storeGramsText(double kilos, bool arabic) {
       : '${storeQuantityNumber(rounded)} kg';
 }
 
-/// «بـ20 ₪» (or "₪20"): a weight ordered for an amount.
+/// «بـ20.00 ₪» (or "20.00 ₪"): a weight ordered for an amount.
 String storeByAmountText(double amount, bool arabic) =>
-    arabic ? 'بـ${storeQuantityNumber(amount)} ₪' : '₪${storeQuantityNumber(amount)}';
+    '${arabic ? 'بـ' : ''}${moneyText(amount)}';
 
-/// A line's amount: its weight, «بـ20 ₪» for a weight ordered by
+/// A line's amount: its weight, «بـ20.00 ₪» for a weight ordered by
 /// [amount], or "2×" for pieces.
 String storeAmountText(
   double quantity,

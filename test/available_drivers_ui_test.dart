@@ -41,6 +41,6 @@ void main() {
     ).readAsStringSync();
 
     expect(provider, contains("'recommend_driver_share_hint'"));
-    expect(provider, contains("'platform_commission'"));
+    expect(provider, contains('DriverDuesCard('));
   });
 }

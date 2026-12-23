@@ -22,8 +22,8 @@ const { recordActivity } = require('./accountActivity');
 const { executeTransaction } = require('./transaction');
 const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
-const { bookStoreCommission, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
-const { bookStoreInsurance, currentFee } = require('./insurance');
+const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
+const { currentFee } = require('./insurance');
 const { isPickup } = require('./storePickup');
 const {
   PRIMARY_GOVERNORATES,
@@ -319,7 +319,7 @@ async function agreeToStoreOrder({ io, customerId, storeOrderId, seenPrice = nul
       status: 'priced',
       ...(seenPrice == null ? {} : { goodsPrice: seenPrice }),
     },
-    { $set: { status: 'preparing', agreedAt: new Date() } },
+    { $set: { status: 'preparing', agreedAt: new Date(), moneyPending: true } },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) {
@@ -327,8 +327,7 @@ async function agreeToStoreOrder({ io, customerId, storeOrderId, seenPrice = nul
     const current = await StoreOrder.findOne({ _id: storeOrderId, customerId, status: 'priced' }).lean();
     return current ? { priceChanged: true, order: current } : null;
   }
-  await bookStoreCommission(updated);
-  await bookStoreInsurance(updated);
+  await bookAgreedOrder(updated);
   emitChanged(io, updated);
   notify(io, {
     userId: updated.storeUserId,

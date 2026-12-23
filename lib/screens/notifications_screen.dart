@@ -10,6 +10,8 @@ import '../services/notification_router.dart';
 import '../services/localization_service.dart';
 import '../services/theme_service.dart';
 import '../bloc/app/app_bloc.dart';
+import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/app_stale_note.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_badge.dart';
 import '../widgets/ui/app_tone.dart';
@@ -78,14 +80,21 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
-              child: BlocBuilder<NotificationBloc, NotificationState>(
+              child: BlocConsumer<NotificationBloc, NotificationState>(
+                listenWhen: (_, state) =>
+                    state is NotificationsLoaded && state.actionError != null,
+                listener: (context, state) => AppFeedback.error(
+                  context,
+                  (state as NotificationsLoaded).actionError!,
+                ),
                 builder: (context, state) {
                   trackListItems(
                     state is NotificationsLoaded
                         ? state.notifications.length
                         : null,
                   );
-                  if (state is NotificationLoading) {
+                  if (state is NotificationLoading ||
+                      state is NotificationInitial) {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (state is NotificationsLoaded) {
@@ -99,7 +108,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                         ),
                       );
                     }
-                    return RefreshIndicator(
+                    final list = RefreshIndicator(
                       onRefresh: () async {
                         final bloc = context.read<NotificationBloc>();
                         bloc.add(LoadNotifications(token: widget.token));
@@ -218,6 +227,17 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                           );
                         },
                       ),
+                    );
+                    if (!state.stale) return list;
+                    return Column(
+                      children: [
+                        AppStaleNote(
+                          onRetry: () => context.read<NotificationBloc>().add(
+                            LoadNotifications(token: widget.token),
+                          ),
+                        ),
+                        Expanded(child: list),
+                      ],
                     );
                   }
                   if (state is NotificationError) {

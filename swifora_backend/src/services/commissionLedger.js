@@ -99,8 +99,34 @@ function insuranceCreditAfterPayment(orders, user, cutoff = null) {
   return Math.min(0, Math.round((before - later) * 100) / 100);
 }
 
+/**
+ * The commissionAdjustment that leaves the driver owing exactly [amount]
+ * less than now, once the commission up to [cutoff] is marked paid and his
+ * insurance is [insuranceDue]: what the payment did not cover stays owed
+ * (above zero), what it paid too much is his credit (below zero).
+ */
+function adjustmentAfterPayment(orders, user, { amount, cutoff, insuranceDue = 0 }) {
+  const before = rawSplit(orders, user).unpaid;
+  const later = rawSplit(orders, {
+    commissionPaid: true,
+    commissionPaidAt: cutoff,
+    commissionResetAt: null,
+  }, { includeAdjustment: false }).unpaid;
+  const left = Math.round((before - amount - later - insuranceDue) * 100) / 100;
+  return left === 0 ? 0 : left;
+}
+
+/** The commissionAdjustment that makes the driver owe exactly [due] now. */
+function adjustmentForDue(orders, user, due) {
+  // From the real total, which is below zero for a driver with credit.
+  const total = rawSplit(orders, user).unpaid;
+  return Math.round(((Number(user?.commissionAdjustment) || 0) + due - total) * 100) / 100;
+}
+
 module.exports = {
   LEGACY_SETTLED_CUTOFF,
+  adjustmentAfterPayment,
+  adjustmentForDue,
   commissionCutoff,
   commissionDueAt,
   insuranceCreditAfterPayment,

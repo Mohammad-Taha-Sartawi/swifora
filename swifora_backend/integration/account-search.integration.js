@@ -166,14 +166,31 @@ test('a customer is found by ID, email or number', async () => {
   assert.equal(notACustomer.body.error, 'لم يتم العثور على مستخدم');
 });
 
-test('commissions and areas carry the email and every number for their search boxes', async () => {
+test('the commissions rows and the areas names and search carry the email and every number', async () => {
   const commissions = await request(app).get('/admin/commissions').expect(200);
   const row = commissions.body.driverRows.find((r) => r.driverId === '48213');
   assert.equal(row.email, 'ahmad.salem@gmail.com');
   assert.deepEqual(row.phones, ['0599123456', '056 876 5432']);
 
+  // The areas page: numbers first, without a single name.
   const areas = await request(app).get('/admin/areas').expect(200);
-  const city = areas.body.stats['رام الله والبيرة'].cities.find((c) => c.name === 'Al-Bireh');
+  assert.deepEqual(areas.body.stats['رام الله والبيرة'], {
+    totalDrivers: 1, totalUsers: 1, total: 2, cities: [{ name: 'Al-Bireh', drivers: 1, users: 1, total: 2 }],
+  });
+  assert.deepEqual([areas.body.totalDrivers, areas.body.totalUsers], [2, 1]);
+  assert.doesNotMatch(JSON.stringify(areas.body), /Ahmad|gmail/);
+
+  // The names when a governorate is opened, the undefined one too.
+  const opened = await request(app).get('/admin/areas/accounts').query({ governorate: 'رام الله والبيرة' }).expect(200);
+  const nowhere = await request(app).get('/admin/areas/accounts').query({ governorate: 'غير محدد' }).expect(200);
+  assert.deepEqual(nowhere.body.stats.cities[0].driverAccounts.map((a) => a.publicId), ['48299']);
+  const empty = await request(app).get('/admin/areas/accounts').query({ governorate: 'القدس' }).expect(200);
+  assert.deepEqual(empty.body.stats.cities, []);
+  const found = await request(app).get('/admin/areas/search').query({ q: '0568765432' }).expect(200);
+  assert.deepEqual(found.body.hits.map((hit) => [hit.gov, hit.city, hit.role, hit.account.publicId]),
+    [['رام الله والبيرة', 'Al-Bireh', 'provider', '48213']]);
+
+  const city = opened.body.stats.cities.find((c) => c.name === 'Al-Bireh');
   const driver = city.driverAccounts.find((a) => a.publicId === '48213');
   assert.equal(driver.email, 'ahmad.salem@gmail.com');
   assert.deepEqual(driver.phones, ['0599123456', '056 876 5432']);

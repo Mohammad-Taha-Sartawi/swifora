@@ -117,6 +117,7 @@ function ordersPage(answer, { fulfillment = 'all', status = 'all' } = {}) {
   });
   vm.runInContext([
     fn('escapeHtml'),
+    fn('shekels'),
     fn('accountActionButton'),
     'let storeOrdersStore = null;',
     block(main, '// ---- Orders from stores ----', "\ndocument.getElementById('storeOrderStatusFilter')"),
@@ -272,7 +273,7 @@ test('a pickup row: what the store collects, when it was ready and how it ended'
     status: 'ready', pickupStage: 'waiting_customer', adminCancellable: true, readyAt: '2026-12-22T11:00:00.000Z',
   }));
   assert.match(waiting, /<span class="reset-badge">جاهزة، بانتظار الزبون ليستلمها من المحل<\/span> <span class="reset-badge">استلام من المحل<\/span>/);
-  assert.match(waiting, /<br><small>ثمن البضاعة: 30 ₪<\/small><br><small>تأمين الطلب: 1 ₪<\/small><br><small>دين تأمين على الزبون: 4 ₪<\/small><br><small>يقبض المتجر من الزبون: 35 ₪<\/small><br><small>جهزت: \[dt 2026-12-22T11:00:00\.000Z\]<\/small>/);
+  assert.match(waiting, /<br><small>ثمن البضاعة: 30.00 ₪<\/small><br><small>تأمين الطلب: 1.00 ₪<\/small><br><small>دين تأمين على الزبون: 4.00 ₪<\/small><br><small>يقبض المتجر من الزبون: 35.00 ₪<\/small><br><small>جهزت: \[dt 2026-12-22T11:00:00\.000Z\]<\/small>/);
   assert.match(waiting, /<small>العنوان: استلام من المحل<\/small>/);
   assert.deepEqual(actions(waiting), ['cancelStoreOrderByAdmin']);
   assert.doesNotMatch(waiting, /التوصيل:|التسليم:|سُلّمت|الزبون ما إجا:|للسائقين|undefined/);
@@ -289,7 +290,7 @@ test('a pickup row: what the store collects, when it was ready and how it ended'
     handedOverAt: '2026-12-22T11:20:00.000Z',
   }));
   assert.match(handed, /<span class="paid-badge">استلمها الزبون من المحل<\/span>/);
-  assert.match(handed, /<br><small>ثمن البضاعة: 30 ₪<\/small><br><small>يقبض المتجر من الزبون: 30 ₪<\/small><br><small>جهزت: [^<]+<\/small><br><small>سُلّمت: \[dt 2026-12-22T11:20:00\.000Z\]<\/small>/);
+  assert.match(handed, /<br><small>ثمن البضاعة: 30.00 ₪<\/small><br><small>يقبض المتجر من الزبون: 30.00 ₪<\/small><br><small>جهزت: [^<]+<\/small><br><small>سُلّمت: \[dt 2026-12-22T11:20:00\.000Z\]<\/small>/);
   assert.doesNotMatch(handed, /تأمين الطلب|دين تأمين/);
   assert.deepEqual(actions(handed), []);
 
@@ -376,10 +377,10 @@ test('the order\'s popup: the pickup rows, its stage and the cancel button while
 
   const waiting = popup(pickupRow({ status: 'ready', pickupStage: 'waiting_customer', adminCancellable: true }));
   assert.equal(rowOf(waiting, 'طريقة الاستلام'), 'استلام من المحل');
-  assert.equal(rowOf(waiting, 'ثمن البضاعة'), '30 ₪');
-  assert.equal(rowOf(waiting, 'تأمين الطلب'), '1 ₪');
-  assert.equal(rowOf(waiting, 'دين تأمين على الزبون'), '4 ₪');
-  assert.equal(rowOf(waiting, 'يقبض المتجر من الزبون'), '35 ₪');
+  assert.equal(rowOf(waiting, 'ثمن البضاعة'), '30.00 ₪');
+  assert.equal(rowOf(waiting, 'تأمين الطلب'), '1.00 ₪');
+  assert.equal(rowOf(waiting, 'دين تأمين على الزبون'), '4.00 ₪');
+  assert.equal(rowOf(waiting, 'يقبض المتجر من الزبون'), '35.00 ₪');
   assert.equal(rowOf(waiting, 'مرحلة الاستلام'), 'جاهزة، بانتظار الزبون ليستلمها من المحل');
   assert.equal(rowOf(waiting, 'العنوان'), 'استلام من المحل');
   assert.match(waiting, /<span class="reset-badge">جاهزة، بانتظار الزبون ليستلمها من المحل<\/span> <span class="reset-badge">استلام من المحل<\/span>/);
@@ -388,7 +389,7 @@ test('the order\'s popup: the pickup rows, its stage and the cancel button while
 
   const handed = popup(pickupRow({ status: 'ready', pickupStage: 'handed_over', adminCancellable: false, insuranceFee: 0, debtCharge: 0, collectTotal: 30 }));
   assert.equal(rowOf(handed, 'مرحلة الاستلام'), 'استلمها الزبون من المحل');
-  assert.equal(rowOf(handed, 'يقبض المتجر من الزبون'), '30 ₪');
+  assert.equal(rowOf(handed, 'يقبض المتجر من الزبون'), '30.00 ₪');
   assert.equal(rowOf(handed, 'تأمين الطلب'), undefined);
   assert.equal(rowOf(handed, 'دين تأمين على الزبون'), undefined);
   assert.deepEqual(actions(handed), []);

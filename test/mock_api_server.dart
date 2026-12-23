@@ -125,6 +125,17 @@ class MockApi {
 
   int statsRequests = 0;
 
+  /// Requests with no answer at all, as without internet: every one, or
+  /// those whose path starts with one of [offlinePaths].
+  bool offline = false;
+  Set<String> offlinePaths = {};
+
+  /// How many times each `METHOD path` was asked for.
+  final Map<String, int> requests = {};
+
+  /// `GET /api/stores/sections` (null answers 404).
+  List<Map<String, dynamic>>? storeSections;
+
   /// Optional artificial latency so tests can observe genuine loading states.
   Duration responseDelay = Duration.zero;
 
@@ -175,6 +186,10 @@ class MockApi {
     supportUnreadCount = 0;
     supportHistory = [];
     statsRequests = 0;
+    offline = false;
+    offlinePaths = {};
+    requests.clear();
+    storeSections = null;
     responseDelay = Duration.zero;
     notifications = [];
     availabilityCalls.clear();
@@ -251,6 +266,19 @@ class _MockApiAdapter implements HttpClientAdapter {
   ) async {
     if (_api.responseDelay > Duration.zero) {
       await Future<void>.delayed(_api.responseDelay);
+    }
+
+    final path = options.uri.path;
+    _api.requests.update(
+      '${options.method} $path',
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
+    if (_api.offline || _api.offlinePaths.any(path.startsWith)) {
+      throw DioException.connectionError(
+        requestOptions: options,
+        reason: 'no internet',
+      );
     }
 
     final body =
@@ -342,6 +370,8 @@ class _MockApiAdapter implements HttpClientAdapter {
         data = _api.awayDrivers;
       case '/api/users/available-providers' when _api.availableDrivers != null:
         data = {'count': _api.availableDrivers};
+      case '/api/stores/sections' when _api.storeSections != null:
+        data = {'sections': _api.storeSections};
       case '/api/store-orders' when _api.customerStoreOrders != null:
         data = {'orders': _api.customerStoreOrders};
       case '/api/provider/stats':

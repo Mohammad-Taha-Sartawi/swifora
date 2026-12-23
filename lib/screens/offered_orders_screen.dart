@@ -23,6 +23,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import 'rejected_orders_screen.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/money.dart';
 
 class OfferedOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -80,7 +81,7 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
 
       if (!wasListed) return;
 
-      final price = (data['price'] as num?)?.toInt() ?? 0;
+      final price = moneyOf(data['price']);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -89,7 +90,7 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
                 : AppLocalization.get(
                     context,
                     'another_driver_selected_body',
-                  ).replaceAll('%d', '$price'),
+                  ).replaceAll('%s', moneyNumber(price)),
           ),
           action: SnackBarAction(
             label: AppLocalization.get(context, 'view_reports'),
@@ -471,7 +472,7 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${price.toStringAsFixed(0)} ${AppLocalization.get(context, 'shekel')}',
+                  moneyText(price),
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,

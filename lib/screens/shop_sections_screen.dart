@@ -7,9 +7,9 @@ import '../services/list_screen_navigation.dart';
 import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/money.dart';
 import '../services/store_catalog_service.dart'
     show StoreDealRow, StoreItemStatus;
-import '../services/store_order_service.dart' show storeOrderPrice;
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
@@ -18,6 +18,7 @@ import '../widgets/store_menu_parts.dart' show StoreMenuPicture;
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/sized_picture.dart';
 import 'shop_store_screen.dart';
 import 'shop_stores_screen.dart';
 
@@ -645,7 +646,7 @@ class _FoundItemTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${storeOrderPrice(item.price)} ₪',
+                  moneyText(item.price),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: scheme.primary,
@@ -653,7 +654,7 @@ class _FoundItemTile extends StatelessWidget {
                 ),
                 if (deal != null)
                   Text(
-                    '${storeOrderPrice(deal.listPrice)} ₪',
+                    moneyText(deal.listPrice),
                     style: theme.textTheme.bodySmall?.copyWith(
                       decoration: TextDecoration.lineThrough,
                       color: scheme.onSurfaceVariant,
@@ -797,11 +798,21 @@ class _SectionTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.lg),
                 child: section.imageUrl.isEmpty
                     ? Center(child: icon)
-                    : Image.network(
-                        ApiConfig.resolveMediaUrl(section.imageUrl),
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        errorBuilder: (_, _, _) => Center(child: icon),
+                    : LayoutBuilder(
+                        builder: (context, box) => Image(
+                          image: sizedPicture(
+                            context,
+                            NetworkImage(
+                              ApiConfig.resolveMediaUrl(section.imageUrl),
+                            ),
+                            width: box.maxWidth,
+                            height: box.maxHeight,
+                          ),
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => Center(child: icon),
+                        ),
                       ),
               ),
             ),

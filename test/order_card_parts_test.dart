@@ -86,7 +86,7 @@ void main() {
     // Only what the customer asked for, apart from the store and price.
     expect(find.text('الطلبية'), findsOneWidget);
     expect(find.text('ثصقثصق'), findsOneWidget);
-    expect(find.textContaining('ثمن البضاعة 350 ₪'), findsOneWidget);
+    expect(find.textContaining('ثمن البضاعة 350.00 ₪'), findsOneWidget);
     expect(
       find.text('تدفعه للمتجر، وتأخذه من الزبون مع أجرتك'),
       findsOneWidget,

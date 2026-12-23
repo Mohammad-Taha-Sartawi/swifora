@@ -87,7 +87,8 @@ test('the support inbox under /api/chat/admin goes through the permission check 
     const matched = ruleFor(method, samplePath('/api/chat', routePath));
     assert.ok(matched, `${method} /api/chat${routePath}`);
     // «باسم مين بترد» is the owner's alone (services/supportVoice.js).
-    if (routePath === '/admin/voice/:userId') assert.equal(requiredPermission(matched), 'owner');
+    // Taking a conversation from an employee too (services/supportLock.js).
+    if (['/admin/voice/:userId', '/admin/lock/:userId/take'].includes(routePath)) assert.equal(requiredPermission(matched), 'owner');
     else assert.match(requiredPermission(matched), /^chat\./);
   }
   assert.equal(requiredPermission(ruleFor('DELETE', '/api/chat/admin/resolve/507f1f77bcf86cd799439011')), 'chat.resolve');
@@ -214,4 +215,14 @@ test('the staff script follows the dashboard CSP: no inline handlers or styles',
   assert.doesNotMatch(staff, /\.style\./);
   // Uses the dashboard's own CSRF-aware fetch.
   assert.doesNotMatch(staff, /[^n]fetch\(/);
+});
+
+test('a path in other letter case needs the same permission, as Express serves it the same', () => {
+  const id = '5f0000000000000000000001';
+  const permission = (path) => ruleFor('GET', path)?.rule.permission;
+  assert.equal(permission('/admin/stores/BILLING'), 'storeBilling.view');
+  assert.equal(permission(`/admin/account-reports/INVOICES/${id}`), 'invoices.view');
+  assert.equal(permission(`/Admin/Stores/${id}/Billing/`), permission(`/admin/stores/${id}/billing`));
+  // The id itself is kept as sent.
+  assert.equal(ruleFor('GET', `/admin/account-reports/INVOICES/${id.toUpperCase()}`).params.id, id.toUpperCase());
 });
