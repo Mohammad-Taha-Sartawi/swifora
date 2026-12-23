@@ -47,3 +47,8 @@ test('the label is first in the driver\'s and the store\'s header', () => {
   assert.match(main, /chips: \[paymentPlanChip\(store\.paymentPlan\?\.plan, store\.paymentPlan\?\.pendingPlan\), accountStatusChip\(store\.status\)/);
   assert.match(stores, /paymentPlan: \(\(\) => \{\n\s+const state = storeBilling\.billingState\(store\);\n\s+return \{ plan: state\.plan, pendingPlan: state\.pendingPlan \};/);
 });
+
+test('no page text shows its own code: ${…} only inside backticks', () => {
+  const plain = main.split('\n').filter((line) => /(\? |: |\(|= |\+ )'<[^`']*\$\{/.test(line));
+  assert.deepEqual(plain.map((line) => line.trim().slice(0, 120)), []);
+});

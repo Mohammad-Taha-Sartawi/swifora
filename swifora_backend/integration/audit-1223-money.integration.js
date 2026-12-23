@@ -364,6 +364,22 @@ test('the sweep books an agreed order left without its money, and voids what an 
   assert.deepEqual(await repairStoreOrderMoney(), { booked: 0, voided: 0 });
 });
 
+test('the sweep voids a pickup cancelled while preparing; one closed at the counter is not its own', async () => {
+  const s = await store();
+  const old = ago(5 * 60000);
+  const pickup = (extra) => storeOrder(s, { fulfillment: 'pickup', status: 'cancelled', cancelledAt: old, cancelledBy: 'store', ...extra });
+  const line = (row) => StoreBillingEntry.create({ storeId: s.store._id, kind: 'commission', amount: 1, storeOrderId: row._id });
+  const cancelled = await pickup();
+  const atCounter = await pickup({ deliveryClosedAt: old });
+  await line(cancelled);
+  await line(atCounter);
+
+  assert.deepEqual(await repairStoreOrderMoney(), { booked: 0, voided: 1 });
+  const voided = await StoreBillingEntry.findOne({ storeOrderId: cancelled._id }).lean();
+  assert.ok(voided.voidedAt);
+  assert.equal((await StoreBillingEntry.findOne({ storeOrderId: atCounter._id }).lean()).voidedAt, null);
+});
+
 test('the driver\'s invoice says what was paid before, so its lines add up', async () => {
   const d = await driver({ commissionBilling: { enabled: true, cycleDays: 30, cycleStartedAt: ago(33 * DAY), cycleEndsAt: ago(3 * DAY), graceEndsAt: inDays(1) } });
   await User.collection.updateOne({ _id: d._id }, { $set: { createdAt: ago(60 * DAY) } });
