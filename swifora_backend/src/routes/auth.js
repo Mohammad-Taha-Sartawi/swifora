@@ -34,6 +34,7 @@ const {
 } = require('../services/mobileSession');
 const { governorateKey, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
+const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const { inactiveAccountMessage, inactiveAccountState } = require('../services/accountFreeze');
 const { requestDevice } = require('../services/deviceIdentity');
 const { rejectionFor, rejectionMessage, clearRejection } = require('../services/signupRejections');
@@ -45,13 +46,11 @@ const {
 } = require('../services/emailVerification');
 const { emailStateFields, isOldUnconfirmed, warmOldAccountsEmail } = require('../services/oldAccountsEmail');
 const {
-  PHONE_IN_USE,
   UNDER_REVIEW,
   alertIfBlockedDevice,
   findBlocks,
   holdRecord,
   noteDevices,
-  phoneInUse,
 } = require('../services/accountBans');
 const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
 const { signupPushFrom } = require('../services/signupPush');
@@ -109,6 +108,7 @@ router.get('/commission-plans', async (req, res) => {
 });
 
 router.post('/register', mobileRegistrationLimiter, async (req, res) => {
+  const hold = identityHold();
   try {
     const {
       fullName,
@@ -162,15 +162,16 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       });
     }
 
-    // A deleted account's email is released here, so it can be reused.
-    const existingUser = await findActiveAccountByEmail(normalizedEmail);
-    if (existingUser) return res.status(400).json({ error: 'Email already registered' });
-    const existingPending = await PendingProvider.exists({ email: normalizedEmail })
-      || await PendingStore.exists({ email: normalizedEmail });
-    if (existingPending) return res.status(400).json({ error: 'Email already pending review' });
-
-    // One number, one live account of each kind (services/accountBans.js).
-    if (await phoneInUse(phone, role)) return res.status(409).json(PHONE_IN_USE);
+    // One email and one number, one account, whatever its kind
+    // (services/accountIdentity.js). A deleted account's are free again.
+    await hold.take({ email: normalizedEmail, phones: [phone] });
+    const emailOwner = await emailHolder(normalizedEmail);
+    if (emailOwner) {
+      return res.status(400).json({
+        error: emailOwner.pending ? 'Email already pending review' : 'Email already registered',
+      });
+    }
+    if (await phoneInUse(phone)) return res.status(409).json(PHONE_IN_USE);
     // From a phone, or with a number, blocked when another account was
     // frozen: the sign-up waits for the team's review.
     const device = requestDevice(req);
@@ -192,6 +193,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         signupPush: signupPushFrom(req.body),
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
+      await hold.release();
       alertAdmins('pending-driver');
       await clearRejection(normalizedEmail);
       const emailVerification = isEmailVerificationOn()
@@ -222,6 +224,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       ...newAccountVerificationFields(),
       ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
     });
+    await hold.release();
     await noteDevices(user, device).catch(() => {});
     // The link that confirms the email; the account browses until it is opened.
     const emailVerification = user.emailVerificationRequired === true
@@ -262,6 +265,8 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
     });
   } catch (err) {
     sendInternalServerError(res, err);
+  } finally {
+    await hold.release();
   }
 });
 
@@ -595,6 +600,18 @@ function socialSignIn(provider) {
         });
       }
 
+      // The same mailbox on an account that wrote it another way (gmail's
+      // dots), or on a store's waiting sign-up: no second account.
+      const holder = await emailHolder(email);
+      if (holder) {
+        return res.status(409).json({
+          error: holder.pending
+            ? 'هذا البريد له طلب تسجيل قيد المراجعة.'
+            : `لديك حساب بهذا البريد مكتوباً هكذا: ${holder.email}. سجّل الدخول به.`,
+          code: holder.pending ? 'EMAIL_PENDING' : 'EMAIL_IN_USE',
+        });
+      }
+
       // New: the app asks for the remaining details, then calls /complete.
       const registrationToken = jwt.sign(
         { purpose, sub: profile.sub, email, name: profile.name, role },
@@ -619,6 +636,7 @@ function socialComplete(provider) {
     code: 'ACCOUNT_EXISTS',
   };
   return async (req, res) => {
+    const hold = identityHold();
     try {
       let claims;
       try {
@@ -676,24 +694,23 @@ function socialComplete(provider) {
       }
 
       const email = claims.email;
+      const cleanPhone = phone.replace(/[\s-]/g, '');
+      // As in /register: one email and one number, one account.
+      await hold.take({ email, phones: [cleanPhone] });
+      const emailOwner = await emailHolder(email);
       if (
         await User.exists({ [idField]: claims.sub, deleted: { $ne: true } })
-        || await findActiveAccountByEmail(email)
+        || (emailOwner && !emailOwner.pending)
       ) {
         return res.status(409).json(accountExists);
       }
-      if (await PendingProvider.exists({ $or: [{ [idField]: claims.sub }, { email }] })) {
+      if (emailOwner || await PendingProvider.exists({ [idField]: claims.sub })) {
         return res.status(409).json({ error: 'Email already pending review', code: 'ACCOUNT_PENDING_APPROVAL' });
       }
 
       const password = await unusablePasswordHash();
-      const cleanPhone = phone.replace(/[\s-]/g, '');
-
-      // As in /register: one number per live account of each kind, and a
-      // sign-up from a blocked phone or number waits for review.
-      if (cleanPhone && await phoneInUse(cleanPhone, claims.role)) {
-        return res.status(409).json(PHONE_IN_USE);
-      }
+      if (await phoneInUse(cleanPhone)) return res.status(409).json(PHONE_IN_USE);
+      // A sign-up from a blocked phone or number waits for review.
       const device = requestDevice(req);
       const blocks = await findBlocks({ device, phone: cleanPhone });
 
@@ -750,6 +767,8 @@ function socialComplete(provider) {
         return res.status(409).json(accountExists);
       }
       return sendInternalServerError(res, err);
+    } finally {
+      await hold.release();
     }
   };
 }

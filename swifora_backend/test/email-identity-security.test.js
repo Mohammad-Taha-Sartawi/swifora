@@ -129,14 +129,7 @@ test(
 
     assert.ok(
       authRoute.includes(
-        'PendingProvider.exists({ email: normalizedEmail })',
-      ),
-    );
-
-    // A store's sign-up waiting for approval holds its email too.
-    assert.ok(
-      authRoute.includes(
-        'PendingStore.exists({ email: normalizedEmail })',
+        'emailHolder(normalizedEmail)',
       ),
     );
   },
@@ -217,16 +210,7 @@ test(
         'bcrypt.compare',
       )
       < block.indexOf(
-        'User.exists',
-      ),
-    );
-
-    assert.ok(
-      block.indexOf(
-        'bcrypt.compare',
-      )
-      < block.indexOf(
-        'PendingProvider.exists',
+        'emailHolder(newEmail',
       ),
     );
   },

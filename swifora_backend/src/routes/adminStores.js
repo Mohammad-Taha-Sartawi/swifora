@@ -21,12 +21,12 @@ const { storeText, storeLocationFromText, SECTION_NAME_MAX, STORE_NAME_MAX, STOR
 const { isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const { normalizePlan, DEFAULT_PLAN } = require('../services/commissionSettings');
-const { findActiveAccountByEmail } = require('../services/accountRelease');
 const bcrypt = require('bcryptjs');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
-const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
+const { applyAccountBlocks } = require('../services/accountBans');
+const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
@@ -234,8 +234,9 @@ router.get('/requests', async (req, res) => {
 });
 
 router.post('/requests/:id/approve', async (req, res) => {
+  const hold = identityHold();
   try {
-    const request = await PendingStore.findById(req.params.id).select('email sectionId').lean();
+    const request = await PendingStore.findById(req.params.id).select('email phone sectionId').lean();
     if (!request) return fail(res, 404, 'طلب التسجيل غير موجود');
     // The section the team picks here, or the one the store picked; a
     // store without one cannot be found in تسوّق, so it needs one now.
@@ -251,11 +252,12 @@ router.post('/requests/:id/approve', async (req, res) => {
     if (!sectionId || !await StoreSection.exists({ _id: sectionId })) {
       return res.status(400).json({ success: false, message: 'اختر قسم المتجر قبل القبول.', code: 'SECTION_REQUIRED' });
     }
-    // The email may have been taken since (by a customer, say): the request
-    // cannot become an account with it.
-    if (await findActiveAccountByEmail(request.email)) {
-      return fail(res, 409, 'البريد الإلكتروني لهذا الطلب أصبح مستخدماً بحساب آخر. ارفض الطلب واطلب من المتجر التسجيل ببريد آخر.');
-    }
+    // The email or the number may have been taken since (by a customer,
+    // say): the request cannot become an account with it.
+    const identity = { email: request.email, phones: [request.phone] };
+    await hold.take(identity);
+    const taken = await identityProblem(identity, { exceptPendingId: request._id });
+    if (taken) return fail(res, 409, `لا يمكن قبول الطلب: ${taken} ارفض الطلب واكتب السبب.`);
     const publicId = await generatePublicId();
     const planOfRequest = (await PendingStore.findById(req.params.id).select('commissionPlan').lean())?.commissionPlan;
     // The plan picked at sign-up, collection on.
@@ -310,6 +312,7 @@ router.post('/requests/:id/approve', async (req, res) => {
       },
     });
     if (result.outcome === 'not_found') return fail(res, 404, 'طلب التسجيل غير موجود');
+    await hold.release();
     // A store has no picture: one a request sent before 2026-12-08 goes.
     await deleteStoreImage(result.logoUrl);
     // A store that picked the subscription: its first month is charged now.
@@ -331,6 +334,8 @@ router.post('/requests/:id/approve', async (req, res) => {
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
+  } finally {
+    await hold.release();
   }
 });
 
@@ -361,6 +366,7 @@ router.delete('/requests/:id/reject', async (req, res) => {
 // dashboard (no sign-up in the app, no review). The owner of the store signs
 // in with the first password and is asked to change it.
 router.post('/', async (req, res) => {
+  const hold = identityHold();
   try {
     const body = req.body || {};
     const ownerName = personName(body.ownerName);
@@ -394,9 +400,10 @@ router.post('/', async (req, res) => {
 
     const emailProblem = await newAccountEmailProblem(email);
     if (emailProblem) return fail(res, 400, emailProblem.error);
-    if (await findActiveAccountByEmail(email)) return fail(res, 409, 'البريد الإلكتروني مسجّل بحساب آخر.');
-    if (await PendingStore.exists({ email })) return fail(res, 409, 'لهذا البريد طلب تسجيل متجر قيد المراجعة: اقبله من «طلبات الانضمام».');
-    if (await phoneInUse(phone, 'store')) return fail(res, 409, 'رقم الجوال مستخدم لمتجر آخر.');
+    // One email and one number, one account (services/accountIdentity.js).
+    await hold.take({ email, phones: [phone] });
+    const taken = await identityProblem({ email, phones: [phone] });
+    if (taken) return fail(res, 409, taken);
 
     const publicId = await generatePublicId();
     const billing = await storeBilling.approvedStoreBilling(plan);
@@ -444,6 +451,8 @@ router.post('/', async (req, res) => {
   } catch (err) {
     if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني أو رقم الحساب مستخدم بالفعل.');
     return sendInternalServerFailure(res, err);
+  } finally {
+    await hold.release();
   }
 });
 
@@ -1305,6 +1314,7 @@ router.get('/:id', async (req, res) => {
 // them). With [changeRequestId] the store's waiting request is done and
 // the store is told.
 router.put('/:id/profile', async (req, res) => {
+  const hold = identityHold();
   try {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
@@ -1360,9 +1370,16 @@ router.put('/:id/profile', async (req, res) => {
     if (email !== owner.email) {
       const emailProblem = await newAccountEmailProblem(email);
       if (emailProblem) return fail(res, 400, emailProblem.error);
-      const other = await findActiveAccountByEmail(email);
-      if (other && !other._id.equals(owner._id)) return fail(res, 409, 'البريد الإلكتروني مستخدم في حساب آخر.');
     }
+    // One email and one number, one account (services/accountIdentity.js);
+    // what it has already stays.
+    const newIdentity = {
+      ...(email !== owner.email ? { email } : {}),
+      phones: phone === store.phone ? [] : newPhonesFor(owner, [phone]),
+    };
+    await hold.take(newIdentity);
+    const taken = await identityProblem(newIdentity, { exceptUserId: owner._id });
+    if (taken) return fail(res, 409, taken);
 
     // The email opens the account: a staff member needs the owner's approval.
     const emailChanged = email !== owner.email;
@@ -1405,6 +1422,7 @@ router.put('/:id/profile', async (req, res) => {
       },
     });
     if (!saved) return fail(res, 409, 'تغيّر حساب المتجر للتو. حدّث الصفحة وأعد المحاولة.');
+    await hold.release();
     if (emailChanged) await afterEmailChange(req, owner, email);
     // New hours with auto open on: open or close it by them now.
     if (hours) {
@@ -1423,6 +1441,8 @@ router.put('/:id/profile', async (req, res) => {
   } catch (err) {
     if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني أو الـ ID مستخدم في حساب آخر.');
     return sendInternalServerFailure(res, err);
+  } finally {
+    await hold.release();
   }
 });
 

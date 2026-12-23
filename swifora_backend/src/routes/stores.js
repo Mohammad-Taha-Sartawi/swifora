@@ -8,7 +8,6 @@ const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const User = require('../models/User');
-const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
@@ -33,13 +32,13 @@ const { requestDevice } = require('../services/deviceIdentity');
 const { clearRejection } = require('../services/signupRejections');
 const { signupPushFrom } = require('../services/signupPush');
 const { isEmailVerificationOn, sendVerificationEmail } = require('../services/emailVerification');
-const { PHONE_IN_USE, findBlocks, holdRecord, phoneInUse } = require('../services/accountBans');
+const { findBlocks, holdRecord } = require('../services/accountBans');
+const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const {
   isValidAreaForGovernorate,
   canonicalGovernorate,
   governorateAliases,
 } = require('../services/registrationLocation');
-const { findActiveAccountByEmail } = require('../services/accountRelease');
 const { alertAdmins } = require('../services/adminAlerts');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
@@ -116,6 +115,7 @@ router.get('/sections', async (req, res) => {
 // dropped, never stored.
 router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), async (req, res) => {
   const refuse = (error, code) => res.status(400).json({ error, code });
+  const hold = identityHold();
   try {
     const body = req.body || {};
 
@@ -176,15 +176,18 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
     const emailProblem = await newAccountEmailProblem(email);
     if (emailProblem) return res.status(400).json(emailProblem);
 
-    // A deleted account's email is released here, so it can be reused.
-    if (await findActiveAccountByEmail(email)) return refuse('هذا البريد مسجّل بحساب آخر.', 'EMAIL_IN_USE');
-    if (await PendingProvider.exists({ email }) || await PendingStore.exists({ email })) {
-      return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
+    // One email and one number, one account, whatever its kind
+    // (services/accountIdentity.js). A deleted account's are free again.
+    await hold.take({ email, phones: [phone] });
+    const emailOwner = await emailHolder(email);
+    if (emailOwner) {
+      return emailOwner.pending
+        ? refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING')
+        : refuse('هذا البريد مسجّل بحساب آخر.', 'EMAIL_IN_USE');
     }
-
-    // One number per live store account; a sign-up from a blocked phone or
-    // number is marked for the reviewer (services/accountBans.js).
-    if (await phoneInUse(phone, 'store')) return res.status(409).json(PHONE_IN_USE);
+    if (await phoneInUse(phone)) return res.status(409).json(PHONE_IN_USE);
+    // A sign-up from a blocked phone or number is marked for the reviewer
+    // (services/accountBans.js).
     const blocks = await findBlocks({ device: requestDevice(req), phone });
 
     try {
@@ -209,6 +212,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       if (error?.code === 11000) return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
       throw error;
     }
+    await hold.release();
     alertAdmins('pending-store');
     // A new request replaces an earlier refusal.
     await clearRejection(email);
@@ -224,6 +228,8 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
     });
   } catch (err) {
     return sendInternalServerError(res, err);
+  } finally {
+    await hold.release();
   }
 });
 

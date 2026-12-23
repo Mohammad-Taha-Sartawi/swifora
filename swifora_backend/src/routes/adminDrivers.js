@@ -37,7 +37,8 @@ router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
-const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
+const { applyAccountBlocks } = require('../services/accountBans');
+const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
@@ -58,7 +59,6 @@ const {
 } = require('../services/accountFreeze');
 const PendingProvider = require('../models/PendingProvider');
 const {
-  findActiveAccountByEmail,
   findActiveAccountByPublicId,
 } = require('../services/accountRelease');
 const {
@@ -560,6 +560,7 @@ router.post('/:id/profile-reports/clear', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
+  const hold = identityHold();
   try {
     const {
       driverName,
@@ -652,17 +653,10 @@ router.post('/', async (req, res) => {
       || req.body.driverNoLicense === 'true'
       || req.body.driverNoLicense === 'on';
 
-    const exists =
-      await findActiveAccountByEmail(
-        newDriverEmail,
-      );
-
-    if (exists) {
-      return res.json({
-        success: false,
-        message: 'البريد الإلكتروني مسجل بالفعل',
-      });
-    }
+    // One email and one number, one account (services/accountIdentity.js).
+    await hold.take({ email: newDriverEmail, phones: [newDriverPhone] });
+    const taken = await identityProblem({ email: newDriverEmail, phones: [newDriverPhone] });
+    if (taken) return res.json({ success: false, message: taken });
 
     const requestedPublicId = String(driverCustomId || '').trim();
 
@@ -738,10 +732,13 @@ router.post('/', async (req, res) => {
       });
     }
     sendInternalServerFailure(res, err);
+  } finally {
+    await hold.release();
   }
 });
 
 router.put('/:id/profile', async (req, res) => {
+  const hold = identityHold();
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({
@@ -879,12 +876,15 @@ router.put('/:id/profile', async (req, res) => {
     // Its other numbers (kept as they are when not sent).
     const { others, error: othersError } = otherPhonesFrom(body.otherPhones, phone);
     if (othersError) return res.json({ success: false, message: othersError });
-    for (const number of others || []) {
-      const had = (driver.phoneNumbers || []).some((entry) => entry.number === number);
-      if (!had && await phoneInUse(number, 'provider', { exceptUserId: driver._id })) {
-        return res.json({ success: false, message: `الرقم ${number} مستخدم في حساب سائق آخر.` });
-      }
-    }
+    // One email and one number, one account (services/accountIdentity.js);
+    // what it has already stays.
+    const newIdentity = {
+      ...(email !== driver.email ? { email } : {}),
+      phones: newPhonesFor(driver, [phone, ...(others || [])]),
+    };
+    await hold.take(newIdentity);
+    const taken = await identityProblem(newIdentity, { exceptUserId: driver._id });
+    if (taken) return res.json({ success: false, message: taken });
 
     // Its «مواعيد دوامي»: { hours (7 days, Saturday first; null clears
     // them), auto }; kept as they are when not sent.
@@ -1025,6 +1025,7 @@ router.put('/:id/profile', async (req, res) => {
         message: 'تغيّر حساب السائق للتو (دفعة أو تعديل). حدّث الصفحة وأعد المحاولة.',
       });
     }
+    await hold.release();
     if (emailChanged) await afterEmailChange(req, driver, email);
 
     await recordActivity([
@@ -1120,6 +1121,8 @@ router.put('/:id/profile', async (req, res) => {
       });
     }
     sendInternalServerFailure(res, err);
+  } finally {
+    await hold.release();
   }
 });
 
@@ -1826,14 +1829,25 @@ router.post(
 );
 
 router.post('/pending/:id/approve', async (req, res) => {
+  const hold = identityHold();
   try {
-    // Free the email if it still belongs to a deleted account.
-    const pendingEmail = await PendingProvider
+    // Its email or number taken by another account since it was sent: it
+    // cannot become one (services/accountIdentity.js). A deleted account's
+    // email is freed.
+    const waiting = await PendingProvider
       .findById(req.params.id)
-      .select('email')
+      .select('email phone')
       .lean();
-    if (pendingEmail?.email) {
-      await findActiveAccountByEmail(pendingEmail.email);
+    if (waiting) {
+      const identity = { email: waiting.email, phones: [waiting.phone] };
+      await hold.take(identity);
+      const taken = await identityProblem(identity, { exceptPendingId: waiting._id });
+      if (taken) {
+        return res.status(409).json({
+          success: false,
+          message: `لا يمكن قبول الطلب: ${taken} ارفض الطلب واكتب السبب.`,
+        });
+      }
     }
 
     // Public-ID discovery is read-only. The unique User.publicId
@@ -1963,6 +1977,7 @@ router.post('/pending/:id/approve', async (req, res) => {
       });
     }
 
+    await hold.release();
     // A driver who picked the subscription: its first month is charged now.
     await chargeSubscription(approvalResult.driverId);
     // They learn they can sign in (not awaited: mail must not slow this).
@@ -1984,6 +1999,8 @@ router.post('/pending/:id/approve', async (req, res) => {
     });
   } catch (_) {
     return sendInternalServerFailure(res, _);
+  } finally {
+    await hold.release();
   }
 });
 
