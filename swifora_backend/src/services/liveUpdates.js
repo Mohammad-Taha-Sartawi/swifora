@@ -36,6 +36,8 @@ const COLLECTION_TOPICS = Object.freeze({
   reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
   commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests'],
   commissionsettings: ['commissions'],
+  // «ابدأ العدّ من صفر» on the commissions page.
+  paidcounters: ['commissions'],
   ratings: ['drivers'],
   customerratings: ['users'],
   chatmessages: ['support-chat'],

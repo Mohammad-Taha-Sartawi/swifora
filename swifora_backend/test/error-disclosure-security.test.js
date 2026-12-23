@@ -310,7 +310,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     [
       'src/routes/adminCommissions.js',
       // +2: undo a "paid"/"reset", undo a "reset all".
-      { error: 1, failure: 5 },
+      // +2: «ابدأ العدّ من صفر» and its undo.
+      { error: 1, failure: 7 },
     ],
     [
       'src/routes/adminDrivers.js',
@@ -407,11 +408,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // -2 error: the owner's name in support chats went (2026-12-21).
   // +1 failure: the counts for «لمين الرسالة؟» (adminBroadcast.js, 2026-12-22).
   // +2 error: a governorate's names and the search (adminAreas.js, 2026-12-23).
+  // +2 failure: «ابدأ العدّ من صفر» and its undo (adminCommissions.js, 2026-12-23).
   assert.equal(errorTotal, 41);
-  assert.equal(failureTotal, 43);
+  assert.equal(failureTotal, 45);
   assert.equal(
     errorTotal + failureTotal,
-    84,
+    86,
   );
 });
 

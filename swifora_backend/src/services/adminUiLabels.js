@@ -125,6 +125,8 @@ const ACTIONS = Object.freeze({
   resetDriverCommission: ['تصفير عمولة سائق (بموافقة المدير)', 'commissions.view'],
   undoCommissionAction: ['التراجع عن دفع أو تصفير (بموافقة المدير)', 'commissions.view'],
   undoResetAll: ['التراجع عن تصفير كل العمولات', 'owner'],
+  startPaidCounter: ['بدء عدّ العمولات المدفوعة من صفر', 'owner'],
+  undoPaidCounter: ['التراجع عن بدء العدّ من صفر', 'owner'],
   openChat: ['فتح محادثة دعم', 'chat.view'],
   sendChatMessage: ['إرسال رد في محادثة دعم', 'chat.send'],
   openAccountStatement: ['فتح كشف حساب', 'statements.view'],

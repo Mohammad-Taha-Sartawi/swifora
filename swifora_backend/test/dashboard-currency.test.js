@@ -49,7 +49,7 @@ test('the commissions page shows its totals and each commission in shekels', asy
     applyCommissionSearch: () => {},
     formatDisplayDateTime: (value) => String(value),
   });
-  vm.runInContext(`var commissionRowsForSearch = [];\n${fn('escapeHtml')}\n${fn('shekels')}\n${fn('loadCommissions')}`, context);
+  vm.runInContext(`var commissionRowsForSearch = [];\n${fn('escapeHtml')}\n${fn('shekels')}\n${fn('paidCounterLine')}\n${fn('loadCommissions')}`, context);
   await context.loadCommissions();
 
   const shown = text(elements.commissionsContent.innerHTML);

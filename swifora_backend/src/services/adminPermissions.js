@@ -432,6 +432,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/commissions/pay/:id', 'commissions.view', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'], approval: 'commissionPay' }),
   R('POST', '/admin/commissions/undo/:actionId', 'commissions.view', 'التراجع عن دفع أو تصفير', { approval: 'commissionUndo' }),
   R('POST', '/admin/commissions/undo-batch/:batchId', 'owner', 'التراجع عن تصفير كل السائقين'),
+  R('POST', '/admin/commissions/paid-counter/start', 'owner', 'بدء عدّ العمولات المدفوعة من صفر'),
+  R('POST', '/admin/commissions/paid-counter/undo', 'owner', 'التراجع عن بدء عدّ العمولات المدفوعة من صفر'),
   // Requests to the owner for those, and for anything else an account has
   // no permission for (services/staffRequests.js, permissionRequests.js).
   R('GET', '/admin/staff-requests', 'owner', 'عرض طلبات الموظفين'),

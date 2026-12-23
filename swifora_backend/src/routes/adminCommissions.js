@@ -26,6 +26,7 @@ const { billingStage, chargeSubscription, settleBilling } = require('../services
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
+const paidCounter = require('../services/paidCounter');
 
 // Returned from the payment transaction when the dues changed meanwhile.
 const CHANGED = Symbol('commission changed');
@@ -34,14 +35,41 @@ function adminIdOf(req) {
   return req.session?.admin?.id || null;
 }
 
+// The drivers of the page's list and totals.
+function listedDrivers() {
+  return User.find({
+    role: 'provider',
+    deleted: { $ne: true },
+    // Not a «حساب عرض» driver (services/demoKits.js).
+    demoKitId: null,
+  }).lean();
+}
+
+// Every driver's orders in one query, only what the sums need.
+async function ordersByDriver(providers) {
+  return new Map((await Order.aggregate([
+    { $match: { providerId: { $in: providers.map((driver) => driver._id) }, status: { $in: ['accepted', 'fulfilling', 'completed'] } } },
+    {
+      $group: {
+        _id: '$providerId',
+        orders: {
+          $push: {
+            platformCommission: '$platformCommission',
+            providerEarning: '$providerEarning',
+            acceptedAt: '$acceptedAt',
+            commissionBookedAt: '$commissionBookedAt',
+            completedAt: '$completedAt',
+            createdAt: '$createdAt',
+          },
+        },
+      },
+    },
+  ]).allowDiskUse(true)).map((row) => [String(row._id), row.orders]));
+}
+
 router.get('/', async (req, res) => {
   try {
-    const providers = await User.find({
-      role: 'provider',
-      deleted: { $ne: true },
-      // Not a «حساب عرض» driver (services/demoKits.js).
-      demoKitId: null,
-    }).lean();
+    const providers = await listedDrivers();
     let totalUnpaid = 0, totalPaid = 0, unpaidDrivers = 0, paidDrivers = 0;
     const driverRows = [];
     const lastActions = new Map((await CommissionAction.aggregate([
@@ -50,25 +78,8 @@ router.get('/', async (req, res) => {
       { $group: { _id: '$driverId', action: { $first: '$$ROOT' } } },
     ])).map((row) => [row._id.toString(), actionSummary(row.action)]));
 
-    // Every driver's orders in one query, only what the sums need.
-    const ordersOf = new Map((await Order.aggregate([
-      { $match: { providerId: { $in: providers.map((driver) => driver._id) }, status: { $in: ['accepted', 'fulfilling', 'completed'] } } },
-      {
-        $group: {
-          _id: '$providerId',
-          orders: {
-            $push: {
-              platformCommission: '$platformCommission',
-              providerEarning: '$providerEarning',
-              acceptedAt: '$acceptedAt',
-              commissionBookedAt: '$commissionBookedAt',
-              completedAt: '$completedAt',
-              createdAt: '$createdAt',
-            },
-          },
-        },
-      },
-    ]).allowDiskUse(true)).map((row) => [String(row._id), row.orders]));
+    const ordersOf = await ordersByDriver(providers);
+    const counter = await paidCounter.currentStart();
 
     for (const driver of providers) {
       const orders = ordersOf.get(String(driver._id)) || [];
@@ -93,8 +104,11 @@ router.get('/', async (req, res) => {
         totalUnpaid += unpaid;
         unpaidDrivers++;
       }
-      if (paid > 0) {
-        totalPaid += paid;
+      // The two «مدفوعة» numbers count from «ابدأ العدّ من صفر»; the driver's
+      // own line keeps everything he paid.
+      const counted = paidCounter.paidSinceStart(orders, driver, counter);
+      if (counted > 0) {
+        totalPaid += counted;
         paidDrivers++;
       }
 
@@ -121,14 +135,66 @@ router.get('/', async (req, res) => {
     driverRows.sort((a, b) => b.commission - a.commission);
     res.json({
       totalUnpaid,
-      totalPaid,
+      totalPaid: Math.round(totalPaid * 100) / 100,
       unpaidDrivers,
       paidDrivers,
       driverRows,
       lastResetAll: await latestUndoableBatch(),
+      paidCounterStart: paidCounter.startSummary(counter),
     });
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// «ابدأ العدّ من صفر»: «إجمالي العمولات المدفوعة» counts only what is paid
+// from now on. Nobody's dues, orders, payments or invoices change.
+router.post('/paid-counter/start', async (req, res) => {
+  try {
+    const counter = await paidCounter.currentStart();
+    // One read for the sum and for what each driver had paid. The drivers
+    // the page leaves out are kept too: an account may come back.
+    const providers = await User.find({ role: 'provider' }).lean();
+    const listed = providers.filter((driver) => driver.deleted !== true && !driver.demoKitId);
+    const ordersOf = await ordersByDriver(listed);
+    const paid = listed
+      .map((driver) => paidCounter.paidSinceStart(ordersOf.get(String(driver._id)) || [], driver, counter))
+      .filter((amount) => amount > 0);
+    const started = await paidCounter.startFromZero({
+      version: counter.version,
+      providers,
+      amount: Math.round(paid.reduce((sum, amount) => sum + amount, 0) * 100) / 100,
+      drivers: paid.length,
+      adminId: adminIdOf(req),
+    });
+    return res.json({
+      success: true,
+      ...started,
+      // For the staff log.
+      message: `بدأ عدّ العمولات المدفوعة من صفر (كان ${started.amount.toFixed(2)} ₪)`,
+    });
+  } catch (err) {
+    if (err instanceof paidCounter.PaidCounterError) {
+      return res.status(err.status).json({ success: false, message: err.message });
+    }
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// Undo it: the number counts again what it counted before.
+router.post('/paid-counter/undo', async (req, res) => {
+  try {
+    const undone = await paidCounter.undoStart(Number(req.body?.version));
+    return res.json({
+      success: true,
+      ...undone,
+      message: `رجع عدّ العمولات المدفوعة كما كان (${undone.amount.toFixed(2)} ₪ وما دُفع بعدها)`,
+    });
+  } catch (err) {
+    if (err instanceof paidCounter.PaidCounterError) {
+      return res.status(err.status).json({ success: false, message: err.message });
+    }
+    return sendInternalServerFailure(res, err);
   }
 });
 

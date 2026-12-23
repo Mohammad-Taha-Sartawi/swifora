@@ -963,6 +963,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   resetDriverCommission: 'commissions.view',
   undoCommissionAction: 'commissions.view',
   undoResetAll: 'owner',
+  startPaidCounter: 'owner',
+  undoPaidCounter: 'owner',
   approveStaffRequest: 'owner',
   rejectStaffRequest: 'owner',
   openChat: 'chat.view',
@@ -2711,6 +2713,8 @@ const adminActionHandlers = Object.freeze({
   clearProfileReports,
   undoCommissionAction,
   undoResetAll,
+  startPaidCounter,
+  undoPaidCounter,
   openEditUser,
   closeUserEdit,
   openFollowUpChat,
@@ -5582,7 +5586,7 @@ async function loadCommissions() {
       <div class="commissions-summary">
         <div class="summary-card"><div class="label">إجمالي العمولات المستحقة</div><div class="number red">${shekels(data.totalUnpaid)}</div></div>
         <div class="summary-card"><div class="label">عدد السائقين المستحقين</div><div class="number orange">${escapeHtml(data.unpaidDrivers)}</div></div>
-        <div class="summary-card"><div class="label">إجمالي العمولات المدفوعة</div><div class="number green">${shekels(data.totalPaid)}</div></div>
+        <div class="summary-card"><div class="label">إجمالي العمولات المدفوعة</div><div class="number green">${shekels(data.totalPaid)}</div>${paidCounterLine(data)}</div>
         <div class="summary-card"><div class="label">عدد السائقين المدفوعين</div><div class="number">${escapeHtml(data.paidDrivers)}</div></div>
       </div>
       <div class="commissions-table-container">
@@ -5635,6 +5639,49 @@ function applyCommissionSearch() {
   }
 }
 document.getElementById('commissionSearchInput')?.addEventListener('input', applyCommissionSearch);
+
+// ---- «إجمالي العمولات المدفوعة» from zero (owner, 2026-12-23) ----
+// Under the number: the owner's button to count from zero and, once done,
+// since when it counts and the way back.
+function paidCounterLine(data) {
+  const start = data.paidCounterStart;
+  const since = start
+    ? `<small>العدّ من ${escapeHtml(formatDisplayDateTime(start.at))}<br>وكان قبلها ${shekels(start.amount)}</small>`
+    : '';
+  if (!adminCan('owner')) return since ? `<div class="paid-counter">${since}</div>` : '';
+  const startButton = Number(data.totalPaid) > 0
+    ? `<button class="action-btn undo-commission" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="startPaidCounter" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(data.totalPaid)}"><i class="fas fa-rotate-left"></i> ابدأ العدّ من صفر</button>`
+    : '';
+  const undoButton = start
+    ? `<button class="action-btn undo-commission" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="undoPaidCounter" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(start.version)}" data-admin-arg-2="${escapeHtml(start.amount)}">رجّع الرقم القديم</button>`
+    : '';
+  return since || startButton ? `<div class="paid-counter">${since}${startButton}${undoButton}</div>` : '';
+}
+
+async function startPaidCounter(amount) {
+  if (!await adminConfirm(`«إجمالي العمولات المدفوعة» هلأ ${shekels(amount)}، وبيصير صفر ويعدّ اللي بيندفع من هلأ ورايح.\nما بيتغيّر إشي على السائقين: المستحق والدفعات والفواتير بيضلّوا زي ما هم، وبتقدر ترجّع الرقم القديم. نبلّش من صفر؟`)) return;
+  await changePaidCounter('/admin/commissions/paid-counter/start', {}, 'بلّش العدّ من صفر. الدفعات والفواتير القديمة محفوظة.');
+}
+
+async function undoPaidCounter(version, amount) {
+  if (!await adminConfirm(`نرجّع الرقم القديم؟ بيرجع «إجمالي العمولات المدفوعة» يعدّ الـ${shekels(amount)} اللي قبل، ومعها اللي اندفع بعدها.`)) return;
+  await changePaidCounter('/admin/commissions/paid-counter/undo', { version: Number(version) }, 'رجع الرقم القديم.');
+}
+
+async function changePaidCounter(url, body, done) {
+  try {
+    const res = await adminFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    adminAlert(res.ok && data.success ? done : data.message || 'ما زبط. جرّب كمان شوي.');
+  } catch (err) {
+    adminAlert('صار خطأ، وما تغيّر إشي. جرّب كمان شوي.');
+  }
+  loadCommissions();
+}
 
 // ---- Undo a commission "paid" / "reset" (newest first) ----
 function commissionActionLabel(action) {

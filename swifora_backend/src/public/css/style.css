@@ -720,6 +720,8 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .summary-card { background: var(--surface); padding: 20px 25px; border-radius: 16px; border: 1px solid var(--border-subtle); text-align: center; }
 .summary-card .number { font-size: 32px; font-weight: 800; color: var(--primary-text); margin-top: 5px; }
 .summary-card .label { font-size: 14px; color: var(--text-muted); font-weight: 600; }
+.paid-counter { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 10px; }
+.paid-counter small { color: var(--text-muted); font-size: 12px; line-height: 1.6; }
 .summary-card .number.green { color: var(--success-text); }
 .summary-card .number.orange { color: var(--warning-text); }
 .summary-card .number.red { color: var(--danger-text); }
