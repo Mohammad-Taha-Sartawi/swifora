@@ -7,11 +7,13 @@ import 'package:printing/printing.dart';
 import '../services/date_format.dart';
 import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/socket_service.dart';
 import '../services/store_invoice_pdf.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/invoice_company_header.dart';
+import '../widgets/pay_now_text.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -81,10 +83,21 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                   ? 'store_billing_paid_partial'
                   : 'store_billing_paid',
             )
-            .replaceAll('{amount}', storeMoneyText(result.amount))
-            .replaceAll('{remaining}', storeMoneyText(result.remaining))
+            .replaceAll('{amount}', moneyNumber(result.amount))
+            .replaceAll('{remaining}', moneyNumber(result.remaining))
             .replaceAll('{invoice}', result.invoiceCode);
-    AppFeedback.success(context, text);
+    AppFeedback.success(
+      context,
+      [
+        text,
+        // Paid in whole shekels: the agorot wait (the owner, 2026-12-23).
+        if (!result.partial && result.remaining > 0)
+          AppLocalization.get(
+            context,
+            'pay_rest_next_time',
+          ).replaceAll('{rest}', moneyNumber(result.remaining)),
+      ].join(' '),
+    );
   }
 
   Future<void> _openInvoice(StoreInvoiceSummary invoice) {
@@ -122,7 +135,8 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                       const SizedBox(height: AppSpacing.md),
                       StoreBillingNotice(billing: billing),
                     ],
-                    if (billing.owed > 0) ...[
+                    // Under one shekel waits for next time.
+                    if (billing.payableNow >= 1 || billing.frozen) ...[
                       const SizedBox(height: AppSpacing.md),
                       _contactCard(context),
                       const SizedBox(height: AppSpacing.md),
@@ -216,7 +230,7 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
   }
 
   Widget _invoices(BuildContext context, StoreBilling billing) {
-    String money(double value) => '${storeMoneyText(value)} ₪';
+    String money(double value) => moneyText(value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -280,7 +294,7 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
 
   Widget _entryTile(BuildContext context, StoreBillingEntry entry) {
     final theme = Theme.of(context);
-    String money(double? value) => '${storeMoneyText(value ?? 0)} ₪';
+    String money(double? value) => moneyText(value ?? 0);
     // The end of the order's number, as the lines of one order are named.
     final orderTail = entry.storeOrderId.length > 8
         ? entry.storeOrderId.substring(entry.storeOrderId.length - 8)
@@ -310,7 +324,7 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                 'store_billing_rate_fixed',
               ).replaceAll('{amount}', money(entry.rateValue))
             : AppLocalization.get(context, 'store_billing_rate_percent')
-                  .replaceAll('{rate}', storeMoneyText(entry.rateValue ?? 0))
+                  .replaceAll('{rate}', plainNumber(entry.rateValue ?? 0))
                   .replaceAll('{price}', money(entry.goodsPrice)),
       if (entry.at != null) formatDisplayDateTime(entry.at!),
       if (entry.voided) AppLocalization.get(context, 'store_billing_voided'),
@@ -372,13 +386,18 @@ class StoreBillingSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            '${storeMoneyText(billing.owed)} ₪',
+            moneyText(billing.owed),
             key: const Key('storeBillingOwed'),
             textDirection: TextDirection.ltr,
             style: theme.textTheme.headlineMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: tone.foreground,
             ),
+          ),
+          PayNowLine(
+            owed: billing.owed,
+            payable: billing.payable,
+            color: tone.foreground,
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(storeBillingPlanText(context, billing)),
@@ -405,19 +424,23 @@ class StoreBillingNotice extends StatelessWidget {
       context,
       billing.frozen ? AppTone.danger : AppTone.warning,
     );
-    final text = billing.frozen
+    final notice = billing.frozen
         ? AppLocalization.get(
             context,
             'store_billing_frozen_notice',
-          ).replaceAll('{amount}', storeMoneyText(billing.owed))
+          ).replaceAll('{amount}', moneyNumber(billing.owed))
         : AppLocalization.get(context, 'store_billing_due_notice')
-              .replaceAll('{amount}', storeMoneyText(billing.owed))
+              .replaceAll('{amount}', moneyNumber(billing.owed))
               .replaceAll(
                 '{date}',
                 billing.graceEndsAt == null
                     ? '—'
                     : formatDisplayDateTime(billing.graceEndsAt!),
               );
+    final text = [
+      notice,
+      ?payNowText(context, billing.owed, payable: billing.payable),
+    ].join(' ');
     return Material(
       key: const Key('storeBillingNotice'),
       color: tone.background,
@@ -463,24 +486,18 @@ String storeBillingPlanText(BuildContext context, StoreBilling billing) {
   switch (billing.plan) {
     case 'subscription':
       return AppLocalization.get(context, 'store_billing_plan_subscription')
-          .replaceAll(
-            '{amount}',
-            storeMoneyText(billing.subscriptionAmount ?? 0),
-          )
+          .replaceAll('{amount}', moneyNumber(billing.subscriptionAmount ?? 0))
           .replaceAll('{days}', '${billing.cycleDays}');
     case 'commission':
       return billing.commissionType == 'fixed'
-          ? AppLocalization.get(context, 'store_billing_plan_fixed').replaceAll(
-              '{amount}',
-              storeMoneyText(billing.commissionValue ?? 0),
-            )
+          ? AppLocalization.get(
+              context,
+              'store_billing_plan_fixed',
+            ).replaceAll('{amount}', moneyNumber(billing.commissionValue ?? 0))
           : AppLocalization.get(
               context,
               'store_billing_plan_percent',
-            ).replaceAll(
-              '{rate}',
-              storeMoneyText(billing.commissionValue ?? 0),
-            );
+            ).replaceAll('{rate}', plainNumber(billing.commissionValue ?? 0));
     default:
       return AppLocalization.get(context, 'store_billing_plan_none');
   }
@@ -782,8 +799,7 @@ class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
   List<Widget> _sections(BuildContext context, StoreInvoice invoice) {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
-    String money(double value) =>
-        '${storeMoneyText(value)} ${AppLocalization.get(context, 'shekel')}';
+    String money(double value) => moneyText(value);
     String date(DateTime? value) =>
         value == null ? '' : formatDisplayDateTime(value);
     final muted = theme.textTheme.bodyMedium?.copyWith(
@@ -929,7 +945,7 @@ class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
               key: const Key('storeInvoiceVat'),
               label: t(
                 'invoice_vat_line',
-              ).replaceAll('{vat}', storeMoneyText(invoice.vatPercent)),
+              ).replaceAll('{vat}', plainNumber(invoice.vatPercent)),
               value: money(invoice.vatTotal),
             ),
           ] else if (invoice.plan == 'subscription')

@@ -119,15 +119,15 @@ void main() {
     Finder inDecember(String text) =>
         find.descendant(of: december, matching: find.text(text));
     expect(inDecember('7'), findsOneWidget);
-    expect(inDecember('315.50 ILS'), findsOneWidget);
-    expect(inDecember('31.55 ILS'), findsOneWidget);
+    expect(inDecember('315.50 ₪'), findsOneWidget);
+    expect(inDecember('31.55 ₪'), findsOneWidget);
     expect(inDecember('الطلبات'), findsOneWidget);
     expect(inDecember('أرباحك'), findsOneWidget);
     expect(inDecember('عمولة المنصة'), findsOneWidget);
 
     final october = find.byKey(const Key('earningsMonth_2026-10'));
     expect(
-      find.descendant(of: october, matching: find.text('90 ILS')),
+      find.descendant(of: october, matching: find.text('90.00 ₪')),
       findsOneWidget,
     );
   });
@@ -172,7 +172,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: total, matching: find.text('315.50 ILS')),
+      find.descendant(of: total, matching: find.text('315.50 ₪')),
       findsOneWidget,
     );
 
@@ -183,16 +183,16 @@ void main() {
     );
     expect(find.descendant(of: day, matching: find.text('4')), findsOneWidget);
     expect(
-      find.descendant(of: day, matching: find.text('200 ILS')),
+      find.descendant(of: day, matching: find.text('200.00 ₪')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: day, matching: find.text('20 ILS')),
+      find.descendant(of: day, matching: find.text('20.00 ₪')),
       findsOneWidget,
     );
     final first = find.byKey(const Key('earningsDay_2026-12-01'));
     expect(
-      find.descendant(of: first, matching: find.text('11.55 ILS')),
+      find.descendant(of: first, matching: find.text('11.55 ₪')),
       findsOneWidget,
     );
   });
@@ -214,7 +214,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('تعذّر تحميل سجل الأرباح.'), findsOneWidget);
-    expect(find.text('0 ILS'), findsNothing);
+    expect(find.text('0.00 ₪'), findsNothing);
     expect(find.text('لا توجد أرباح بعد'), findsNothing);
     expect(find.byKey(const Key('earningsMonth_2026-12')), findsNothing);
 

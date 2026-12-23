@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'maintenance_service.dart';
+import 'money.dart';
 
 /// The two commission plans a driver or a store picks (the owner,
 /// 2026-12-09): a fee per successful order with VAT added on top, or a
@@ -43,14 +44,6 @@ class CommissionPlans {
   }
 }
 
-/// A shekel amount as the plans show it: "1", "1.16", "149".
-String planMoney(double value) {
-  final rounded = (value * 100).round() / 100;
-  return rounded == rounded.roundToDouble()
-      ? rounded.toStringAsFixed(0)
-      : rounded.toStringAsFixed(2);
-}
-
 /// The account's plan: the one in force, a move waiting for the end of
 /// the cycle, what is owed now (the plan cannot change while it is above
 /// 0) and both plans' values.
@@ -71,7 +64,9 @@ class CommissionPlanState {
     this.settings = const CommissionPlans(),
   });
 
-  bool get canChange => owed <= 0;
+  /// Under one shekel waits and never blocks a change (the owner,
+  /// 2026-12-23); the server still has the last word.
+  bool get canChange => payableNow(owed) < 1;
 
   factory CommissionPlanState.fromJson(Object? raw) {
     if (raw is! Map) return const CommissionPlanState();

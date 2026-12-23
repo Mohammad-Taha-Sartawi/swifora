@@ -7,9 +7,9 @@ import '../services/list_screen_navigation.dart';
 import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/money.dart';
 import '../services/store_catalog_service.dart'
     show StoreDealRow, StoreItemStatus;
-import '../services/store_order_service.dart' show storeOrderPrice;
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
@@ -646,7 +646,7 @@ class _FoundItemTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${storeOrderPrice(item.price)} ₪',
+                  moneyText(item.price),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: scheme.primary,
@@ -654,7 +654,7 @@ class _FoundItemTile extends StatelessWidget {
                 ),
                 if (deal != null)
                   Text(
-                    '${storeOrderPrice(deal.listPrice)} ₪',
+                    moneyText(deal.listPrice),
                     style: theme.textTheme.bodySmall?.copyWith(
                       decoration: TextDecoration.lineThrough,
                       color: scheme.onSurfaceVariant,

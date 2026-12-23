@@ -64,7 +64,7 @@ void main() {
     final description = top(find.text('Two loaves of bread'));
     final area = top(find.text('Al-Bireh'));
     final phone = top(find.text('0569571***'));
-    final price = top(find.textContaining('9 '));
+    final price = top(find.textContaining('9.00 ₪'));
 
     expect(id, closeTo(customer, 6), reason: 'name and ID share one line');
     expect(area, lessThan(description));

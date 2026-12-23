@@ -3,9 +3,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_option_examples.dart';
-import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
@@ -78,7 +78,7 @@ Future<Object?> askPictureSource(
 }
 
 /// A price as the store's list shows it: "4 ₪", "4.50 ₪".
-String storeCatalogPrice(double price) => '${storeOrderPrice(price)} ₪';
+String storeCatalogPrice(double price) => moneyText(price);
 
 /// Where a picture stands with the team, in one line (or null when it is
 /// simply shown): waiting for review, or not accepted and why.

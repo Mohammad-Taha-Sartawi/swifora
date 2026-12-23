@@ -1,3 +1,5 @@
+import '../services/money.dart';
+
 class ProviderStats {
   final double dailyEarnings;
   final double monthlyEarnings;
@@ -130,6 +132,10 @@ class CommissionBilling {
   /// Set while the payment code box is locked after too many wrong codes.
   final DateTime? codeLockedUntil;
 
+  /// What a payment of all that is due takes now, from a server that says
+  /// it.
+  final double? payable;
+
   const CommissionBilling({
     this.enabled = false,
     this.stage = CommissionBillingStage.off,
@@ -139,6 +145,7 @@ class CommissionBilling {
     this.graceEndsAt,
     this.frozenAt,
     this.codeLockedUntil,
+    this.payable,
   });
 
   bool get isFrozen => stage == CommissionBillingStage.frozen;
@@ -146,6 +153,13 @@ class CommissionBilling {
 
   /// The driver must act now: pay before the deadline, or pay to unfreeze.
   bool get needsAttention => isFrozen || isInGrace;
+
+  /// The whole shekels to pay now of [due] (the owner, 2026-12-23).
+  double payableOf(double due) => payableNow(due, payable);
+
+  /// A payment is asked for: the grace days run with one shekel or more
+  /// due, or the service is frozen until it is paid.
+  bool asksToPay(double due) => isFrozen || (isInGrace && payableOf(due) >= 1);
 
   static DateTime? _date(Object? value) =>
       value == null ? null : DateTime.tryParse(value.toString())?.toLocal();
@@ -176,6 +190,7 @@ class CommissionBilling {
       graceEndsAt: _date(json['graceEndsAt']),
       frozenAt: _date(json['frozenAt']),
       codeLockedUntil: _date(json['codeLockedUntil']),
+      payable: (json['payable'] as num?)?.toDouble(),
     );
   }
 }

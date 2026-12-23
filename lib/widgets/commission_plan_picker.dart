@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/commission_plan_service.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/theme_service.dart';
 
 /// The plan's name.
@@ -18,15 +19,20 @@ String commissionPlanDetails(
 ) {
   if (plan == CommissionPlans.subscription) {
     return AppLocalization.get(context, 'commission_plan_subscription_details')
-        .replaceAll('{amount}', planMoney(plans.subscriptionAmount))
+        .replaceAll('{amount}', moneyNumber(plans.subscriptionAmount))
         .replaceAll('{days}', '${plans.cycleDays}');
   }
   final text = plans.perOrderType == 'percent'
       ? AppLocalization.get(context, 'commission_plan_per_order_percent')
       : AppLocalization.get(context, 'commission_plan_per_order_fixed');
   return text
-      .replaceAll('{amount}', planMoney(plans.perOrderValue))
-      .replaceAll('{vat}', planMoney(plans.vatPercent));
+      .replaceAll(
+        '{amount}',
+        plans.perOrderType == 'percent'
+            ? plainNumber(plans.perOrderValue)
+            : moneyNumber(plans.perOrderValue),
+      )
+      .replaceAll('{vat}', plainNumber(plans.vatPercent));
 }
 
 /// One plan as a selectable card (sign-up and the account's plan page).

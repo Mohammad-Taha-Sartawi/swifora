@@ -25,6 +25,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/insurance_debt_dialog.dart';
 import '../widgets/missing_fields.dart';
 import '../services/insurance_service.dart';
+import '../services/money.dart';
 import 'shop_store_screen.dart';
 import 'store_order_screen.dart';
 import '../widgets/ui/area_picker_field.dart';
@@ -550,7 +551,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                         style: theme.textTheme.bodySmall,
                       ),
                     Text(
-                      '${storeOrderPrice(line.lineTotal)} ₪',
+                      moneyText(line.lineTotal),
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: appToneStyle(context, AppTone.accent).solid,
                         fontWeight: FontWeight.w800,
@@ -583,7 +584,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                 constraints: const BoxConstraints(minWidth: 28),
                 child: Text(
                   line.byAmount
-                      ? '${storeQuantityNumber(line.amount!)} ₪'
+                      ? moneyText(line.amount!)
                       : line.item.byWeight
                       ? '${storeQuantityNumber(line.quantity)} ${t('store_menu_kg')}'
                       : storeQuantityNumber(line.quantity),
@@ -645,7 +646,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   Widget _cartSummary(BuildContext context, StoreCart cart) {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
-    String money(double amount) => '${storeOrderPrice(amount)} ₪';
+    String money(double amount) => moneyText(amount);
     Widget row(String label, String value, {Key? key, bool total = false}) =>
         Padding(
           padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),

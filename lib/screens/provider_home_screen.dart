@@ -68,7 +68,9 @@ import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
 import '../services/error_text.dart';
+import '../services/money.dart';
 import '../widgets/insurance_wallet_row.dart';
+import '../widgets/pay_now_text.dart';
 
 class ProviderHomeScreen extends StatefulWidget {
   final UserModel user;
@@ -460,7 +462,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         LoadNotifications(token: widget.token),
       );
 
-      final price = (data['price'] as num?)?.toInt() ?? 0;
+      final price = moneyOf(data['price']);
       final route = ModalRoute.of(context);
       if (route == null || route.isCurrent) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -471,7 +473,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   : AppLocalization.get(
                       context,
                       'another_driver_selected_body',
-                    ).replaceAll('%d', '$price'),
+                    ).replaceAll('%s', moneyNumber(price)),
             ),
             action: SnackBarAction(
               label: AppLocalization.get(context, 'view_reports'),
@@ -636,7 +638,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   /// the service is frozen; the banner stays on the home screen meanwhile.
   void _maybeShowBillingNotice(ProviderStats s) {
     final billing = s.commissionBilling;
-    if (!billing.needsAttention) {
+    if (!billing.asksToPay(s.totalCommissionDue)) {
       _billingNoticeShownFor = null;
       return;
     }
@@ -1466,7 +1468,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       // A payment is due or the service is frozen:
                       // always shown, whatever the commission-card
                       // setting is.
-                      if (s.commissionBilling.needsAttention) ...[
+                      if (s.commissionBilling.asksToPay(
+                        s.totalCommissionDue,
+                      )) ...[
                         CommissionBillingBanner(
                           billing: s.commissionBilling,
                           dueAmount: s.totalCommissionDue,
@@ -2180,7 +2184,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     final dailyCard = _buildMetricCard(
       context,
       label: AppLocalization.get(context, 'daily_earnings'),
-      value: '${_formatMoney(s.dailyEarnings)} ILS',
+      value: moneyText(s.dailyEarnings),
       tone: AppTone.info,
       footer: _buildMetricFooter(
         context,
@@ -2193,7 +2197,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     final monthlyCard = _buildMetricCard(
       context,
       label: AppLocalization.get(context, 'monthly_earnings'),
-      value: '${_formatMoney(s.monthlyEarnings)} ILS',
+      value: moneyText(s.monthlyEarnings),
       tone: AppTone.success,
       footer: _buildMetricFooter(
         context,
@@ -2227,13 +2231,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         );
       },
     );
-  }
-
-  String _formatMoney(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toStringAsFixed(0);
-    }
-    return value.toStringAsFixed(2);
   }
 
   Widget _buildMetricFooter(
@@ -2336,11 +2333,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              '${_formatMoney(s.totalCommissionDue)} ILS',
+              moneyText(s.totalCommissionDue),
               style: theme.textTheme.headlineMedium?.copyWith(
                 color: tone.foreground,
                 fontWeight: FontWeight.bold,
               ),
+            ),
+            PayNowLine(
+              owed: s.totalCommissionDue,
+              payable: s.commissionBilling.payable,
+              color: tone.foreground,
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -2349,7 +2351,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 color: tone.foreground.withValues(alpha: 0.84),
               ),
             ),
-            if (s.totalCommissionDue > 0) ...[
+            // Under one shekel waits for next time (the owner, 2026-12-23).
+            if (s.commissionBilling.payableOf(s.totalCommissionDue) >= 1 ||
+                s.commissionBilling.isFrozen) ...[
               const SizedBox(height: AppSpacing.md),
               SizedBox(
                 width: double.infinity,

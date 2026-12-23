@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/store_cart.dart';
 import '../services/store_catalog_service.dart';
-import '../services/store_order_service.dart';
 import '../services/store_weight.dart';
 import '../services/theme_service.dart';
 import 'brand/swifora_brand.dart';
@@ -12,7 +12,7 @@ import 'store_item_gallery.dart';
 import 'ui/app_tone.dart';
 import 'ui/sized_picture.dart';
 
-String _money(double amount) => '${storeOrderPrice(amount)} ₪';
+String _money(double amount) => moneyText(amount);
 
 /// A picture of a store's item, or a soft placeholder.
 class StoreMenuPicture extends StatelessWidget {
@@ -531,13 +531,12 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                           errorText: _amountOk
                               ? null
                               : (_amount ?? 0) > _maxAmount
-                              ? t('store_menu_amount_max').replaceAll(
-                                  '{max}',
-                                  storeQuantityNumber(_maxAmount),
-                                )
+                              ? t(
+                                  'store_menu_amount_max',
+                                ).replaceAll('{max}', moneyNumber(_maxAmount))
                               : t('store_menu_amount_min').replaceAll(
                                   '{min}',
-                                  storeQuantityNumber(storeMinAmount),
+                                  moneyNumber(storeMinAmount),
                                 ),
                         ),
                       ),
@@ -678,7 +677,7 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                       constraints: const BoxConstraints(minWidth: 44),
                       child: Text(
                         _byAmount
-                            ? '${storeQuantityNumber(_amount ?? 0)} ₪'
+                            ? moneyText(_amount ?? 0)
                             : _byWeight
                             ? '${storeQuantityNumber(_quantity)} ${t('store_menu_kg')}'
                             : storeQuantityNumber(_quantity),

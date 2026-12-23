@@ -574,12 +574,12 @@ void main() {
       await tester.tap(find.text('هالشهر'));
       await tester.pumpAndSettle();
       expect(find.text('31'), findsOneWidget);
-      expect(find.text('1240 ₪'), findsOneWidget);
+      expect(find.text('1240.00 ₪'), findsOneWidget);
       expect(find.text('فلافل'), findsOneWidget);
 
       await tester.tap(find.text('الشهر الماضي'));
       await tester.pumpAndSettle();
-      expect(find.text('0 ₪'), findsOneWidget);
+      expect(find.text('0.00 ₪'), findsOneWidget);
       expect(find.text('ما في أصناف من قائمتك بهالفترة'), findsOneWidget);
     });
 

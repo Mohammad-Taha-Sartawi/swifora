@@ -511,7 +511,7 @@ void main() {
         '4 أصناف · قسمين',
       );
       expect(find.text('فطيرة جبنة'), findsOneWidget);
-      expect(find.text('4 ₪'), findsOneWidget);
+      expect(find.text('4.00 ₪'), findsOneWidget);
       expect(find.text('الصورة بانتظار المراجعة'), findsOneWidget);
       expect(find.text('لم تُقبل الصورة: غير واضحة'), findsOneWidget);
       expect(find.text('أخفاه فريق سويفورا: صورة مخالفة'), findsOneWidget);
@@ -1090,7 +1090,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('storeItemGroupPreview-0')),
-          matching: find.text('+ 10 ₪'),
+          matching: find.text('+ 10.00 ₪'),
         ),
         findsOneWidget,
       );
@@ -1255,18 +1255,18 @@ void main() {
       expect(find.text('صغيرة • زعتر'), findsOneWidget);
       expect(find.text('«بدون بصل»'), findsOneWidget);
       expect(find.text('«الباب الخلفي»'), findsOneWidget);
-      expect(find.text('18 ₪'), findsOneWidget);
+      expect(find.text('18.00 ₪'), findsOneWidget);
       // No price to write: «تأكيد الطلب».
       expect(find.byKey(const Key('storeOrderPrice-o1')), findsNothing);
 
       await tester.tap(find.byKey(const Key('storeOrderConfirm-o1')));
       await tester.pumpAndSettle();
       expect(find.text('هل تود خصم للزبون؟'), findsOneWidget);
-      expect(find.text('خصم 3'), findsOneWidget);
-      expect(find.text('خصم 8'), findsOneWidget);
+      expect(find.text('خصم 3.00 ₪'), findsOneWidget);
+      expect(find.text('خصم 8.00 ₪'), findsOneWidget);
       await tester.tap(find.byKey(const Key('storeDiscountOption-15')));
       await tester.pumpAndSettle();
-      expect(find.text('تأكيد بـ 15 ₪'), findsOneWidget);
+      expect(find.text('تأكيد بـ 15.00 ₪'), findsOneWidget);
       // «وقت التحضير» (the owner, 2026-12-18): 15 د.
       await tester.ensureVisible(find.byKey(const Key('storePrep-15')));
       await tester.tap(find.byKey(const Key('storePrep-15')));
@@ -1348,7 +1348,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(find.byKey(const Key('storeCartEditTotal'))).data,
-        '16 ₪',
+        '16.00 ₪',
       );
       expect(find.byKey(const Key('storeCartEditAbove')), findsNothing);
       // A second juice: 22, more than the customer's 18.
@@ -1384,7 +1384,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('خصمك للزبون: 3 ₪'), findsOneWidget);
+      expect(find.text('خصمك للزبون: 3.00 ₪'), findsOneWidget);
       expect(find.byKey(const Key('storeOrderEditCart-o1')), findsNothing);
     });
   });
@@ -1428,11 +1428,7 @@ void main() {
     }) async {
       _tallView(tester);
       final service = _FakeCatalog([
-        StoreCatalogCategory(
-          id: 'c1',
-          name: 'عطور نسائية',
-          items: [?item],
-        ),
+        StoreCatalogCategory(id: 'c1', name: 'عطور نسائية', items: [?item]),
         const StoreCatalogCategory(id: 'c2', name: 'مكياج'),
       ]);
       await tester.pumpWidget(
@@ -1481,7 +1477,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('storeItemUnit')), 'زجاجة');
       await tester.pumpAndSettle();
       expect(live('Name'), 'عطر ياسمين الليل');
-      expect(live('Price'), '69 ₪ / زجاجة');
+      expect(live('Price'), '69.00 ₪ / زجاجة');
       expect(done(tester, 'namePrice'), isTrue);
 
       await tester.tap(find.byKey(const Key('storeItemPhotoAdd')));
@@ -1513,7 +1509,7 @@ void main() {
         '40',
       );
       await tester.pumpAndSettle();
-      expect(live('Price'), 'من 69 ₪ / زجاجة');
+      expect(live('Price'), 'من 69.00 ₪ / زجاجة');
 
       await tester.ensureVisible(find.byKey(const Key('storeItemCategory-c2')));
       await tester.tap(find.byKey(const Key('storeItemCategory-c2')));
@@ -1569,7 +1565,7 @@ void main() {
       expect(find.byKey(const Key('storeItemGroup-0')), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const Key('storeItemLivePrice'))).data,
-        'من 75 ₪',
+        'من 75.00 ₪',
       );
     });
   });

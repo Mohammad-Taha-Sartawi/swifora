@@ -16,6 +16,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/error_text.dart';
+import '../services/money.dart';
 
 class RejectedOrdersScreen extends StatefulWidget {
   final String token;
@@ -215,7 +216,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
     final id = '${order['recordType'] ?? ''}:${order['_id'] ?? ''}';
     final orderId = order['_id']?.toString() ?? '';
     final price = (order['price'] as num?)?.toDouble() ?? 0;
-    final offeredPrice = (order['offeredPrice'] as num?)?.toInt() ?? 0;
+    final offeredPrice = moneyOf(order['offeredPrice']);
     final goods = OrderCardParts.goodsPriceOf(order);
     final details = [
       reportTimeOf(_dateOf(order)),
@@ -223,17 +224,17 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
         AppLocalization.get(
           context,
           'report_delivery_price',
-        ).replaceAll('%s', reportMoney(price)),
+        ).replaceAll('%s', moneyNumber(price)),
       if (notSelected && offeredPrice > 0)
         AppLocalization.get(
           context,
           'your_offer_price',
-        ).replaceAll('%d', '$offeredPrice'),
+        ).replaceAll('%s', moneyNumber(offeredPrice)),
       if (goods != null)
         AppLocalization.get(
           context,
           'report_goods_price',
-        ).replaceAll('%s', reportMoney(goods)),
+        ).replaceAll('%s', moneyNumber(goods)),
     ].where((part) => part.isNotEmpty).join(' · ');
     final open = _expanded.contains(id);
 
@@ -286,7 +287,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
   ) {
     final scheme = Theme.of(context).colorScheme;
     final phone = order['phone']?.toString() ?? '';
-    final acceptedPrice = (order['acceptedPrice'] as num?)?.toInt() ?? 0;
+    final acceptedPrice = moneyOf(order['acceptedPrice']);
     final warning = appToneStyle(context, AppTone.warning).foreground;
     Widget reason(String text, Color color) => Row(
       children: [
@@ -344,7 +345,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
               AppLocalization.get(
                 context,
                 'winning_offer_price',
-              ).replaceAll('%d', '$acceptedPrice'),
+              ).replaceAll('%s', moneyNumber(acceptedPrice)),
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ],

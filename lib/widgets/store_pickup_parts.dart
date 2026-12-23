@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/money.dart';
 import '../services/store_order_service.dart';
 import '../services/theme_service.dart';
 import 'ui/app_tone.dart';
@@ -176,7 +177,7 @@ class StorePickupReadyBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
-    String money(double amount) => '${storeOrderPrice(amount)} ₪';
+    String money(double amount) => moneyText(amount);
     final goods = order.goodsPrice;
     // The governorate and the town, as the store's page writes them.
     final place = [
@@ -315,7 +316,7 @@ class StorePickupCollectLines extends StatelessWidget {
     String line(String key, double amount) => AppLocalization.get(
       context,
       key,
-    ).replaceAll('{amount}', storeOrderPrice(amount));
+    ).replaceAll('{amount}', moneyNumber(amount));
     return Container(
       key: Key('storeOrderPickupCollect-${order.id}'),
       width: double.infinity,

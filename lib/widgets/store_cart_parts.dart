@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import 'store_prep_time.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
@@ -9,7 +10,7 @@ import '../services/store_weight.dart';
 import '../services/theme_service.dart';
 import 'ui/app_tone.dart';
 
-String _money(double amount) => '${storeOrderPrice(amount)} ₪';
+String _money(double amount) => moneyText(amount);
 
 /// The lines of an order from a store's list: "2× فطيرة جبنة" with its
 /// options and note and the line's price, the customer's note, and the
@@ -225,9 +226,7 @@ class _StoreDiscountSheetState extends State<StoreDiscountSheet> {
                     if (index > 0) const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: _AmountTile(
-                        key: Key(
-                          'storeDiscountOption-${storeOrderPrice(amount)}',
-                        ),
+                        key: Key('storeDiscountOption-${plainNumber(amount)}'),
                         amount: amount,
                         discount: widget.total - amount,
                         selected: manualText.isEmpty && _chosen == amount,
@@ -334,7 +333,7 @@ class _AmountTile extends StatelessWidget {
     final label = AppLocalization.get(
       context,
       'store_discount_off',
-    ).replaceAll('{amount}', storeOrderPrice(discount));
+    ).replaceAll('{amount}', moneyNumber(discount));
     return Semantics(
       button: true,
       selected: selected,
@@ -359,7 +358,7 @@ class _AmountTile extends StatelessWidget {
             child: Column(
               children: [
                 Text(
-                  storeOrderPrice(amount),
+                  moneyText(amount),
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: selected ? scheme.onPrimaryContainer : null,

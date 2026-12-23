@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/store_catalog_service.dart';
-import '../services/store_order_service.dart';
 import '../services/theme_service.dart';
 import 'store_hours_view.dart';
 import 'store_menu_parts.dart';
@@ -14,7 +14,7 @@ import 'ui/latin_digits_formatter.dart';
 // «خصومات وعروض المتاجر» (the owner, 2026-12-17; approved look): the
 // pieces the store's «قائمتي», the store's page and the deals page share.
 
-String _money(double amount) => '${storeOrderPrice(amount)} ₪';
+String _money(double amount) => moneyText(amount);
 
 /// «-25%»: the badge on its own (on a picture, by the offer price).
 String storeDealPercent(int percent) => '-$percent%';
@@ -284,9 +284,7 @@ class _StoreDealSheetState extends State<StoreDealSheet> {
   static const _readyDays = [1, 3, 7, 14, 30];
 
   late final TextEditingController _price = TextEditingController(
-    text: widget.item.deal == null
-        ? ''
-        : storeOrderPrice(widget.item.deal!.price),
+    text: widget.item.deal == null ? '' : plainNumber(widget.item.deal!.price),
   );
   final TextEditingController _days = TextEditingController();
   int? _chosenDays = 7;

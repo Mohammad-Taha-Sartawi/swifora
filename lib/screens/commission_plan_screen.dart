@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../services/commission_plan_service.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/theme_service.dart';
 import '../widgets/commission_plan_picker.dart';
+import '../widgets/pay_now_text.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -81,10 +83,13 @@ class _CommissionPlanScreenState extends State<CommissionPlanScreen> {
           AppLocalization.get(dialogContext, 'commission_plan_dues_title'),
         ),
         content: Text(
-          AppLocalization.get(
-            dialogContext,
-            'commission_plan_dues_body',
-          ).replaceAll('{amount}', planMoney(owed)),
+          [
+            AppLocalization.get(
+              dialogContext,
+              'commission_plan_dues_body',
+            ).replaceAll('{amount}', moneyNumber(owed)),
+            ?payNowText(dialogContext, owed),
+          ].join(' '),
         ),
         actions: [
           TextButton(
@@ -117,7 +122,7 @@ class _CommissionPlanScreenState extends State<CommissionPlanScreen> {
           ? AppLocalization.get(context, 'commission_plan_confirm_subscription')
                 .replaceAll(
                   '{amount}',
-                  planMoney(state.settings.subscriptionAmount),
+                  moneyNumber(state.settings.subscriptionAmount),
                 )
                 .replaceAll('{days}', '${state.settings.cycleDays}')
           : AppLocalization.get(context, 'commission_plan_confirm_per_order');

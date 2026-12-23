@@ -8,6 +8,7 @@ import '../services/list_screen_navigation.dart';
 import '../services/date_format.dart';
 import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/order_chat_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_catalog_service.dart';
@@ -329,7 +330,7 @@ class StorePriceChangedLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final text =
         '${AppLocalization.get(context, 'store_price_changed_from')} '
-        '${storeOrderPrice(previous)} ₪${note.isEmpty ? '' : ' · $note'}';
+        '${moneyText(previous)}${note.isEmpty ? '' : ' · $note'}';
     return Text(
       text,
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -1042,10 +1043,10 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                         if (order.insuranceFee > 0)
                           Text(
                             t('insurance_goods_breakdown')
-                                .replaceFirst('%s', storeOrderPrice(price))
+                                .replaceFirst('%s', moneyNumber(price))
                                 .replaceFirst(
                                   '%s',
-                                  storeOrderPrice(order.insuranceFee),
+                                  moneyNumber(order.insuranceFee),
                                 ),
                             key: const Key('storeOrderInsurance'),
                           ),
@@ -1053,7 +1054,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                           Text(
                             t('store_cart_discount_from_store').replaceAll(
                               '{amount}',
-                              storeOrderPrice(order.discount),
+                              moneyNumber(order.discount),
                             ),
                             key: const Key('storeOrderDiscount'),
                             style: TextStyle(
@@ -1074,7 +1075,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                     ),
               // Prices in gold, large (approved «واضح وكبير», 2026-12-15).
               trailing: Text(
-                '${storeOrderPrice(price + order.insuranceFee)} ₪',
+                moneyText(price + order.insuranceFee),
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: appToneStyle(context, AppTone.warning).foreground,
                 ),
@@ -1101,7 +1102,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                 ),
               ),
               trailing: Text(
-                '${storeOrderPrice(order.debtCharge)} ₪',
+                moneyText(order.debtCharge),
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: appToneStyle(context, AppTone.warning).foreground,
                 ),
@@ -1657,14 +1658,8 @@ class _PinnedPriceChange extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               Text(
                 t('store_price_change_from_to')
-                    .replaceAll(
-                      '{old}',
-                      '${storeOrderPrice(order.goodsPrice ?? 0)} ₪',
-                    )
-                    .replaceAll(
-                      '{new}',
-                      '${storeOrderPrice(change.goodsPrice)} ₪',
-                    ),
+                    .replaceAll('{old}', moneyText(order.goodsPrice ?? 0))
+                    .replaceAll('{new}', moneyText(change.goodsPrice)),
                 key: const Key('storeChatPinnedPriceText'),
                 style: theme.textTheme.bodyLarge?.copyWith(
                   fontWeight: FontWeight.w700,

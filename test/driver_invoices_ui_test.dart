@@ -164,7 +164,7 @@ void main() {
       expect(find.text('INV-000007'), findsNWidgets(2));
       expect(find.text('ملغاة'), findsOneWidget);
       expect(find.textContaining('2 طلب'), findsNWidgets(2));
-      expect(find.text('12 شيكل'), findsNWidgets(2));
+      expect(find.text('12.00 ₪'), findsNWidgets(2));
     });
 
     testWidgets('no invoices yet: says when one is issued', (tester) async {
@@ -263,7 +263,7 @@ void main() {
       expect(find.text('طلب منتج'), findsOneWidget);
       expect(find.text('طلب نقل بضاعة'), findsOneWidget);
       expect(find.textContaining('تم انجاز الطلب'), findsOneWidget);
-      expect(find.text('الصافي: 90 شيكل'), findsOneWidget);
+      expect(find.text('الصافي: 90.00 ₪'), findsOneWidget);
 
       // The customer by ID, never by name.
       expect(find.textContaining('ID الزبون: 80003'), findsOneWidget);
@@ -275,11 +275,11 @@ void main() {
 
       final totals = find.byKey(const Key('invoiceTotalsSection'));
       expect(
-        find.descendant(of: totals, matching: find.text('120 شيكل')),
+        find.descendant(of: totals, matching: find.text('120.00 ₪')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: totals, matching: find.text('108 شيكل')),
+        find.descendant(of: totals, matching: find.text('108.00 ₪')),
         findsOneWidget,
       );
       expect(find.byKey(const Key('invoiceVoidedBanner')), findsNothing);
@@ -478,6 +478,69 @@ void main() {
       );
       expect(button.onPressed, isNotNull);
     });
+  });
+
+  // Paid in part before this invoice: its own line, so the totals add up.
+  testWidgets('earlier part payments show when the server sends them', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> open(Map<String, dynamic> json) async {
+      await tester.pumpWidget(
+        _app(
+          DriverInvoicesScreen(
+            key: UniqueKey(),
+            loadInvoices: () async => [
+              DriverInvoiceSummary.fromJson(_listJson()),
+            ],
+            loadInvoice: (_) async => DriverInvoice.fromJson(json),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('invoiceTile_a1')));
+      await tester.pumpAndSettle();
+    }
+
+    final row = find.byKey(const Key('invoicePartialPaidRow'));
+    // An older server leaves it out.
+    await open(_detailJson());
+    expect(find.byKey(const Key('invoiceTotalsSection')), findsOneWidget);
+    expect(row, findsNothing);
+
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await open({..._detailJson(), 'partialPaid': 5, 'totalDue': 7});
+    expect(
+      find.descendant(of: row, matching: find.text('دفعات سابقة')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('-5.00 ₪')),
+      findsOneWidget,
+    );
+    expect(find.text('7.00 ₪'), findsOneWidget);
+  });
+
+  test('the PDF has the earlier payments line only when it has some', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    Future<Set<String>> labels(Object? partialPaid) async {
+      final asked = <String>{};
+      await buildDriverInvoicePdf(
+        DriverInvoice.fromJson({..._detailJson(), 'partialPaid': ?partialPaid}),
+        text: (key, [fallback]) {
+          asked.add(key);
+          return fallback ?? key;
+        },
+        rtl: true,
+      );
+      return asked;
+    }
+
+    expect(await labels(5), contains('invoice_partial_paid'));
+    expect(await labels(null), isNot(contains('invoice_partial_paid')));
   });
 
   test('the PDF is built in Arabic and English, voided or not', () async {

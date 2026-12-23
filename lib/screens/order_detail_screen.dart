@@ -27,6 +27,7 @@ import '../widgets/ui/governorate_scope_warning.dart';
 import '../widgets/ui/private_car_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/error_text.dart';
+import '../services/money.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final String token;
@@ -90,13 +91,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
         if (data['orderId']?.toString() != widget.orderId) return;
 
         _load();
-        final price = (data['price'] as num?)?.toInt() ?? 0;
+        final price = moneyOf(data['price']);
         AppFeedback.warning(
           context,
           AppLocalization.get(
             context,
             'another_driver_selected_body',
-          ).replaceAll('%d', '$price'),
+          ).replaceAll('%s', moneyNumber(price)),
         );
       }),
     );
@@ -455,7 +456,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                 if (price > 0) ...[
                   const SizedBox(height: 10),
                   Text(
-                    '${AppLocalization.get(context, 'price')}: $price ${AppLocalization.get(context, 'shekel')}',
+                    '${AppLocalization.get(context, 'price')}: ${moneyText(price)}',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: appToneStyle(context, AppTone.success).foreground,
@@ -475,7 +476,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                     ),
                     child: Text(
                       '${AppLocalization.get(context, 'your_price')}: '
-                      '${myOffer['price']} ${AppLocalization.get(context, 'shekel')}'
+                      '${moneyText(moneyOf(myOffer['price']))}'
                       ' · '
                       '${AppLocalization.get(context, 'est_time').replaceAll('%d', '${myOffer['estimatedTime'] ?? 0}')}',
                       style: TextStyle(

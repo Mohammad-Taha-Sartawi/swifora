@@ -364,7 +364,7 @@ void main() {
 
       expect(find.text('شاورما'), findsOneWidget);
       // A choice changes the burger's price: «من 12 ₪».
-      expect(find.text('من 12 ₪'), findsOneWidget);
+      expect(find.text('من 12.00 ₪'), findsOneWidget);
       // The other section waits behind its chip.
       expect(find.text('بيبسي'), findsNothing);
 
@@ -406,7 +406,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: bar, matching: find.text('10 ₪')),
+        find.descendant(of: bar, matching: find.text('10.00 ₪')),
         findsOneWidget,
       );
       // A plain piece shows its count with − and + on the list.
@@ -422,7 +422,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: bar, matching: find.text('20 ₪')),
+        find.descendant(of: bar, matching: find.text('20.00 ₪')),
         findsOneWidget,
       );
     });
@@ -469,24 +469,24 @@ void main() {
 
       expect(find.text('إجباري'), findsOneWidget);
       expect(find.text('اختار لحد 2'), findsOneWidget);
-      expect(find.text('أضف للسلة • 12 ₪'), findsOneWidget);
+      expect(find.text('أضف للسلة • 12.00 ₪'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('storeItemOption-big')));
       await tester.pumpAndSettle();
-      expect(find.text('أضف للسلة • 16 ₪'), findsOneWidget);
+      expect(find.text('أضف للسلة • 16.00 ₪'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('storeItemOption-cheese')));
       await tester.tap(find.byKey(const Key('storeItemOption-fries')));
       await tester.pumpAndSettle();
-      expect(find.text('أضف للسلة • 21 ₪'), findsOneWidget);
+      expect(find.text('أضف للسلة • 21.00 ₪'), findsOneWidget);
       // Two chosen of two: the third waits.
       await tester.tap(find.byKey(const Key('storeItemOption-sauce')));
       await tester.pumpAndSettle();
-      expect(find.text('أضف للسلة • 21 ₪'), findsOneWidget);
+      expect(find.text('أضف للسلة • 21.00 ₪'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('storeItemMore')));
       await tester.pumpAndSettle();
-      expect(find.text('أضف للسلة • 42 ₪'), findsOneWidget);
+      expect(find.text('أضف للسلة • 42.00 ₪'), findsOneWidget);
 
       final note = find.byKey(const Key('storeItemNote'));
       await tester.scrollUntilVisible(
@@ -505,7 +505,7 @@ void main() {
 
       final bar = find.byKey(const Key('shopStoreCartBar'));
       expect(
-        find.descendant(of: bar, matching: find.text('42 ₪')),
+        find.descendant(of: bar, matching: find.text('42.00 ₪')),
         findsOneWidget,
       );
     });
@@ -539,7 +539,7 @@ void main() {
       expect(find.byKey(const Key('storeCartInsurance')), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const Key('storeCartSum'))).data,
-        '35 ₪',
+        '35.00 ₪',
       );
       expect(find.textContaining('سعر التوصيل منفصل'), findsOneWidget);
 
@@ -774,7 +774,7 @@ void main() {
       await _reveal(tester, find.byKey(const Key('storeCartSum')));
       expect(
         tester.widget<Text>(find.byKey(const Key('storeCartSum'))).data,
-        '12 ₪',
+        '12.00 ₪',
       );
       await _reveal(tester, find.byKey(const Key('storeOrderSend')));
       await tester.tap(find.byKey(const Key('storeOrderSend')));
@@ -812,8 +812,8 @@ void main() {
         _app(StoreOrderScreen(token: 't', orderId: 'so2', service: orders)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('المتجر عطاك خصم 5 ₪'), findsOneWidget);
-      expect(find.text('16 ₪'), findsOneWidget);
+      expect(find.text('المتجر عطاك خصم 5.00 ₪'), findsOneWidget);
+      expect(find.text('16.00 ₪'), findsOneWidget);
       await _reveal(tester, find.byKey(const Key('storeCartLines-so2')));
       expect(find.byKey(const Key('storeCartLines-so2')), findsOneWidget);
       // No earlier debt on this order: no debt line.
@@ -846,7 +846,7 @@ void main() {
         find.text('وافقت تدفعه لما طلبت. بتدفعه للسائق مع التوصيل.'),
         findsOneWidget,
       );
-      expect(find.text('3 ₪'), findsOneWidget);
+      expect(find.text('3.00 ₪'), findsOneWidget);
       // The goods card keeps its own figure.
       expect(find.text('3.50 ₪'), findsOneWidget);
     });
@@ -924,7 +924,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('shopStoreCartBar')),
-          matching: find.text('20 ₪'),
+          matching: find.text('20.00 ₪'),
         ),
         findsOneWidget,
       );
@@ -940,7 +940,7 @@ void main() {
       tester,
     ) async {
       final page = await _openStore(tester, store: butcher, menu: meat());
-      expect(find.text('60 ₪ للكيلو'), findsOneWidget);
+      expect(find.text('60.00 ₪ للكيلو'), findsOneWidget);
       // Sold by weight: no quick «+», «اختار» instead; its page asks how much.
       expect(find.byKey(const Key('storeMenuAddOne-m1')), findsNothing);
       expect(find.byKey(const Key('storeMenuChoose-m1')), findsOneWidget);
@@ -952,7 +952,7 @@ void main() {
         tester.widget<Text>(find.byKey(const Key('storeItemQuantity'))).data,
         '0.5 كغ',
       );
-      expect(find.textContaining('30 ₪'), findsWidgets);
+      expect(find.textContaining('30.00 ₪'), findsWidgets);
       await tester.tap(find.byKey(const Key('storeItemWeight-1')));
       await tester.pumpAndSettle();
       await _reveal(tester, find.byKey(const Key('storeItemMore')));
@@ -963,7 +963,7 @@ void main() {
         tester.widget<Text>(find.byKey(const Key('storeItemQuantity'))).data,
         '1.5 كغ',
       );
-      expect(find.textContaining('90 ₪'), findsWidgets);
+      expect(find.textContaining('90.00 ₪'), findsWidgets);
       // The note's example fits a butcher.
       expect(find.textContaining('قطّعها'), findsWidgets);
       await tester.tap(find.byKey(const Key('storeItemAdd')));
@@ -1007,7 +1007,7 @@ void main() {
       // 20 ₪ of 60 a kilo: about 333 grams.
       expect(
         tester.widget<Text>(find.byKey(const Key('storeItemQuantity'))).data,
-        '20 ₪',
+        '20.00 ₪',
       );
       expect(find.textContaining('حوالي 333 غرام'), findsOneWidget);
       expect(
@@ -1024,7 +1024,7 @@ void main() {
         '3',
       );
       await tester.pumpAndSettle();
-      expect(find.text('المبلغ من 5 ₪ فما فوق.'), findsOneWidget);
+      expect(find.text('المبلغ من 5.00 ₪ فما فوق.'), findsOneWidget);
       expect(
         tester
             .widget<ElevatedButton>(find.byKey(const Key('storeItemAdd')))
@@ -1047,14 +1047,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
-        '25 ₪',
+        '25.00 ₪',
       );
       expect(find.byKey(const Key('storeCartAboutWeight-0')), findsOneWidget);
       await tester.tap(find.byKey(const Key('storeCartMore-0')));
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
-        '30 ₪',
+        '30.00 ₪',
       );
       for (var i = 0; i < 6; i++) {
         await tester.tap(find.byKey(const Key('storeCartLess-0')));
@@ -1062,7 +1062,7 @@ void main() {
       }
       expect(
         tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
-        '5 ₪',
+        '5.00 ₪',
       );
       expect(
         tester

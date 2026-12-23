@@ -10,6 +10,7 @@ import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
 import '../services/notification_router.dart';
 import '../services/location_catalog.dart';
+import '../services/money.dart';
 import '../services/order_chat_service.dart';
 import '../services/report_service.dart';
 import '../services/socket_service.dart';
@@ -427,14 +428,14 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   /// collect (and the insurance debt in it, booked on the store).
   Future<void> _pickedUp(StoreOrderItem order) async {
     String t(String key) => AppLocalization.get(context, key);
-    final amount = storeOrderPrice(order.pickupTotal);
+    final amount = moneyNumber(order.pickupTotal);
     final confirmed = await showAppConfirmDialog(
       context,
       title: t('store_pickup_done_title'),
       message: order.debtCharge > 0
           ? t('store_pickup_done_body_debt')
                 .replaceAll('{amount}', amount)
-                .replaceAll('{debt}', storeOrderPrice(order.debtCharge))
+                .replaceAll('{debt}', moneyNumber(order.debtCharge))
           : t('store_pickup_done_body').replaceAll('{amount}', amount),
       confirmLabel: t('store_pickup_done_button'),
     );
@@ -759,7 +760,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
           figure(
             const Key('storeTodaySales'),
             AppLocalization.get(context, 'store_today_sales'),
-            '${storeOrderPrice(counts.todaySales)} ₪',
+            moneyText(counts.todaySales),
             Icons.payments_outlined,
           ),
         ],
@@ -1080,7 +1081,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             if (price != null) ...[
               const SizedBox(height: AppSpacing.sm),
               Text(
-                '${t('store_order_goods_price')}: ${storeOrderPrice(price)} ₪',
+                '${t('store_order_goods_price')}: ${moneyText(price)}',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -1089,7 +1090,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 Text(
                   t(
                     'store_cart_discount_given',
-                  ).replaceAll('{amount}', storeOrderPrice(order.discount)),
+                  ).replaceAll('{amount}', moneyNumber(order.discount)),
                   key: Key('storeOrderDiscount-${order.id}'),
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -1107,9 +1108,9 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   t('insurance_store_note')
                       .replaceFirst(
                         '%s',
-                        storeOrderPrice(price + order.insuranceFee),
+                        moneyNumber(price + order.insuranceFee),
                       )
-                      .replaceFirst('%s', storeOrderPrice(order.insuranceFee)),
+                      .replaceFirst('%s', moneyNumber(order.insuranceFee)),
                   key: Key('storeOrderInsurance-${order.id}'),
                   style: theme.textTheme.bodySmall,
                 ),

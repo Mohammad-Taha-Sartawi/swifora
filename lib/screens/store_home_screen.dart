@@ -18,6 +18,7 @@ import '../services/list_screen_navigation.dart';
 import '../services/live_refresh.dart';
 import '../services/location_catalog.dart';
 import '../services/mobile_session_failure.dart';
+import '../services/money.dart';
 import '../services/new_order_sound.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
@@ -1135,7 +1136,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           Text(
             t('store_month_figures')
                 .replaceAll('{n}', '${counts.monthOrders}')
-                .replaceAll('{amount}', storeOrderPrice(counts.monthSales)),
+                .replaceAll('{amount}', moneyNumber(counts.monthSales)),
             key: const Key('storeMonthFigures'),
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
@@ -1160,11 +1161,11 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     final rating = store.rating.count == 0
         ? AppLocalization.get(context, 'store_rating_none')
         : '${store.rating.average.toStringAsFixed(1)} ★ · ${AppLocalization.get(context, 'store_rating_count').replaceAll('{n}', '${store.rating.count}')}';
-    final billing = store.billing.owed > 0
+    final billing = store.billing.payableNow >= 1
         ? AppLocalization.get(
             context,
             'store_billing_owed_short',
-          ).replaceAll('{amount}', storeMoneyText(store.billing.owed))
+          ).replaceAll('{amount}', moneyNumber(store.billing.owed))
         : storeBillingPlanText(context, store.billing);
 
     // The pages as rows of one list (approved «واضح وكبير», 2026-12-15).

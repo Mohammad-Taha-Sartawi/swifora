@@ -135,7 +135,7 @@ void main() {
     );
     expect(find.text('توصّل'), findsOneWidget);
     expect(find.textContaining('ID الزبون: 70011'), findsOneWidget);
-    expect(find.text('ثمن البضاعة: 50 شيكل'), findsOneWidget);
+    expect(find.text('ثمن البضاعة: 50.00 ₪'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.byKey(const Key('storeInvoiceTotals')),
@@ -176,9 +176,7 @@ void main() {
     expect(ascii.decode(printed.values.single.sublist(0, 5)), '%PDF-');
   });
 
-  testWidgets('"مشاركة نسخة" hands the PDF to the share sheet', (
-    tester,
-  ) async {
+  testWidgets('"مشاركة نسخة" hands the PDF to the share sheet', (tester) async {
     final shared = <String>[];
     await tester.pumpWidget(
       _screen(

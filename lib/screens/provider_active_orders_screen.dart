@@ -31,6 +31,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/money.dart';
 import '../services/order_chat_service.dart';
 import 'driver_route_screen.dart';
 import 'order_chat_screen.dart';
@@ -711,7 +712,9 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                           trailing: o['price'] == null
                                               ? null
                                               : Text(
-                                                  '${o['price']} ${AppLocalization.get(context, 'shekel')}',
+                                                  moneyText(
+                                                    moneyOf(o['price']),
+                                                  ),
                                                   key: Key(
                                                     'orderPrice:${o['_id']}',
                                                   ),

@@ -30,6 +30,7 @@ import '../widgets/ui/star_rating_dialog.dart';
 import '../widgets/ui/reject_delivery_reason_dialog.dart';
 import '../bloc/app/app_bloc.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/money.dart';
 import '../services/order_chat_service.dart';
 import 'order_chat_screen.dart';
 import 'create_order_screen.dart';
@@ -822,12 +823,12 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
         AppLocalization.get(
           context,
           'report_goods_price',
-        ).replaceAll('%s', reportMoney(goods)),
+        ).replaceAll('%s', moneyNumber(goods)),
       if (delivery > 0)
         AppLocalization.get(
           context,
           'report_delivery_price',
-        ).replaceAll('%s', reportMoney(delivery)),
+        ).replaceAll('%s', moneyNumber(delivery)),
     ].where((part) => part.isNotEmpty).join(' · ');
 
     final completed = o['status'] == 'completed';

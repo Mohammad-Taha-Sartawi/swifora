@@ -8,6 +8,7 @@ import '../services/report_service.dart';
 import '../services/insurance_service.dart';
 import '../services/jwt_token.dart';
 import '../services/location_catalog.dart';
+import '../services/money.dart';
 import '../services/store_cart.dart';
 import '../services/store_cart_storage.dart';
 import '../services/store_catalog_service.dart';
@@ -1461,7 +1462,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
                     AppLocalization.get(context, 'store_menu_view_cart'),
                   ),
                 ),
-                Text('${storeOrderPrice(_cart.total)} ₪'),
+                Text(moneyText(_cart.total)),
               ],
             ),
           ),
