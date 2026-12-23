@@ -557,6 +557,9 @@ router.get('/:id', auth, async (req, res) => {
     if (!isCustomer && !isAssignedProvider) {
       delete order.dropoff;
       delete order.pickupPoint;
+      // Nor who else has it, or the customer's debt (as in their list).
+      delete order.targetProviderIds;
+      delete order.debtCharge;
     }
 
     if (
