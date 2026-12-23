@@ -39,8 +39,10 @@ mongodump --config="$WORK/mongo.yaml" --db=stars_delivery --gzip --archive="$WOR
 [[ -s $WORK/database ]] || die "empty database dump"
 mv "$WORK/database" "$OUT/stars_delivery-$STAMP.archive.gz"
 
-# Old copies go before the files are added, to make room.
-find "$OUT" -maxdepth 1 -type f \( -name '*.archive.gz' -o -name 'files-*.tar.gz' \) -mtime +$KEEP_DAYS -delete
+# Old copies go before the files are added, to make room: only the nightly
+# ones (daily-* is the name before 2026-12-23), never a copy made by hand
+# before a deploy.
+find "$OUT" -maxdepth 1 -type f \( -name 'stars_delivery-*.archive.gz' -o -name 'daily-*.archive.gz' -o -name 'files-*.tar.gz' \) -mtime +$KEEP_DAYS -delete
 
 # 2. The files, each folder from the data directory that has it.
 SOURCES=()

@@ -53,7 +53,7 @@ echo dump > "$out"
 
 test('the nightly copy holds the database, the uploads and the documents, for 14 days', { skip }, () => {
   const s = server();
-  for (const [name, days] of [['stars_delivery-old.archive.gz', 16], ['files-old.tar.gz', 16], ['files-new.tar.gz', 10], ['notes.txt', 90]]) {
+  for (const [name, days] of [['stars_delivery-old.archive.gz', 16], ['files-old.tar.gz', 16], ['files-new.tar.gz', 10], ['notes.txt', 90], ['daily-old.archive.gz', 16], ['pre-deploy-old.archive.gz', 90]]) {
     fs.writeFileSync(path.join(s.out, name), 'x');
     const time = new Date(Date.now() - days * DAY);
     fs.utimesSync(path.join(s.out, name), time, time);
@@ -63,7 +63,7 @@ test('the nightly copy holds the database, the uploads and the documents, for 14
   const files = s.files();
   const dump = files.find((name) => /^stars_delivery-\d{8}-\d{6}\.archive\.gz$/.test(name));
   const archive = files.find((name) => /^files-\d{8}-\d{6}\.tar\.gz$/.test(name));
-  assert.deepEqual(files, [archive, 'files-new.tar.gz', 'notes.txt', dump].sort(), 'old copies gone, no work folder left');
+  assert.deepEqual(files, [archive, 'files-new.tar.gz', 'notes.txt', 'pre-deploy-old.archive.gz', dump].sort(), 'old nightly copies gone, hand-made ones kept, no work folder left');
   const listed = spawnSync(BASH, ['-c', 'tar -tzf "$1"', '-', unix(path.join(s.out, archive))], { encoding: 'utf8' });
   assert.match(listed.stdout, /^uploads\/item\.jpg$/m);
   assert.match(listed.stdout, /^provider-documents\/licence\.jpg$/m);
