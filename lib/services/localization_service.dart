@@ -2477,9 +2477,20 @@ class AppLocalization {
     },
     'delivery_without_code_message': {
       'ar':
-          'سنطلب من الزبون تأكيد الاستلام من التطبيق، وإذا ما ردّ خلال 15 دقيقة يكتمل الطلب تلقائياً. يُسجَّل عند الإدارة أن الطلب سُلّم بدون رمز.',
+          'سنطلب من الزبون تأكيد الاستلام من التطبيق، وما بيكتمل الطلب إلا إذا أكّد هو أو الدعم. الأفضل تطلب منه الرمز: موجود عنده بصفحة طلباته وبالإشعار.',
       'en':
-          'The customer is asked to confirm in the app; with no answer in 15 minutes the order completes. The team sees it was delivered without the code.',
+          'The customer is asked to confirm in the app; the order completes only when they or support confirm. Better ask them for the code: it is on their orders page and in the notification.',
+    },
+    'code_paste': {'ar': 'لصق الرمز', 'en': 'Paste code'},
+    'awaiting_confirmation_no_code_note': {
+      'ar':
+          'سلّمت بدون رمز، فالطلب بيكتمل لما يأكّد الزبون من تطبيقه أو يتأكد الدعم منه. ما في إشي مطلوب منك، وبتقدر تكمل شغلك.',
+      'en':
+          'Delivered without the code: the order completes when the customer confirms in their app, or support checks with them. Nothing else is needed from you.',
+    },
+    'awaiting_confirmation_type_code': {
+      'ar': 'أعطاني الزبون الرمز',
+      'en': 'The customer gave me the code',
     },
     'delivery_without_code_send': {
       'ar': 'اطلب التأكيد من الزبون',
@@ -3906,6 +3917,12 @@ class AppLocalization {
           'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال 15 دقيقة يكتمل الطلب تلقائياً.',
       'en':
           'Please approve the delivery or reject it. If you do not answer within 15 minutes, the order is completed automatically.',
+    },
+    'delivery_confirmation_no_code_body': {
+      'ar':
+          'قال السائق إنه سلّمك الطلب بدون رمز الاستلام. إذا وصلك وافق على التسليم، وإذا ما وصلك ارفضه. الطلب ما بيكتمل بدون تأكيدك.',
+      'en':
+          'The driver says they delivered your order without the delivery code. Approve it if you have the order, or reject it if you do not. It does not complete without your answer.',
     },
     'approve_delivery': {
       'ar': 'الموافقة على التسليم',

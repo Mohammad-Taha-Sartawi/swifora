@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import 'dart:async';
+
 import '../services/poll_gate.dart';
 import '../bloc/offer/offer_bloc.dart';
 import 'order_offers_screen.dart';
@@ -1552,7 +1554,9 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                           Text(
                                             AppLocalization.get(
                                               context,
-                                              'delivery_confirmation_requested_body',
+                                              o['customerMustConfirm'] == true
+                                                  ? 'delivery_confirmation_no_code_body'
+                                                  : 'delivery_confirmation_requested_body',
                                             ),
                                             style: TextStyle(
                                               fontSize: 12,

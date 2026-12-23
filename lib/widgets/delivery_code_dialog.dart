@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../services/localization_service.dart';
 import '../services/theme_service.dart';
 import 'ui/app_confirm_dialog.dart';
+import 'ui/copyable_id.dart';
 
 /// How the driver finishes a delivery that has a customer delivery code:
 /// the code the customer gave them, or "the customer has no code".
@@ -18,15 +19,21 @@ class DeliveryCodeAnswer {
 /// The driver hands the order over: once the customer has it, they ask for
 /// the 4-digit delivery code and type it to finish. Without it the
 /// customer is asked to confirm instead. Null when the driver went back.
-Future<DeliveryCodeAnswer?> showDeliveryCodeDialog(BuildContext context) {
+Future<DeliveryCodeAnswer?> showDeliveryCodeDialog(
+  BuildContext context, {
+  bool allowWithoutCode = true,
+}) {
   return showDialog<DeliveryCodeAnswer>(
     context: context,
-    builder: (_) => const _DeliveryCodeDialog(),
+    builder: (_) => _DeliveryCodeDialog(allowWithoutCode: allowWithoutCode),
   );
 }
 
 class _DeliveryCodeDialog extends StatefulWidget {
-  const _DeliveryCodeDialog();
+  const _DeliveryCodeDialog({required this.allowWithoutCode});
+
+  /// Whether «الزبون ما معه الرمز» is offered (not once it was sent).
+  final bool allowWithoutCode;
 
   @override
   State<_DeliveryCodeDialog> createState() => _DeliveryCodeDialogState();
@@ -119,19 +126,27 @@ class _DeliveryCodeDialogState extends State<_DeliveryCodeDialog> {
                   hintText: '0000',
                   counterText: '',
                   labelText: t('delivery_code_title'),
+                  suffixIcon: IconButton(
+                    key: const Key('deliveryCodePaste'),
+                    tooltip: t('code_paste'),
+                    icon: const Icon(Icons.content_paste_rounded, size: 20),
+                    onPressed: () => pasteAccountId(_code, maxLength: 4),
+                  ),
                 ),
                 onSubmitted: (_) => _submit(),
               ),
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                key: const Key('deliveryWithoutCode'),
-                onPressed: _withoutCode,
-                child: Text(t('delivery_without_code_link')),
+            if (widget.allowWithoutCode) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const Key('deliveryWithoutCode'),
+                  onPressed: _withoutCode,
+                  child: Text(t('delivery_without_code_link')),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

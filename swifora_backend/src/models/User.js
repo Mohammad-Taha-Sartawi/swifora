@@ -223,6 +223,10 @@ const userSchema = new mongoose.Schema({
   // finished or skipped it. Kept on the account so a new phone does not show
   // it again; «دليل الاستخدام» in the account menu replays it at any time.
   appTourSeenAt: { type: Date, default: null },
+  // A driver whose app has the box for the customer's delivery code, since
+  // when; and when an older one was told to update (services/codeRequired.js).
+  codeAppAt: { type: Date, default: null },
+  codeUpdateNoticeAt: { type: Date, default: null },
   // Where the driver's last GPS fix is (canonical governorate key) and when.
   currentGovernorate: { type: String, default: '' },
   currentGovernorateAt: { type: Date, default: null },

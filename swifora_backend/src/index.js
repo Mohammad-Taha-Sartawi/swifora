@@ -21,7 +21,8 @@ const helmet = require('helmet');
 const os = require('os');
 const path = require('path');
 const { Server } = require('socket.io');
-const { autoConfirmDeliveriesAndNotify } = require('./services/deliveryCompletion');
+const { alertUnconfirmedDeliveries, autoConfirmDeliveriesAndNotify } = require('./services/deliveryCompletion');
+const { notifyOldDriverApps, startCodeGrace } = require('./services/codeRequired');
 const { loadAppConfig } = require('./config');
 const {
   expireStaleOffers,
@@ -359,6 +360,12 @@ async function ensureMongoIndexes() {
   } catch (error) {
     console.error('Retention dates not set:', error.message);
   }
+  // «رمز الاستلام» is a must: old driver apps have a week from here.
+  try {
+    await startCodeGrace();
+  } catch (error) {
+    console.error('Delivery code grace not started:', error.message);
+  }
   // Drivers from before "last seen" get it now (24 hours to open the app).
   try {
     const drivers = await backfillDriverLastSeen();
@@ -376,6 +383,9 @@ function startOfferCleanup() {
   // Each step on its own: one that fails is logged, the others still run.
   const sweep = createOrderSweep([
     ['auto-confirm deliveries', () => autoConfirmDeliveriesAndNotify({ io })],
+    // Finished without the customer's code and nobody confirmed: the team.
+    ['unconfirmed deliveries', () => alertUnconfirmedDeliveries()],
+    ['old driver apps', () => notifyOldDriverApps({ io })],
     // Before "end unanswered orders": one never sent is not told "no offers".
     ['send late cross-governorate orders', () => dispatchLateCrossGovernorateOrders(io)],
     ['expire stale offers', () => expireStaleOffers()],

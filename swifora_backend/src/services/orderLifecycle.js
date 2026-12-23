@@ -1358,8 +1358,8 @@ async function transitionOrderTransaction({ orderId, providerId, from, to }) {
   });
 }
 
-async function requestDeliveryConfirmation({ orderId, providerId, withoutCode = false }) {
-  const updated = await requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode });
+async function requestDeliveryConfirmation({ orderId, providerId, withoutCode = false, mustConfirm = false }) {
+  const updated = await requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode, mustConfirm });
   await recordActivity({
     type: 'completion_requested',
     by: 'driver',
@@ -1373,7 +1373,7 @@ async function requestDeliveryConfirmation({ orderId, providerId, withoutCode = 
   return updated;
 }
 
-async function requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode = false }) {
+async function requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode = false, mustConfirm = false }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const updated = await Order.findOneAndUpdate(
@@ -1391,6 +1391,8 @@ async function requestDeliveryConfirmationTransaction({ orderId, providerId, wit
           completionRequestedAt: now,
           deliveryRejectedAt: null,
           deliveryRejectionReason: '',
+          customerMustConfirm: mustConfirm,
+          unconfirmedAlertAt: null,
           ...(withoutCode ? { deliveredWithoutCode: true } : {}),
         },
       },
@@ -1417,6 +1419,7 @@ async function completeWithDeliveryCode({ orderId, providerId }) {
           deliveryConfirmedAt: now,
           deliveryCodeConfirmedAt: now,
           deliveredWithoutCode: false,
+          customerMustConfirm: false,
           deliveryRejectedAt: null,
           deliveryRejectionReason: '',
         },
@@ -1488,11 +1491,14 @@ async function confirmDeliveryTransaction({ orderId, customerId }) {
 // Completes every order whose delivery confirmation the customer left
 // unanswered for DELIVERY_AUTO_CONFIRM_MS. A customer who confirms or rejects
 // meanwhile wins: each order changes once, conditionally. The driver is freed
-// as on a confirmation. Returns the completed orders.
+// as on a confirmation. One finished without its delivery code waits for the
+// customer or the team instead (services/codeRequired.js). Returns the
+// completed orders.
 async function autoConfirmDeliveries({ now = new Date() } = {}) {
   const filter = {
     status: 'fulfilling',
     completionRequestedAt: { $lte: new Date(now.getTime() - DELIVERY_AUTO_CONFIRM_MS) },
+    customerMustConfirm: { $ne: true },
   };
   const candidates = await Order.find(filter).select('_id').lean();
   const completed = [];
@@ -1593,6 +1599,7 @@ async function rejectDeliveryTransaction({ orderId, customerId, reason = '' }) {
       {
         $set: {
           completionRequestedAt: null,
+          customerMustConfirm: false,
           deliveryRejectedAt: now,
           deliveryRejectionReason: String(reason || '').slice(0, 500),
         },
