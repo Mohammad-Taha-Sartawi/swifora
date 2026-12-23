@@ -242,8 +242,11 @@ async function excludedOrderIds(providerId) {
 }
 
 function maskedOrder(order) {
+  // Not for drivers who did not take it: who else it was sent to, and the
+  // customer's debt collected with it.
+  const { targetProviderIds, debtCharge, ...shown } = order;
   return {
-    ...order,
+    ...shown,
     phone: order.phone ? order.phone.slice(0, -3) + '***' : '',
   };
 }
@@ -528,8 +531,7 @@ router.get('/offered-orders', async (req, res) => {
     offers.forEach(o => { offerMap[o.orderId.toString()] = { id: o._id, price: o.price, estimatedTime: o.estimatedTime || 0 }; });
 
     const masked = orders.map(o => ({
-      ...o,
-      phone: o.phone ? o.phone.slice(0, -3) + '***' : '',
+      ...maskedOrder(o),
       // The driver may change its price while it waits (PUT /api/offers/:id/price).
       offerId: offerMap[o._id.toString()]?.id || null,
       offeredPrice: offerMap[o._id.toString()]?.price || 0,
@@ -550,7 +552,7 @@ router.post('/orders/:orderId/reject', async (req, res) => {
     const order = await Order.findOne({
       _id: req.params.orderId,
       status: { $in: ['pending', 'offered'] },
-    }).select('_id customerId area governorate governorateLevel crossGovernorate targetProviderIds crossGovernorateDispatchedAt').lean();
+    }).select(lifecycle.RESPONDER_FIELDS).lean();
 
     if (!order) {
       return res.status(409).json({ error: 'Order is no longer available' });

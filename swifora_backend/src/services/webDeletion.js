@@ -24,6 +24,8 @@ const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const { deletionReasonFrom } = require('./deletionReasons');
 const { getPasswordRecoveryMailer } = require('./passwordRecoveryMailer');
 const { linkBaseUrl } = require('./emailVerification');
+const { customerDebt } = require('./insurance');
+const { isWorthAsking } = require('./wholeShekels');
 const { logServerError } = require('./errorLog');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
 
@@ -110,10 +112,13 @@ async function liveLink(token, now = new Date()) {
 
 /**
  * Uses [token] once and sends the deletion request of its account. Returns
- * 'sent', 'already' (a request is waiting already) or 'invalid'.
+ * 'sent', 'already' (a request is waiting already), 'debt' (the customer
+ * owes an insurance debt; the link still works once it is paid) or 'invalid'.
  */
 async function confirmDeletion(token, reasonText, now = new Date()) {
   if (typeof token !== 'string' || token.length < 20 || token.length > 100) return 'invalid';
+  const waiting = await liveLink(token, now);
+  if (waiting && isWorthAsking(await customerDebt(waiting.userId))) return 'debt';
   const link = await WebDeletionLink.findOneAndUpdate(
     { tokenHash: hashToken(token), usedAt: null, expiresAt: { $gt: now } },
     { $set: { usedAt: now } },
@@ -245,6 +250,9 @@ const RESULT_PAGES = Object.freeze({
   already: page('طلبك قيد المراجعة', `
   <h1>طلب حذف حسابك قيد المراجعة</h1>
   <p>وصل طلب حذف لحسابك من قبل، ويراجعه فريق سويفورا الآن.</p>`),
+  debt: page('على حسابك دين', `
+  <h1 class="bad">لا يمكن حذف حسابك الآن</h1>
+  <p>على حسابك دين تأمين. ادفعه مع طلبك القادم من التطبيق أو تواصل مع الدعم، ثم اطلب الحذف. المبلغ في التطبيق: «حسابي» ثم «محفظة التأمين».</p>`),
   invalid: page('الرابط غير صالح', `
   <h1 class="bad">الرابط غير صالح أو انتهت مدته</h1>
   <p>يعمل الرابط مرة واحدة فقط ولمدة 24 ساعة. اطلب رابطاً جديداً من <a href="/delete-account">صفحة طلب حذف الحساب</a>.</p>`),
@@ -307,7 +315,7 @@ function webDeletionRouter() {
   router.post('/confirm', confirmLimiter, async (req, res) => {
     try {
       const status = await confirmDeletion(req.body?.token, req.body?.reason);
-      return sendPage(res, status === 'invalid' ? 400 : 200, RESULT_PAGES[status]);
+      return sendPage(res, { invalid: 400, debt: 409 }[status] || 200, RESULT_PAGES[status]);
     } catch (error) {
       logServerError(error, { source: 'web-deletion' });
       return res.status(500).type('text/plain; charset=utf-8').send('حدث خطأ. حاول بعد قليل.');

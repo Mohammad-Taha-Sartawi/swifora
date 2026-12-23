@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# The nightly copy on the server itself (/etc/cron.d/swifora-mongo-backup),
+# each run in two files kept 14 days, readable by root only:
+#   stars_delivery-<time>.archive.gz  the database (mongodump),
+#   files-<time>.tar.gz               the uploaded pictures (uploads) and
+#                                     the drivers' documents (provider-documents).
+# On the server's own disk: it does not survive losing the server
+# (deployment/backup does, once it points somewhere else).
+set -Eeuo pipefail
+umask 077   # every file below is mode 0600
+
+ETC_DIRS=${SWIFORA_ETC_DIRS:-"/etc/swifora /etc/stars-delivery"}
+DATA_DIRS=${SWIFORA_DATA_DIRS:-"/var/lib/swifora /var/lib/stars-delivery"}
+OUT=${SWIFORA_MONGO_BACKUP_DIR:-/var/backups/swifora-mongo}
+KEEP_DAYS=14
+FREE_KB=${SWIFORA_BACKUP_FREE_KB:-2097152}   # always left free on the disk (2 GB)
+
+die() { echo "swifora-mongo-backup: ERROR: $*" >&2; exit 1; }
+
+SECRETS=
+for dir in $ETC_DIRS; do
+  [[ -f $dir/mongodb-local.env ]] && { SECRETS=$dir/mongodb-local.env; break; }
+done
+[[ -n $SECRETS ]] || die "no mongodb-local.env in: $ETC_DIRS"
+. "$SECRETS"
+[[ -n ${MONGO_ROOT_USER:-} && -n ${MONGO_ROOT_PASSWORD:-} ]] || die "MONGO_ROOT_USER/MONGO_ROOT_PASSWORD missing in $SECRETS"
+
+mkdir -p "$OUT"
+chmod 700 "$OUT"
+STAMP=$(date -u +%Y%m%d-%H%M%S)
+WORK=$(mktemp -d "$OUT/.work-XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+
+# 1. The database. The address goes in a file, so the password never shows
+#    in the list of processes.
+printf 'uri: "mongodb://%s:%s@127.0.0.1:27017/?replicaSet=rs0&authSource=admin"\n' \
+  "$MONGO_ROOT_USER" "$MONGO_ROOT_PASSWORD" > "$WORK/mongo.yaml"
+mongodump --config="$WORK/mongo.yaml" --db=stars_delivery --gzip --archive="$WORK/database" --quiet
+[[ -s $WORK/database ]] || die "empty database dump"
+mv "$WORK/database" "$OUT/stars_delivery-$STAMP.archive.gz"
+
+# Old copies go before the files are added, to make room.
+find "$OUT" -maxdepth 1 -type f \( -name '*.archive.gz' -o -name 'files-*.tar.gz' \) -mtime +$KEEP_DAYS -delete
+
+# 2. The files, each folder from the data directory that has it.
+SOURCES=()
+SIZE_KB=0
+for name in uploads provider-documents; do
+  found=
+  for dir in $DATA_DIRS; do
+    [[ -d $dir/$name ]] && { found=$dir; break; }
+  done
+  [[ -n $found ]] || die "no $name folder in: $DATA_DIRS (the database was copied)"
+  SOURCES+=(-C "$found" "$name")
+  SIZE_KB=$((SIZE_KB + $(du -sk "$found/$name" | cut -f1)))
+done
+FREE=$(df -Pk "$OUT" | awk 'NR==2 {print $4}')
+((FREE > SIZE_KB + FREE_KB)) || die "not enough free disk space for the files (the database was copied)"
+# 1 = a file changed while it was read: the copy is still kept.
+tar -czf "$WORK/files" "${SOURCES[@]}" || [[ $? -eq 1 ]] || die "copying the files failed (the database was copied)"
+mv "$WORK/files" "$OUT/files-$STAMP.tar.gz"
+echo "swifora-mongo-backup: done $STAMP"

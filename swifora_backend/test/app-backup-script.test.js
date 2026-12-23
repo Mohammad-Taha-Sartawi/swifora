@@ -214,8 +214,6 @@ test('the database setup works under either configuration folder', () => {
   const install = fs.readFileSync(path.join(root, 'mongodb', 'install-mongodb.sh'), 'utf8');
   assert.match(install, /for dir in \/etc\/swifora \/etc\/stars-delivery; do/);
   assert.doesNotMatch(install, /^SECRETS=\/etc\/stars-delivery/m, 'no fixed earlier path');
-  // The database-only copy is replaced by deployment/backup.
-  assert.equal(fs.existsSync(path.join(root, 'mongodb', 'swifora-mongo-backup')), false);
   // The backend starts after the local database.
   const unit = fs.readFileSync(path.join(root, 'systemd', 'swifora.service'), 'utf8');
   assert.match(unit, /^After=network-online\.target mongod\.service\r?$/m);

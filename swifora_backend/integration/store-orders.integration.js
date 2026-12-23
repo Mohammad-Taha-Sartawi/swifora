@@ -1210,7 +1210,9 @@ test('leaving a store order at the door: a warning first, then the account is fr
   assert.equal(account_.storeRefusals.length, 2);
   assert.equal(account_.status, 'blocked');
   assert.match(account_.freezeReason, /رفض استلام طلبيات المتاجر/);
-  assert.equal((await asUser(buyerToken).post('/api/orders', {})).status, 401, 'the old session is ended');
+  const old = await asUser(buyerToken).post('/api/orders', {});
+  assert.equal(old.status, 403, 'the old session is ended');
+  assert.equal(old.body.code, 'ACCOUNT_INACTIVE', 'and the app says why');
   assert.ok(await Notification.exists({ userId: buyer._id, type: 'account_status', title: 'تم تجميد حسابك' }));
   const report = await Report.findOne({ reportedUserId: buyer._id, category: 'رفض استلام طلبيات المتاجر' }).lean();
   assert.ok(report, 'reported to the team');

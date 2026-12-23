@@ -6,7 +6,8 @@ rejectInvalidObjectIdParams(router, ['id', 'actionId']);
 const User = require('../models/User');
 const Order = require('../models/Order');
 const CommissionPayment = require('../models/CommissionPayment');
-const { splitCommission, isCommissionDue, insuranceCreditAfterPayment } = require('../services/commissionLedger');
+const { splitCommission, isCommissionDue, insuranceCreditAfterPayment, adjustmentAfterPayment } = require('../services/commissionLedger');
+const { payableOf } = require('../services/wholeShekels');
 const crypto = require('crypto');
 const CommissionAction = require('../models/CommissionAction');
 const mongoose = require('mongoose');
@@ -21,7 +22,7 @@ const {
   latestUndoableBatch,
   CommissionUndoError,
 } = require('../services/commissionActions');
-const { chargeSubscription, settleBilling } = require('../services/commissionBilling');
+const { billingStage, chargeSubscription, settleBilling } = require('../services/commissionBilling');
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
@@ -49,11 +50,28 @@ router.get('/', async (req, res) => {
       { $group: { _id: '$driverId', action: { $first: '$$ROOT' } } },
     ])).map((row) => [row._id.toString(), actionSummary(row.action)]));
 
+    // Every driver's orders in one query, only what the sums need.
+    const ordersOf = new Map((await Order.aggregate([
+      { $match: { providerId: { $in: providers.map((driver) => driver._id) }, status: { $in: ['accepted', 'fulfilling', 'completed'] } } },
+      {
+        $group: {
+          _id: '$providerId',
+          orders: {
+            $push: {
+              platformCommission: '$platformCommission',
+              providerEarning: '$providerEarning',
+              acceptedAt: '$acceptedAt',
+              commissionBookedAt: '$commissionBookedAt',
+              completedAt: '$completedAt',
+              createdAt: '$createdAt',
+            },
+          },
+        },
+      },
+    ]).allowDiskUse(true)).map((row) => [String(row._id), row.orders]));
+
     for (const driver of providers) {
-      const orders = await Order.find({
-        providerId: driver._id,
-        status: { $in: ['accepted', 'fulfilling', 'completed'] },
-      }).lean();
+      const orders = ordersOf.get(String(driver._id)) || [];
       const { unpaid, paid } = splitCommission(orders, driver);
       const totalEarnings = orders.reduce((s, o) => s + (o.providerEarning || 0), 0);
       const paidAt = driver.commissionPaidAt ? new Date(driver.commissionPaidAt) : null;
@@ -66,6 +84,10 @@ router.get('/', async (req, res) => {
       } else if (paid > 0 || paidAt) {
         paymentStatus = 'paid';
       }
+
+      // Where the collection stands, as on the stores' rows: '' (nothing to
+      // say), 'grace' (must pay before graceEndsAt) or 'frozen'.
+      const stage = billingStage(driver);
 
       if (unpaid > 0) {
         totalUnpaid += unpaid;
@@ -86,9 +108,13 @@ router.get('/', async (req, res) => {
         phones: (driver.phoneNumbers || []).map((entry) => entry && entry.number).filter(Boolean),
         email: driver.email || '',
         commission: unpaid,
+        // What a payment takes now: whole shekels (services/wholeShekels.js).
+        payable: payableOf(unpaid),
         paidCommission: paid,
         earnings: totalEarnings,
-        paymentStatus
+        paymentStatus,
+        billingStage: stage === 'grace' || stage === 'frozen' ? stage : '',
+        graceEndsAt: driver.commissionBilling?.graceEndsAt || null,
       });
     }
 
@@ -290,6 +316,9 @@ router.put('/reset/:id', async (req, res) => {
   }
 });
 
+// The driver paid what is due, without a code: its whole shekels (the
+// agorot stay owed: services/wholeShekels.js), or all of it to the agora
+// when { amount } says so (or when it is under one shekel).
 router.put('/pay/:id', async (req, res) => {
   try {
     const driver = await User.findById(req.params.id);
@@ -302,8 +331,21 @@ router.put('/pay/:id', async (req, res) => {
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     }).lean();
     const { unpaid } = splitCommission(orders, driver);
+    const asked = req.body?.amount;
+    const paidAmount = asked === undefined || asked === null || asked === ''
+      ? (payableOf(unpaid) || unpaid)
+      : Math.round(Number(asked) * 100) / 100;
+    if (paidAmount !== unpaid && paidAmount !== payableOf(unpaid)) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMISSION_CHANGED',
+        message: `المستحق على السائق ${unpaid.toFixed(2)} ₪. حدّث الصفحة وتأكد من المبلغ.`,
+      });
+    }
     // Paid in full; what customers' debts still owe him stays his.
     const insuranceDue = insuranceCreditAfterPayment(orders, driver);
+    const commissionAdjustment = adjustmentAfterPayment(orders, driver, { amount: paidAmount, cutoff: now, insuranceDue });
+    const remaining = Math.round((unpaid - paidAmount) * 100) / 100;
     const previous = snapshot(driver);
 
     // Mark paid and record the payment together, and only if the driver's
@@ -319,7 +361,7 @@ router.put('/pay/:id', async (req, res) => {
               commissionPaid: true,
               commissionPaidAt: now,
               commissionResetAt: null,
-              commissionAdjustment: 0,
+              commissionAdjustment,
               insuranceDue,
             },
           },
@@ -329,7 +371,7 @@ router.put('/pay/:id', async (req, res) => {
         if (unpaid <= 0) return null;
         const [created] = await CommissionPayment.create([{
           driverId: driver._id,
-          amount: unpaid,
+          amount: paidAmount,
           method: 'manual_admin',
           note: 'تم تأكيد الدفع من لوحة التحكم',
           paidAt: now,
@@ -347,7 +389,7 @@ router.put('/pay/:id', async (req, res) => {
     driver.commissionPaid = true;
     driver.commissionPaidAt = now;
     driver.commissionResetAt = null;
-    driver.commissionAdjustment = 0;
+    driver.commissionAdjustment = commissionAdjustment;
     driver.insuranceDue = insuranceDue;
     // Paid up to now: new collection cycle, freeze lifted, codes cancelled.
     await settleBilling(driver._id, now, { adminId: adminIdOf(req) });
@@ -358,13 +400,13 @@ router.put('/pay/:id', async (req, res) => {
         driverId: driver._id,
         type: 'payment',
         at: now,
-        amount: unpaid,
+        amount: paidAmount,
         previous,
         after: {
           commissionPaid: true,
           commissionPaidAt: now,
           commissionResetAt: null,
-          commissionAdjustment: 0,
+          commissionAdjustment,
           insuranceDue,
         },
         paymentId: payment._id,
@@ -378,8 +420,8 @@ router.put('/pay/:id', async (req, res) => {
         driverId: driver._id,
         previous,
         periodTo: now,
-        paidAmount: unpaid,
-        remaining: 0,
+        paidAmount,
+        remaining,
         method: 'manual_admin',
         paymentId: payment._id,
         actionId: action?._id,
@@ -394,7 +436,7 @@ router.put('/pay/:id', async (req, res) => {
         by: 'admin',
         adminId: adminIdOf(req),
         providerId: driver._id,
-        amount: unpaid,
+        amount: paidAmount,
         reason: 'manual_admin',
         refId: payment._id,
         meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null },
@@ -405,10 +447,13 @@ router.put('/pay/:id', async (req, res) => {
 
     res.json({
       success: true,
-      amount: unpaid,
+      amount: paidAmount,
+      remaining,
       action: actionSummary(action),
       invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
-      message: `تم تحديث حالة السائق (${driver.fullName}) إلى مدفوع`,
+      message: `تم تحديث حالة السائق (${driver.fullName}) إلى مدفوع${remaining > 0
+        ? `: انسجّل ${paidAmount.toFixed(2)} ₪، وبقي عليه ${remaining.toFixed(2)} ₪ للمرة الجاية`
+        : ''}`,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

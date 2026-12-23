@@ -25,6 +25,8 @@
 //   then frozen until it is paid; the months go on meanwhile, until the
 //   store pays or the team settles with it. A payment never moves the
 //   months. With nothing owed the store may change plan at once.
+// - A payment takes whole shekels; the agorot stay owed for next time, and
+//   less than one shekel is never chased (services/wholeShekels.js).
 const mongoose = require('mongoose');
 const crypto = require('crypto');
 const Store = require('../models/Store');
@@ -38,9 +40,10 @@ const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
 const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
 const { companyView, getCompanyDetails } = require('./companyDetails');
-const { voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
+const { bookStoreInsurance, voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
 const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
 const { isFreeAt, paidPart } = require('./freeMonth');
+const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -179,6 +182,13 @@ function unfreezeFields(store) {
   };
 }
 
+/** Whether the time to pay has passed: notified, frozen, or a cycle that just ended. */
+function isPastDue(store, now = new Date()) {
+  const billing = billingOf(store);
+  return Boolean(billing.graceEndsAt || billing.frozenAt)
+    || (billing.enabled === true && Boolean(billing.cycleEndsAt) && new Date(billing.cycleEndsAt) <= now);
+}
+
 /** A store on the subscription, whose months are running. */
 function onSubscription(store) {
   const billing = billingOf(store);
@@ -305,7 +315,7 @@ async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {})
         from = addDays(from, days);
       }
       const [lastFrom, lastTo] = months[months.length - 1];
-      const notice = owed > 0 && !billing.graceEndsAt && !billing.frozenAt;
+      const notice = isWorthAsking(owed) && !billing.graceEndsAt && !billing.frozenAt;
       const graceEndsAt = addDays(now, GRACE_DAYS);
       const moved = await Store.updateOne(
         { _id: store._id, 'billing.cycleEndsAt': billing.cycleEndsAt },
@@ -386,7 +396,7 @@ function frozenNotice(amount) {
  * agreed to, under the store's plan at that moment. Once per order;
  * nothing for other plans.
  */
-async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
+async function bookStoreCommission(storeOrder, { now = new Date(), strict = false } = {}) {
   try {
     const store = await Store.findById(storeOrder.storeId).lean();
     // Agreed in the store's free month: nothing (services/freeMonth.js).
@@ -412,7 +422,26 @@ async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
   } catch (error) {
     if (error?.code === 11000) return null;
     console.error('Store commission booking failed:', error.message);
+    if (strict) throw error;
     return null;
+  }
+}
+
+/**
+ * The money of an order the customer just agreed to: the commission and the
+ * insurance on it, each once. The order is marked [moneyPending] when it is
+ * agreed; if this does not get to the end, services/storeMoneyRepair.js
+ * does it again. Never throws; true once it is all booked.
+ */
+async function bookAgreedOrder(storeOrder, { now = new Date() } = {}) {
+  try {
+    await bookStoreCommission(storeOrder, { now, strict: true });
+    await bookStoreInsurance(storeOrder, { now, strict: true });
+    await StoreOrder.updateOne({ _id: storeOrder._id }, { $unset: { moneyPending: 1 } });
+    return true;
+  } catch (error) {
+    console.error('Store order money left for the sweep:', error.message);
+    return false;
   }
 }
 
@@ -579,7 +608,9 @@ function entryView(row) {
 /**
  * Sets a store's plan and collection. [input]: plan, subscriptionAmount,
  * commissionType, commissionValue, enabled, cycleDays. Turning collection
- * on starts a fresh cycle; off lifts any freeze.
+ * on starts a fresh cycle; off lifts any freeze. A move to the subscription
+ * starts a fresh month too, so no month before today is ever charged, and a
+ * store that is late (notified or frozen) pays first (the owner, 2026-12-23).
  */
 async function configureStoreBilling(storeId, input, { now = new Date() } = {}) {
   const store = await Store.findById(storeId).lean();
@@ -587,6 +618,20 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
   const plan = PLANS.includes(input.plan) ? input.plan : null;
   if (!plan) throw new StoreBillingError('INVALID_PLAN', 400, 'اختر نوع الاشتراك: بلا، اشتراك ثابت، أو عمولة.');
   const set = { 'billing.plan': plan };
+  const moved = plan !== (store.billing?.plan || 'none');
+  const toSubscription = moved && plan === 'subscription';
+  if (moved) set['billing.pendingPlan'] = null;
+  if (toSubscription && isPastDue(store, now)) {
+    const owed = await balanceOf(store._id);
+    if (isWorthAsking(owed)) {
+      throw new StoreBillingError(
+        'COMMISSION_DUE',
+        409,
+        `على المتجر ${owed.toFixed(2)} ₪ متأخرة للمنصة. لازم يدفعها أول، وبعدها بتنقله على الاشتراك الشهري بشهر جديد.`,
+        { amount: owed },
+      );
+    }
+  }
   if (plan === 'subscription') {
     const amount = amountOf(input.subscriptionAmount);
     if (amount === null) throw new StoreBillingError('INVALID_AMOUNT', 400, 'اكتب مبلغ الاشتراك بالشيكل (أكبر من 0).');
@@ -604,8 +649,13 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
     set['billing.commissionType'] = type;
     set['billing.commissionValue'] = value;
     // The general amount: it follows Settings; anything else is its own.
+    // Saved again as it was, a store that follows it still does, also on
+    // the amount before a change, until its next month.
     const { perOrder } = await getPlanSettings();
-    set['billing.ownRate'] = !(type === 'fixed' && perOrder.type !== 'percent' && value === round2(perOrder.value));
+    const same = !moved && store.billing?.ownRate === false
+      && type === store.billing.commissionType && value === round2(store.billing.commissionValue);
+    set['billing.ownRate'] = !same
+      && !(type === 'fixed' && perOrder.type !== 'percent' && value === round2(perOrder.value));
   }
 
   const enabled = input.enabled === true || input.enabled === 'true';
@@ -616,8 +666,9 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
   set['billing.cycleDays'] = days;
   const wasEnabled = store.billing?.enabled === true;
   set['billing.enabled'] = enabled;
-  if (enabled && !wasEnabled) {
-    Object.assign(set, freshCycleFields({ billing: { cycleDays: days } }, now));
+  const newCycle = enabled && (!wasEnabled || toSubscription);
+  if (newCycle) {
+    Object.assign(set, freshCycleFields({ billing: { cycleDays: days } }, now), unfreezeFields(store));
   } else if (enabled && store.billing?.cycleStartedAt) {
     // A new length keeps the cycle's start.
     set['billing.cycleEndsAt'] = addDays(store.billing.cycleStartedAt, days);
@@ -631,6 +682,7 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
     }, unfreezeFields(store));
   }
   await Store.updateOne({ _id: store._id }, { $set: set });
+  if (newCycle) await takeGeneralRate({ _id: store._id });
   await chargeStoreSubscription(store._id, { now });
   return Store.findById(store._id).lean();
 }
@@ -680,14 +732,26 @@ async function sortStoresBeforeRateChange(previous) {
  * owner, 2026-12-18). A store with no month running takes it now.
  */
 async function applyGeneralRateAtMonthEnd(settings, now = new Date()) {
-  if (settings.perOrder.type === 'percent') return 0;
-  const value = round2(settings.perOrder.value);
+  return takeGeneralRate({
+    $or: [{ 'billing.cycleEndsAt': null }, { 'billing.cycleEndsAt': { $lte: now } }],
+  }, settings);
+}
+
+/**
+ * The stores of [filter] whose new month starts now, on the general
+ * per-order amount if they follow it: also when a payment starts the month
+ * early (the owner, 2026-12-23).
+ */
+async function takeGeneralRate(filter, settings = null) {
+  const { perOrder } = settings || await getPlanSettings();
+  if (perOrder.type === 'percent') return 0;
+  const value = round2(perOrder.value);
   const moved = await Store.updateMany(
     {
       'billing.plan': 'commission',
       'billing.ownRate': false,
       $and: [
-        { $or: [{ 'billing.cycleEndsAt': null }, { 'billing.cycleEndsAt': { $lte: now } }] },
+        filter,
         { $or: [{ 'billing.commissionType': { $ne: 'fixed' } }, { 'billing.commissionValue': { $ne: value } }] },
       ],
     },
@@ -734,7 +798,7 @@ async function storePlanState(store, now = new Date()) {
     cycleStartedAt: billing.cycleStartedAt || null,
     cycleEndsAt: billing.cycleEndsAt || null,
     owed,
-    canChange: !(owed > 0),
+    canChange: !isWorthAsking(owed),
     settings,
     now,
   };
@@ -752,7 +816,7 @@ async function changeStorePlan(storeId, plan, { now = new Date() } = {}) {
   const store = await Store.findById(storeId).lean();
   if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
   const owed = await balanceOf(store._id);
-  if (owed > 0) {
+  if (isWorthAsking(owed)) {
     throw new StoreBillingError(
       'COMMISSION_DUE',
       409,
@@ -982,6 +1046,9 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
   const company = await getCompanyDetails();
   const periodFrom = await invoicePeriodStart(store, lines);
   const activity = await invoiceActivity(store, periodFrom, now, lines);
+  // What an earlier payment left owed (the agorot) or already took off
+  // these lines (a part payment), so the lines add up to what is due.
+  const before = round2(totalDue - lines.reduce((sum, row) => sum + (Number(row.amount) || 0), 0));
   // Which lines' orders are «استلام من المحل»: their insurance was paid by
   // the customer, not a driver (entryDescription).
   const lineOrderIds = lines.map((row) => row.storeOrderId).filter(Boolean);
@@ -1009,15 +1076,26 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
     goodsTotal: activity.goodsTotal,
     method,
     paymentId: payment._id,
-    lines: lines.map((row) => ({
-      kind: row.kind,
-      at: row.at,
-      amount: round2(row.amount),
-      description: entryDescription(row, { pickup: pickupIds.has(String(row.storeOrderId)) }),
-      storeOrderId: row.storeOrderId || null,
-      goodsPrice: row.goodsPrice ?? null,
-      vat: round2(row.vat),
-    })),
+    lines: [
+      ...(before === 0 ? [] : [{
+        kind: before > 0 ? 'adjustment' : 'payment',
+        at: periodFrom || now,
+        amount: before,
+        description: before > 0 ? 'باقي من الدفعة السابقة' : 'دفعات سابقة',
+        storeOrderId: null,
+        goodsPrice: null,
+        vat: 0,
+      }]),
+      ...lines.map((row) => ({
+        kind: row.kind,
+        at: row.at,
+        amount: round2(row.amount),
+        description: entryDescription(row, { pickup: pickupIds.has(String(row.storeOrderId)) }),
+        storeOrderId: row.storeOrderId || null,
+        goodsPrice: row.goodsPrice ?? null,
+        vat: round2(row.vat),
+      })),
+    ],
     plan: storeAppPlan(store) || '',
     vatPercent: round2(lines.find((row) => Number(row.vatPercent) > 0)?.vatPercent || 0),
     vatTotal: round2(lines.reduce((sum, row) => sum + (Number(row.vat) || 0), 0)),
@@ -1040,33 +1118,39 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
   return invoice;
 }
 
-/**
- * A payment of [amount] (all that is owed when [amount] is null), recorded
- * in the dashboard or confirmed with a code. Returns
- * { amount, remaining, invoice, unfrozen, partial }.
- */
 const PAYMENT_IN_FLIGHT_MS = 30 * 1000;
 
+/**
+ * A payment of [amount] (when it is null, all that is owed in whole
+ * shekels: services/wholeShekels.js), recorded in the dashboard or
+ * confirmed with a code. Returns { amount, remaining, invoice, unfrozen,
+ * partial }.
+ */
 async function recordStorePayment(input) {
   const now = input.now || new Date();
   if (!mongoose.isValidObjectId(input.storeId)) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  return withPaymentSlot(input.storeId, now, () => recordStorePaymentClaimed({ ...input, now }));
+}
+
+/** Runs [work] as the store's only payment now, or throws PAYMENT_IN_PROGRESS. */
+async function withPaymentSlot(storeId, now, work) {
   // One payment at a time per store: what is owed is read after this, so
   // a second click waits for nothing and counts nothing twice.
   const claimed = await Store.updateOne(
     {
-      _id: input.storeId,
+      _id: storeId,
       $or: [{ 'billing.paymentInFlightUntil': null }, { 'billing.paymentInFlightUntil': { $lte: now } }],
     },
     { $set: { 'billing.paymentInFlightUntil': new Date(now.getTime() + PAYMENT_IN_FLIGHT_MS) } },
   );
   if (claimed.matchedCount === 0) {
-    if (!(await Store.exists({ _id: input.storeId }))) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+    if (!(await Store.exists({ _id: storeId }))) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
     throw new StoreBillingError('PAYMENT_IN_PROGRESS', 409, 'في دفعة لهذا المتجر عم تنسجّل هلأ. حدّث الصفحة وتأكد قبل ما تعيد.');
   }
   try {
-    return await recordStorePaymentClaimed({ ...input, now });
+    return await work();
   } finally {
-    await Store.updateOne({ _id: input.storeId }, { $set: { 'billing.paymentInFlightUntil': null } });
+    await Store.updateOne({ _id: storeId }, { $set: { 'billing.paymentInFlightUntil': null } });
   }
 }
 
@@ -1075,11 +1159,12 @@ async function recordStorePaymentClaimed({ io = null, storeId, amount = null, me
   if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
   const owed = await balanceOf(store._id);
   if (!(owed > 0)) throw new StoreBillingError('NOTHING_DUE', 409, 'لا توجد مستحقات على هذا المتجر.');
-  const paid = amount === null ? owed : amountOf(amount);
+  const paid = amount === null ? (payableOf(owed) || owed) : amountOf(amount);
   if (paid === null || cents(paid) > cents(owed)) {
     throw new StoreBillingError('INVALID_AMOUNT', 400, `المبلغ أكبر من 0 وحتى المستحق (${owed} ₪).`);
   }
-  const partial = cents(paid) < cents(owed);
+  // Under one shekel left is as good as all of it.
+  const partial = !settlesDue(owed, paid);
   const stage = billingStage(store);
   if (partial && ['grace', 'frozen'].includes(stage)) {
     const days = Number(graceDays);
@@ -1107,6 +1192,8 @@ async function recordStorePaymentClaimed({ io = null, storeId, amount = null, me
     set = { 'billing.graceEndsAt': addDays(now, Number(graceDays)), 'billing.lastReminderAt': now, ...unfreezeFields(store) };
   }
   if (Object.keys(set).length) await Store.updateOne({ _id: store._id }, { $set: set });
+  // A new month started with it.
+  if (!partial && store.billing?.enabled === true) await takeGeneralRate({ _id: store._id });
 
   const invoice = await issueStoreInvoice({
     store, payment, totalDue: owed, remaining, partial, method, adminId, now,
@@ -1116,7 +1203,7 @@ async function recordStorePaymentClaimed({ io = null, storeId, amount = null, me
     title: 'تم تأكيد الدفع',
     body: partial
       ? `استلمنا دفعة ${paid} ₪ من مستحقات المنصة. الباقي ${remaining} ₪.`
-      : `استلمنا مستحقات المنصة (${paid} ₪). شكراً لك.`,
+      : `استلمنا مستحقات المنصة (${paid} ₪). ${remaining > 0 ? `بقي ${remaining.toFixed(2)} ₪ للمرة الجاية. ` : ''}شكراً لك.`,
   }, { pinned: false });
   // Paid after the month ended: the next month starts, and is charged.
   if (!partial) await chargeStoreSubscription(store._id, { now });
@@ -1149,20 +1236,26 @@ async function generateStorePaymentCode(storeId, { adminId = null, kind = 'full'
   if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
   const owed = await balanceOf(store._id);
   if (!(owed > 0)) throw new StoreBillingError('NOTHING_DUE', 409, 'لا توجد مستحقات على هذا المتجر.');
-  let value = owed;
+  // All that is owed is its whole shekels; the agorot stay for next time.
+  let value = payableOf(owed);
   let days = null;
-  if (kind === 'partial') {
+  let partial = kind === 'partial';
+  if (partial) {
     value = amountOf(amount);
     if (value === null || cents(value) >= cents(owed)) {
       throw new StoreBillingError('INVALID_AMOUNT', 400, `الدفعة الجزئية أكبر من 0 وأقل من المستحق (${owed} ₪).`);
     }
-    if (['grace', 'frozen'].includes(billingStage(store))) {
+    partial = !settlesDue(owed, value);
+    if (partial && ['grace', 'frozen'].includes(billingStage(store))) {
       days = Number(graceDays);
       if (!Number.isInteger(days) || days < 1 || days > MAX_PARTIAL_GRACE_DAYS) {
         throw new StoreBillingError('INVALID_GRACE_DAYS', 400, `حدد مهلة دفع الباقي (من 1 إلى ${MAX_PARTIAL_GRACE_DAYS} يوماً).`);
       }
     }
-  } else if (amount !== undefined && amount !== null && cents(amountOf(amount) ?? -1) !== cents(owed)) {
+  } else if (value === 0) {
+    throw new StoreBillingError('NOTHING_DUE', 409, `المستحق على المتجر أقل من شيكل (${owed.toFixed(2)} ₪)، فبيضل عليه للمرة الجاية.`);
+  } else if (amount !== undefined && amount !== null
+    && ![cents(owed), cents(value)].includes(cents(amountOf(amount) ?? -1))) {
     throw new StoreBillingError('AMOUNT_CHANGED', 409, `تغيّر المستحق إلى ${owed} ₪. حدّث الصفحة.`);
   }
   await StorePaymentCode.updateMany(
@@ -1173,7 +1266,7 @@ async function generateStorePaymentCode(storeId, { adminId = null, kind = 'full'
   const saved = await StorePaymentCode.create({
     storeId: store._id,
     codeHash: hashCode(store._id, code),
-    kind: kind === 'partial' ? 'partial' : 'full',
+    kind: partial ? 'partial' : 'full',
     amount: value,
     graceDays: days,
     createdBy: adminId,
@@ -1211,6 +1304,13 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
   }
   await giveBackCodeTry(tries);
   if (latest.expiresAt <= now) throw new StoreBillingError('CODE_EXPIRED', 410, 'انتهت صلاحية الرمز. اطلب رمزاً جديداً من الدعم.');
+  // The payment's turn first: with another one being recorded the code is
+  // not used, and works a moment later.
+  return withPaymentSlot(store._id, now, () => payWithStoreCode({ io, store, latest, now }));
+}
+
+/** The right code, in the store's payment turn. */
+async function payWithStoreCode({ io, store, latest, now }) {
   const used = await StorePaymentCode.findOneAndUpdate(
     { _id: latest._id, usedAt: null, cancelledAt: null },
     { $set: { usedAt: now } },
@@ -1225,8 +1325,9 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
   const handed = round2(used.amount);
   const paying = cents(handed) > cents(owedNow) ? Math.max(0, owedNow) : handed;
   const extra = round2(handed - paying);
+  let credit = null;
   if (extra > 0) {
-    await StoreBillingEntry.create({
+    credit = await StoreBillingEntry.create({
       storeId: store._id,
       kind: 'adjustment',
       amount: -extra,
@@ -1238,19 +1339,28 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
   if (!(paying > 0)) {
     return { amount: handed, remaining: 0, invoice: null, unfrozen: false, partial: false, credit: extra };
   }
-  const partial = cents(paying) < cents(owedNow);
-  const result = await recordStorePayment({
-    io,
-    storeId: store._id,
-    amount: paying,
-    method: partial ? 'store_code_partial' : 'store_code',
-    adminId: used.createdBy,
-    // A full code that no longer covers everything: the usual days to pay
-    // the rest.
-    graceDays: used.graceDays ?? GRACE_DAYS,
-    now,
-  });
-  return { ...result, credit: extra };
+  const partial = !settlesDue(owedNow, paying);
+  try {
+    const result = await recordStorePaymentClaimed({
+      io,
+      storeId: store._id,
+      amount: paying,
+      method: partial ? 'store_code_partial' : 'store_code',
+      adminId: used.createdBy,
+      // A full code that no longer covers everything: the usual days to pay
+      // the rest.
+      graceDays: used.graceDays ?? GRACE_DAYS,
+      now,
+    });
+    return { ...result, credit: extra };
+  } catch (error) {
+    // Refused before anything was paid: the code still works.
+    if (error instanceof StoreBillingError) {
+      if (credit) await StoreBillingEntry.deleteOne({ _id: credit._id });
+      await StorePaymentCode.updateOne({ _id: used._id }, { $set: { usedAt: null } });
+    }
+    throw error;
+  }
 }
 
 /**
@@ -1355,7 +1465,8 @@ async function billingSummary(store, { now = new Date() } = {}) {
     recentEntries(store._id),
     invoicesOf(store._id),
   ]);
-  return { ...billingState(store, now), owed, entries, invoices };
+  // [payable]: what a payment of all of it takes now (whole shekels).
+  return { ...billingState(store, now), owed, payable: payableOf(owed), entries, invoices };
 }
 
 // ------------------------------------------------------------------
@@ -1403,13 +1514,16 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
       // On the subscription, the month it is in is not due yet.
       const owed = await overdueOf(store);
 
-      if (!(owed > 0)) {
-        // Nothing due: a fresh cycle (the subscription's months stay), the
-        // freeze lifted.
+      if (!isWorthAsking(owed)) {
+        // Nothing due (or under a shekel): a fresh cycle (the
+        // subscription's months stay), the freeze lifted.
         const set = billing.enabled === true ? { ...cycleAfterPaymentFields(store, now), ...unfreezeFields(store) } : unfreezeFields(store);
         if (Object.keys(set).length) {
           const updated = await Store.updateOne(guard, { $set: set });
-          if (updated.modifiedCount) result.settled += 1;
+          if (updated.modifiedCount) {
+            result.settled += 1;
+            if (billing.enabled === true) await takeGeneralRate({ _id: store._id }, settings);
+          }
         }
         continue;
       }
@@ -1473,6 +1587,7 @@ module.exports = {
   billingStage,
   billingState,
   billingSummary,
+  bookAgreedOrder,
   bookStoreCommission,
   commissionFor,
   configureStoreBilling,

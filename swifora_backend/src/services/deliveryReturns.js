@@ -33,7 +33,7 @@ const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { storeDeliveryEvent } = require('./storeHandover');
-const { openCaseFromReturn } = require('./insurance');
+const { closeCaseOfCompleted, openCaseFromReturn, voidFeesOfOrder } = require('./insurance');
 const { waitUntilFor } = require('./storeReturns');
 
 const RETURN_LIMIT = 3;
@@ -408,9 +408,11 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },
       { session },
     );
-    // Closed on the customer's word: its insurance fee stays dropped (as
-    // when it was returned), the driver is charged nothing for insurance or
-    // a debt, and the customer's debt stays (2026-12-18 audit).
+    // Closed on the customer's word: its insurance fee is dropped, the
+    // driver is charged nothing for insurance or a debt, and the customer's
+    // debt stays (2026-12-18 audit).
+    await voidFeesOfOrder(order, { session, now });
+    await closeCaseOfCompleted(order._id, { session, now });
     return order;
   });
 

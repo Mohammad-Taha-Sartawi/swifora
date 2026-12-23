@@ -250,7 +250,7 @@ test('stopped: every session ends, sign-in and switching are refused; started ag
   // Its time up: the sweep stops it.
   await DemoKit.updateOne({ _id: kit._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
   assert.equal(await demoKits.expireKits(app.get('io')), 1);
-  await back.as(request(app).post('/api/auth/demo-switch')).send({ role: 'customer' }).expect(401);
+  await back.as(request(app).post('/api/auth/demo-switch')).send({ role: 'customer' }).expect(403);
 });
 
 test('nobody can sign up with the demo domain', async () => {

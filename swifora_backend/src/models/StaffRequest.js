@@ -34,6 +34,8 @@ const staffRequestSchema = new mongoose.Schema({
       'insuranceCompensate', 'insuranceRefund', 'storePay', 'storeCode', 'driverCode',
       // The free month waives the platform's money (2026-12-19).
       'driverFreeMonth', 'storeFreeMonth', 'driversFreeMonthAll', 'storesFreeMonthAll',
+      // An account's email opens it (2026-12-23).
+      'customerEmail', 'driverEmail', 'storeEmail',
       'action', 'view',
     ],
     required: true,
@@ -47,7 +49,8 @@ const staffRequestSchema = new mongoose.Schema({
   },
   // What exactly, as the server counted it when the request was made:
   // { amount } for a reset or a payment, { actionId, actionType, amount }
-  // for an undo, { from, to } for a driver's due, { amount, note } for a store;
+  // for an undo, { from, to } for a driver's due or an account's email,
+  // { amount, graceDays, note } for a store;
   // { action, fields: [{ label, value }] } for any other action, { page } for a view.
   details: { type: mongoose.Schema.Types.Mixed, default: {} },
   // An action: the request the staff member sent, run once the owner

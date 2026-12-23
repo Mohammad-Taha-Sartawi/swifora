@@ -311,7 +311,8 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
   await driver.as(request(app).post(`/api/provider/orders/${ignored}/reject`)).expect(200);
   await waitFor(async () => (await AccountActivity.countDocuments({ providerId: driver.id, type: 'order_received' })) === 3, 'received');
 
-  const paid = await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  // The exact amount, as typed; without one it is the whole shekels.
+  const paid = await request(app).put(`/admin/commissions/pay/${driver.id}`).send({ amount: 2.32 }).expect(200);
   assert.equal(paid.body.success, true);
   assert.equal(paid.body.amount, 2.32);
   assert.equal(paid.body.invoice.code, 'INV-000001');
@@ -364,7 +365,7 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
   assert.ok((await DriverInvoice.findById(invoice._id).lean()).voidedAt);
   const voidedPage = await request(app).get(`/admin/account-reports/invoices/${invoice._id}`).expect(200);
   assert.match(voidedPage.text, /فاتورة ملغاة/);
-  const again = await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  const again = await request(app).put(`/admin/commissions/pay/${driver.id}`).send({ amount: 2.32 }).expect(200);
   assert.equal(again.body.invoice.code, 'INV-000002');
   const second = await DriverInvoice.findById(again.body.invoice.id).lean();
   assert.equal(second.orders.length, 2);
@@ -383,7 +384,8 @@ test('a code payment issues the invoice; the driver sees only their own invoices
   const generated = await (await fullCode(driver.id)).req.expect(200);
   const confirmed = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
     .send({ code: generated.body.code }).expect(200);
-  assert.equal(confirmed.body.amount, 1.16);
+  // Whole shekels: the agorot stay owed (the owner, 2026-12-23).
+  assert.equal(confirmed.body.amount, 1);
   assert.equal(confirmed.body.invoice.code, 'INV-000001');
 
   const mine = await driver.as(request(app).get('/api/provider/invoices')).expect(200);
@@ -393,7 +395,9 @@ test('a code payment issues the invoice; the driver sees only their own invoices
   assert.equal(detail.body.invoice.code, 'INV-000001');
   assert.equal(detail.body.invoice.orders.length, 1);
   assert.equal(detail.body.invoice.orders[0].price, 40);
-  assert.equal(detail.body.invoice.paidAmount, 1.16);
+  assert.equal(detail.body.invoice.paidAmount, 1);
+  assert.equal(detail.body.invoice.totalDue, 1.16);
+  assert.equal(detail.body.invoice.remaining, 0.16);
   assert.equal(detail.body.invoice.vat, 0.16);
   assert.equal(detail.body.invoice.commissionBeforeVat, 1);
   assert.ok(detail.body.invoice.summaryRows.some((row) => row.key === 'accepted' && row.value === 1));

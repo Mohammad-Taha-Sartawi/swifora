@@ -335,15 +335,14 @@ test(
 );
 
 test(
-  'REST session rejects blocked and deleted database accounts',
+  'REST session rejects blocked and deleted database accounts and says why',
   async () => {
-    for (const user of [
-      activeUser({
-        status: 'blocked',
-      }),
-      activeUser({
-        deleted: true,
-      }),
+    // The same state and words as sign-in; also when the freeze ended the
+    // session (its version moved on).
+    for (const [user, state, words] of [
+      [activeUser({ status: 'blocked' }), 'frozen', /تم تجميد حسابك/],
+      [activeUser({ status: 'blocked', sessionVersion: 5 }), 'frozen', /تم تجميد حسابك/],
+      [activeUser({ deleted: true }), 'deleted', /تم حذف هذا الحساب/],
     ]) {
       const token = jwt.sign(
         {
@@ -367,15 +366,9 @@ test(
         403,
       );
 
-      assert.deepEqual(
-        result.res.body,
-        {
-          error:
-            'Account is not active',
-          code:
-            'ACCOUNT_INACTIVE',
-        },
-      );
+      assert.match(result.res.body.error, words);
+      assert.equal(result.res.body.code, 'ACCOUNT_INACTIVE');
+      assert.equal(result.res.body.state, state);
 
       assert.equal(
         result.nextCalled,

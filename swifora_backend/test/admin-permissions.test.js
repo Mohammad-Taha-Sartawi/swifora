@@ -215,3 +215,13 @@ test('the staff script follows the dashboard CSP: no inline handlers or styles',
   // Uses the dashboard's own CSRF-aware fetch.
   assert.doesNotMatch(staff, /[^n]fetch\(/);
 });
+
+test('a path in other letter case needs the same permission, as Express serves it the same', () => {
+  const id = '5f0000000000000000000001';
+  const permission = (path) => ruleFor('GET', path)?.rule.permission;
+  assert.equal(permission('/admin/stores/BILLING'), 'storeBilling.view');
+  assert.equal(permission(`/admin/account-reports/INVOICES/${id}`), 'invoices.view');
+  assert.equal(permission(`/Admin/Stores/${id}/Billing/`), permission(`/admin/stores/${id}/billing`));
+  // The id itself is kept as sent.
+  assert.equal(ruleFor('GET', `/admin/account-reports/INVOICES/${id.toUpperCase()}`).params.id, id.toUpperCase());
+});

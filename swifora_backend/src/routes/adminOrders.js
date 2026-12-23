@@ -413,6 +413,9 @@ router.post('/:id/end-suspension', async (req, res) => {
         orderId: ended._id,
         customerId: ended.customerId,
       });
+      // A store's delivery: it is told, and owes no commission for it (as
+      // when the suspension ends by itself).
+      await storeDeliveryEvent(req.app.get('io'), ended, 'expired');
     }
 
     if (!ended) {

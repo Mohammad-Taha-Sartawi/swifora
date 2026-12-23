@@ -23,6 +23,8 @@ const { primaryPhoneOf } = require('../services/phoneNumbers');
 const storeBilling = require('../services/storeBilling');
 const { activeStoreOrders, storeOrdersOutWithDriver } = require('../services/storeDeletion');
 const { splitCommission } = require('../services/commissionLedger');
+const { isWorthAsking } = require('../services/wholeShekels');
+const { customerDebt } = require('../services/insurance');
 const { canSeeMoney } = require('../services/moneyVisibility');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
@@ -64,6 +66,10 @@ async function accountCheck(request, moneyVisible = true) {
       StoreOrder.countDocuments(storeOrdersOpen),
       StoreOrder.countDocuments({ ...storeOrdersOpen, fulfillment: 'pickup' }),
     ]);
+    // An insurance debt blocks it until paid or forgiven (the owner, 2026-12-23).
+    const debt = await customerDebt(user._id);
+    check.hasInsuranceDebt = isWorthAsking(debt);
+    if (moneyVisible) check.insuranceDebt = debt;
   }
   if (request.role === 'provider') {
     const orders = await Order.find({
@@ -71,7 +77,8 @@ async function accountCheck(request, moneyVisible = true) {
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     }).select('platformCommission acceptedAt commissionBookedAt completedAt createdAt').lean();
     const unpaid = splitCommission(orders, user).unpaid;
-    check.hasUnpaidCommission = unpaid > 0;
+    // Under one shekel never blocks (services/wholeShekels.js).
+    check.hasUnpaidCommission = isWorthAsking(unpaid);
     if (moneyVisible) check.unpaidCommission = unpaid;
   }
   return check;
@@ -94,7 +101,7 @@ async function storeCheck(user, moneyVisible) {
     storeName: store.name || '',
     storeActiveOrders,
     storeOpenDeliveries,
-    hasUnpaidFees: owed > 0,
+    hasUnpaidFees: isWorthAsking(owed),
   };
   if (moneyVisible) check.unpaidFees = Math.max(0, owed);
   return check;

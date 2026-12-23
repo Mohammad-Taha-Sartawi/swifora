@@ -44,6 +44,10 @@ const {
 } = require('../services/transaction');
 
 const {
+  forgetOtherPhones,
+} = require('../services/pushDevices');
+
+const {
   PASSWORD_RECOVERY_TTL_MS,
   PASSWORD_RECOVERY_ATTEMPT_LIMIT,
   GENERIC_PASSWORD_RECOVERY_REQUEST_RESPONSE,
@@ -651,6 +655,10 @@ router.post(
 
         throw err;
       }
+
+      // Whatever phone it was asked from: the account's phones sign in again.
+      await forgetOtherPhones(user._id)
+        .catch(() => {});
 
       const io =
         req.app.get('io');

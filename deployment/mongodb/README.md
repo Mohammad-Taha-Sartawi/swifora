@@ -26,21 +26,48 @@ Since 2026-12-02 the database (`stars_delivery`) runs on the server itself
 
 ## Backups
 
-`deployment/backup` backs up the database every night together with the
+`swifora-mongo-backup` (the owner, 2026-12-23: a full copy on the same
+server) runs every night from `/etc/cron.d/swifora-mongo-backup` and leaves
+in `/var/backups/swifora-mongo`, mode 0600, kept 14 days:
+
+- `stars_delivery-<time>.archive.gz`: the database;
+- `files-<time>.tar.gz`: `/var/lib/stars-delivery/uploads` (pictures of
+  stores, items and ads) and `/var/lib/stars-delivery/provider-documents`
+  (the drivers' documents).
+
+It stops before the files, with an error in the log, when the disk would be
+left with less than 2 GB. Install or update it (first compare with the
+script already on the server: `diff /usr/local/sbin/swifora-mongo-backup
+deployment/mongodb/swifora-mongo-backup`):
+
+    sudo install -m 0755 deployment/mongodb/swifora-mongo-backup /usr/local/sbin/swifora-mongo-backup
+    sudo install -m 0644 deployment/mongodb/swifora-mongo-backup.cron /etc/cron.d/swifora-mongo-backup
+    sudo swifora-mongo-backup && sudo ls -la /var/backups/swifora-mongo
+    journalctl -t swifora-mongo-backup      # the nightly runs
+
+These copies are on the server's own disk: they do not survive losing it.
+
+`deployment/backup` (not installed yet) backs up the database every night together with the
 drivers' documents, uploads and configuration, encrypted, and emails the
-owner when a backup fails or is late. It replaces the earlier
-database-only copy (`/usr/local/sbin/swifora-mongo-backup` from
-`/etc/cron.d/swifora-mongo-backup`, kept 14 days in
-`/var/backups/swifora-mongo`): remove that cron file once the new backup
-has run (see `deployment/backup/README.md`).
+owner when a backup fails or is late. It would replace the copy above:
+remove that cron file once it has run (see `deployment/backup/README.md`).
 
 ## Restore
 
 From a `deployment/backup` snapshot: see `deployment/backup/README.md`.
 
-From one of the earlier archives in `/var/backups/swifora-mongo`, with
+From one of the nightly archives in `/var/backups/swifora-mongo`, with
 `CONF` the folder holding `mongodb-local.env` and the backend stopped:
 
     sudo bash -c "set -a; . $CONF/mongodb-local.env; set +a;
       mongorestore --uri \"mongodb://\$MONGO_ROOT_USER:\$MONGO_ROOT_PASSWORD@127.0.0.1:27017/?replicaSet=rs0&authSource=admin\" \
         --drop --gzip --archive=/var/backups/swifora-mongo/<file>.archive.gz --nsInclude='stars_delivery.*'"
+
+The files, with the backend still stopped (what is there now is moved
+aside, not deleted):
+
+    cd /var/lib/stars-delivery
+    owner=$(stat -c %U:%G uploads)
+    sudo mv uploads uploads.before && sudo mv provider-documents provider-documents.before
+    sudo tar -xzpf /var/backups/swifora-mongo/files-<time>.tar.gz -C /var/lib/stars-delivery
+    sudo chown -R "$owner" uploads provider-documents
