@@ -640,7 +640,8 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .ddoc-btn:disabled { opacity: 0.6; cursor: wait; }
 /* حسابات محذوفة (approved 2026-12-04) */
 .dacc-page { display: flex; flex-direction: column; gap: 16px; }
-.dacc-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border-subtle); }
+.dacc-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border-subtle); overflow-x: auto; scrollbar-width: none; }
+.dacc-tab { flex-shrink: 0; white-space: nowrap; }
 .dacc-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; background: none; border: none; border-bottom: 3px solid transparent; color: var(--text-muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .dacc-tab[aria-selected="true"] { color: var(--primary-text); border-bottom-color: var(--primary); }
 .dacc-count { font-size: 12px; background: var(--surface-3); border-radius: 999px; padding: 0 8px; color: var(--text-label); }
@@ -971,9 +972,9 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
     position: fixed; top: 0; right: 0; bottom: 0; z-index: 1100;
     width: min(300px, 85vw); height: auto; overflow-y: auto;
     transform: translateX(100%); transition: transform 0.25s ease;
-    box-shadow: -8px 0 30px color-mix(in srgb, var(--shadow-color) 50%, transparent);
   }
-  .sidebar.open { transform: translateX(0); }
+  /* The shadow only while it is open: closed, it darkened the page's edge. */
+  .sidebar.open { transform: translateX(0); box-shadow: -8px 0 30px color-mix(in srgb, var(--shadow-color) 50%, transparent); }
   .sidebar .logo { margin-bottom: 24px; }
   .sidebar ul li { min-height: 48px; }
 
@@ -1537,6 +1538,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .email-confirm-how { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; color: var(--text); font-size: 14px; }
 .email-confirm-warn { margin: 0; color: var(--warning-text); font-size: 13px; font-weight: 600; }
 .email-confirm-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* Inside a settings card the form would be a column, and a wrapping column
+   puts each field beside the last one, past the edge of a phone. */
+.settings-card .email-confirm-form { flex-direction: row; }
+.email-confirm-form .ins-check input { width: 22px; min-height: 22px; height: 22px; margin: 0; padding: 0; flex-shrink: 0; }
 .email-confirm-form label { flex: 1 1 100%; color: var(--text-label); font-size: 13px; font-weight: 600; }
 .email-confirm-form input { min-height: 44px; width: 160px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 14px; }
 .email-confirm-clear { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--danger-border); background: transparent; color: var(--danger-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -2641,3 +2646,21 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .money-due-who .unpaid-badge { width: fit-content; }
 /* The buttons that change a report are the size of the ones beside them. */
 .action-btn[data-admin-action="resolveReport"], .action-btn[data-admin-action="rejectReport"], .action-btn[data-admin-action="reopenReport"] { padding: 5px 12px; font-size: 12px; }
+
+/* Phones (the owner, 2026-12-23): nothing may be wider than the screen. A
+   page that is lets the closed menu slide in over it. */
+@media (max-width: 760px) {
+  /* The bell's window hangs from the bar, not from the bell: the other
+     buttons beside it would push it past the edge. */
+  .app-topbar .alerts-control { position: static; }
+  .app-topbar .alerts-panel { top: 62px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 150px); overflow-y: auto; }
+  /* A long email goes to a second line instead of widening the file. */
+  .acct-head > *, .acct-contact { min-width: 0; max-width: 100%; }
+  .acct-contact-line > span { min-width: 0; overflow-wrap: anywhere; }
+  .acct-contact-line > i, .acct-copy { flex-shrink: 0; }
+  .acct-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .acct-fields dd { min-width: 0; overflow-wrap: anywhere; }
+  .acct-fields dd > *, .acct-fields .unpaid-badge, .acct-fields .paid-badge, .acct-fields .reset-badge { max-width: 100%; white-space: normal; }
+  .home-counter-number { white-space: nowrap; }
+}
+@media (max-width: 420px) { #moneyDueTotals .home-counter-number { font-size: 1.1rem; } }
