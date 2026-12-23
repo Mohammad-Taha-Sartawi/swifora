@@ -2636,3 +2636,8 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 /* The figures could not be read: said above them, never shown as zero. */
 .dash-problem { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--danger); border-radius: 10px; background: var(--surface); color: var(--danger-text); font-weight: 700; line-height: 1.6; }
 .dash-problem[hidden] { display: none; }
+/* «فاتح وما بتوصله إشعارات» wraps as one mark in the narrow state column. */
+.unpaid-badge.store-unreached { display: inline-block; margin-top: 6px; border-radius: 12px; line-height: 1.5; }
+.money-due-who .unpaid-badge { width: fit-content; }
+/* The buttons that change a report are the size of the ones beside them. */
+.action-btn[data-admin-action="resolveReport"], .action-btn[data-admin-action="rejectReport"], .action-btn[data-admin-action="reopenReport"] { padding: 5px 12px; font-size: 12px; }

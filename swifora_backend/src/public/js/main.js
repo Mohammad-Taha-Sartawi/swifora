@@ -6316,6 +6316,7 @@ async function loadStoreReports() {
   try {
     const res = await adminFetch('/admin/reports/store');
     const data = await res.json();
+    if (!res.ok || !Array.isArray(data.reports)) throw new Error(`Reports failed with HTTP ${res.status}`);
     const reports = sortReportsForAttention(data.reports);
     const rows = reports.map((report) => {
       const replyCount = report.replies ? report.replies.length : 0;
@@ -6324,13 +6325,22 @@ async function loadStoreReports() {
     }).join('');
     document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
     addReportChips(document.getElementById(list.content), reports);
-  } catch (err) { console.error('Error loading store reports:', err); }
+  } catch (err) {
+    console.error('Error loading store reports:', err);
+    showReportsProblem('storeReportsContent');
+  }
+}
+
+/** A list that could not be read says so: an empty page looked like «no reports». */
+function showReportsProblem(containerId) {
+  document.getElementById(containerId).innerHTML = '<p class="dash-problem" role="alert">ما قدرنا نحمّل البلاغات. جرّب كمان شوي.</p>';
 }
 
 async function loadDriverReports() {
   try {
     const res = await adminFetch('/admin/reports/driver');
     const data = await res.json();
+    if (!res.ok || !Array.isArray(data.reports)) throw new Error(`Reports failed with HTTP ${res.status}`);
     let rows = '';
     data.reports = sortReportsForAttention(data.reports);
     data.reports.forEach(report => {
@@ -6341,13 +6351,17 @@ async function loadDriverReports() {
     });
     document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('driverReportsContent'), data.reports);
-  } catch (err) { console.error('Error loading driver reports:', err); }
+  } catch (err) {
+    console.error('Error loading driver reports:', err);
+    showReportsProblem('driverReportsContent');
+  }
 }
 
 async function loadUserReports() {
   try {
     const res = await adminFetch('/admin/reports/user');
     const data = await res.json();
+    if (!res.ok || !Array.isArray(data.reports)) throw new Error(`Reports failed with HTTP ${res.status}`);
     let rows = '';
     data.reports = sortReportsForAttention(data.reports);
     data.reports.forEach(report => {
@@ -6358,7 +6372,10 @@ async function loadUserReports() {
     });
     document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('userReportsContent'), data.reports);
-  } catch (err) { console.error('Error loading user reports:', err); }
+  } catch (err) {
+    console.error('Error loading user reports:', err);
+    showReportsProblem('userReportsContent');
+  }
 }
 
 let currentReportType = null, currentReportId = null;
@@ -11163,7 +11180,7 @@ function showStoresWithState(state) {
 /** Open for orders while no phone of its account gets notifications. */
 function storeUnreachedMark(store) {
   return store.openWithoutPhone
-    ? '<br><span class="unpaid-badge" title="ما في جوال مسجّل للإشعارات على حساب المتجر: الطلب بييجي وهو ما بيعرف. اتصل فيه.">فاتح وما بتوصله إشعارات</span>'
+    ? '<br><span class="unpaid-badge store-unreached" title="ما في جوال مسجّل للإشعارات على حساب المتجر: الطلب بييجي وهو ما بيعرف. اتصل فيه.">فاتح وما بتوصله إشعارات</span>'
     : '';
 }
 
@@ -11624,7 +11641,10 @@ async function openStoreItems(storeId, name = '') {
     overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => overlay.classList.remove('show'));
     document.body.append(overlay);
   }
-  if (name) overlay.querySelector('.quick-list-title').textContent = `أصناف ${name}`;
+  // Read again after a change comes without the name: the title stays.
+  if (name || overlay.dataset.storeId !== storeId) {
+    overlay.querySelector('.quick-list-title').textContent = `أصناف ${name || 'المتجر'}`;
+  }
   overlay.dataset.storeId = storeId;
   const body = overlay.querySelector('.quick-list-body');
   if (overlay.classList.contains('show')) window.popupToTop?.(overlay);
@@ -13959,6 +13979,13 @@ function onSupportStaffReply(data) {
   const open = document.getElementById('page-support-chat')?.classList.contains('active-page');
   if (open && String(activeChatUserId) === String(data.userId) && !chatLineShown(data._id)) {
     appendChatMessage('admin', data.text, data.createdAt, data.signature || null, { kind: data.kind || null, id: data._id });
+  }
+  // The list's last line follows too («تم الحل» takes the row away by itself).
+  const row = data.kind ? null : conversations.find((item) => String(item.userId) === String(data.userId));
+  if (row) {
+    row.lastMessage = data.text;
+    row.lastTime = data.createdAt;
+    if (open) renderConversations();
   }
   if (typeof accountSupportLive === 'function') accountSupportLive({ ...data, sender: 'admin' });
 }

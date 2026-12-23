@@ -508,3 +508,16 @@ test('popups follow what was done in them: a deleted store closes, a cancelled o
   assert.deepEqual(again, ['page', 'o1', 'orders']);
   assert.equal(waiting.state.shown, false);
 });
+
+test('reports that could not be read are said, never an empty page', async () => {
+  for (const [name, box] of [['loadDriverReports', 'driverReportsContent'], ['loadUserReports', 'userReportsContent'], ['loadStoreReports', 'storeReportsContent']]) {
+    for (const answer of [{ status: 500, data: { error: 'x' } }, { status: 200, data: {} }]) {
+      const page = { innerHTML: '' };
+      const { context } = run([constant('REPORT_LISTS'), fn('showReportsProblem'), fn(name)], {
+        server: () => answer, elements: { [box]: page }, extra: { console: { error() {} } },
+      });
+      await context[name]();
+      assert.match(page.innerHTML, /ما قدرنا نحمّل البلاغات/, name);
+    }
+  }
+});

@@ -147,10 +147,12 @@ test('a conversation that loads late does not show under another name', async ()
 
 test('a colleague\'s reply appears once, and only in its conversation', () => {
   const p = page();
+  p.context.conversations = [{ userId: 'u9', lastMessage: 'قديم' }];
   p.context.onSupportStaffReply({ _id: 'm1', userId: 'u1', text: 'من سعاد' });
   p.context.onSupportStaffReply({ _id: 'm1', userId: 'u1', text: 'من سعاد' });
   p.context.onSupportStaffReply({ _id: 'm2', userId: 'u9', text: 'لغيره' });
   assert.deepEqual(p.shown.map((line) => line.text), ['من سعاد']);
+  assert.equal(p.context.conversations[0].lastMessage, 'لغيره', 'the list\'s last line follows');
 });
 
 test('held by a colleague: the line instead of the box; refused text comes back', async () => {
