@@ -806,35 +806,6 @@ class AppLocalization {
       'ar': 'تم إلغاء طلب حذف الحساب',
       'en': 'Deletion request withdrawn',
     },
-    'home_greeting': {'ar': 'أهلاً بعودتك', 'en': 'Welcome back'},
-    'home_subtitle': {
-      'ar': 'كل ما تحتاجه لتوصيل أسهل وأسرع',
-      'en': 'Everything you need for easier, faster delivery',
-    },
-    'hero_tag': {
-      'ar': 'توصيل سريع • خيارات متعددة',
-      'en': 'Fast delivery • Many options',
-    },
-    'hero_title': {'ar': 'طلبك يبدأ من هنا', 'en': 'Your order starts here'},
-    'hero_body': {
-      'ar': 'منتجات، أشخاص، بضائع — كل شيء في مكان واحد.',
-      'en': 'Products, people, goods — all in one place.',
-    },
-    'drivers_nearby_title': {
-      'ar': 'سائقون جاهزون بالقرب منك',
-      'en': 'Drivers ready near you',
-    },
-    'drivers_available_now': {'ar': 'متاحون الآن', 'en': 'Available now'},
-    'view_all_orders': {'ar': 'عرض جميع الطلبات', 'en': 'View all orders'},
-    'track_orders_live': {
-      'ar': 'تابع رحلة طلبك لحظة بلحظة',
-      'en': 'Follow your order step by step',
-    },
-    'order_on_the_way': {
-      'ar': 'طلبك في الطريق',
-      'en': 'Your order is on the way',
-    },
-    'view_details': {'ar': 'عرض التفاصيل', 'en': 'View details'},
     'driver_greeting': {'ar': 'أهلاً بك، كابتن!', 'en': 'Welcome, captain!'},
     'driver_greeting_subtitle': {
       'ar': 'جاهز لرحلة توصيل جديدة؟',
@@ -3440,17 +3411,9 @@ class AppLocalization {
       'ar': 'عمولة المنصة (مستحقة الدفع):',
       'en': 'Platform Commission (Due):',
     },
-    'pending_items_alert': {
-      'ar': 'لديك %d طلب/عرض قيد الانتظار',
-      'en': 'You have %d pending order(s)/offer(s)',
-    },
     'availability_updated': {
       'ar': 'تم تحديث حالة التوفر',
       'en': 'Availability updated',
-    },
-    'available_drivers_count': {
-      'ar': 'السائقون المتاحون حالياً في منطقتك: %d',
-      'en': 'Drivers currently available in your area: %d',
     },
     'no_available_drivers': {
       'ar': 'لا يوجد سائقون متاحون حالياً في منطقتك',
@@ -4344,7 +4307,6 @@ class AppLocalization {
     'app_tour_done': {'ar': 'تمام', 'en': 'Got it'},
     'logout': {'ar': 'تسجيل الخروج', 'en': 'Log out'},
     'send': {'ar': 'إرسال', 'en': 'Send'},
-    'my_orders_section': {'ar': 'طلباتي', 'en': 'My orders'},
     'driver_orders_section': {'ar': 'الطلبات', 'en': 'Orders'},
     'work_settings_section': {'ar': 'إعدادات العمل', 'en': 'Work settings'},
     'support_contact_title': {
@@ -4767,10 +4729,6 @@ class AppLocalization {
     'provider_outside_area_confirm': {'ar': 'قبول العرض', 'en': 'Accept offer'},
     // The order insurance (services/insurance_service.dart).
     'insurance_wallet_title': {'ar': 'محفظة التأمين', 'en': 'Insurance wallet'},
-    'insurance_wallet_home_customer': {
-      'ar': 'رصيدك ودينك من تأمين الطلبات',
-      'en': 'Your order insurance credit and debt',
-    },
     'demo_bar_title': {'ar': 'حساب عرض', 'en': 'Demo account'},
     'demo_bar_customer': {'ar': 'زبون', 'en': 'Customer'},
     'demo_bar_driver': {'ar': 'سائق', 'en': 'Driver'},
@@ -5927,5 +5885,132 @@ class AppLocalization {
     'seconds_short': {'ar': '{n} ث', 'en': '{n} s'},
     'order_edit_from': {'ar': 'من: {place}', 'en': 'From: {place}'},
     'order_edit_to': {'ar': 'إلى: {place}', 'en': 'To: {place}'},
+    // The customer's home, and reports by order (the owner, 2026-12-23).
+    'customer_home_hello': {'ar': 'أهلاً', 'en': 'Hello'},
+    'customer_code_when': {
+      'ar': 'أعطيه بس بعد ما تستلم',
+      'en': 'Give it only once you have your order',
+    },
+    'customer_choice_driver': {'ar': 'اطلب سائق', 'en': 'Order a driver'},
+    'customer_choice_driver_hint': {
+      'ar': 'بيوصّل أو بيجيبلك اللي بدك',
+      'en': 'To deliver or bring what you need',
+    },
+    'customer_choice_shop': {'ar': 'تسوّق', 'en': 'Shop'},
+    'customer_choice_shop_hint': {
+      'ar': 'من متاجر منطقتك',
+      'en': 'From stores near you',
+    },
+    'nearby_drivers_one': {
+      'ar': 'سائق واحد قربك هلّق',
+      'en': '1 driver nearby',
+    },
+    'nearby_drivers_two': {
+      'ar': 'سائقين اثنين قربك هلّق',
+      'en': '2 drivers nearby',
+    },
+    'nearby_drivers_few': {
+      'ar': '%d سائقين قربك هلّق',
+      'en': '%d drivers nearby',
+    },
+    'customer_now_prices': {
+      'ar': 'وصلتك أسعار من السائقين',
+      'en': 'Drivers sent you prices',
+    },
+    'customer_now_prices_one': {
+      'ar': 'سعر وصلك من السائقين',
+      'en': 'price from the drivers',
+    },
+    'customer_now_prices_many': {
+      'ar': 'أسعار وصلتك من السائقين',
+      'en': 'prices from the drivers',
+    },
+    'customer_now_on_order': {
+      'ar': 'على طلبك: {what}',
+      'en': 'On your order: {what}',
+    },
+    'customer_now_on_orders': {'ar': 'على {orders}', 'en': 'On {orders}'},
+    'customer_now_driver': {'ar': 'السائق {name}', 'en': 'Driver {name}'},
+    'customer_now_way': {
+      'ar': 'طلبك بالطريق',
+      'en': 'Your order is on the way',
+    },
+    'customer_now_way_many': {
+      'ar': 'عندك {orders} بالطريق',
+      'en': '{orders} on the way',
+    },
+    'customer_now_way_many_body': {
+      'ar': 'اضغط هون وشوف رمز كل طلب',
+      'en': 'Tap to see the code of each order',
+    },
+    'customer_now_confirm': {
+      'ar': 'وصلك الطلب؟',
+      'en': 'Did your order arrive?',
+    },
+    'customer_now_confirm_body': {
+      'ar': 'السائق بيستنى تأكيدك',
+      'en': 'The driver is waiting for you to confirm',
+    },
+    'customer_now_taken': {
+      'ar': 'السائق أخذ طلبك',
+      'en': 'A driver took your order',
+    },
+    'customer_now_taken_many': {
+      'ar': 'السائقين أخذوا {orders}',
+      'en': 'Drivers took {orders}',
+    },
+    'customer_now_new_price': {
+      'ar': 'السائق اقترح سعر جديد',
+      'en': 'The driver suggested a new price',
+    },
+    'customer_now_new_price_body': {
+      'ar': 'بيستنى جوابك',
+      'en': 'Waiting for your answer',
+    },
+    'customer_now_store_price': {
+      'ar': 'المتجر بعتلك السعر',
+      'en': 'The store sent you the price',
+    },
+    'customer_now_waiting': {
+      'ar': 'بنستنى أسعار السائقين',
+      'en': 'Waiting for the drivers\' prices',
+    },
+    'customer_now_no_price': {
+      'ar': 'ما وصل سعر على طلبك',
+      'en': 'No price came for your order',
+    },
+    'customer_act_resend': {'ar': 'ابعته مرة ثانية', 'en': 'Send it again'},
+    'customer_now_store': {
+      'ar': 'طلبك عند المتجر',
+      'en': 'Your order is with the store',
+    },
+    'customer_now_store_ready': {
+      'ar': 'طلبك جاهز، بتقدر تستلمه من المحل',
+      'en': 'Your order is ready to collect from the store',
+    },
+    'customer_act_confirm': {'ar': 'أكّد الاستلام', 'en': 'Confirm you got it'},
+    'customer_act_offers': {
+      'ar': 'شوف الأسعار واختار',
+      'en': 'See the prices and choose',
+    },
+    'customer_act_new_price': {
+      'ar': 'شوف السعر وجاوب',
+      'en': 'See the price and answer',
+    },
+    'customer_act_track': {
+      'ar': 'تابع السائق عالخريطة',
+      'en': 'Follow the driver on the map',
+    },
+    'customer_act_follow': {'ar': 'تابع طلبك', 'en': 'Follow your order'},
+    'report_pick_order': {
+      'ar': 'عن أي طلب بدك تبلّغ؟',
+      'en': 'Which order is it about?',
+    },
+    'report_pick_who': {'ar': 'عن مين بدك تبلّغ؟', 'en': 'Who is it about?'},
+    'report_no_orders': {
+      'ar': 'ما في طلبات قريبة تبلّغ عنها.',
+      'en': 'No recent orders to report.',
+    },
+    'report_by_id': {'ar': 'أو برقم ID', 'en': 'Or by ID'},
   };
 }

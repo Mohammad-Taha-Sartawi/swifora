@@ -4,27 +4,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'customer home prioritizes the new-order action and groups the rest',
+    'customer home: the order under way, the two choices, ad, short list',
     () {
       final home = File('lib/screens/home_screen.dart').readAsStringSync();
 
       expect(home, contains('createOrderCta'));
-      expect(home, contains('_buildPrimaryOrderCard'));
-      expect(home, contains("'my_orders_section'"));
       // Help and report moved to the header (owner request, 2026-11-16).
       expect(home, isNot(contains("'help_and_report_section'")));
       // Customers have no order-scope setting any more (the governorate
       // choice belongs to drivers), so the order settings section is gone.
       expect(home, isNot(contains("'order_settings_section'")));
 
-      final ctaIndex = home.indexOf('_buildPrimaryOrderCard(context)');
+      final ctaIndex = home.indexOf('_buildChoices(context, tall');
       final adIndex = home.indexOf('AdBannerCarousel(');
-      final ordersIndex = home.indexOf("'my_orders_section'");
+      final cardsIndex = home.indexOf('for (final card in cards)');
+      final listIndex = home.indexOf('_buildList(context)');
 
-      expect(ctaIndex, greaterThanOrEqualTo(0));
-      // The ad sits after the main card and before the orders.
+      expect(cardsIndex, greaterThanOrEqualTo(0));
+      expect(ctaIndex, greaterThan(cardsIndex));
+      // The ad sits after the main choices and before the list.
       expect(adIndex, greaterThan(ctaIndex));
-      expect(ordersIndex, greaterThan(adIndex));
+      expect(listIndex, greaterThan(adIndex));
     },
   );
 

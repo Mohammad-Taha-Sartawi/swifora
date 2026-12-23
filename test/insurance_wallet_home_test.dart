@@ -65,7 +65,6 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('رصيدك ودينك من تأمين الطلبات'), findsOneWidget);
     await expectLastAndOpens(tester, customer: true);
   });
 

@@ -44,6 +44,7 @@ const { attachCustomerRatings } = require('../services/customerRatings');
 const { attachStoreContacts } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
 const deliveryCodes = require('../services/deliveryCode');
+const { attachOrderSummary } = require('../services/customerOrderSummary');
 const codeRequired = require('../services/codeRequired');
 const {
   createUserNotification,
@@ -422,6 +423,8 @@ router.get('/', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
     }
     // The customer's own delivery codes, while the driver is on the way.
     await deliveryCodes.attachDeliveryCodes(orders, req.userId);
+    // The prices waiting and the driver's name, for the customer's home.
+    await attachOrderSummary(orders);
 
     // A driver's new price waiting for the customer's answer.
     priceChange.attachPriceChanges(orders);
