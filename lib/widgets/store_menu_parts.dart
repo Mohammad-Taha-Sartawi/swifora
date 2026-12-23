@@ -10,6 +10,7 @@ import 'brand/swifora_brand.dart';
 import 'store_deal_parts.dart';
 import 'store_item_gallery.dart';
 import 'ui/app_tone.dart';
+import 'ui/sized_picture.dart';
 
 String _money(double amount) => '${storeOrderPrice(amount)} ₪';
 
@@ -44,8 +45,16 @@ class StoreMenuPicture extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: url.isEmpty
           ? placeholder
-          : Image.network(
-              url,
+          : Image(
+              image: sizedPicture(
+                context,
+                NetworkImage(url),
+                // Across the page: at most as wide as the screen.
+                width: width.isFinite
+                    ? width
+                    : MediaQuery.sizeOf(context).width,
+                height: height,
+              ),
               width: width,
               height: height,
               fit: BoxFit.cover,

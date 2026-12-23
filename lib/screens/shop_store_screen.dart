@@ -28,6 +28,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/directions_button.dart';
+import '../widgets/ui/sized_picture.dart';
 import 'order_chat_screen.dart';
 import 'store_order_form_screen.dart';
 import 'store_order_screen.dart';
@@ -54,8 +55,13 @@ class ShopStoreLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     if (url.isNotEmpty) {
       return ClipOval(
-        child: Image.network(
-          url,
+        child: Image(
+          image: sizedPicture(
+            context,
+            NetworkImage(url),
+            width: radius * 2,
+            height: radius * 2,
+          ),
           key: const Key('shopStoreLogoPicture'),
           width: radius * 2,
           height: radius * 2,
@@ -132,8 +138,13 @@ class StoreProfileBanner extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.xl),
                   child: coverUrl.isEmpty
                       ? band
-                      : Image.network(
-                          coverUrl,
+                      : Image(
+                          image: sizedPicture(
+                            context,
+                            NetworkImage(coverUrl),
+                            width: constraints.maxWidth,
+                            height: coverHeight,
+                          ),
                           key: const Key('shopStoreCoverPicture'),
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => band,
@@ -240,11 +251,19 @@ class StoreProfileCard extends StatelessWidget {
           : Stack(
               fit: StackFit.expand,
               children: [
-                Image.network(
-                  coverUrl,
-                  key: const Key('shopStoreCoverPicture'),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => band,
+                LayoutBuilder(
+                  builder: (context, box) => Image(
+                    image: sizedPicture(
+                      context,
+                      NetworkImage(coverUrl),
+                      width: box.maxWidth,
+                      height: box.maxHeight,
+                    ),
+                    key: const Key('shopStoreCoverPicture'),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => band,
+                  ),
                 ),
                 // A soft shade at the bottom, under the card.
                 const DecoratedBox(
@@ -1589,33 +1608,32 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         ),
         const SizedBox(height: AppSpacing.md),
       ],
-      ListenableBuilder(
-        listenable: _cart,
-        builder: (context, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final item in shown.items) ...[
-              StoreMenuItemTile(
-                item: item,
-                inCart: _cart.quantityOf(item.id),
-                onTap: _opens(item) ? () => _openItem(item) : null,
-                preview: _mirror,
-                // A plain piece (no choices): «+» adds it at once, then
-                // «− 2 +» on the list (the owner, 2026-12-18).
-                plainInCart: () {
-                  final index = _cart.plainLineOf(item.id);
-                  return index < 0 ? 0 : _cart.lines[index].quantity.round();
-                }(),
-                onAddOne: _canOrder && item.status == StoreItemStatus.available
-                    ? () => _cart.addOne(item)
-                    : null,
-                onRemoveOne: () => _cart.removeOne(item),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-          ],
+      // Each item is a row of the page's own list, so only the ones on the
+      // screen are built and their pictures loaded.
+      for (final item in shown.items)
+        ListenableBuilder(
+          key: ValueKey('shopMenuRow-${item.id}'),
+          listenable: _cart,
+          builder: (context, _) => Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
+            child: StoreMenuItemTile(
+              item: item,
+              inCart: _cart.quantityOf(item.id),
+              onTap: _opens(item) ? () => _openItem(item) : null,
+              preview: _mirror,
+              // A plain piece (no choices): «+» adds it at once, then
+              // «− 2 +» on the list (the owner, 2026-12-18).
+              plainInCart: () {
+                final index = _cart.plainLineOf(item.id);
+                return index < 0 ? 0 : _cart.lines[index].quantity.round();
+              }(),
+              onAddOne: _canOrder && item.status == StoreItemStatus.available
+                  ? () => _cart.addOne(item)
+                  : null,
+              onRemoveOne: () => _cart.removeOne(item),
+            ),
+          ),
         ),
-      ),
       // In the mirror too, as customers have it, but it opens nothing.
       if (_takesOrders) ...[
         const SizedBox(height: AppSpacing.sm),

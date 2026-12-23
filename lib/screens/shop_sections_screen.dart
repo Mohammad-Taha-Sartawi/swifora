@@ -18,6 +18,7 @@ import '../widgets/store_menu_parts.dart' show StoreMenuPicture;
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/sized_picture.dart';
 import 'shop_store_screen.dart';
 import 'shop_stores_screen.dart';
 
@@ -797,11 +798,21 @@ class _SectionTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.lg),
                 child: section.imageUrl.isEmpty
                     ? Center(child: icon)
-                    : Image.network(
-                        ApiConfig.resolveMediaUrl(section.imageUrl),
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        errorBuilder: (_, _, _) => Center(child: icon),
+                    : LayoutBuilder(
+                        builder: (context, box) => Image(
+                          image: sizedPicture(
+                            context,
+                            NetworkImage(
+                              ApiConfig.resolveMediaUrl(section.imageUrl),
+                            ),
+                            width: box.maxWidth,
+                            height: box.maxHeight,
+                          ),
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => Center(child: icon),
+                        ),
                       ),
               ),
             ),

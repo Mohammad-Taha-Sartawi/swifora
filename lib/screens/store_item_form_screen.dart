@@ -14,6 +14,7 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/leave_guard.dart';
+import '../widgets/ui/sized_picture.dart';
 import 'store_catalog_screen.dart';
 
 /// «صنف جديد» and changing an item (owner 2026-12-15): its picture (waits
@@ -645,8 +646,13 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     final picture = first?.picked != null
         ? ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Image.memory(
-              first!.picked!.bytes,
+            child: Image(
+              image: sizedPicture(
+                context,
+                MemoryImage(first!.picked!.bytes),
+                width: size,
+                height: size,
+              ),
               width: size,
               height: size,
               fit: BoxFit.cover,
@@ -917,8 +923,13 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     final picture = picked != null
         ? ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.lg),
-            child: Image.memory(
-              picked.bytes,
+            child: Image(
+              image: sizedPicture(
+                context,
+                MemoryImage(picked.bytes),
+                width: _photoSize,
+                height: _photoSize,
+              ),
               width: _photoSize,
               height: _photoSize,
               fit: BoxFit.cover,

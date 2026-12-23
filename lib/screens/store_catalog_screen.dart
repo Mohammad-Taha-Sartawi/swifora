@@ -15,6 +15,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/sized_picture.dart';
 import 'store_item_form_screen.dart';
 import 'store_mirror_screen.dart';
 
@@ -131,8 +132,13 @@ class StoreCatalogPicture extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: url.isEmpty
           ? placeholder
-          : Image.network(
-              url,
+          : Image(
+              image: sizedPicture(
+                context,
+                NetworkImage(url),
+                width: size,
+                height: size,
+              ),
               width: size,
               height: size,
               fit: BoxFit.cover,
@@ -573,13 +579,23 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
     final note =
         storePictureNote(context, catalog.logo) ??
         storePictureNote(context, catalog.cover);
-    Widget shown(StoreReviewedImage image, IconData icon) => image.shown.isEmpty
+    Widget shown(
+      StoreReviewedImage image,
+      IconData icon,
+      double width,
+      double height,
+    ) => image.shown.isEmpty
         ? ColoredBox(
             color: scheme.surfaceContainerHighest,
             child: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
           )
-        : Image.network(
-            image.shown,
+        : Image(
+            image: sizedPicture(
+              context,
+              NetworkImage(image.shown),
+              width: width,
+              height: height,
+            ),
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) =>
                 ColoredBox(color: scheme.surfaceContainerHighest),
@@ -600,7 +616,12 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
                 Positioned.fill(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: shown(catalog.cover, Icons.panorama_outlined),
+                    child: shown(
+                      catalog.cover,
+                      Icons.panorama_outlined,
+                      88,
+                      54,
+                    ),
                   ),
                 ),
                 PositionedDirectional(
@@ -615,7 +636,12 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
                     child: ClipOval(
                       child: SizedBox.square(
                         dimension: 30,
-                        child: shown(catalog.logo, Icons.storefront_outlined),
+                        child: shown(
+                          catalog.logo,
+                          Icons.storefront_outlined,
+                          30,
+                          30,
+                        ),
                       ),
                     ),
                   ),
@@ -1408,10 +1434,18 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
       kind,
       image.shown.isEmpty
           ? empty
-          : Image.network(
-              image.shown,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => empty,
+          : LayoutBuilder(
+              builder: (context, box) => Image(
+                image: sizedPicture(
+                  context,
+                  NetworkImage(image.shown),
+                  width: box.maxWidth,
+                  height: box.maxHeight,
+                ),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => empty,
+              ),
             ),
     );
 
