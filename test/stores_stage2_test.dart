@@ -377,31 +377,26 @@ void main() {
       }
     }
 
-    testWidgets(
-      'shows under the main card with the first sections and opens them',
-      (tester) async {
-        await pumpHome(tester, _FakeStoreService());
-        final card = find.byKey(const Key('shopEntryRow'));
-        expect(card, findsOneWidget);
-        expect(find.text('تسوّق من المتاجر'), findsOneWidget);
-        expect(find.text('مطاعم، مخابز، صيدليات'), findsOneWidget);
-        // Right under the main card, before anything else.
-        expect(
-          tester.getTopLeft(card).dy,
-          greaterThan(
-            tester.getBottomLeft(find.text('إنشاء طلب جديد').first).dy,
-          ),
-        );
+    testWidgets('shows beside «اطلب سائق» and opens the sections', (
+      tester,
+    ) async {
+      await pumpHome(tester, _FakeStoreService());
+      final card = find.byKey(const Key('shopEntryRow'));
+      expect(card, findsOneWidget);
+      expect(find.text('تسوّق'), findsOneWidget);
+      expect(
+        tester.getTopLeft(card).dy,
+        tester.getTopLeft(find.byKey(const Key('createOrderCta'))).dy,
+      );
 
-        await tester.ensureVisible(card);
-        await tester.tap(card);
-        for (var i = 0; i < 4; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        expect(find.byType(ShopSectionsScreen), findsOneWidget);
-        expect(find.byKey(const Key('shopSection:sec4')), findsOneWidget);
-      },
-    );
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(ShopSectionsScreen), findsOneWidget);
+      expect(find.byKey(const Key('shopSection:sec4')), findsOneWidget);
+    });
 
     testWidgets('is not shown while the stores are off or have no section', (
       tester,

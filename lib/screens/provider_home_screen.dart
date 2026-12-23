@@ -1778,7 +1778,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           onTap: _openEarningsHistory,
         ),
         gap,
-        InsuranceWalletRow(token: widget.token, customer: false),
+        InsuranceWalletRow(token: widget.token),
         gap,
         Row(
           children: [
@@ -1951,6 +1951,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       context,
       token: widget.token,
       types: const ['user', 'store'],
+      recentOrders: () async {
+        final lists = await Future.wait([
+          _providerService.getMyOrders(widget.token),
+          _providerService.getRejectedOrders(widget.token),
+        ]);
+        return driverReportOrders(lists[0], lists[1]);
+      },
     );
   }
 

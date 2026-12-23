@@ -774,7 +774,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           _pages(context, store),
           // Last on the home (the owner, 2026-12-18).
           const SizedBox(height: AppSpacing.md),
-          InsuranceWalletRow(token: widget.token, customer: false),
+          InsuranceWalletRow(token: widget.token),
         ],
       ),
     );

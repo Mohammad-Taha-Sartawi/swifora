@@ -5080,7 +5080,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
   'staff-requests': { title: 'طلبات الموظفين', hint: 'طلبات موظفين تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
-  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
+  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
@@ -8872,7 +8872,7 @@ async function loadOrders(page) {
         <td>${quickAccountLink('user', customer.publicId || customer.id, customer.name)}${verifiedBadge(customer)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
         <td>${quickAccountLink('driver', provider.publicId || provider.id, provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
-        <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? '<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام</small>' : ''}</td>
+        <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? `<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام${order.customerMustConfirm && order.status === 'fulfilling' ? '، بانتظار تأكيد الزبون' : ''}</small>` : ''}</td>
         <td>${Number(order.price) > 0 ? shekels(order.price) : '—'}</td>
         <td>${escapeHtml(formatDisplayDate(order.createdAt))}</td>
         ${timeCell(order.createdAt)}
@@ -8893,6 +8893,7 @@ async function loadOrders(page) {
 function adminDeliveryCodeRow(order) {
   let text = '';
   if (order.deliveryCodeConfirmedAt) text = `برمز الاستلام من الزبون (${adminOrderDate(order.deliveryCodeConfirmedAt)})`;
+  else if (order.customerMustConfirm && order.status === 'fulfilling') text = 'بدون رمز الاستلام، وبانتظار تأكيد الزبون. الطلب لا يكتمل لحاله: تواصل مع الزبون، وإذا استلم اضغط «إكمال»';
   else if (order.deliveredWithoutCode) text = 'بدون رمز الاستلام: قال السائق إن الزبون ما معه الرمز، فطُلب من الزبون التأكيد';
   else if (order.deliveryCodeRequired) text = 'بانتظار رمز الاستلام من الزبون';
   if (!text) return '';
@@ -9137,7 +9138,7 @@ async function adminCancelOrder(orderId) {
 
 async function adminCompleteOrder(orderId) {
   // Typing the reason is the confirmation; it is kept for the team only.
-  const typed = await adminPrompt('لإكمال الطلب دون تأكيد الزبون اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:');
+  const typed = await adminPrompt('تأكد أولاً من الزبون أنه استلم. لإكمال الطلب دون تأكيده اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:');
   if (typed === null || typed === undefined) return;
   const reason = String(typed).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {

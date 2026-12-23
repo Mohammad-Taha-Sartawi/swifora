@@ -11,6 +11,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/order_card_parts.dart';
 import '../widgets/order_report_parts.dart';
+import '../widgets/store_report.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
@@ -361,6 +362,13 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
             scheme.error,
           ),
         ],
+        // «بلّغ» on a delivered order too (the owner, 2026-12-23).
+        if (kind == _DriverReportFilter.delivered)
+          ReportOrderButtons(
+            token: widget.token,
+            about: {'orderId': order['_id']?.toString() ?? ''},
+            types: ['user', if (order['storeOrderId'] != null) 'store'],
+          ),
         const SizedBox(height: AppSpacing.sm),
       ],
     );

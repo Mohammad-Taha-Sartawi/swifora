@@ -35,10 +35,9 @@ void main() {
   group('customer home', () {
     final offersRow = find.byKey(const Key('offersRow'));
     final inProgressRow = find.byKey(const Key('inProgressRow'));
-    // The section's own link (the bottom bar also says "My orders").
-    final myOrders = find.text('View all orders');
+    final waiting = find.byKey(const Key('waitingOrderCard'));
 
-    testWidgets('nothing under way: no orders section at all', (tester) async {
+    testWidgets('nothing under way: no order card at all', (tester) async {
       harness.api.customerOrders = [
         order('1', 'completed'),
         order('2', 'cancelled'),
@@ -46,55 +45,55 @@ void main() {
       ];
       await harness.pumpCustomerHome(tester);
       await settle(tester);
-      expect(myOrders, findsNothing);
+      expect(waiting, findsNothing);
       expect(offersRow, findsNothing);
       expect(inProgressRow, findsNothing);
     });
 
-    testWidgets('an order still waiting for offers: the section only', (
+    testWidgets('an order still waiting for offers: its own card only', (
       tester,
     ) async {
       harness.api.customerOrders = [order('1', 'pending')];
       await harness.pumpCustomerHome(tester);
       await settle(tester);
-      expect(myOrders, findsOneWidget);
+      expect(waiting, findsOneWidget);
       expect(offersRow, findsNothing);
       expect(inProgressRow, findsNothing);
     });
 
-    testWidgets('an offer waiting: the offers row with its count', (
-      tester,
-    ) async {
-      harness.api.customerOrders = [
-        order('1', 'offered'),
-        order('2', 'offered'),
-        order('3', 'pending'),
-      ];
-      await harness.pumpCustomerHome(tester);
-      await settle(tester);
-      expect(myOrders, findsOneWidget);
-      expect(offersRow, findsOneWidget);
-      expect(
-        find.descendant(of: offersRow, matching: find.text('2')),
-        findsOneWidget,
-      );
-      expect(inProgressRow, findsNothing);
-    });
+    testWidgets(
+      'an offer waiting: the offers card with the prices of all orders',
+      (tester) async {
+        harness.api.customerOrders = [
+          {...order('1', 'offered'), 'offersCount': 1},
+          {...order('2', 'offered'), 'offersCount': 1},
+          order('3', 'pending'),
+        ];
+        await harness.pumpCustomerHome(tester);
+        await settle(tester);
+        expect(waiting, findsNothing);
+        expect(offersRow, findsOneWidget);
+        expect(
+          find.descendant(of: offersRow, matching: find.text('2')),
+          findsOneWidget,
+        );
+        expect(inProgressRow, findsNothing);
+      },
+    );
 
-    testWidgets('an accepted order: the in-progress row only', (tester) async {
+    testWidgets('an accepted order: the in-progress card only', (tester) async {
       harness.api.customerOrders = [
         order('1', 'accepted'),
         order('2', 'completed'),
       ];
       await harness.pumpCustomerHome(tester);
       await settle(tester);
-      expect(myOrders, findsOneWidget);
+      expect(waiting, findsNothing);
       expect(offersRow, findsNothing);
       expect(inProgressRow, findsOneWidget);
     });
 
-    // The owner, 2026-12-08: the store orders are part of "My orders".
-    testWidgets('store orders alone: the section with the store row inside', (
+    testWidgets('store orders alone: a card, and their line in the list', (
       tester,
     ) async {
       harness.api.customerStoreOrders = [
@@ -103,17 +102,17 @@ void main() {
       await harness.pumpCustomerHome(tester);
       await settle(tester);
       final storeRow = find.byKey(const Key('customerStoreOrdersRow'));
-      expect(myOrders, findsOneWidget);
+      final card = find.byKey(const Key('storeOrderCard'));
+      expect(card, findsOneWidget);
       expect(storeRow, findsOneWidget);
       expect(find.text('My store orders'), findsOneWidget);
-      // Under the section's title, not somewhere else on the page.
       expect(
         tester.getTopLeft(storeRow).dy,
-        greaterThan(tester.getTopLeft(find.text('My orders').first).dy),
+        greaterThan(tester.getBottomLeft(card).dy),
       );
     });
 
-    testWidgets('the store row comes after the in-progress row', (
+    testWidgets('the store line comes after the in-progress card', (
       tester,
     ) async {
       harness.api.customerOrders = [order('1', 'accepted')];
@@ -131,7 +130,7 @@ void main() {
       );
     });
 
-    testWidgets('drivers nearby: a tile with the count, no warning', (
+    testWidgets('drivers nearby: the count on the first choice, no warning', (
       tester,
     ) async {
       harness.api.availableDrivers = 4;
@@ -139,17 +138,7 @@ void main() {
       await settle(tester);
       final tile = find.byKey(const Key('nearbyDriversTile'));
       expect(tile, findsOneWidget);
-      expect(
-        find.descendant(of: tile, matching: find.text('4 drivers nearby')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: tile,
-          matching: find.textContaining('Available now'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('4 drivers nearby'), findsOneWidget);
     });
 
     testWidgets('no driver nearby: the warning instead of the tile', (

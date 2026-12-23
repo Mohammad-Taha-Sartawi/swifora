@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../services/localization_service.dart';
 import '../services/money.dart';
 import '../services/theme_service.dart';
+import 'ui/copyable_id.dart';
 
 /// Picking a store order up (docs/stores/requirements.md, "The hand-over"):
 /// the driver pays the store the goods price and types the 4-digit code
@@ -120,6 +121,12 @@ class _HandoverCodeDialogState extends State<_HandoverCodeDialog> {
                 hintText: '0000',
                 counterText: '',
                 labelText: t(r ? 'return_code_label' : 'handover_code_label'),
+                suffixIcon: IconButton(
+                  key: const Key('handoverCodePaste'),
+                  tooltip: t('code_paste'),
+                  icon: const Icon(Icons.content_paste_rounded, size: 20),
+                  onPressed: () => pasteAccountId(_code, maxLength: 4),
+                ),
               ),
               onSubmitted: (_) => _submit(),
             ),

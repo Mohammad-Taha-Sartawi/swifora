@@ -124,8 +124,13 @@ const orderSchema = new mongoose.Schema({
   // When the driver typed the customer's right code (completed with it).
   deliveryCodeConfirmedAt: { type: Date, default: null },
   // The driver said the customer had no code: completed by the customer's
-  // confirmation (or after 15 minutes) instead. Shown to the team.
+  // confirmation instead. Shown to the team.
   deliveredWithoutCode: { type: Boolean, default: false },
+  // Finished without its code: it waits for the customer or the team and
+  // never completes by itself (services/codeRequired.js); and when the team
+  // was told that the customer has not answered.
+  customerMustConfirm: { type: Boolean, default: false },
+  unconfirmedAlertAt: { type: Date, default: null },
   offerWindowExpiredAt: { type: Date, default: null },
   offerSuspendedUntil: { type: Date, default: null },
   // The offerSuspendedUntil the customer was told about, so each

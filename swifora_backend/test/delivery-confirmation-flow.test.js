@@ -58,8 +58,11 @@ test('mobile counters start from accomplishing delivery and expose confirmation 
   assert.match(myOrders, /reject_delivery/);
   assert.match(myOrders, /delivery_not_started/);
 
-  assert.match(detail, /awaiting_delivery_confirmation/);
-  assert.match(active, /awaiting_delivery_confirmation/);
+  // Both of the driver's screens show the same waiting box.
+  const box = source('../lib/widgets/awaiting_confirmation_box.dart');
+  assert.match(box, /awaiting_delivery_confirmation/);
+  assert.match(detail, /AwaitingConfirmationBox\(/);
+  assert.match(active, /AwaitingConfirmationBox\(/);
   assert.match(home, /onDeliveryConfirmationRequested/);
   assert.match(home, /_openDeliveryConfirmation/);
 });

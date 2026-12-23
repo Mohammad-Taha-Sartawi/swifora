@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import 'my_orders_screen.dart';
+
 import 'package:flutter/services.dart';
 
 import '../services/list_screen_navigation.dart';
@@ -30,6 +32,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/copy_code_button.dart';
 import 'store_driver_tracking_screen.dart';
 import 'store_order_screen.dart';
 
@@ -497,15 +500,21 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
           children: [
             Text(t('store_return_code_body')),
             const SizedBox(height: AppSpacing.md),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Text(
-                order.returnCode,
-                key: const Key('storeReturnCode'),
-                textAlign: TextAlign.center,
-                style: Theme.of(dialogContext).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 8),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SelectableText(
+                  order.returnCode,
+                  key: const Key('storeReturnCode'),
+                  textDirection: TextDirection.ltr,
+                  style: Theme.of(dialogContext).textTheme.headlineMedium
+                      ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 8),
+                ),
+                CopyCodeButton(
+                  key: const Key('storeReturnCodeCopy'),
+                  code: order.returnCode,
+                ),
+              ],
             ),
           ],
         ),
@@ -1581,6 +1590,11 @@ class StoreHandoverCodeBox extends StatelessWidget {
                 color: style.foreground,
               ),
             ),
+          ),
+          CopyCodeButton(
+            key: const Key('storeHandoverCodeCopy'),
+            code: code,
+            color: style.foreground,
           ),
         ],
       ),

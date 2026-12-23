@@ -44,6 +44,8 @@ const { attachCustomerRatings } = require('../services/customerRatings');
 const { attachStoreContacts } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
 const deliveryCodes = require('../services/deliveryCode');
+const { attachOrderSummary } = require('../services/customerOrderSummary');
+const codeRequired = require('../services/codeRequired');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -421,6 +423,8 @@ router.get('/', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
     }
     // The customer's own delivery codes, while the driver is on the way.
     await deliveryCodes.attachDeliveryCodes(orders, req.userId);
+    // The prices waiting and the driver's name, for the customer's home.
+    await attachOrderSummary(orders);
 
     // A driver's new price waiting for the customer's answer.
     priceChange.attachPriceChanges(orders);
@@ -1022,17 +1026,21 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), codeEntryLimiter, a
 
 // The driver finishes the delivery. An order with a delivery code needs
 // the customer's code ({ code }): it completes at once. Without it
-// ({ withoutCode: true }), or for an order with no code, the customer is
-// asked to confirm (completed after 15 minutes with no answer).
+// ({ withoutCode: true }) the customer confirms, or the team completes it
+// (services/codeRequired.js). An order with no code: the customer is asked
+// to confirm (completed after 15 minutes with no answer).
 router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, async (req, res) => {
   try {
     // A driver app from before delivery codes (the build on Google Play and
     // the App Store, 2026-12-16) sends neither a code nor «الزبون ما معه
     // الرمز» and has no box to type one: it is finished as before codes
-    // (the customer confirms, or it completes after 15 minutes), so those
-    // drivers are not stuck. The new app always sends one of the two.
+    // (the customer confirms, or it completes after 15 minutes) until the
+    // grace ends, so those drivers are not stuck. The new app always sends
+    // one of the two, and is remembered: going back to an old app does not
+    // get around the code.
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const oldApp = body.code === undefined && body.withoutCode === undefined;
+    if (!oldApp) await codeRequired.noteCodeApp(req.userId);
     const how = await deliveryCodes.checkDeliveryCode({
       orderId: req.params.id,
       providerId: req.userId,
@@ -1062,7 +1070,14 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
     }
 
     const withoutCode = how === 'without_code';
-    const order = await lifecycle.requestDeliveryConfirmation({ orderId: req.params.id, providerId: req.userId, withoutCode });
+    const mustConfirm = withoutCode && await codeRequired.mustBeConfirmed({
+      order: await Order.findOne({ _id: req.params.id, providerId: req.userId }).select('fulfillingAt').lean(),
+      providerId: req.userId,
+      saidWithoutCode: !oldApp,
+    });
+    const order = await lifecycle.requestDeliveryConfirmation({
+      orderId: req.params.id, providerId: req.userId, withoutCode, mustConfirm,
+    });
 
     if (io) {
       io.to(`user:${order.customerId}`).emit('delivery_confirmation_requested', {
@@ -1077,7 +1092,9 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
       orderId: order._id,
       type: 'delivery_confirmation',
       title: 'السائق يطلب تأكيد التسليم',
-      body: withoutCode
+      body: mustConfirm
+        ? 'قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. الطلب ما بيكتمل بدون تأكيدك.'
+        : withoutCode
         ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`
         : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`,
       expireAt: notificationExpiry(),

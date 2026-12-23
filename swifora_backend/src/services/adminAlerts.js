@@ -27,6 +27,8 @@ const KINDS = Object.freeze({
   // closed for 24 hours, and one stuck at a store on an old app.
   'store-pickup-unconfirmed': { title: 'طلب استلام من المحل لم يُؤكَّد', body: 'مرّت 24 ساعة على طلب جاهز للاستلام بدون «تم التسليم» أو «الزبون ما إجا»، فأُغلق بدون احتساب. تأكد من المتجر.', page: 'store-orders' },
   'store-pickup-old-app': { title: 'طلب استلام عالق عند متجر على نسخة قديمة', body: 'ضغط متجر «جاهز» على طلب استلام من المحل من تطبيق قديم فرُفض. اطلب منه تحديث التطبيق، أو ألغِ الطلب من طلبات المتاجر.', page: 'store-orders' },
+  // Finished without the customer's code (services/deliveryCompletion.js).
+  'delivery-unconfirmed': { title: 'تسليم بدون رمز والزبون ما أكّد', body: 'سلّم سائق طلباً بدون رمز الاستلام ولم يؤكد الزبون خلال 15 دقيقة. الطلب لا يكتمل لحاله: تواصل مع الزبون ثم أكمله من «طوّلت».', page: 'orders' },
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
@@ -66,6 +68,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'store-no-driver': 'stores.view',
   'store-pickup-unconfirmed': 'stores.view',
   'store-pickup-old-app': 'stores.view',
+  'delivery-unconfirmed': 'orders.view',
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
   'store-report': 'reports.view',

@@ -1,4 +1,7 @@
+const Order = require('../models/Order');
+const { notifyAdmins } = require('./adminAlerts');
 const lifecycle = require('./orderLifecycle');
+const { unconfirmedFilter } = require('./overdueOrders');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { storeDeliveryEvent } = require('./storeHandover');
@@ -69,4 +72,24 @@ async function autoConfirmDeliveriesAndNotify({ io = null, now = new Date() } = 
   return completed.length;
 }
 
-module.exports = { notifyOrderCompleted, autoConfirmDeliveriesAndNotify };
+/**
+ * Orders finished without the customer's code whose customer has not
+ * answered (services/overdueOrders.js): the team is told once for each, and
+ * finds them under «طوّلت».
+ */
+async function alertUnconfirmedDeliveries({ now = new Date() } = {}) {
+  const waiting = await Order.find({ ...unconfirmedFilter(now), unconfirmedAlertAt: null })
+    .select('_id completionRequestedAt').lean();
+  let told = 0;
+  for (const order of waiting) {
+    const claimed = await Order.updateOne(
+      { _id: order._id, status: 'fulfilling', completionRequestedAt: order.completionRequestedAt, unconfirmedAlertAt: null },
+      { $set: { unconfirmedAlertAt: now } },
+    );
+    if (claimed.modifiedCount) told += 1;
+  }
+  if (told) await notifyAdmins('delivery-unconfirmed').catch(() => {});
+  return told;
+}
+
+module.exports = { alertUnconfirmedDeliveries, notifyOrderCompleted, autoConfirmDeliveriesAndNotify };

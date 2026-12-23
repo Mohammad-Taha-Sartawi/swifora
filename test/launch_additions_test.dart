@@ -373,23 +373,31 @@ void main() {
           _shop('s1', 'مطعم الزيتون'),
           _shop('s2', 'حلويات الأقصى', open: false),
         ]);
-        final row = find.byKey(const Key('favoriteStoresRow'));
-        expect(row, findsOneWidget);
+        final line = find.byKey(const Key('favoriteStoresLine'));
+        expect(line, findsOneWidget);
         expect(
-          tester.getTopLeft(row).dy >
+          tester.getTopLeft(line).dy >
               tester.getTopLeft(find.byKey(const Key('shopEntryRow'))).dy,
           isTrue,
         );
-        expect(find.text('متاجري المفضلة'), findsOneWidget);
+        expect(find.text('مطعم الزيتون، حلويات الأقصى'), findsOneWidget);
+        await tester.tap(line);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('favoriteStoresRow')), findsOneWidget);
         expect(find.byKey(const Key('favoriteStore-s1')), findsOneWidget);
         expect(find.text('مسكّر'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('favoriteStore-s1')));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        expect(find.byType(ShopStoreScreen), findsOneWidget);
         await leave(tester);
       });
 
       testWidgets('none saved: no row', (tester) async {
         await pumpHome(tester, const []);
         expect(find.byKey(const Key('shopEntryRow')), findsOneWidget);
-        expect(find.byKey(const Key('favoriteStoresRow')), findsNothing);
+        expect(find.byKey(const Key('favoriteStoresLine')), findsNothing);
         await leave(tester);
       });
     });

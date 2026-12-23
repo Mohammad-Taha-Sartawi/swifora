@@ -8,6 +8,7 @@ import '../services/offer_service.dart';
 import '../services/order_service.dart';
 import '../services/responsive.dart';
 import '../widgets/order_card_parts.dart';
+import '../widgets/store_report.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
@@ -365,6 +366,19 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
             ),
           ),
         ),
+        // «بلّغ» on a finished order too (the owner, 2026-12-23).
+        if (order['providerId'] != null || order['storeOrderId'] != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ReportOrderButtons(
+              token: widget.token,
+              about: {'orderId': widget.orderId},
+              types: [
+                if (order['providerId'] != null) 'driver',
+                if (order['storeOrderId'] != null) 'store',
+              ],
+            ),
+          ),
         const SizedBox(height: 16),
         Text(
           AppLocalization.get(context, 'offers_history'),

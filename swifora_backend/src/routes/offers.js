@@ -9,6 +9,7 @@ const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
 const storeBatch = require('../services/storeBatch');
+const codeRequired = require('../services/codeRequired');
 const {
   acceptanceRevokeLimiter,
   acceptanceRevokeIpLimiter,
@@ -138,6 +139,15 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
       });
     }
     const price = rawPrice;
+
+    // The apps that take several orders of a store have the box for the
+    // customer's code; an older one is updated first, once the grace is over
+    // (services/codeRequired.js).
+    if (req.body?.multiOrder === true) {
+      await codeRequired.noteCodeApp(req.userId);
+    } else if (await codeRequired.mustUpdateFirst(req.userId)) {
+      return res.status(409).json({ error: codeRequired.UPDATE_FIRST_MESSAGE, code: 'APP_UPDATE_REQUIRED' });
+    }
 
     const result = await lifecycle.submitOffer({
       orderId,

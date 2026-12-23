@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../widgets/store_batch_parts.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import 'dart:async';
+
 import '../services/live_refresh.dart';
 import '../services/poll_gate.dart';
 import '../services/provider_service.dart';
@@ -16,6 +20,7 @@ import '../services/delivery_location_sharing.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/awaiting_confirmation_box.dart';
 import '../widgets/delivery_code_dialog.dart';
 import '../widgets/store_report.dart';
 import '../widgets/delivery_photo.dart';
@@ -234,7 +239,11 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
   }) async {
     // An order with the customer's delivery code: the driver types it.
     if (order != null && order['deliveryCodeRequired'] == true) {
-      final answer = await showDeliveryCodeDialog(context);
+      final answer = await showDeliveryCodeDialog(
+        context,
+        // Already asked: only the code is left to type.
+        allowWithoutCode: order['completionRequestedAt'] == null,
+      );
       if (answer == null || !mounted) return;
       await runBusyAction(
         'trip:$orderId',
@@ -833,39 +842,22 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                           ),
                                           const SizedBox(height: 8),
                                           if (completionRequested)
-                                            Container(
-                                              width: double.infinity,
-                                              padding: const EdgeInsets.all(12),
-                                              decoration: BoxDecoration(
-                                                color: appToneStyle(
-                                                  context,
-                                                  AppTone.warning,
-                                                ).background,
-                                                borderRadius:
-                                                    BorderRadiusDirectional.circular(
-                                                      AppRadius.xs,
+                                            AwaitingConfirmationBox(
+                                              order: o as Map,
+                                              onCode:
+                                                  isActionBusy(
+                                                    'trip:${o['_id']}',
+                                                  )
+                                                  ? null
+                                                  : () => _markComplete(
+                                                      o['_id']?.toString() ??
+                                                          '',
+                                                      order:
+                                                          Map<
+                                                            String,
+                                                            dynamic
+                                                          >.from(o),
                                                     ),
-                                                border: Border.all(
-                                                  color: appToneStyle(
-                                                    context,
-                                                    AppTone.warning,
-                                                  ).border,
-                                                ),
-                                              ),
-                                              child: Text(
-                                                AppLocalization.get(
-                                                  context,
-                                                  'awaiting_delivery_confirmation',
-                                                ),
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  color: appToneStyle(
-                                                    context,
-                                                    AppTone.warning,
-                                                  ).foreground,
-                                                ),
-                                              ),
                                             )
                                           else
                                             SizedBox(

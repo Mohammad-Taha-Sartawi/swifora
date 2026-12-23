@@ -30,7 +30,6 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/brand/swifora_brand.dart';
-import '../widgets/favorite_stores_row.dart';
 import 'shop_store_screen.dart';
 import '../widgets/ui/broadcast_popup.dart';
 import '../widgets/ui/important_alert.dart';
@@ -59,7 +58,11 @@ import 'account_deletion_screen.dart';
 import 'shop_sections_screen.dart';
 import 'store_order_screen.dart';
 import 'feedback_screen.dart';
-import '../widgets/insurance_wallet_row.dart';
+import '../widgets/customer_home_parts.dart';
+import '../widgets/driver_home_parts.dart';
+import '../widgets/order_card_parts.dart';
+import 'insurance_wallet_screen.dart';
+import 'order_tracking_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
@@ -92,13 +95,13 @@ class _HomeScreenState extends State<HomeScreen>
   Timer? _notifTimer;
   final PollGate _poll = PollGate();
 
-  /// Orders not taken by a driver yet (waiting for or with offers).
-  int _openOrdersCount = 0;
-
-  /// Orders with at least one driver's price waiting for an answer.
-  int _ordersWithOffersCount = 0;
-  int _inProgressOrdersCount = 0;
-  int _onTheWayCount = 0;
+  /// The customer's own orders under way, by what they wait for: a driver
+  /// to answer, the customer to choose a price, the driver to start, and
+  /// the driver to arrive.
+  List<Map<String, dynamic>> _waitingOrders = const [];
+  List<Map<String, dynamic>> _offeredOrders = const [];
+  List<Map<String, dynamic>> _takenOrders = const [];
+  List<Map<String, dynamic>> _onTheWayOrders = const [];
   int? _availableDriversCount;
 
   /// The store sections while the stores are on; the تسوّق card shows only
@@ -117,11 +120,10 @@ class _HomeScreenState extends State<HomeScreen>
   List<ShopStore> _favoriteStores = const [];
 
   /// The customer's orders from stores: "طلباتي من المتاجر" shows while
-  /// there is one; [_activeStoreOrders] are still with a store.
+  /// there is one.
   late final StoreOrderService _storeOrderService =
       widget.storeOrderService ?? StoreOrderService();
-  int _storeOrdersCount = 0;
-  int _activeStoreOrders = 0;
+  List<StoreOrderItem> _storeOrders = const [];
   StreamSubscription<void>? _storeOrdersSub;
   // Drivers of the customer's governorate who are in other governorates.
   AwayDriversSummary? _awayDrivers;
@@ -476,29 +478,16 @@ class _HomeScreenState extends State<HomeScreen>
         return;
       }
 
-      var open = 0;
-      var withOffers = 0;
-      var inProgress = 0;
-      var onTheWay = 0;
-
-      for (final order in orders) {
-        final status = order['status']?.toString();
-
-        if (status == 'pending' || status == 'offered') {
-          open += 1;
-          // At least one driver's price is waiting for the customer.
-          if (status == 'offered') withOffers += 1;
-        } else if (status == 'accepted' || status == 'fulfilling') {
-          inProgress += 1;
-          if (status == 'fulfilling') onTheWay += 1;
-        }
-      }
+      List<Map<String, dynamic>> having(String status) => [
+        for (final order in orders)
+          if (order['status']?.toString() == status) order,
+      ];
 
       setState(() {
-        _openOrdersCount = open;
-        _ordersWithOffersCount = withOffers;
-        _inProgressOrdersCount = inProgress;
-        _onTheWayCount = onTheWay;
+        _waitingOrders = having('pending');
+        _offeredOrders = having('offered');
+        _takenOrders = having('accepted');
+        _onTheWayOrders = having('fulfilling');
       });
     } catch (_) {}
   }
@@ -629,10 +618,7 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final orders = await _storeOrderService.mine(widget.token);
       if (mounted) {
-        setState(() {
-          _storeOrdersCount = orders.length;
-          _activeStoreOrders = orders.where((order) => order.isActive).length;
-        });
+        setState(() => _storeOrders = orders);
       }
     } catch (_) {
       // Offline or an older server: the row keeps what it showed.
@@ -815,6 +801,12 @@ class _HomeScreenState extends State<HomeScreen>
     final appState = context.watch<AppBloc>().state;
     final isAr = appState.locale.languageCode == 'ar';
     final theme = Theme.of(context);
+    final helloStyle = theme.textTheme.titleMedium?.copyWith(
+      color: theme.colorScheme.primary,
+      fontWeight: FontWeight.w800,
+    );
+    final cards = _buildOrderCards(context);
+    final action = _buildMainAction(context);
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -850,276 +842,555 @@ class _HomeScreenState extends State<HomeScreen>
           // Centred across, at the top down: centred both ways, a page
           // shorter than the screen sat mid-screen and jumped up as the
           // drivers card, ads and orders arrived.
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: Responsive.maxReadableContentWidth,
-              ),
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  if (mounted) {
-                    setState(() => _adRefreshTick += 1);
-                  }
-                  final bloc = context.read<NotificationBloc>();
-                  bloc.add(LoadNotifications(token: widget.token));
-                  await bloc.stream.firstWhere(
-                    (s) => s is! NotificationLoading,
-                  );
-                  await _loadOrderCounts();
-                  await _loadAvailableDriversCount();
-                  await _loadShopSections();
-                  await _loadFavoriteStores();
-                  await _loadStoreOrders();
-                  await _loadSupportUnreadCount();
-                },
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: Responsive.pageInsets(context),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DemoSwitchBar(user: widget.user, token: widget.token),
-                      SwiforaHeader(
-                        actions: [
-                          SwiforaNotificationButton(token: widget.token),
-                          SwiforaHeaderAction(
-                            key: const Key('headerSupportButton'),
-                            icon: Icons.headset_mic_outlined,
-                            tooltip: AppLocalization.get(
-                              context,
-                              'contact_support',
+          child: Column(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: Responsive.maxReadableContentWidth,
+                    ),
+                    child: RefreshIndicator(
+                      onRefresh: () async {
+                        if (mounted) {
+                          setState(() => _adRefreshTick += 1);
+                        }
+                        final bloc = context.read<NotificationBloc>();
+                        bloc.add(LoadNotifications(token: widget.token));
+                        await bloc.stream.firstWhere(
+                          (s) => s is! NotificationLoading,
+                        );
+                        await _loadOrderCounts();
+                        await _loadAvailableDriversCount();
+                        await _loadShopSections();
+                        await _loadDeals();
+                        await _loadFavoriteStores();
+                        await _loadStoreOrders();
+                        await _loadSupportUnreadCount();
+                      },
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: Responsive.pageInsets(context),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            DemoSwitchBar(
+                              user: widget.user,
+                              token: widget.token,
                             ),
-                            badgeCount: _supportUnreadCount,
-                            onPressed: _openSupport,
-                          ),
-                          SwiforaHeaderAction(
-                            key: const Key('headerReportButton'),
-                            icon: Icons.report_outlined,
-                            tooltip: AppLocalization.get(
-                              context,
-                              'store_report_title',
-                            ),
-                            onPressed: _openReportDriver,
-                          ),
-                        ],
-                      ),
-                      // Until the sign-up email's link is opened.
-                      EmailVerificationNotice(
-                        user: widget.user,
-                        token: widget.token,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      // A short greeting (approved «واضح وكبير», 2026-12-15).
-                      Text(
-                        AppLocalization.get(context, 'home_greeting'),
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      // The full name, as on the driver's home.
-                      NameWithBadge(
-                        key: const Key('homeFullName'),
-                        name: _user.fullName,
-                        verified: _user.accountVerified,
-                        maxLines: 2,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        AppLocalization.get(context, 'home_subtitle'),
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      _buildPrimaryOrderCard(context),
-                      // تسوّق and the drivers nearby under the main card (the
-                      // owner, 2026-12-08), as rows of one list (approved
-                      // «واضح وكبير», 2026-12-15). With no driver nearby the
-                      // full card below says why and what to do.
-                      if (_shopSections.isNotEmpty ||
-                          (_availableDriversCount ?? 0) > 0) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        SwiforaCard(
-                          padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: AppSpacing.lg,
-                          ),
-                          child: Column(
-                            children: [
-                              if (_shopSections.isNotEmpty)
-                                _buildHomeTile(
-                                  context,
-                                  key: const Key('shopEntryRow'),
-                                  icon: Icons.storefront_outlined,
-                                  tone: AppTone.primary,
-                                  title: AppLocalization.get(
+                            SwiforaHeader(
+                              actions: [
+                                SwiforaNotificationButton(token: widget.token),
+                                SwiforaHeaderAction(
+                                  key: const Key('headerSupportButton'),
+                                  icon: Icons.headset_mic_outlined,
+                                  tooltip: AppLocalization.get(
                                     context,
-                                    'shop_entry_title',
+                                    'contact_support',
                                   ),
-                                  subtitle: _shopSections
-                                      .take(3)
-                                      .map((section) => section.name)
-                                      .join('، '),
-                                  onTap: _openShop,
+                                  badgeCount: _supportUnreadCount,
+                                  onPressed: _openSupport,
                                 ),
-                              if (_shopSections.isNotEmpty &&
-                                  _deals.count > 0) ...[
-                                const Divider(),
-                                _buildHomeTile(
-                                  context,
-                                  key: const Key('dealsEntryRow'),
-                                  icon: Icons.local_offer_outlined,
-                                  tone: AppTone.danger,
-                                  title: AppLocalization.get(
+                                SwiforaHeaderAction(
+                                  key: const Key('headerReportButton'),
+                                  icon: Icons.report_outlined,
+                                  tooltip: AppLocalization.get(
                                     context,
-                                    'deals_title',
+                                    'store_report_title',
                                   ),
-                                  subtitle: storeDealsHomeText(context, _deals),
-                                  onTap: _openDeals,
+                                  onPressed: _openReportDriver,
                                 ),
                               ],
-                              if (_shopSections.isNotEmpty &&
-                                  (_availableDriversCount ?? 0) > 0)
-                                const Divider(),
-                              if ((_availableDriversCount ?? 0) > 0)
-                                _buildNearbyDriversTile(context),
+                            ),
+                            // Until the sign-up email's link is opened.
+                            EmailVerificationNotice(
+                              user: widget.user,
+                              token: widget.token,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            // The look the owner approved 2026-12-23: the order
+                            // under way, two choices, the ad, a short list.
+                            Row(
+                              children: [
+                                Text(
+                                  AppLocalization.get(
+                                    context,
+                                    'customer_home_hello',
+                                  ),
+                                  style: helloStyle,
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: NameWithBadge(
+                                    key: const Key('homeFullName'),
+                                    name: _user.fullName,
+                                    verified: _user.accountVerified,
+                                    maxLines: 1,
+                                    style: helloStyle,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            for (final card in cards) ...[
+                              card,
+                              const SizedBox(height: AppSpacing.md),
                             ],
-                          ),
+                            _buildChoices(context, tall: cards.isEmpty),
+                            if (_availableDriversCount == 0) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              _buildNoDriversCard(context),
+                            ],
+                            // Advertisements: right after the main choices (same
+                            // place on the driver's home).
+                            AdBannerCarousel(
+                              token: widget.token,
+                              refreshTick: _adRefreshTick,
+                              events: _adEvents,
+                            ),
+                            if ((_awayDrivers?.awayTotal ?? 0) > 0) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              AwayDriversCard(summary: _awayDrivers!),
+                            ],
+                            const SizedBox(height: AppSpacing.md),
+                            _buildList(context),
+                            const SizedBox(height: AppSpacing.md),
+                          ],
                         ),
-                      ],
-                      if (_shopSections.isNotEmpty &&
-                          _favoriteStores.isNotEmpty) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        FavoriteStoresRow(
-                          stores: _favoriteStores,
-                          onOpen: _openFavoriteStore,
-                        ),
-                      ],
-                      if (_availableDriversCount == 0) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        _buildAvailableDriversBanner(context),
-                      ],
-                      if ((_awayDrivers?.awayTotal ?? 0) > 0) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        AwayDriversCard(summary: _awayDrivers!),
-                      ],
-                      // Advertisements: right after the main card and before
-                      // the orders (same place on the driver's home).
-                      AdBannerCarousel(
-                        token: widget.token,
-                        refreshTick: _adRefreshTick,
-                        events: _adEvents,
                       ),
-                      // Only what is under way: the section while the
-                      // customer has orders not finished yet, each row only
-                      // while it has something in it.
-                      // The store orders are part of it (the owner,
-                      // 2026-12-08): one place for all the customer's orders.
-                      if (_openOrdersCount + _inProgressOrdersCount > 0 ||
-                          _storeOrdersCount > 0) ...[
-                        const SizedBox(height: AppSpacing.lg),
-                        SwiforaSectionTitle(
-                          title: AppLocalization.get(
-                            context,
-                            'my_orders_section',
-                          ),
-                          actionLabel: AppLocalization.get(
-                            context,
-                            'view_all_orders',
-                          ),
-                          onAction: _openOrdersReport,
-                        ),
-                      ],
-                      if (_ordersWithOffersCount > 0)
-                        SwiforaActionRow(
-                          tapKey: const Key('offersRow'),
-                          icon: Icons.sell_outlined,
-                          tone: AppTone.warning,
-                          title: AppLocalization.get(context, 'offers_title'),
-                          subtitle: AppLocalization.get(
-                            context,
-                            'pending_items_alert',
-                          ).replaceAll('%d', '$_ordersWithOffersCount'),
-                          count: _ordersWithOffersCount,
-                          emphasized: true,
-                          onTap: _openMyOrders,
-                        ),
-                      if (_ordersWithOffersCount > 0 &&
-                          _inProgressOrdersCount > 0)
-                        const SizedBox(height: AppSpacing.md),
-                      if (_inProgressOrdersCount > 0)
-                        SwiforaActionRow(
-                          tapKey: const Key('inProgressRow'),
-                          icon: Icons.local_shipping_outlined,
-                          tone: AppTone.success,
-                          title: AppLocalization.get(
-                            context,
-                            'in_progress_orders_btn',
-                          ),
-                          subtitle: AppLocalization.get(
-                            context,
-                            'track_orders_live',
-                          ),
-                          count: _inProgressOrdersCount,
-                          onTap: _openInProgressOrders,
-                        ),
-                      if (_storeOrdersCount > 0) ...[
-                        if (_ordersWithOffersCount > 0 ||
-                            _inProgressOrdersCount > 0)
-                          const SizedBox(height: AppSpacing.md),
-                        SwiforaActionRow(
-                          tapKey: const Key('customerStoreOrdersRow'),
-                          icon: Icons.shopping_bag_outlined,
-                          tone: _activeStoreOrders > 0
-                              ? AppTone.primary
-                              : AppTone.neutral,
-                          title: AppLocalization.get(
-                            context,
-                            'customer_store_orders_title',
-                          ),
-                          subtitle: _activeStoreOrders > 0
-                              ? AppLocalization.get(
-                                  context,
-                                  'customer_store_orders_active',
-                                ).replaceAll('{n}', '$_activeStoreOrders')
-                              : null,
-                          count: _activeStoreOrders > 0
-                              ? _activeStoreOrders
-                              : null,
-                          onTap: _openStoreOrders,
-                        ),
-                      ],
-                      if (_onTheWayCount > 0) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        SwiforaActionRow(
-                          tapKey: const Key('onTheWayRow'),
-                          icon: Icons.map_outlined,
-                          tone: AppTone.success,
-                          title: AppLocalization.get(
-                            context,
-                            'order_on_the_way',
-                          ),
-                          subtitle: AppLocalization.get(
-                            context,
-                            'view_details',
-                          ),
-                          emphasized: true,
-                          onTap: _openOnTheWay,
-                        ),
-                      ],
-                      // Last on the home (the owner, 2026-12-18).
-                      const SizedBox(height: AppSpacing.md),
-                      InsuranceWalletRow(token: widget.token, customer: true),
-                      const SizedBox(height: AppSpacing.xl),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
+              if (action != null)
+                Padding(
+                  padding: EdgeInsetsDirectional.symmetric(
+                    horizontal: Responsive.paddingHorizontal(context),
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: Responsive.maxReadableContentWidth,
+                    ),
+                    child: SizedBox(width: double.infinity, child: action),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
     );
+  }
+
+  /// The driver asked the customer to say the order arrived.
+  bool _asksToConfirm(Map<String, dynamic> order) =>
+      order['completionRequestedAt'] != null;
+
+  /// Its time for prices ended with none: the customer can send it again.
+  bool get _noPriceCame => _waitingOrders.any(
+    (order) =>
+        order['offerWindowExpiredAt'] != null ||
+        order['offerSuspendedUntil'] != null,
+  );
+
+  List<StoreOrderItem> get _pricedStoreOrders => [
+    for (final order in _storeOrders)
+      if (order.status == StoreOrderStatus.priced) order,
+  ];
+
+  /// What was asked for, on one line.
+  String _whatOf(Map<String, dynamic> order) =>
+      OrderCardParts.itemsOf(order).replaceAll('\n', ' ').trim();
+
+  String _driverOf(Map<String, dynamic> order) {
+    final name = (order['providerName'] ?? '').toString().trim();
+    if (name.isEmpty) return '';
+    return AppLocalization.get(
+      context,
+      'customer_now_driver',
+    ).replaceAll('{name}', name);
+  }
+
+  /// The cards of what is under way, the most pressing first. An order that
+  /// only waits shows when nothing else does.
+  List<Widget> _buildOrderCards(BuildContext context) {
+    String t(String key) => AppLocalization.get(context, key);
+    String join(List<String> parts) =>
+        parts.where((part) => part.isNotEmpty).join(' · ');
+    final cards = <Widget>[];
+
+    if (_offeredOrders.isNotEmpty) {
+      final prices = _offeredOrders.fold<int>(
+        0,
+        (sum, order) => sum + ((order['offersCount'] as num?)?.toInt() ?? 0),
+      );
+      cards.add(
+        CustomerOrderCard(
+          tapKey: const Key('offersRow'),
+          tone: AppTone.warning,
+          // An older server does not say how many.
+          count: prices > 0 ? prices : null,
+          title: t(
+            prices == 0
+                ? 'customer_now_prices'
+                : prices == 1 ||
+                      (prices > 10 && AppLocalization.of(context) == 'ar')
+                ? 'customer_now_prices_one'
+                : 'customer_now_prices_many',
+          ),
+          body: _offeredOrders.length == 1
+              ? t(
+                  'customer_now_on_order',
+                ).replaceAll('{what}', _whatOf(_offeredOrders.first))
+              : _ordersText('customer_now_on_orders', _offeredOrders.length),
+          onTap: _openOffers,
+        ),
+      );
+    }
+
+    if (_onTheWayOrders.isNotEmpty) {
+      final one = _onTheWayOrders.length == 1 ? _onTheWayOrders.first : null;
+      final confirm = _onTheWayOrders.any(_asksToConfirm);
+      final code = (one?['deliveryCode'] ?? '').toString();
+      cards.add(
+        CustomerOrderCard(
+          tapKey: const Key('onTheWayRow'),
+          tone: confirm ? AppTone.warning : AppTone.primary,
+          title: confirm
+              ? t('customer_now_confirm')
+              : one != null
+              ? t('customer_now_way')
+              : _ordersText('customer_now_way_many', _onTheWayOrders.length),
+          body: confirm
+              ? t('customer_now_confirm_body')
+              : one != null
+              ? join([_whatOf(one), _driverOf(one)])
+              : t('customer_now_way_many_body'),
+          onTap: _openOnTheWay,
+          children: [
+            if (code.isNotEmpty) CustomerCodeStrip(code: code),
+            if (one != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ReportOrderButtons(
+                  token: widget.token,
+                  about: {'orderId': one['_id']?.toString() ?? ''},
+                  types: const ['driver'],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    if (_takenOrders.isNotEmpty) {
+      final one = _takenOrders.length == 1 ? _takenOrders.first : null;
+      final newPrice = _takenOrders.any((order) => order['priceChange'] is Map);
+      cards.add(
+        CustomerOrderCard(
+          tapKey: const Key('inProgressRow'),
+          tone: newPrice ? AppTone.warning : AppTone.primary,
+          title: newPrice
+              ? t('customer_now_new_price')
+              : one != null
+              ? t('customer_now_taken')
+              : _ordersText('customer_now_taken_many', _takenOrders.length),
+          body: newPrice
+              ? t('customer_now_new_price_body')
+              : one != null
+              ? join([_whatOf(one), _driverOf(one)])
+              : '',
+          onTap: _openInProgressOrders,
+        ),
+      );
+    }
+
+    final priced = _pricedStoreOrders;
+    if (priced.isNotEmpty) {
+      cards.add(
+        CustomerOrderCard(
+          tapKey: const Key('storePricedCard'),
+          tone: AppTone.warning,
+          title: t('customer_now_store_price'),
+          body: priced.length == 1 ? priced.first.storeName : '',
+          onTap: _openStoreOrders,
+        ),
+      );
+    }
+
+    if (cards.isNotEmpty) return cards;
+    final active = [
+      for (final order in _storeOrders)
+        if (order.isActive) order,
+    ];
+    if (_waitingOrders.isNotEmpty) {
+      cards.add(
+        CustomerOrderCard(
+          tapKey: const Key('waitingOrderCard'),
+          tone: _noPriceCame ? AppTone.warning : AppTone.primary,
+          title: t(
+            _noPriceCame ? 'customer_now_no_price' : 'customer_now_waiting',
+          ),
+          body: _waitingOrders.length == 1 ? _whatOf(_waitingOrders.first) : '',
+          onTap: _openMyOrders,
+        ),
+      );
+    } else if (active.isNotEmpty) {
+      cards.add(
+        CustomerOrderCard(
+          tapKey: const Key('storeOrderCard'),
+          tone: AppTone.primary,
+          title: t(
+            active.any((order) => order.waitingForCustomer)
+                ? 'customer_now_store_ready'
+                : 'customer_now_store',
+          ),
+          body: active.length == 1 ? active.first.storeName : '',
+          onTap: _openStoreOrders,
+        ),
+      );
+    }
+    return cards;
+  }
+
+  /// "[n] orders" in [key]'s words: Arabic has its own for two, and for
+  /// eleven and up.
+  String _ordersText(String key, int n) {
+    final arabic = AppLocalization.of(context) == 'ar';
+    final orders = !arabic
+        ? '$n orders'
+        : n == 2
+        ? 'طلبين'
+        : n <= 10
+        ? '$n طلبات'
+        : '$n طلب';
+    return AppLocalization.get(context, key).replaceAll('{orders}', orders);
+  }
+
+  /// The one big button: the next thing about the order under way; none
+  /// while there is no order.
+  Widget? _buildMainAction(BuildContext context) {
+    Widget button(
+      String label,
+      IconData icon,
+      VoidCallback onPressed, {
+      bool gold = false,
+    }) => DriverMainAction(
+      buttonKey: const Key('customerMainAction'),
+      label: AppLocalization.get(context, label),
+      icon: icon,
+      tone: gold ? AppTone.warning : AppTone.primary,
+      onPressed: onPressed,
+    );
+
+    if (_onTheWayOrders.any(_asksToConfirm)) {
+      return button(
+        'customer_act_confirm',
+        Icons.check_circle_outline,
+        _openOnTheWay,
+        gold: true,
+      );
+    }
+    if (_offeredOrders.isNotEmpty) {
+      return button(
+        'customer_act_offers',
+        Icons.sell_outlined,
+        _openOffers,
+        gold: true,
+      );
+    }
+    if (_takenOrders.any((order) => order['priceChange'] is Map)) {
+      return button(
+        'customer_act_new_price',
+        Icons.sell_outlined,
+        _openInProgressOrders,
+        gold: true,
+      );
+    }
+    if (_pricedStoreOrders.isNotEmpty) {
+      return button(
+        'customer_act_new_price',
+        Icons.sell_outlined,
+        _openStoreOrders,
+        gold: true,
+      );
+    }
+    if (_onTheWayOrders.isNotEmpty) {
+      return button('customer_act_track', Icons.map_outlined, _trackDriver);
+    }
+    if (_takenOrders.isNotEmpty) {
+      return button(
+        'customer_act_follow',
+        Icons.inventory_2_outlined,
+        _openInProgressOrders,
+      );
+    }
+    if (_waitingOrders.isNotEmpty) {
+      return _noPriceCame
+          ? button(
+              'customer_act_resend',
+              Icons.refresh_rounded,
+              _openMyOrders,
+              gold: true,
+            )
+          : button(
+              'customer_act_follow',
+              Icons.inventory_2_outlined,
+              _openMyOrders,
+            );
+    }
+    if (_storeOrders.any((order) => order.isActive)) {
+      return button(
+        'customer_act_follow',
+        Icons.shopping_bag_outlined,
+        _openStoreOrders,
+      );
+    }
+    return null;
+  }
+
+  /// One order with prices: straight to choosing; more: their list.
+  Future<void> _openOffers() async {
+    if (_offeredOrders.length != 1) return _openMyOrders();
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BlocProvider(
+          create: (_) => OfferBloc(),
+          child: OrderOffersScreen(
+            token: widget.token,
+            orderId: _offeredOrders.first['_id']?.toString() ?? '',
+          ),
+        ),
+      ),
+    );
+    if (mounted) _loadOrderCounts();
+  }
+
+  /// One order on its way: straight to the map; more: their list.
+  Future<void> _trackDriver() async {
+    if (_onTheWayOrders.length != 1) return _openOnTheWay();
+    final orderId = _onTheWayOrders.first['_id']?.toString() ?? '';
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            OrderTrackingScreen(token: widget.token, orderId: orderId),
+      ),
+    );
+    if (mounted) _loadOrderCounts();
+  }
+
+  /// The two choices: a driver, or the stores while they are on.
+  Widget _buildChoices(BuildContext context, {required bool tall}) {
+    String t(String key) => AppLocalization.get(context, key);
+    final drivers = _availableDriversCount ?? 0;
+    final near = drivers > 0 ? _nearbyDriversText(drivers) : null;
+    final driver = CustomerChoiceTile(
+      tapKey: const Key('createOrderCta'),
+      icon: Icons.two_wheeler_rounded,
+      title: t('customer_choice_driver'),
+      semanticLabel: [t('customer_choice_driver'), ?near].join('. '),
+      primary: true,
+      tall: tall,
+      subtitle: near != null
+          ? Text(near, key: const Key('nearbyDriversTile'))
+          : Text(t('customer_choice_driver_hint')),
+      onTap: _openCreateOrder,
+    );
+    if (_shopSections.isEmpty) return driver;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: driver),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: CustomerChoiceTile(
+              tapKey: const Key('shopEntryRow'),
+              icon: Icons.storefront_outlined,
+              title: t('customer_choice_shop'),
+              semanticLabel: t('shop_entry_title'),
+              tall: tall,
+              subtitle: Text(t('customer_choice_shop_hint')),
+              onTap: _openShop,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _nearbyDriversText(int n) {
+    final key = AppLocalization.of(context) != 'ar'
+        ? 'nearby_drivers_tile'
+        : switch (n) {
+            1 => 'nearby_drivers_one',
+            2 => 'nearby_drivers_two',
+            <= 10 => 'nearby_drivers_few',
+            _ => 'nearby_drivers_tile',
+          };
+    return AppLocalization.get(context, key).replaceAll('%d', '$n');
+  }
+
+  /// The short list; the insurance wallet always last (the owner,
+  /// 2026-12-18).
+  Widget _buildList(BuildContext context) {
+    String t(String key) => AppLocalization.get(context, key);
+    final stores = _shopSections.isNotEmpty;
+    final active = _storeOrders.where((order) => order.isActive).length;
+    return CustomerList(
+      lines: [
+        if (_storeOrders.isNotEmpty)
+          CustomerListLine(
+            tapKey: const Key('customerStoreOrdersRow'),
+            icon: Icons.shopping_bag_outlined,
+            title: t('customer_store_orders_title'),
+            subtitle: active > 0
+                ? t('customer_store_orders_active').replaceAll('{n}', '$active')
+                : '',
+            onTap: _openStoreOrders,
+          ),
+        if (stores && _deals.count > 0)
+          CustomerListLine(
+            tapKey: const Key('dealsEntryRow'),
+            icon: Icons.local_offer_outlined,
+            title: t('deals_title'),
+            subtitle: storeDealsHomeText(context, _deals),
+            onTap: _openDeals,
+          ),
+        if (stores && _favoriteStores.isNotEmpty)
+          CustomerListLine(
+            tapKey: const Key('favoriteStoresLine'),
+            icon: Icons.favorite_border_rounded,
+            title: t('store_favorites_title'),
+            subtitle: _favoriteStores
+                .take(3)
+                .map((store) => store.name)
+                .join('، '),
+            onTap: _openFavorites,
+          ),
+        CustomerListLine(
+          tapKey: const Key('homeInsuranceWallet'),
+          icon: Icons.shield_outlined,
+          title: t('insurance_wallet_title'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  InsuranceWalletScreen(token: widget.token, customer: true),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openFavorites() async {
+    final store = await pickFavoriteStore(context, _favoriteStores);
+    if (store == null || !mounted) return;
+    await _openFavoriteStore(store);
   }
 
   /// Reloads the signed-in account (e.g. after an admin edited it).
@@ -1145,6 +1416,16 @@ class _HomeScreenState extends State<HomeScreen>
       context,
       token: widget.token,
       types: const ['driver', 'store'],
+      recentOrders: () async {
+        final own = await _orderService.getMyOrders(widget.token);
+        List<StoreOrderItem> fromStores;
+        try {
+          fromStores = await _storeOrderService.mine(widget.token);
+        } catch (_) {
+          fromStores = _storeOrders;
+        }
+        return customerReportOrders(own, fromStores);
+      },
     );
   }
 
@@ -1277,175 +1558,25 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// The single main action: create a new order. Approved «واضح وكبير»
-  /// (2026-12-15): a tinted card, a gold tag, a large title and one
-  /// full-width button.
-  Widget _buildPrimaryOrderCard(BuildContext context) {
+  /// No driver nearby: says so and what the customer can do.
+  Widget _buildNoDriversCard(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return SwiforaCard(
-      // The whole card opens the order form (a larger target than the button).
-      onTap: _openCreateOrder,
-      color: scheme.primaryContainer,
-      borderColor: scheme.primaryContainer,
-      padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            AppLocalization.get(context, 'hero_tag'),
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: scheme.secondary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            AppLocalization.get(context, 'hero_title'),
-            style: theme.textTheme.headlineMedium,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            AppLocalization.get(context, 'hero_body'),
-            style: theme.textTheme.bodyMedium,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Semantics(
-            button: true,
-            label: AppLocalization.get(context, 'new_order'),
-            excludeSemantics: true,
-            onTap: _openCreateOrder,
-            child: ElevatedButton.icon(
-              key: const Key('createOrderCta'),
-              onPressed: _openCreateOrder,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(AppLocalization.get(context, 'new_order')),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// One row of the list under the main card: icon, title, a quiet line,
-  /// and a chevron when it opens something.
-  Widget _buildHomeTile(
-    BuildContext context, {
-    required Key key,
-    required IconData icon,
-    required AppTone tone,
-    required String title,
-    required String subtitle,
-    VoidCallback? onTap,
-  }) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: onTap != null,
-      label: '$title. $subtitle',
-      excludeSemantics: true,
-      child: InkWell(
-        key: key,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.symmetric(
-            vertical: AppSpacing.md,
-          ),
-          child: Row(
-            children: [
-              SwiforaIconTile(icon: icon, tone: tone, size: 48),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-              if (onTap != null) ...[
-                const SizedBox(width: AppSpacing.sm),
-                Icon(
-                  Icons.chevron_right,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// How many drivers are free nearby, beside "تسوّق".
-  Widget _buildNearbyDriversTile(BuildContext context) {
-    final count = _availableDriversCount ?? 0;
-    final area = LocationCatalog.localize(
-      context,
-      _user.governorate.trim().isNotEmpty ? _user.governorate : _user.area,
-    );
-    return _buildHomeTile(
-      context,
-      key: const Key('nearbyDriversTile'),
-      icon: Icons.location_on_outlined,
-      tone: AppTone.success,
-      title: AppLocalization.get(
-        context,
-        'nearby_drivers_tile',
-      ).replaceAll('%d', '$count'),
-      subtitle: [
-        if (area.trim().isNotEmpty) area,
-        AppLocalization.get(context, 'drivers_available_now'),
-      ].join(' • '),
-    );
-  }
-
-  Widget _buildAvailableDriversBanner(BuildContext context) {
-    final theme = Theme.of(context);
-    final noDrivers = _availableDriversCount == 0;
+    final message = AppLocalization.get(context, 'no_available_drivers');
     final hint = AppLocalization.get(context, 'recommend_driver_share_hint');
-    final area = LocationCatalog.localize(
-      context,
-      _user.governorate.trim().isNotEmpty ? _user.governorate : _user.area,
-    );
-    final message = noDrivers
-        ? AppLocalization.get(context, 'no_available_drivers')
-        : AppLocalization.get(context, 'drivers_nearby_title');
-    final detail = noDrivers
-        ? hint
-        : [
-            if (area.trim().isNotEmpty) area,
-            AppLocalization.get(context, 'drivers_available_now'),
-          ].join(' • ');
-    final countLabel = AppLocalization.get(
-      context,
-      'available_drivers_count',
-    ).replaceAll('%d', '${_availableDriversCount!}');
-
+    final tone = appToneStyle(context, AppTone.warning);
     return Semantics(
       container: true,
-      label: noDrivers ? '$message $hint' : '$countLabel. $detail',
+      label: '$message $hint',
       excludeSemantics: true,
       child: SwiforaCard(
-        color: appToneStyle(
-          context,
-          noDrivers ? AppTone.warning : AppTone.info,
-        ).background.withValues(alpha: 0.55),
+        color: tone.background,
+        borderColor: tone.border,
         child: Row(
           children: [
-            SwiforaIconTile(
-              icon: noDrivers
-                  ? Icons.person_search_outlined
-                  : Icons.location_on_outlined,
-              tone: noDrivers ? AppTone.warning : AppTone.info,
-              size: 52,
+            const SwiforaIconTile(
+              icon: Icons.person_search_outlined,
+              tone: AppTone.warning,
+              size: 48,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
@@ -1455,18 +1586,18 @@ class _HomeScreenState extends State<HomeScreen>
                   Text(
                     message,
                     style: theme.textTheme.titleMedium?.copyWith(
+                      color: tone.foreground,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(detail, style: theme.textTheme.bodySmall),
+                  Text(
+                    hint,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: tone.foreground,
+                    ),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            SwiforaCountChip(
-              count: _availableDriversCount!,
-              tone: noDrivers ? AppTone.warning : AppTone.success,
             ),
           ],
         ),

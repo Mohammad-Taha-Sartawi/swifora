@@ -621,6 +621,14 @@ class _MockApiAdapter implements HttpClientAdapter {
         }
         _api.contactCalls.add(decoded ?? {});
         data = const <String, dynamic>{};
+      case final p
+          when method == 'GET' &&
+              p.startsWith('/api/orders/') &&
+              p.split('/').length == 4 &&
+              _api.customerOrders.any((o) => o['_id'] == p.split('/').last):
+        data = _api.customerOrders.firstWhere(
+          (o) => o['_id'] == p.split('/').last,
+        );
       default:
         status = 404;
         data = {'error': 'unexpected path in test: $path'};

@@ -277,7 +277,6 @@ void main() {
     final children =
         (list.childrenDelegate as SliverChildListDelegate).children;
     expect(children.last, isA<InsuranceWalletRow>());
-    expect((children.last as InsuranceWalletRow).customer, isFalse);
   });
 
   testWidgets('a frozen store sees why it is closed and cannot open', (

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import 'dart:async';
+
 import '../bloc/app/app_bloc.dart';
 import '../bloc/offer/offer_bloc.dart';
 import '../services/live_refresh.dart';
@@ -12,6 +14,7 @@ import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/awaiting_confirmation_box.dart';
 import '../widgets/delivery_code_dialog.dart';
 import '../widgets/handover_code_dialog.dart';
 import '../widgets/order_card_parts.dart';
@@ -215,7 +218,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
   Future<void> _markComplete() async {
     // An order with the customer's delivery code: the driver types it.
     if (_order?['deliveryCodeRequired'] == true) {
-      final answer = await showDeliveryCodeDialog(context);
+      final answer = await showDeliveryCodeDialog(
+        context,
+        // Already asked: only the code is left to type.
+        allowWithoutCode: _order?['completionRequestedAt'] == null,
+      );
       if (answer == null || !mounted) return;
       await runBusyAction(
         'trip',
@@ -536,27 +543,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
           ),
         if (status == 'fulfilling')
           completionRequested
-              ? Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: appToneStyle(context, AppTone.warning).background,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: appToneStyle(context, AppTone.warning).border,
-                    ),
-                  ),
-                  child: Text(
-                    AppLocalization.get(
-                      context,
-                      'awaiting_delivery_confirmation',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: appToneStyle(context, AppTone.warning).foreground,
-                    ),
-                  ),
+              ? AwaitingConfirmationBox(
+                  order: order,
+                  onCode: isActionBusy('trip') ? null : _markComplete,
                 )
               : SizedBox(
                   width: double.infinity,
