@@ -499,10 +499,11 @@ test('on a phone: «اتصال», the tiles and one section at a time', () => {
   assert.match(accountPageJs, /accountPhoneOpen\.account === card\.dataset\.accountId/);
 });
 
-test('the bottom bar opens a subject as the menu does', () => {
-  const view = fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8');
-  for (const [page, subject] of [['dashboard', 'home'], ['orders', 'orders'], ['drivers', 'accounts'], ['support-chat', 'support']]) {
-    assert.ok(view.includes(`data-nav-page="${page}" data-nav-subject="${subject}"`), subject);
-  }
-  assert.match(main, /if \(button\.dataset\.navSubject\) openSubject\(button\.dataset\.navSubject\);/);
+test('the same six doors on a phone: the menu is the bar at the bottom', () => {
+  const sidebar = fs.readFileSync(path.join(root, 'src/views/admin/partials/sidebar.ejs'), 'utf8');
+  assert.match(sidebar, /class="subject-item" data-subject="<%= door\.id %>"/);
+  assert.match(main, /item\.addEventListener\('click', \(\) => openSubject\(item\.dataset\.subject\)\);/);
+  const css = fs.readFileSync(path.join(root, 'src/public/css/style.css'), 'utf8');
+  const phone = css.slice(css.lastIndexOf('@media (max-width: 760px)'));
+  assert.match(phone, /\.sidebar \{[^}]*inset: auto 0 0/);
 });

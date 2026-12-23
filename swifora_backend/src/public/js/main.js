@@ -505,15 +505,9 @@ setInterval(() => {
   // Nobody is looking: the return to the tab reads everything again.
   if (document.hidden) return;
   if (supportSocket && supportSocket.connected) return;
-  const dashboard = document.getElementById('page-dashboard');
-  const home = document.getElementById('page-home');
-  if ([dashboard, home].some((page) => page && page.classList.contains('active-page'))) {
-    loadDashboardStats({ live: true });
-  }
-  const followUp = document.getElementById('page-follow-up');
-  if (followUp && followUp.classList.contains('active-page') && !adminAccountRestricted()) {
-    loadFollowUp();
-  }
+  const open = activePageKeys();
+  if (open.includes('home') || open.includes('dashboard')) loadDashboardStats({ live: true });
+  if (open.includes('home') && !adminAccountRestricted()) loadFollowUp();
 }, 30000);
 
 // ================================================
@@ -522,7 +516,6 @@ setInterval(() => {
 const pages = {
   home: document.getElementById('page-home'),
   dashboard: document.getElementById('page-dashboard'),
-  'follow-up': document.getElementById('page-follow-up'),
   orders: document.getElementById('page-orders'),
   drivers: document.getElementById('page-drivers'),
   users: document.getElementById('page-users'),
@@ -555,19 +548,107 @@ const pages = {
   'insurance-settings': document.getElementById('page-insurance-settings'),
   areas: document.getElementById('page-areas'),
   'app-update': document.getElementById('page-app-update'),
-  settings: document.getElementById('page-settings'),
+  more: document.getElementById('page-more'),
+  'store-pickup': document.getElementById('page-store-pickup'),
+  'commission-amount': document.getElementById('page-commission-amount'),
+  subscription: document.getElementById('page-subscription'),
+  'company-details': document.getElementById('page-company-details'),
+  maintenance: document.getElementById('page-maintenance'),
+  'email-confirm': document.getElementById('page-email-confirm'),
   legal: document.getElementById('page-legal'),
   // The owner's pages (not on the page for other accounts).
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
   'staff-requests': document.getElementById('page-staff-requests'),
   'demo-kits': document.getElementById('page-demo-kits'),
+  'server-health': document.getElementById('page-server-health'),
 };
 
+// Addresses from before 2026-12-23 (a bookmark, an old notification).
+const MOVED_PAGES = Object.freeze({ 'follow-up': 'home', settings: 'more' });
+
+// ================================================
+// Option windows (the owner, 2026-12-23: «كل اشي الو خيار لوحده… شاشة
+// منبثقة فيها كل اجزاء الخيار»). A door (الطلبات، الحسابات…) is a page; an
+// option is a window over whatever is on the screen, with its title, its
+// parts as tabs and their pages all inside. js/popup-close.js closes it as
+// every popup: outside, Esc, or its button.
+// ================================================
+const optionWindow = document.getElementById('optionWindow');
+const optionHost = document.getElementById('optionHost');
+
+// The page under the window; '' before the first page.
+let basePageId = '';
+
+document.querySelectorAll('.subject-head[data-door]').forEach((head) => {
+  optionHost.append(head, ...[...head.querySelectorAll('.subject-tab[data-page]')].map((tab) => pages[tab.dataset.page]));
+});
+
+/** Whether [pageId] is a part of an option, shown in the window. */
+function isOptionPage(pageId) {
+  return Boolean(subjectHeadOf(pageId)?.dataset.door);
+}
+
+/** Hides the window; what is under it is read again (a decision changes it). */
+function hideOptionWindow() {
+  if (!optionWindow.classList.contains('show')) return;
+  optionWindow.classList.remove('show');
+  optionHost.querySelectorAll('.page-section').forEach((page) => page.classList.remove('active-page'));
+  if (!basePageId) return;
+  updatePageTitle(basePageId);
+  LIVE_PAGE_LOADERS[basePageId]?.();
+}
+
+optionWindow.querySelector('[data-quick-close-btn]').addEventListener('click', () => {
+  // Opening it added one step to the history: closing takes it back, so the
+  // back button never opens it again.
+  if (history.state?.option) history.back();
+  else if (basePageId) history.replaceState({ page: basePageId }, '', `#${basePageId}`);
+  hideOptionWindow();
+});
+
+/** Opens (or moves) the window on [page]. */
+function showOptionPage(page, push) {
+  const wasOpen = optionWindow.classList.contains('show');
+  // An address opened directly has its door under it.
+  if (!basePageId) {
+    const door = document.querySelector(`.subject-head[data-subject="${CSS.escape(subjectHeadOf(page).dataset.door)}"]`);
+    const under = [...door.querySelectorAll('.subject-tab[data-page]')].map((tab) => tab.dataset.page).find((id) => adminCanOpenPage(id)) || 'home';
+    showBasePage(under);
+  }
+  switchPage(page);
+  markActiveNavigation(page);
+  updatePageTitle(page);
+  document.getElementById('optionWindowName').textContent = pageNameOf(page);
+  if (!wasOpen) {
+    optionWindow.classList.add('show');
+  } else if (typeof window.popupToTop === 'function') {
+    // Something typed in another part of it still asks before closing.
+    const { dirty } = optionWindow.dataset;
+    window.popupToTop(optionWindow);
+    optionWindow.dataset.dirty = dirty || '';
+  }
+  optionWindow.querySelector('.modal-box').scrollTop = 0;
+  if (push && !wasOpen) history.pushState({ page, option: true }, '', `#${page}`);
+  else if (push) history.replaceState({ page, option: Boolean(history.state?.option) }, '', `#${page}`);
+  loadPageData(page);
+}
+
+/** Shows a door's page, with nothing over it. */
+function showBasePage(page) {
+  basePageId = page;
+  switchPage(page);
+  markActiveNavigation(page);
+  updatePageTitle(page);
+  loadPageData(page);
+}
+
 function switchPage(pageId) {
-  document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active-page'));
-  if (pages[pageId]) pages[pageId].classList.add('active-page');
-  else pages.dashboard.classList.add('active-page');
+  const page = pages[pageId] || pages.home;
+  // The page under the window stays as it is.
+  const place = isOptionPage(pageId) ? optionHost : document.getElementById('mainContent');
+  place.querySelectorAll('.page-section').forEach((p) => p.classList.remove('active-page'));
+  page.classList.add('active-page');
 }
 
 // ================================================
@@ -666,8 +747,7 @@ function pageNameOf(pageId) {
   const head = tab ? tab.closest('.subject-head') : null;
   const subject = head?.querySelector('h2')?.textContent.trim() || '';
   const tabName = tab?.querySelector('.subject-tab-name')?.textContent.trim() || '';
-  const kind = subjectKindOf(pageId)?.querySelector('.subject-kind-name')?.textContent.trim() || '';
-  return [subject, kind ? `${tabName}: ${kind}` : tabName].filter(Boolean).join(' — ');
+  return [...new Set([subject, tabName])].filter(Boolean).join(' — ');
 }
 
 /**
@@ -722,9 +802,6 @@ function adminCanAny(list) {
 // Any one of the listed permissions opens the page. Pages not listed (home)
 // are open to everyone; the account's own settings are in "حسابي".
 const PAGE_PERMISSIONS = Object.freeze({
-  // Any section that has waiting items (as the home page "needs attention"
-  // box); the server sends only the kinds the account may see.
-  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view', 'insurance.view'],
   orders: ['orders.view'],
   commissions: ['commissions.view'],
   'commission-report': ['dashboard.money'],
@@ -755,9 +832,13 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-billing': ['storeBilling.view'],
   'money-due': ['commissions.view', 'storeBilling.view'],
   areas: ['areas.view'],
-  // Every row's reader: commissions, maintenance (read by everyone, switched
-  // with settings.maintenance). The insurance has its own section.
-  settings: ['settings.view', 'commissions.settings', 'settings.maintenance'],
+  'store-pickup': ['stores.view'],
+  'commission-amount': ['settings.view', 'commissions.settings'],
+  subscription: ['settings.view', 'commissions.settings'],
+  'company-details': ['settings.view', 'commissions.settings'],
+  // Read by everyone who may see the settings, switched with settings.maintenance.
+  maintenance: ['settings.view', 'settings.maintenance'],
+  'email-confirm': ['settings.view'],
   'insurance-cases': ['insurance.view'],
   'insurance-wallets': ['insurance.view'],
   'insurance-settings': ['insurance.view'],
@@ -767,6 +848,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'staff-activity': ['owner'],
   'staff-requests': ['owner'],
   'demo-kits': ['owner'],
+  'server-health': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -1027,12 +1109,12 @@ function applyPermissionVisibility(root = document) {
     if (!adminCan(element.dataset.permDisable) && !askableChange(element.dataset.permDisable)) lockField(element);
   });
   // Pages stay in the menus; opening one says "أنت غير مخوّل" (except money).
-  each('.subject-tab[data-page]', (element) => {
-    const pagesOfTab = (element.dataset.pages || element.dataset.page).split(/\s+/).filter(Boolean);
-    if (pagesOfTab.every((page) => pageHidden(page))) hide(element);
+  each('.subject-tab[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
+  // A door of the menu, or an option's tile: hidden when all its pages are.
+  each('[data-pages]', (element) => {
+    const itsPages = element.dataset.pages.split(/\s+/).filter(Boolean);
+    if (itsPages.every((page) => pageHidden(page))) hide(element);
   });
-  each('.subject-kind[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
-  each('[data-nav-page]', (element) => { if (pageHidden(element.dataset.navPage)) hide(element); });
   each('[data-goto-page]', (element) => { if (pageHidden(element.dataset.gotoPage)) hide(element); });
   Object.entries(FIELD_PERMISSIONS).forEach(([id, permission]) => {
     const element = document.getElementById(id);
@@ -1040,21 +1122,8 @@ function applyPermissionVisibility(root = document) {
   });
 }
 
-/** A subject with none of its sections left disappears from the menu. */
-function hideEmptyPermissionGroups() {
-  if (adminAccount.isOwner) return;
-  document.querySelectorAll('.subject-head[data-subject]').forEach((head) => {
-    const tabs = [...head.querySelectorAll('.subject-tab[data-page]')];
-    const empty = tabs.length > 0 && tabs.every((tab) => tab.classList.contains('perm-hidden'));
-    head.classList.toggle('perm-hidden', empty);
-    document.querySelectorAll(`.subject-item[data-subject="${CSS.escape(head.dataset.subject)}"]`)
-      .forEach((item) => item.closest('li')?.classList.toggle('perm-hidden', empty));
-  });
-}
-
 if (!adminAccount.isOwner) {
   applyPermissionVisibility(document);
-  hideEmptyPermissionGroups();
   // Lists and dialogs are built later: check what they add too.
   new MutationObserver((mutations) => {
     mutations.forEach((mutation) => {
@@ -1659,16 +1728,10 @@ function setUpAlertsPanel() {
     .catch(() => {});
 })();
 
-// Each subject of the menu is one page whose sections are tabs (layout B).
-// The tab of a page names its subject (the .subject-head around it); a tab
-// with kinds (drivers / customers / stores) holds one page per kind.
+// Every page is a tab of one subject (the .subject-head around it): a door
+// of the menu, or an option in the window.
 function subjectTabOf(pageId) {
-  return document.querySelector(`.subject-tab[data-pages~="${CSS.escape(pageId)}"]`);
-}
-
-/** The kind button of a page inside a tab with kinds, if any. */
-function subjectKindOf(pageId) {
-  return document.querySelector(`.subject-kind[data-page="${CSS.escape(pageId)}"]`);
+  return document.querySelector(`.subject-tab[data-page="${CSS.escape(pageId)}"]`);
 }
 
 function subjectHeadOf(pageId) {
@@ -1684,9 +1747,7 @@ function updatePageTitle(pageId) {
   const subtitleEl = document.getElementById('pageSubtitle');
   if (!tab || !head || !titleEl || !subtitleEl) return;
   const subject = head.querySelector('h2')?.textContent.trim() || '';
-  const kind = subjectKindOf(pageId)?.querySelector('.subject-kind-name')?.textContent.trim() || '';
-  const tabName = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
-  const section = kind ? `${tabName}: ${kind}` : tabName;
+  const section = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
   // A subject of one page named like it (الرئيسية) says its name once.
   const sameName = section === subject;
   titleEl.textContent = subject;
@@ -1697,62 +1758,51 @@ function updatePageTitle(pageId) {
 function markActiveNavigation(pageId) {
   const tab = subjectTabOf(pageId);
   const head = tab ? tab.closest('.subject-head') : null;
-  const subject = head ? head.dataset.subject : '';
-  document.querySelectorAll('.subject-head[data-subject]').forEach((element) => {
+  if (!head) return;
+  const inWindow = Boolean(head.dataset.door);
+  const place = inWindow ? optionHost : document.getElementById('mainContent');
+  place.querySelectorAll('.subject-head[data-subject]').forEach((element) => {
     element.hidden = element !== head;
   });
-  document.querySelectorAll('.subject-tab[data-page]').forEach((element) => {
+  place.querySelectorAll('.subject-tab[data-page]').forEach((element) => {
     const active = element === tab;
     element.setAttribute('aria-selected', String(active));
     element.tabIndex = active ? 0 : -1;
   });
-  // The kind switch of the open tab, with the open kind pressed.
-  const kind = subjectKindOf(pageId);
-  document.querySelectorAll('.subject-kinds[data-kinds-of]').forEach((row) => {
-    row.hidden = !tab || row.dataset.kindsOf !== tab.dataset.page;
-  });
-  document.querySelectorAll('.subject-kind[data-page]').forEach((button) => {
-    button.setAttribute('aria-pressed', String(button === kind));
-  });
-  // «إضافة سائق» with the drivers, «إضافة متجر» with the stores, none elsewhere.
-  document.querySelectorAll('.subject-action[data-action-pages]').forEach((button) => {
-    button.hidden = !button.dataset.actionPages.split(/\s+/).includes(pageId);
-  });
-  if (head && tab) {
-    const kindName = kind?.querySelector('.subject-kind-name')?.textContent.trim() || '';
-    const tabName = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
-    head.querySelector('.subject-about-name').textContent = `${kindName ? `${tabName} (${kindName})` : tabName}:`;
-    head.querySelector('.subject-about-text').textContent = (kind ? kind.dataset.about : tab.dataset.about) || '';
-    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
+  head.querySelector('.subject-about').textContent = tab.dataset.about || '';
+  tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // The menu follows the page under the window.
+  if (inWindow) return;
+  document.getElementById('doorLocked').hidden = true;
+  markDoor(head.dataset.subject);
+}
+
+function markDoor(subject) {
   document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
     const active = item.dataset.subject === subject;
     item.classList.toggle('active', active);
     if (active) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   });
-  document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
-    const itsHead = subjectHeadOf(button.dataset.navPage);
-    const active = Boolean(itsHead) && itsHead === head;
-    button.classList.toggle('active', active);
-    if (active) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-  });
 }
 
 /**
- * Opens a page: shows it, updates the title and the menus, loads its data
- * and records it in the address (#orders) so the back button and reloads
- * return to it.
+ * Opens a page: shows it (a part of an option in the window), updates the
+ * title and the menus, loads its data and records it in the address
+ * (#orders) so the back button and reloads return to it.
  */
 function navigateTo(pageId, { push = true } = {}) {
+  if (MOVED_PAGES[pageId]) {
+    navigateTo(MOVED_PAGES[pageId], { push });
+    return;
+  }
   // إضافة سائق is a side panel over السائقون.
   // Without the permission to add, the form still opens: saving it offers
   // to send the request to the owner.
   if (pageId === 'add-driver') {
     if (!adminCanOpenPage('add-driver') && !(push && adminCanAskOwner('drivers.add'))) {
       if (push) refuseAdminAttempt('page', 'add-driver');
-      else navigateTo('dashboard', { push: false });
+      else navigateTo('home', { push: false });
       return;
     }
     if (!pages.drivers.classList.contains('active-page')) navigateTo('drivers', { push });
@@ -1764,7 +1814,7 @@ function navigateTo(pageId, { push = true } = {}) {
   if (pageId === 'add-store') {
     if (!adminCanOpenPage('add-store') && !(push && adminCanAskOwner('stores.add'))) {
       if (push) refuseAdminAttempt('page', 'add-store');
-      else navigateTo('dashboard', { push: false });
+      else navigateTo('home', { push: false });
       return;
     }
     if (!pages.stores.classList.contains('active-page')) navigateTo('stores', { push });
@@ -1781,47 +1831,63 @@ function navigateTo(pageId, { push = true } = {}) {
     else refuseAdminAttempt('page', pageId);
     return;
   }
-  const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'dashboard';
+  const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'home';
   closeAddDriverPanel({ restoreFocus: false });
   closeAddStorePanel({ restoreFocus: false });
-  if (push || page !== 'dashboard') reportAdminActivity('/admin/activity/page', { page });
-  switchPage(page);
-  markActiveNavigation(page);
-  updatePageTitle(page);
+  if (push || page !== 'home') reportAdminActivity('/admin/activity/page', { page });
+  if (isOptionPage(page)) {
+    showOptionPage(page, push);
+    return;
+  }
+  basePageId = '';
+  hideOptionWindow();
   const main = document.getElementById('mainContent');
   if (main) main.scrollTop = 0;
   window.scrollTo(0, 0);
   if (push && location.hash !== `#${page}`) {
     history.pushState({ page }, '', `#${page}`);
   }
-  loadPageData(page);
+  showBasePage(page);
 }
 
 window.addEventListener('popstate', () => {
-  navigateTo((location.hash || '#dashboard').slice(1), { push: false });
+  const page = (location.hash || '#home').slice(1);
+  // Back from an option's window: only the window goes.
+  if (page === basePageId) hideOptionWindow();
+  else navigateTo(page, { push: false });
 });
 
-/** A subject opens its first section this account may open. */
+/**
+ * A door of the menu opens its first page this account may open. With none,
+ * the door still shows its options (tiles); with none of those either, its
+ * page says «أنت غير مخوّل».
+ */
 function openSubject(subjectId) {
   const head = document.querySelector(`.subject-head[data-subject="${CSS.escape(subjectId)}"]`);
   if (!head) return;
-  const tabs = [...head.querySelectorAll('.subject-tab[data-page]')].filter((tab) => !tab.classList.contains('perm-hidden'));
-  const first = tabs.find((tab) => (tab.dataset.pages || tab.dataset.page).split(/\s+/).some((page) => adminCanOpenPage(page))) || tabs[0];
-  if (first) openSubjectTab(first);
+  const tabs = [...head.querySelectorAll('.subject-tab[data-page]')];
+  const first = tabs.find((tab) => adminCanOpenPage(tab.dataset.page));
+  if (first) { navigateTo(first.dataset.page); return; }
+  if (!head.querySelector('.option-tile:not(.perm-hidden)')) { navigateTo(tabs[0].dataset.page); return; }
+  const main = document.getElementById('mainContent');
+  basePageId = '';
+  hideOptionWindow();
+  main.querySelectorAll('.page-section').forEach((page) => page.classList.remove('active-page'));
+  main.querySelectorAll('.subject-head[data-subject]').forEach((element) => { element.hidden = element !== head; });
+  head.querySelector('.subject-about').textContent = '';
+  document.getElementById('doorLocked').hidden = false;
+  // «غير مخوّل», with the request to the owner.
+  document.getElementById('doorLockedAsk').onclick = () => navigateTo(tabs[0].dataset.page);
+  updatePageTitle(tabs[0].dataset.page);
+  markDoor(subjectId);
 }
 
 document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
   item.addEventListener('click', () => openSubject(item.dataset.subject));
 });
 
-/** A tab opens its page; a tab with kinds, the first kind this account may open. */
-function openSubjectTab(tab) {
-  const pagesOfTab = (tab.dataset.pages || tab.dataset.page).split(/\s+/).filter(Boolean);
-  navigateTo(pagesOfTab.find((page) => adminCanOpenPage(page)) || tab.dataset.page);
-}
-
 document.querySelectorAll('.subject-tab[data-page]').forEach((tab) => {
-  tab.addEventListener('click', () => openSubjectTab(tab));
+  tab.addEventListener('click', () => navigateTo(tab.dataset.page));
   // Arrow keys move between the tabs of a subject (right-to-left).
   tab.addEventListener('keydown', (event) => {
     const keys = { ArrowLeft: 1, ArrowRight: -1, Home: 'first', End: 'last' };
@@ -1838,26 +1904,19 @@ document.querySelectorAll('.subject-tab[data-page]').forEach((tab) => {
   });
 });
 
-document.querySelectorAll('.subject-kind[data-page]').forEach((button) => {
-  button.addEventListener('click', () => navigateTo(button.dataset.page));
+// An option's tile opens its window on the first part this account may open.
+document.querySelectorAll('.option-tile[data-pages]').forEach((tile) => {
+  const itsPages = tile.dataset.pages.split(/\s+/);
+  tile.addEventListener('click', () => navigateTo(itsPages.find((page) => adminCanOpenPage(page)) || itsPages[0]));
 });
 
 document.querySelectorAll('[data-subject-action]').forEach((button) => {
   button.addEventListener('click', () => navigateTo(button.dataset.subjectAction));
 });
 
-// The phone's bottom bar opens a subject as the menu does: its first section
-// this account may open (الرئيسية opens on بانتظارك).
-document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
-  button.addEventListener('click', () => {
-    if (button.dataset.navSubject) openSubject(button.dataset.navSubject);
-    else navigateTo(button.dataset.navPage);
-  });
-});
-
-// One search in the top bar (layout B): a driver, customer or store by name,
-// ID, phone or email (the same searches as their pages), and the orders
-// search for the same text. A result opens the account where it lives.
+// One search in the top bar: the dashboard's options by name, a driver,
+// customer or store by name, ID, phone or email (the same searches as their
+// pages), and the orders search for the same text. A result opens the account where it lives.
 // It runs on Enter only, like the pages' own searches.
 const GLOBAL_SEARCH_SHOWN = 5;
 const GLOBAL_SEARCH_KINDS = Object.freeze([
@@ -1885,6 +1944,19 @@ function globalSearchAccounts(kind, data) {
   };
 }
 
+/** The dashboard's own pages whose name or line says [query]. */
+function globalSearchOptions(query) {
+  const wanted = normalizeAreaSearch(query);
+  if (!wanted) return [];
+  return [...document.querySelectorAll('.subject-tab[data-page]')]
+    .filter((tab) => !tab.classList.contains('perm-hidden'))
+    .map((tab) => ({ page: tab.dataset.page, name: pageNameOf(tab.dataset.page), about: tab.dataset.about || '' }))
+    .map((option) => ({ ...option, inName: normalizeAreaSearch(option.name).includes(wanted) }))
+    .filter((option) => option.inName || (wanted.length > 3 && normalizeAreaSearch(option.about).includes(wanted)))
+    .sort((a, b) => Number(b.inName) - Number(a.inName))
+    .slice(0, 4);
+}
+
 (function setUpGlobalSearch() {
   const form = document.getElementById('globalSearchForm');
   const input = document.getElementById('globalSearchInput');
@@ -1906,7 +1978,9 @@ function globalSearchAccounts(kind, data) {
     if (!query) { setOpen(false); return; }
     const run = ++latest;
     const kinds = GLOBAL_SEARCH_KINDS.filter((kind) => adminCan(kind.permission));
-    box.innerHTML = '<p class="global-search-note">جاري البحث...</p>';
+    const options = globalSearchOptions(query);
+    const optionsHtml = options.length === 0 ? '' : `<div class="global-search-group"><p class="global-search-title">خيارات اللوحة</p>${options.map((option) => `<button type="button" class="global-search-item" data-goto-page="${escapeHtml(option.page)}"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i><span><strong>${escapeHtml(option.name)}</strong><small dir="auto">${escapeHtml(option.about)}</small></span></button>`).join('')}</div>`;
+    box.innerHTML = `${optionsHtml}<p class="global-search-note">جاري البحث...</p>`;
     setOpen(true);
     const answers = await Promise.all(kinds.map(async (kind) => {
       try {
@@ -1937,11 +2011,12 @@ function globalSearchAccounts(kind, data) {
         ${answer.accounts.length > GLOBAL_SEARCH_SHOWN || answer.more ? '<p class="global-search-note">في نتائج غيرها: اكتب الرقم أو البريد كاملاً لتضييق البحث.</p>' : ''}
       </div>`);
     if (orderHits) groups.unshift(orderHits);
+    if (optionsHtml) groups.unshift(optionsHtml);
     const failed = answers.some((answer) => answer.failed);
     const orders = adminCan('orders.view')
       ? `<button type="button" class="global-search-item global-search-orders" data-global-kind="orders"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>ابحث في الطلبات عن «${escapeHtml(query)}»</strong><small>رقم الطلب، أو ID الزبون أو السائق، أو رقم الهاتف</small></span></button>`
       : '';
-    box.innerHTML = `${groups.join('') || `<p class="global-search-note">${failed ? 'تعذّر البحث، حاول مرة ثانية.' : 'ما في حساب يطابق البحث.'}</p>`}${orders}`;
+    box.innerHTML = `${groups.join('') || `<p class="global-search-note">${failed ? 'تعذّر البحث، حاول مرة ثانية.' : 'ما لقينا إشي بهالاسم أو الرقم.'}</p>`}${orders}`;
   }
 
   form.addEventListener('submit', (event) => {
@@ -1957,9 +2032,9 @@ function globalSearchAccounts(kind, data) {
     typing = setTimeout(search, 350);
   });
   box.addEventListener('click', (event) => {
-    if (event.target instanceof Element && event.target.closest('[data-open-order], [data-open-store-order]')) {
+    if (event.target instanceof Element && event.target.closest('[data-open-order], [data-open-store-order], [data-goto-page]')) {
       setOpen(false);
-      return; // quick-access.js opens it
+      return; // quick-access.js opens it, an option its own window
     }
     const item = event.target instanceof Element ? event.target.closest('[data-global-kind]') : null;
     if (!item) return;
@@ -2372,12 +2447,10 @@ function loadPageData(page) {
     document.dispatchEvent(new CustomEvent('admin:page-open', { detail: { page } }));
     // الرئيسية's circle comes from the same figures as أرقام.
     if (page === 'dashboard' || page === 'home') loadDashboardStats({ live: true });
-    if (page === 'follow-up') loadFollowUp();
+    if (page === 'home') loadFollowUp();
     if (page === 'orders') loadOrders();
     if (page === 'drivers') loadDriversList();
     if (page === 'users') loadUsersList();
-    // The accounts pages show the sign-ups that wait (the strip on top).
-    if (['drivers', 'users', 'stores'].includes(page)) loadFollowUp();
     if (page === 'commissions') loadCommissions();
     if (page === 'staff-requests') loadStaffRequests();
     if (page === 'commission-report') loadCommissionReportPage();
@@ -2386,17 +2459,9 @@ function loadPageData(page) {
       if (current) searchPaymentDriver(document.getElementById('paymentDriverSearchInput').value);
       else document.getElementById('paymentDriverSearchInput').focus();
     }
-    if (page === 'settings') {
-      if (adminCan('settings.view')) {
-        loadCommissionSettings();
-        loadCommissionPlanSettings();
-        loadCompanyDetails();
-      } else if (adminCan('commissions.settings')) {
-        loadCommissionSettings();
-        loadCommissionPlanSettings();
-        loadCompanyDetails();
-      }
-    }
+    if (page === 'commission-amount') loadCommissionSettings();
+    if (page === 'subscription') loadCommissionPlanSettings();
+    if (page === 'company-details') loadCompanyDetails();
     if (page === 'legal') loadLegalDocuments();
     if (page === 'driver-reports') loadDriverReports();
       if (page === 'user-reports') loadUserReports();
@@ -2450,58 +2515,16 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     return;
   }
   const initial = (location.hash || '').slice(1);
-  if (initial === 'add-driver' || initial === 'add-store') {
+  if (initial === 'add-driver' || initial === 'add-store' || MOVED_PAGES[initial]) {
     navigateTo(initial, { push: false });
-  } else if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
+  } else if (initial && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
     navigateTo(initial, { push: false });
   } else {
-    // الرئيسية: the circle of the accounts (the owner, 2026-12-21).
+    // الرئيسية: the accounts, and what waits (the owner, 2026-12-23).
     navigateTo('home', { push: false });
   }
 });
-
-// Responsive navigation: on phones and tablets (<= 900px, see style.css)
-// the sidebar is a drawer opened from the top bar.
-(function setUpNavigationDrawer() {
-  const sidebar = document.getElementById('adminSidebar');
-  const toggle = document.getElementById('navToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-
-  const drawerQuery = window.matchMedia('(max-width: 900px)');
-
-  function setOpen(open) {
-    sidebar.classList.toggle('open', open);
-    backdrop.classList.toggle('show', open);
-    document.body.classList.toggle('nav-open', open);
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
-    if (open) {
-      const active = sidebar.querySelector('.subject-item.active') || sidebar.querySelector('.subject-item');
-      if (active) active.focus({ preventScroll: true });
-    }
-  }
-
-  sidebar.querySelectorAll('.subject-item').forEach((item) => {
-    item.addEventListener('click', () => {
-      if (drawerQuery.matches) setOpen(false);
-    });
-  });
-
-  toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('open')));
-  backdrop.addEventListener('click', () => setOpen(false));
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && sidebar.classList.contains('open')) {
-      setOpen(false);
-      toggle.focus();
-    }
-  });
-  // Leaving the drawer layout (rotating a tablet, resizing) resets it.
-  drawerQuery.addEventListener('change', event => {
-    if (!event.matches) setOpen(false);
-  });
-})();
 
 // Clickable cards (stat cards, report links) work from the keyboard too.
 const ACTION_WITHOUT_NATIVE_KEYS = '[data-admin-action]:not(button):not(a):not(input):not(select):not(textarea)';
@@ -2516,36 +2539,6 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   target.click();
 });
-
-// Phone bottom bar: "More" opens the full menu; badges mirror the sections.
-(function setUpBottomNav() {
-  const more = document.querySelector('.bottom-nav-item[data-nav-menu]');
-  const toggle = document.getElementById('navToggle');
-  if (more && toggle) more.addEventListener('click', () => toggle.click());
-
-  const chatBadge = document.getElementById('chatBadge');
-  const bottomChatBadge = document.getElementById('bottomChatBadge');
-  const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'storeChangesBadge', 'storeImagesBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'staffRequestsBadge', 'overdueOrdersBadge']
-    .map((id) => document.getElementById(id))
-    .filter(Boolean);
-  const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
-    && getComputedStyle(badge).display !== 'none'
-    && Number(badge.textContent || 0) > 0;
-
-  function sync() {
-    if (bottomChatBadge && chatBadge) {
-      bottomChatBadge.hidden = !visible(chatBadge);
-      bottomChatBadge.textContent = chatBadge.textContent;
-    }
-    if (moreDot) moreDot.hidden = !otherBadges.some(visible);
-  }
-  const observer = new MutationObserver(sync);
-  [chatBadge, ...otherBadges].filter(Boolean).forEach((badge) => {
-    observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
-  });
-  sync();
-})();
 
 /** The number a section's badge shows, or 0 while it is hidden. */
 function visibleBadgeCount(badge) {
@@ -2562,50 +2555,26 @@ document.addEventListener('click', (event) => {
   // «مفتوحة الآن» and «مغلقة»: those stores only.
   if (target.dataset.gotoPage === 'stores') showStoresWithState(target.dataset.storeState || '');
   navigateTo(target.dataset.gotoPage);
-  // A link to one setting opens its row (الإعدادات ← وضع الصيانة).
-  const row = target.dataset.openRow ? document.getElementById(target.dataset.openRow) : null;
-  if (row) {
-    row.open = true;
-    row.scrollIntoView({ block: 'start' });
-  }
 });
 
-// Each subject in the menu shows the total waiting in its sections (the
-// counts on its tabs), so nothing waiting is out of sight.
+// Each door of the menu and each tile shows what waits in its pages (the
+// counts on their tabs), so nothing waiting is out of sight.
 (function setUpSubjectCounts() {
-  const heads = [...document.querySelectorAll('.subject-head[data-subject]')];
+  const counted = [...document.querySelectorAll('.subject-item[data-pages], .option-tile[data-pages]')];
+  const badges = [...document.querySelectorAll('.subject-tab .badge-counter')]
+    .map((badge) => ({ badge, page: badge.closest('.subject-tab').dataset.page }));
   function sync() {
-    heads.forEach((head) => {
-      const total = [...head.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0);
-      document.querySelectorAll(`.subject-item[data-subject="${CSS.escape(head.dataset.subject)}"] .subject-count`).forEach((counter) => {
-        counter.textContent = total > 99 ? '99+' : String(total);
-        counter.hidden = total === 0;
-        counter.setAttribute('aria-label', `${total} بانتظارك`);
-      });
+    counted.forEach((element) => {
+      const itsPages = element.dataset.pages.split(/\s+/);
+      const total = badges.filter((item) => itsPages.includes(item.page)).reduce((sum, item) => sum + visibleBadgeCount(item.badge), 0);
+      const counter = element.querySelector('.subject-count');
+      counter.textContent = total > 99 ? '99+' : String(total);
+      counter.hidden = total === 0;
+      counter.setAttribute('aria-label', `${total} بانتظارك`);
     });
   }
   const observer = new MutationObserver(sync);
-  document.querySelectorAll('.subject-head .badge-counter').forEach((badge) => {
-    observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
-  });
-  sync();
-})();
-
-// A tab with kinds shows the total waiting in its kinds (the counts on the
-// kind switch), so its work shows before the tab is opened.
-(function setUpKindTabCounts() {
-  const tabs = [...document.querySelectorAll('.subject-tab .subject-tab-sum')].map((sum) => sum.closest('.subject-tab'));
-  function sync() {
-    tabs.forEach((tab) => {
-      const row = document.querySelector(`.subject-kinds[data-kinds-of="${CSS.escape(tab.dataset.page)}"]`);
-      const total = row ? [...row.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0) : 0;
-      const sum = tab.querySelector('.subject-tab-sum');
-      sum.textContent = total > 99 ? '99+' : String(total);
-      sum.hidden = total === 0;
-    });
-  }
-  const observer = new MutationObserver(sync);
-  document.querySelectorAll('.subject-kind .badge-counter').forEach((badge) => {
+  badges.forEach(({ badge }) => {
     observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
   });
   sync();
@@ -3636,7 +3605,7 @@ function accountSection({ key, icon, title, note = '', fields, actions = [], cou
 function accountSummarySection(kpis, hint = '') {
   return `
     <section class="acct-section acct-summary" data-section="summary" aria-label="ملخّص">
-      <h5><i class="fas fa-chart-simple" aria-hidden="true"></i> ملخّص</h5>
+      <h5><i class="fas fa-chart-bar" aria-hidden="true"></i> ملخّص</h5>
       <div class="acct-kpis">${kpis.filter(Boolean).join('')}</div>
       ${hint ? `<p class="acct-hint">${hint}</p>` : ''}
     </section>`;
@@ -3740,7 +3709,7 @@ function accountInsuranceSection(kind, userId) {
   if (!userId || !adminCan('insurance.view')) return '';
   return `
     <section class="acct-section acct-insurance" data-section="insurance" data-insurance-kind="${escapeHtml(kind)}" data-insurance-id="${escapeHtml(userId)}" aria-label="محفظة التأمين">
-      <h5><i class="fas fa-shield-halved" aria-hidden="true"></i> محفظة التأمين<span class="acct-note">ما له وما عليه، والطلبات التي لم تُستلم</span></h5>
+      <h5><i class="fas fa-shield-alt" aria-hidden="true"></i> محفظة التأمين<span class="acct-note">ما له وما عليه، والطلبات التي لم تُستلم</span></h5>
       <div class="ins-body"><p class="ins-empty">جاري التحميل...</p></div>
     </section>`;
 }
@@ -3908,7 +3877,7 @@ const ACCOUNT_STATUS_PERMISSION = Object.freeze({ driver: 'drivers.status', user
 function accountDevicesSection(kind, id) {
   return `
     <section class="acct-section acct-devices" data-section="devices" data-devices-kind="${escapeHtml(kind)}" data-devices-id="${escapeHtml(id)}" aria-label="الأجهزة والحظر">
-      <h5><i class="fas fa-mobile-screen" aria-hidden="true"></i> الأجهزة والحظر<span class="acct-note">لا يراها صاحب الحساب</span></h5>
+      <h5><i class="fas fa-mobile-alt" aria-hidden="true"></i> الأجهزة والحظر<span class="acct-note">لا يراها صاحب الحساب</span></h5>
       <div class="acct-devices-body"><p class="acct-notes-empty">جاري تحميل الأجهزة...</p></div>
     </section>`;
 }
@@ -3934,7 +3903,7 @@ function accountDevicesHtml(kind, data) {
   if (data.blocks.length) {
     parts.push(`<h6 class="acct-devices-title">الحظر</h6><ul class="acct-devices-list">${data.blocks.map((block) => `
       <li class="acct-device-item blocked">
-        <div><i class="fas fa-${block.kind === 'phone' ? 'phone' : 'mobile-screen'}" aria-hidden="true"></i> <strong dir="auto">${escapeHtml(block.label)}</strong>
+        <div><i class="fas fa-${block.kind === 'phone' ? 'phone' : 'mobile-alt'}" aria-hidden="true"></i> <strong dir="auto">${escapeHtml(block.label)}</strong>
           ${block.fromThisAccount ? '' : ` · من حساب ${deviceAccountLink(block.source)}`}</div>
         <small>${escapeHtml(block.byName ? `حظره ${block.byName}` : 'محظور')} — ${escapeHtml(block.atText)}${block.reason ? ` — ${escapeHtml(block.reason)}` : ''}</small>
         ${canLift ? `<button type="button" class="action-btn activate acct-block-lift" data-block-lift="${escapeHtml(block.id)}"><i class="fas fa-unlock" aria-hidden="true"></i> رفع الحظر</button>` : ''}
@@ -3968,7 +3937,7 @@ function banMatchNote(match) {
 /** Whether a sign-up request's email was confirmed (services/emailVerification.js). */
 function emailConfirmNote(request) {
   if (request?.emailVerified === true) {
-    return '<br><span class="acct-chip" data-tone="ok"><i class="fas fa-envelope-circle-check" aria-hidden="true"></i> البريد مؤكَّد</span>';
+    return '<br><span class="acct-chip" data-tone="ok"><i class="fas fa-envelope-open-text" aria-hidden="true"></i> البريد مؤكَّد</span>';
   }
   if (request?.emailVerificationRequired === true) {
     return '<br><span class="acct-chip" data-tone="warn"><i class="fas fa-envelope" aria-hidden="true"></i> لم يؤكّد بريده بعد</span>';
@@ -4913,6 +4882,15 @@ function renderHomeCircle(data) {
   }
 }
 
+/** How many drivers, customers and stores, beside their names in «الحسابات». */
+function showAccountTotals(data) {
+  const totals = { drivers: data.totalDrivers, users: data.totalUsers, stores: data.totalStores };
+  document.querySelectorAll('.subject-tab-total[data-total]').forEach((element) => {
+    const total = totals[element.dataset.total];
+    element.textContent = Number.isFinite(total) ? total.toLocaleString('en-US') : '';
+  });
+}
+
 /**
  * [live]: a page opening or a live notice, which share one answer for up to
  * 45 seconds (services/dashboardStats.js); after an action here the figures
@@ -4927,6 +4905,7 @@ async function loadDashboardStats({ live = false } = {}) {
     dashboardStatsShown = true;
     showDashboardStatsProblem(false);
     renderHomeCircle(data);
+    showAccountTotals(data);
     // A part this account may not see is missing from the answer.
     ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers'].forEach((key) => {
       document.getElementById(key).textContent = Number(data[key]) || 0;
@@ -5066,7 +5045,7 @@ function showDashboardStatsProblem(failed) {
 }
 
 // ================================================
-// "تحتاج متابعة": everything waiting for an admin's action, grouped by
+// «بتستناك هلأ» on the home page: everything waiting for an admin's action, by
 // kind as on the home page cards (same definitions, server side in
 // services/adminAttention.js). The server sends only the kinds this
 // account may see, each with its count and newest items.
@@ -5084,7 +5063,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
-  'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-halved', tone: 'tone-warning', page: 'insurance-cases' },
+  'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
 });
 
 /** A small action button on a waiting item (قبول، رفض…). */
@@ -5127,57 +5106,6 @@ function followUpItemAction(key, item) {
   return `<button type="button" class="follow-up-open" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${argAttributes}>${label}</button>`;
 }
 
-// ---- «بتستناك»: four counters on top; each opens its lists in a popup ----
-const HOME_COUNTERS = Object.freeze([
-  { key: 'signups', title: 'تسجيلات جديدة', icon: 'fa-user-plus', tone: 'tone-warning', groups: ['registrations', 'store-requests', 'store-changes'] },
-  { key: 'orders', title: 'طلبات طوّلت', icon: 'fa-hourglass-half', tone: 'tone-danger', groups: ['overdue-orders'] },
-  { key: 'support', title: 'رسائل الدعم', icon: 'fa-headset', tone: 'tone-primary', groups: ['support'] },
-  { key: 'reports', title: 'بلاغات وطلبات', icon: 'fa-flag', tone: 'tone-gold', groups: ['driver-reports', 'user-reports', 'store-reports', 'insurance-cases', 'deletion-requests', 'feedback', 'staff-requests', 'staff-activity'] },
-]);
-let followUpGroupsShown = [];
-
-function homeCountersHtml(groups) {
-  const byKey = new Map(groups.map((group) => [group.key, group]));
-  return HOME_COUNTERS.map((counter) => {
-    const mine = counter.groups.filter((key) => byKey.has(key));
-    if (mine.length === 0) return '';
-    const total = mine.reduce((sum, key) => sum + Math.max(0, Number(byKey.get(key).count) || 0), 0);
-    return `<button type="button" class="home-counter ${escapeHtml(counter.tone)}${total > 0 ? ' has-items' : ''}" data-home-counter="${escapeHtml(counter.key)}">
-      <span class="home-counter-icon"><i class="fas ${escapeHtml(counter.icon)}" aria-hidden="true"></i></span>
-      <span class="home-counter-number">${escapeHtml(String(total))}</span>
-      <span class="home-counter-title">${escapeHtml(counter.title)}</span>
-    </button>`;
-  }).join('');
-}
-
-/** One counter's lists in a popup, each item with its buttons. */
-function openHomeCounter(key) {
-  const counter = HOME_COUNTERS.find((item) => item.key === key);
-  if (!counter) return;
-  const groups = followUpGroupsShown.filter((group) => counter.groups.includes(group.key));
-  let overlay = document.getElementById('homeCounterPopup');
-  if (!overlay) {
-    overlay = document.createElement('div');
-    overlay.id = 'homeCounterPopup';
-    overlay.className = 'modal-overlay quick-popup';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.innerHTML = '<div class="modal-box quick-list-box"><h2 class="quick-list-title"></h2><div class="quick-list-body follow-up-grid"></div><button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button></div>';
-    overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => overlay.classList.remove('show'));
-    document.body.appendChild(overlay);
-  }
-  overlay.dataset.homeCounter = key;
-  overlay.setAttribute('aria-label', counter.title);
-  overlay.querySelector('.quick-list-title').innerHTML = `<i class="fas ${escapeHtml(counter.icon)}" aria-hidden="true"></i> ${escapeHtml(counter.title)}`;
-  overlay.querySelector('.quick-list-body').innerHTML = groups.map(followUpGroupHtml).join('') || '<p class="follow-up-empty">لا شيء بانتظارك هنا الآن.</p>';
-  overlay.classList.add('show');
-}
-
-document.addEventListener('click', (event) => {
-  const counter = event.target instanceof Element ? event.target.closest('[data-home-counter]') : null;
-  if (counter && counter.tagName === 'BUTTON') openHomeCounter(counter.dataset.homeCounter);
-});
-
 function followUpGroupHtml(group) {
   const config = FOLLOW_UP_GROUPS[group.key];
   if (!config) return '';
@@ -5185,19 +5113,17 @@ function followUpGroupHtml(group) {
   const items = Array.isArray(group.items) ? group.items : [];
   const list = items.length
     ? `<ul class="follow-up-items">${items.map((item) => `<li>
-        <div class="follow-up-item-text"><strong>${escapeHtml(item.title || '')}</strong><small>${escapeHtml(item.detail || '')}</small></div>
-        <span class="follow-up-item-time">${escapeHtml(item.at ? formatDisplayDateTime(item.at) : '')}</span>
+        <span class="follow-up-icon" aria-hidden="true"><i class="fas ${escapeHtml(config.icon)}"></i></span>
+        <div class="follow-up-item-text"><strong>${escapeHtml(item.title || '')}</strong><small>${escapeHtml([item.detail || '', item.at ? formatDisplayDateTime(item.at) : ''].filter(Boolean).join(' · '))}</small></div>
         ${followUpItemAction(group.key, item)}
-      </li>`).join('')}</ul>${count > items.length ? `<p class="follow-up-more">والمزيد: ${escapeHtml(String(count - items.length))} غيرها في القائمة.</p>` : ''}`
+      </li>`).join('')}</ul>`
     : '<p class="follow-up-empty">لا شيء بانتظارك هنا الآن.</p>';
-  return `<section class="follow-up-group ${escapeHtml(config.tone)}${count > 0 ? ' has-items' : ''}" aria-labelledby="followUp-${escapeHtml(group.key)}">
+  return `<section class="follow-up-group ${escapeHtml(config.tone)}" aria-labelledby="followUp-${escapeHtml(group.key)}">
     <header class="follow-up-head">
-      <span class="follow-up-icon"><i class="fas ${escapeHtml(config.icon)}" aria-hidden="true"></i></span>
-      <span class="follow-up-title"><strong id="followUp-${escapeHtml(group.key)}">${escapeHtml(config.title)}</strong><small>${escapeHtml(config.hint)}</small></span>
-      <span class="follow-up-count" aria-label="العدد">${escapeHtml(String(count))}</span>
+      <h3 id="followUp-${escapeHtml(group.key)}" title="${escapeHtml(config.hint)}">${escapeHtml(config.title)} <span class="follow-up-count">${escapeHtml(String(count))}</span></h3>
+      <button type="button" class="follow-up-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(group.key)}">${count > items.length ? `شوف كل الـ${escapeHtml(String(count))}` : 'القائمة'} <i class="fas fa-chevron-left" aria-hidden="true"></i></button>
     </header>
     ${list}
-    <button type="button" class="follow-up-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(group.key)}">عرض القائمة كاملة <i class="fas fa-arrow-left" aria-hidden="true"></i></button>
   </section>`;
 }
 
@@ -5209,36 +5135,24 @@ async function loadFollowUp() {
     const res = await adminFetch('/admin/api/attention');
     const data = await res.json();
     const groups = Array.isArray(data.groups) ? data.groups.filter((group) => FOLLOW_UP_GROUPS[group.key]) : [];
+    const badge = document.getElementById('homeWaitingCount');
+    const total = Number(data.total) || 0;
+    if (badge) {
+      badge.textContent = total > 99 ? '99+' : String(total);
+      badge.hidden = total === 0;
+    }
+    summary.hidden = groups.length > 0;
     if (groups.length === 0) {
-      summary.textContent = 'لا توجد أقسام متابعة مسموحة لحسابك.';
+      summary.textContent = 'ما في أقسام متابعة ضمن صلاحيات حسابك.';
       container.innerHTML = '';
       return;
     }
     // Only the kinds with something waiting (the owner, 2026-12-21: empty
-    // boxes are no use); the full lists stay one tap away on the counters.
-    const ordered = groups.filter((g) => Number(g.count) > 0);
-    const total = Number(data.total) || 0;
-    summary.textContent = total > 0 ? `في ${total} شغلة بتستناك` : '';
-    // With nothing waiting the all-clear line below says it once.
-    summary.hidden = total === 0;
-    followUpGroupsShown = groups;
-    const counters = document.getElementById('homeCounters');
-    if (counters) counters.innerHTML = homeCountersHtml(groups);
-    // «بتستنى قرارك» on the accounts pages.
-    const signups = HOME_COUNTERS[0].groups
-      .reduce((sum, key) => sum + Math.max(0, Number(groups.find((group) => group.key === key)?.count) || 0), 0);
-    document.querySelectorAll('[data-decision-strip]').forEach((strip) => {
-      strip.hidden = signups === 0;
-      const number = strip.querySelector('[data-decision-count]');
-      if (number) number.textContent = String(signups);
-    });
-    container.innerHTML = ordered.length
-      ? ordered.map(followUpGroupHtml).join('')
-      : '<p class="follow-up-all-clear"><i class="fas fa-circle-check" aria-hidden="true"></i> كل الشغل ماشي، ما في إشي بستناك هلأ.</p>';
-    // An open counter's popup shows the new state too.
-    const popup = document.getElementById('homeCounterPopup');
-    if (popup?.classList.contains('show')) openHomeCounter(popup.dataset.homeCounter);
+    // boxes are no use).
+    container.innerHTML = groups.filter((group) => Number(group.count) > 0).map(followUpGroupHtml).join('')
+      || '<p class="follow-up-all-clear"><i class="fas fa-circle-check" aria-hidden="true"></i> كل الشغل ماشي، ما في إشي بستناك هلأ.</p>';
   } catch (err) {
+    summary.hidden = false;
     summary.textContent = 'تعذر تحميل ما يحتاج متابعة.';
   }
 }
@@ -5247,7 +5161,6 @@ async function loadFollowUp() {
 function openFollowUpList(key) {
   const config = FOLLOW_UP_GROUPS[key];
   if (!config) return;
-  document.getElementById('homeCounterPopup')?.classList.remove('show');
   if (key === 'feedback') {
     const status = document.getElementById('feedbackStatusFilter');
     const role = document.getElementById('feedbackRoleFilter');
@@ -5270,7 +5183,6 @@ function showOrdersWithStatus(status) {
 
 /** Opens one support conversation in the support page. */
 function openFollowUpChat(userId, userName, userPublicId, role) {
-  document.getElementById('homeCounterPopup')?.classList.remove('show');
   navigateTo('support-chat');
   // Waiting conversations are in the open ones, not the archive.
   if (supportChatView !== 'open') showSupportChatView('open');
@@ -9945,7 +9857,7 @@ function openAccountStatement(kind, accountId) {
 function emailStateChip(state) {
   if (state === 'old') return accountChip('البريد غير مؤكَّد (حساب قديم)', 'warn', 'envelope');
   if (state === 'waiting') return accountChip('لم يفتح رابط تأكيد البريد بعد', 'warn', 'envelope');
-  if (state === 'confirmed') return accountChip('البريد مؤكَّد', 'ok', 'envelope-circle-check');
+  if (state === 'confirmed') return accountChip('البريد مؤكَّد', 'ok', 'envelope-open-text');
   return '';
 }
 
@@ -11567,7 +11479,7 @@ async function cancelStoreOrderByAdmin(id) {
     // still at the stores no longer holds it.
     if (document.getElementById('quickStoreOrder')?.classList.contains('show')) window.openStoreOrderPopup?.(id);
     document.getElementById('storeOrdersPopup')?.classList.remove('show');
-    if (activePageKey() === 'orders') loadOrders();
+    if (activePageKeys().includes('orders')) loadOrders();
   } catch (_) {
     adminAlert('حدث خطأ');
   }
@@ -12315,10 +12227,12 @@ function renderMoneyDueTotals(chip) {
   const totals = document.getElementById('moneyDueTotals');
   if (!totals) return;
   const count = (key) => moneyDueRows.filter((MONEY_DUE_CHIPS.find(([name]) => name === key) || MONEY_DUE_CHIPS[0])[2]).length;
+  // A box with nobody in it is no use (the owner, 2026-12-21).
   const tile = (key, tone, icon, number, title, people) => {
     const selected = chip[0] === key;
+    if (people === 0 && !selected) return '';
     const many = people > 0 ? ` <span class="home-counter-people">· ${escapeHtml(String(people))}</span>` : '';
-    return `<button type="button" class="home-counter ${tone}${people > 0 ? ' has-items' : ''}${selected ? ' is-selected' : ''}" data-money-chip="${key}" aria-pressed="${selected}" title="${selected ? 'اكبس كمان مرة لترجع للكل' : 'اعرضهم بس'}"><span class="home-counter-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span class="home-counter-number">${number}</span><span class="home-counter-title">${escapeHtml(title)}${many}</span></button>`;
+    return `<button type="button" class="home-counter ${tone}${selected ? ' is-selected' : ''}" data-money-chip="${key}" aria-pressed="${selected}" title="${selected ? 'اكبس كمان مرة لترجع للكل' : 'اعرضهم بس'}"><span class="home-counter-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span class="home-counter-number">${number}</span><span class="home-counter-title">${escapeHtml(title)}${many}</span></button>`;
   };
   const hasStores = moneyDueSums.store !== null;
   // The two states: the stores have them, and the drivers once the server
@@ -13376,8 +13290,8 @@ document.getElementById('storeSectionCancel')?.addEventListener('click', resetSt
 // changes; the page on screen (and the sidebar badges) reload at once.
 // ================================================
 const LIVE_PAGE_LOADERS = {
+  home: () => { loadDashboardStats({ live: true }); loadFollowUp(); },
   dashboard: () => loadDashboardStats({ live: true }),
-  'follow-up': () => loadFollowUp(),
   orders: () => loadOrders(),
   drivers: () => loadDriversList(),
   users: () => loadUsersList(),
@@ -13428,31 +13342,23 @@ function setLiveStatus(connected) {
   text.textContent = connected ? 'مباشر — يتحدث تلقائياً' : 'غير متصل — يعاد الاتصال…';
 }
 
-function activePageKey() {
-  const page = document.querySelector('.page-section.active-page');
-  return page ? page.id.replace(/^page-/, '') : 'dashboard';
+/** The pages on the screen: the door's, then the one in the window over it. */
+function activePageKeys() {
+  return [...document.querySelectorAll('.page-section.active-page')].map((page) => page.id.replace(/^page-/, ''));
 }
 
 function applyLiveTopics(topics) {
-  if (LIVE_BADGE_TOPICS.some((topic) => topics.has(topic))) {
-    loadDashboardStats({ live: true });
-  }
-  const page = activePageKey();
+  const counts = LIVE_BADGE_TOPICS.some((topic) => topics.has(topic));
+  if (counts) loadDashboardStats({ live: true });
+  const open = activePageKeys();
   // A chat answered, solved or read by another employee: the support
   // number goes down too, not only up (support_message adds one at once).
-  if (topics.has('support-chat') && page !== 'support-chat') loadConversations();
-  if (page !== 'dashboard' && topics.has(page)) {
-    LIVE_PAGE_LOADERS[page]?.();
-  } else if (page === 'follow-up' && [...LIVE_BADGE_TOPICS, 'support-chat'].some((topic) => topics.has(topic))) {
-    // "تحتاج متابعة" follows every section it counts.
-    loadFollowUp();
-    return;
-  }
-  // A counter's popup open on another page (an accounts page) follows too.
-  if (document.getElementById('homeCounterPopup')?.classList.contains('show')
-    && [...LIVE_BADGE_TOPICS, 'support-chat'].some((topic) => topics.has(topic))) {
-    loadFollowUp();
-  }
+  if (topics.has('support-chat') && !open.includes('support-chat')) loadConversations();
+  // «بتستناك هلأ» follows every section it counts.
+  if (open.includes('home') && (counts || topics.has('support-chat'))) loadFollowUp();
+  open.forEach((page) => {
+    if (page !== 'dashboard' && page !== 'home' && topics.has(page)) LIVE_PAGE_LOADERS[page]?.();
+  });
 }
 
 /**
@@ -13465,7 +13371,7 @@ function applyLiveTopics(topics) {
 function refreshLiveBadges() {
   if (adminAccountRestricted()) return;
   loadDashboardStats({ live: true });
-  if (activePageKey() !== 'support-chat') loadConversations();
+  if (!activePageKeys().includes('support-chat')) loadConversations();
 }
 
 // Every minute while the tab is in front. In the background the live notices
@@ -13488,8 +13394,11 @@ document.addEventListener('visibilitychange', () => {
   if (!liveHiddenAt || Date.now() - liveHiddenAt < LIVE_AWAY_REFRESH_MS) return;
   liveHiddenAt = 0;
   refreshLiveBadges();
-  const page = activePageKey();
-  if (page !== 'dashboard' && page !== 'home') LIVE_PAGE_LOADERS[page]?.();
+  // The figures were read just now.
+  activePageKeys().forEach((page) => {
+    if (page === 'home') loadFollowUp();
+    else if (page !== 'dashboard') LIVE_PAGE_LOADERS[page]?.();
+  });
 });
 
 function onAdminUpdate(data) {
@@ -13813,7 +13722,7 @@ function onStaffRequests(data) {
   staffRequestsTimer = setTimeout(() => {
     loadStaffRequestsBadge();
     if (document.getElementById('page-staff-requests')?.classList.contains('active-page')) loadStaffRequests();
-    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
+    if (document.getElementById('page-home')?.classList.contains('active-page')) loadFollowUp();
   }, 500);
 }
 
@@ -13906,7 +13815,7 @@ function onStaffActivity() {
     } else {
       loadStaffActivityBadge();
     }
-    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
+    if (document.getElementById('page-home')?.classList.contains('active-page')) loadFollowUp();
   }, 800);
 }
 
@@ -13950,7 +13859,7 @@ function connectSupportSocket() {
     if (currentChatTarget && String(currentChatTarget.id) === String(data.userId)) {
       refreshLegacyChat();
     }
-    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
+    if (document.getElementById('page-home')?.classList.contains('active-page')) loadFollowUp();
     if (document.getElementById('page-support-chat').classList.contains('active-page')) {
       loadConversations();
       if (activeChatUserId === data.userId && !chatLineShown(data._id)) {

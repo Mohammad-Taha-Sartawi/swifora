@@ -91,38 +91,28 @@ test('an order by its number: a rule with its permission', () => {
   assert.match(read('src/routes/adminApi.js'), /adminCan\(req\.adminUser, 'stores\.view'\)\r?\n\s+\? StoreOrder\.find\(endsWith\)/);
 });
 
-test('the menu: six sections («التأمين» on its own, 2026-12-18), then «المزيد»', () => {
+test('the menu: six doors, «المزيد» last', () => {
   const html = renderDashboard({ isOwner: true });
   const nav = html.slice(html.indexOf('<ul class="subject-nav">'), html.indexOf('</ul>', html.indexOf('<ul class="subject-nav">')));
-  const names = [...nav.matchAll(/<li( class="subject-more")?><button type="button" class="subject-item" data-subject="([a-z]+)"[\s\S]*?class="subject-name">([^<]+)</g)]
-    .map((m) => [m[2], m[3], Boolean(m[1])]);
+  const names = [...nav.matchAll(/class="subject-item" data-subject="([a-z]+)"[\s\S]*?class="subject-name">([^<]+)</g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(names, [
-    ['home', 'الرئيسية', false], ['orders', 'الطلبات', false], ['accounts', 'الحسابات', false],
-    ['money', 'الفلوس', false], ['support', 'الدعم', false],
-    ['insurance', 'التأمين', false], ['overview', 'المتابعة والأرقام', true], ['messages', 'الرسائل', true], ['settings', 'الإعدادات', true], ['staff', 'الموظفون', true],
-    ['demo', 'حساب عرض', true],
+    ['home', 'الرئيسية'], ['orders', 'الطلبات'], ['accounts', 'الحسابات'], ['money', 'الفلوس'], ['support', 'الدعم'], ['more', 'المزيد'],
   ]);
-  assert.equal(nav.split('class="subject-more-label"').length - 1, 1);
-  assert.ok(nav.indexOf('subject-more-label') > nav.indexOf('data-subject="support"'));
 });
 
-test('«بتستناك»: four counters that open popups; a sign-up is decided on its row', () => {
-  const html = renderDashboard({ isOwner: true });
-  assert.match(html, /<span class="subject-tab-name">بتستناك<\/span>/);
-  assert.match(html, /<div class="home-counters" id="homeCounters"/);
+test('«بتستناك هلأ»: each kind opens its list; a sign-up is decided on its row', () => {
   const main = read('src/public/js/main.js');
-  assert.match(main, /const HOME_COUNTERS = Object\.freeze\(\[/);
-  assert.equal((main.match(/^ {2}\{ key: '[a-z]+', title: '[^']+', icon: 'fa-[a-z-]+', tone: 'tone-[a-z]+', groups: \[/gm) || []).length, 4);
+  assert.match(main, /data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="\$\{escapeHtml\(group\.key\)\}"/);
   assert.match(main, /followUpQuickButton\('approveProvider', \[item\.id\], 'قبول', 'ok'\)/);
   assert.match(main, /followUpQuickButton\('rejectProvider', \[item\.id\], 'رفض', 'no'\)/);
   assert.match(main, /followUpQuickButton\('approveStoreRequest', \[item\.id\], 'قبول', 'ok'\)/);
-  // Every waiting kind is under one counter (no «طوارئ» since 2026-12-20).
-  const counters = main.slice(main.indexOf('const HOME_COUNTERS'), main.indexOf('let followUpGroupsShown'));
   assert.doesNotMatch(main, /HOME_ALERT|home-alert|'sos'/);
+  // Every waiting kind names a page of the dashboard.
+  const html = renderDashboard({ isOwner: true });
   const groups = main.slice(main.indexOf('const FOLLOW_UP_GROUPS'), main.indexOf('});', main.indexOf('const FOLLOW_UP_GROUPS')));
-  for (const [, key] of groups.matchAll(/^ {2}'?([a-z-]+)'?: \{ title:/gm)) {
-    assert.ok(counters.includes(`'${key}'`), `${key} has a counter`);
-  }
+  const kinds = [...groups.matchAll(/^ {2}'?([a-z-]+)'?: \{ title:.* page: '([a-z-]+)'/gm)];
+  assert.ok(kinds.length >= 10, String(kinds.length));
+  for (const [, key, page] of kinds) assert.ok(html.includes(`id="page-${page}"`), `${key} opens ${page}`);
 });
 
 test('the reports lists: what is open first; chips with counts', () => {

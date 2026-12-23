@@ -324,7 +324,7 @@
     const total = account.isOwner ? '' : ` <small>${(account.permissions || []).length} من ${permissionTotal()}</small>`;
     box.innerHTML = `
       <section class="staff-detail-section">
-        <div class="staff-detail-section-head"><h3><i class="fas fa-shield-halved" aria-hidden="true"></i> الصلاحيات${total}</h3>${edit}</div>
+        <div class="staff-detail-section-head"><h3><i class="fas fa-shield-alt" aria-hidden="true"></i> الصلاحيات${total}</h3>${edit}</div>
         ${body}
       </section>`;
   }

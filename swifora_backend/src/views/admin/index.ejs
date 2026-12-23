@@ -17,7 +17,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <link rel="stylesheet" href="/css/style.css?v=<%= assetVersion %>">
   <script src="/js/theme.js?v=<%= assetVersion %>"></script>
@@ -28,103 +28,167 @@
   const account = typeof adminAccount === 'object' && adminAccount ? adminAccount : { isOwner: true, permissions: [] };
   const isOwner = account.isOwner === true;
 
-  // The menu (layout B, approved 2026-12-12): ordered by job, not by kind
-  // of account. Each subject is one page whose sections are tabs; every
-  // name says plainly what the section is for, and `about` is the line
-  // shown under the tabs. Where the same job exists for drivers, customers
-  // and stores, the tab has `kinds`: one page per kind, picked with a
-  // switch under the tabs. A `badge` is the waiting-work counter main.js
-  // fills (the ids it already uses).
+  // The menu (the owner, 2026-12-23): six doors, and every option is a
+  // window of its own with all its parts in it. A door opens a page (the
+  // daily list) and shows its options as tiles under its title, so what
+  // belongs together is together; an option's window opens over whatever is
+  // on the screen (main.js openOptionWindow). Nothing sits inside a
+  // «settings» page: each setting is an option beside its subject.
+  //   door     the door whose tiles an option is on (doors have none)
+  //   group    the heading its tile is under in «المزيد»
+  //   tabs     the option's parts, one page each; `about` is the line under
+  //            them, a `badge` the waiting-work counter main.js fills, a
+  //            `total` the number of accounts beside the name
+  //   split    a tile for each part (they still share one window)
   const subjects = [
-    // The owner, 2026-12-21: the home page is one big circle (stores blue,
-    // drivers yellow, customers green) and nothing else; `bare` hides its
-    // title and tabs. What it showed before moved to «المتابعة والأرقام».
-    { id: 'home', bare: true, icon: 'fa-house', name: 'الرئيسية', desc: 'المتاجر والسائقين والزبائن', tabs: [
-      { page: 'home', name: 'الرئيسية', about: 'دائرة الحسابات: المتاجر بالأزرق، والسائقين بالأصفر، والزبائن بالأخضر. اضغط أي رقم لقائمته.' },
+    { id: 'home', bare: true, icon: 'fa-house', name: 'الرئيسية', desc: 'الحسابات وكل ما يستنى قرارك', tabs: [
+      { page: 'home', name: 'الرئيسية', about: 'دائرة الحسابات: المتاجر بالأزرق، والسائقين بالأصفر، والزبائن بالأخضر، وجنبها كل ما يستنى قرارك.' },
     ] },
     { id: 'orders', icon: 'fa-receipt', name: 'الطلبات', desc: 'طلبات التوصيل وطلبات الشراء من المتاجر', tabs: [
       { page: 'orders', name: 'طلبات التوصيل', badge: 'overdueOrdersBadge', badgeTitle: 'طلبات طوّلت', about: 'كل طلبات الزبائن (منتجات، ركاب، بضائع) مع البحث والتصفية حسب الحالة والنوع. الرقم على الخانة: طلبات طوّلت وتحتاج متابعة.' },
       { page: 'store-orders', name: 'طلبات المتاجر', about: 'كل ما طلبه الزبائن من المتاجر: بانتظار السعر، قيد التحضير، جاهز للسائق، أو ملغى. وتقدر تلغي طلباً مع ذكر السبب.' },
     ] },
-    { id: 'accounts', icon: 'fa-users', name: 'الحسابات', desc: 'السائقون والزبائن والمتاجر وانضمامهم', actions: [
-      { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق', pages: 'drivers pending-providers' },
-      { page: 'add-store', icon: 'fa-store', label: 'إضافة متجر', pages: 'stores store-requests' },
+    { id: 'accounts', icon: 'fa-users', name: 'الحسابات', desc: 'السائقون والزبائن والمتاجر', actions: [
+      { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق' },
+      { page: 'add-store', icon: 'fa-store', label: 'إضافة متجر' },
     ], tabs: [
-      { name: 'كل الحسابات', kinds: [
-        { page: 'drivers', name: 'السائقون', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
-        { page: 'users', name: 'الزبائن', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
-        { page: 'stores', name: 'المتاجر', about: 'المتاجر المسجّلة: مفتوحة أو مغلقة، وتقييمها، وبياناتها.' },
-      ] },
-      { name: 'طلبات الانضمام', kinds: [
-        { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
-        { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
-        { page: 'store-changes', name: 'تغيير بيانات المتاجر', badge: 'storeChangesBadge', about: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها: «موافقة وتعديل» بتفتح بياناته وفوقها الطلب، والحفظ بيسكّر الطلب ويبلّغ المتجر.' },
-      ] },
+      { page: 'drivers', name: 'السائقون', total: 'drivers', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
+      { page: 'users', name: 'الزبائن', total: 'users', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
+      { page: 'stores', name: 'المتاجر', total: 'stores', about: 'المتاجر المسجّلة: مفتوحة أو مغلقة، وتقييمها، وبياناتها.' },
+    ] },
+    { id: 'money', icon: 'fa-wallet', name: 'الفلوس', desc: 'مين عليه، والعمولات والدفعات', tabs: [
+      { page: 'money-due', name: 'مين عليه', about: 'كل سائق ومتجر عليه فلوس للمنصة بقائمة وحدة: «استلام» بتفتح الدفعة بشاشة منبثقة، و«تذكير» بتبعتله رسالة بالمبلغ. اكبس أي مربع فوق بتشوف أصحابه بس، ونفس المربع كمان مرة بيرجّع الكل.' },
+    ] },
+    { id: 'support', icon: 'fa-headset', name: 'الدعم', desc: 'المحادثات والبلاغات والرسائل', tabs: [
+      { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. المحادثات المنتهية في «الأرشيف».' },
+    ] },
+    { id: 'more', icon: 'fa-grip', name: 'المزيد', desc: 'التطبيق والأرقام والموظفون', tabs: [
+      { page: 'more', name: 'المزيد', about: 'باقي خيارات اللوحة، كل خيار بشاشته. وتقدر تكتب اسم أي خيار في البحث فوق وبيفتح فوراً.' },
+    ] },
+
+    // ---- الطلبات ----
+    { id: 'pickup', door: 'orders', icon: 'fa-bag-shopping', name: 'استلام من المحل', desc: 'الزبون بيستلم طلبه بنفسه', tabs: [
+      { page: 'store-pickup', name: 'استلام من المحل', about: 'لما يكون مفعّل، الزبون بيقدر يختار يستلم طلبه من المتجر بدون سائق. إيقافه بوقّف الطلبات الجديدة بس.' },
+    ] },
+
+    // ---- الحسابات ----
+    { id: 'joining', door: 'accounts', icon: 'fa-user-clock', name: 'طلبات الانضمام', desc: 'سائقون ومتاجر بدهم ينضموا', tabs: [
+      { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
+      { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
+    ] },
+    { id: 'store-changes', door: 'accounts', icon: 'fa-pen-to-square', name: 'تغيير بيانات المتاجر', desc: 'متاجر طلبت تعديل بياناتها', tabs: [
+      { page: 'store-changes', name: 'تغيير بيانات المتاجر', badge: 'storeChangesBadge', about: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها: «موافقة وتعديل» بتفتح بياناته وفوقها الطلب، والحفظ بيسكّر الطلب ويبلّغ المتجر.' },
+    ] },
+    { id: 'store-images', door: 'accounts', icon: 'fa-images', name: 'مراجعة الصور', desc: 'صور المتاجر قبل ما تظهر', tabs: [
       { page: 'store-images', name: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور تنتظر المراجعة', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
+    ] },
+    { id: 'store-deals', door: 'accounts', icon: 'fa-tags', name: 'عروض المتاجر', desc: 'الخصومات الشغّالة الآن', tabs: [
       { page: 'store-deals', name: 'عروض المتاجر', about: 'الأصناف اللي حطّتها المتاجر في «خصومات وعروض المتاجر»: بتظهر للزبون فوراً وبتنتهي لحالها. إذا عرض غلط أو مضلّل أزله واكتب السبب، وبيوصل للمتجر.' },
+    ] },
+    { id: 'store-sections', door: 'accounts', icon: 'fa-shapes', name: 'أقسام المتاجر', desc: 'مطاعم، بقالة، صيدليات…', tabs: [
+      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة، وتظهر بترتيب إضافتها.' },
+    ] },
+    { id: 'deletion', door: 'accounts', icon: 'fa-user-slash', name: 'حذف الحسابات', desc: 'طلبات الحذف والمحذوفة', tabs: [
       { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
       { page: 'deleted-accounts', name: 'الحسابات المحذوفة', about: 'كل حساب محذوف يبقى هون 3 أشهر ثم يُمسح نهائياً. تقدر تسترجعه أو تحذفه فوراً.' },
     ] },
-    { id: 'money', icon: 'fa-wallet', name: 'الفلوس', desc: 'العمولات والدفعات وتقرير الشهر', tabs: [
-      { page: 'money-due', name: 'مين عليه', about: 'كل سائق ومتجر عليه فلوس للمنصة بقائمة وحدة: «استلام» بتفتح الدفعة بشاشة منبثقة، و«تذكير» بتبعتله رسالة بالمبلغ. اكبس أي مربع فوق بتشوف أصحابه بس، ونفس المربع كمان مرة بيرجّع الكل.' },
+    { id: 'areas', door: 'accounts', icon: 'fa-map-location-dot', name: 'حسب المنطقة', desc: 'مين مسجّل في كل بلد', tabs: [
+      { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
+    ] },
+
+    // ---- الفلوس ----
+    { id: 'commissions', door: 'money', icon: 'fa-car-side', name: 'عمولة السائقين', desc: 'كم على كل سائق', tabs: [
       { page: 'commissions', name: 'عمولة السائقين', about: 'كم على كل سائق من عمولة للمنصة، وأرباح المنصة من العمولات.' },
+    ] },
+    { id: 'store-billing', door: 'money', icon: 'fa-store', name: 'حسابات المتاجر', desc: 'اشتراكاتها ودفعاتها', tabs: [
       { page: 'store-billing', name: 'حسابات المتاجر', about: 'لكل متجر: بلا رسوم، أو اشتراك، أو عمولة على كل طلب. وكم عليه للمنصة، وتسجيل دفعاته وفواتيره.' },
+    ] },
+    { id: 'payment', door: 'money', icon: 'fa-money-bill-wave', name: 'استلام دفعة', desc: 'رمز تأكيد الدفع لسائق', tabs: [
       { page: 'payment-confirmation', name: 'استلام دفعة من سائق', about: 'بعد ما تستلم المبلغ من السائق: ابحث عنه، واعمل «رمز تأكيد الدفع» وأرسله له. الرمز له وحده، لمرة واحدة، ويشتغل 24 ساعة.' },
+    ] },
+    { id: 'report', door: 'money', icon: 'fa-chart-line', name: 'تقرير العمولة', desc: 'اليوم والشهر، وملف Excel', tabs: [
       { page: 'commission-report', name: 'تقرير العمولة', about: 'عمولة المنصة اليوم أو هذا الشهر لكل سائق، وتنزيل تقرير أي شهر بملف Excel للمحاسب (السائقون والمتاجر).' },
     ] },
-    { id: 'support', icon: 'fa-headset', name: 'الدعم', desc: 'المحادثات والبلاغات والاقتراحات', tabs: [
-      { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. المحادثات المنتهية في «الأرشيف».' },
-      { name: 'البلاغات', kinds: [
-        { page: 'driver-reports', name: 'عن سائقين', badge: 'driverReportsBadge', about: 'شكاوى أرسلها الزبائن والمتاجر من التطبيق عن سائقين. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
-        { page: 'user-reports', name: 'عن زبائن', badge: 'userReportsBadge', about: 'شكاوى أرسلها السائقون والمتاجر من التطبيق عن زبائن. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
-        { page: 'store-reports', name: 'عن متاجر', badge: 'storeReportsBadge', about: 'شكاوى أرسلها الزبائن والسائقون من التطبيق عن متاجر. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
-      ] },
-      { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات أرسلها المستخدمون لتحسين التطبيق: علّمها كمقروءة أو منفّذة.' },
-    ] },
-    // «التأمين» on its own (the owner, 2026-12-18): every insurance action in
-    // one place; each account page keeps its own insurance section too.
-    { id: 'insurance', icon: 'fa-shield-halved', name: 'التأمين', desc: 'محافظ التأمين وقضايا عدم الاستلام', tabs: [
+    // «التأمين» (the owner, 2026-12-18): every insurance action in one
+    // place; each account page keeps its own insurance section too.
+    { id: 'insurance', door: 'money', icon: 'fa-shield-alt', name: 'التأمين', desc: 'القضايا والمحافظ والإعداد', tabs: [
       { page: 'insurance-cases', name: 'القضايا', about: 'الطلبات اللي ما استلمها الزبون: قرّر (دين على الزبون أو شطب)، وشوف الديون اللي عليها وشطب الباقي منها، والمنصة بتعوّض المتضرر إذا بدك.' },
       { page: 'insurance-wallets', name: 'المحافظ', about: 'كل محفظة فيها إشي: الزبائن (رصيد ودين) والسائقين والمتاجر (تعويض ومبالغ عليهم). من كل سطر: تعويض من المنصة، تعويض زبون من سائق أو متجر، أو إرجاع رصيده.' },
       { page: 'insurance-settings', name: 'الإعداد', about: 'التأمين شغّال أو موقّف، ومبلغه على كل سعر جديد.' },
     ] },
-    { id: 'overview', more: true, icon: 'fa-list-check', name: 'المتابعة والأرقام', desc: 'ما ينتظر قرارك، وأرقام المنصة', tabs: [
-      { page: 'follow-up', name: 'بتستناك', about: 'كل ما ينتظر قرارك: اضغط أي رقم فوق لتفتح قائمته، أو قرّر من السطر نفسه (قبول، رفض، رد، فتح). أي اسم أو رقم طلب بيفتح ملفه فوراً.' },
-      { page: 'dashboard', name: 'أرقام', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
-      { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
+    { id: 'commission-amount', door: 'money', icon: 'fa-percent', name: 'مبلغ العمولة', desc: 'العمولة والضريبة على كل طلب', tabs: [
+      { page: 'commission-amount', name: 'مبلغ العمولة', about: 'لكل من يختار «عمولة على كل طلب» من السائقين والمتاجر: مبلغ ثابت لكل طلب ناجح، وضريبة القيمة المضافة عليه.' },
     ] },
-    { id: 'messages', more: true, icon: 'fa-bullhorn', name: 'الرسائل', desc: 'إشعار لكل السائقين أو الزبائن أو المتاجر', tabs: [
-      { name: 'رسالة جماعية', kinds: [
-        { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل للسائقين على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-        { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل للزبائن على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-        { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل للمتاجر على تلفوناتهم: لكلها، أو للموثّقة بس، أو لغير الموثّقة بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-      ] },
+    { id: 'subscription', door: 'money', icon: 'fa-calendar-check', name: 'الاشتراك الشهري', desc: 'مبلغه لمن يختار الاشتراك', tabs: [
+      { page: 'subscription', name: 'الاشتراك الشهري', about: 'لمن اختار يدفع مبلغاً ثابتاً كل شهر بدل العمولة، من السائقين والمتاجر.' },
     ] },
-    { id: 'settings', more: true, icon: 'fa-sliders', name: 'الإعدادات', desc: 'الأسعار والشركة والتطبيق', tabs: [
-      { page: 'settings', name: 'الإعدادات العامة', about: 'كل إعداد بسطر باسمه: وضع الصيانة، وعمولة المنصة، والاشتراك وضريبة القيمة المضافة، وبيانات الشركة على الفواتير. اضغط السطر لتفتحه.' },
-      { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
+    { id: 'company', door: 'money', icon: 'fa-file-invoice', name: 'بيانات الفواتير', desc: 'اسم الشركة ورقمها وعنوانها', tabs: [
+      { page: 'company-details', name: 'بيانات الفواتير', about: 'اسم الشركة ورقم المشتغل المرخص والعنوان، كما تظهر في رأس كل فاتورة.' },
+    ] },
+
+    // ---- الدعم ----
+    { id: 'reports', door: 'support', icon: 'fa-flag', name: 'البلاغات', desc: 'عن سائقين وزبائن ومتاجر', tabs: [
+      { page: 'driver-reports', name: 'عن سائقين', badge: 'driverReportsBadge', about: 'شكاوى أرسلها الزبائن والمتاجر من التطبيق عن سائقين. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+      { page: 'user-reports', name: 'عن زبائن', badge: 'userReportsBadge', about: 'شكاوى أرسلها السائقون والمتاجر من التطبيق عن زبائن. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+      { page: 'store-reports', name: 'عن متاجر', badge: 'storeReportsBadge', about: 'شكاوى أرسلها الزبائن والسائقون من التطبيق عن متاجر. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+    ] },
+    { id: 'feedback', door: 'support', icon: 'fa-lightbulb', name: 'الاقتراحات', desc: 'أفكار من المستخدمين', tabs: [
+      { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات أرسلها المستخدمون لتحسين التطبيق: علّمها كمقروءة أو منفّذة.' },
+    ] },
+    { id: 'messages', door: 'support', icon: 'fa-bullhorn', name: 'رسالة جماعية', desc: 'لكل السائقين أو الزبائن أو المتاجر', tabs: [
+      { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل للسائقين على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+      { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل للزبائن على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+      { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل للمتاجر على تلفوناتهم: لكلها، أو للموثّقة بس، أو لغير الموثّقة بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+    ] },
+
+    // ---- المزيد ----
+    { id: 'ads', door: 'more', group: 'التطبيق', icon: 'fa-rectangle-ad', name: 'الإعلانات', desc: 'إضافتها، ومين شافها وضغطها', tabs: [
       { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر للزبائن أو السائقين في التطبيق: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
+    ] },
+    { id: 'app-update', door: 'more', group: 'التطبيق', icon: 'fa-mobile-alt', name: 'تحديث التطبيق', desc: 'إشعار بنسخة جديدة', tabs: [
+      { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
+    ] },
+    { id: 'legal', door: 'more', group: 'التطبيق', icon: 'fa-file-contract', name: 'الشروط والخصوصية', desc: 'النصوص اللي بيقرأها المستخدم', tabs: [
       { page: 'legal', name: 'الشروط والخصوصية', about: 'نص «شروط الاستخدام» و«سياسة الخصوصية» اللي بيقرأه المستخدم في التطبيق.' },
-      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة، وتظهر بترتيب إضافتها.' },
+    ] },
+    { id: 'email-confirm', door: 'more', group: 'التطبيق', icon: 'fa-envelope-open-text', name: 'تأكيد البريد', desc: 'للحسابات القديمة', tabs: [
+      { page: 'email-confirm', name: 'تأكيد بريد الحسابات القديمة', about: 'كم حساب قديم لسا ما أكّد بريده، والموعد اللي بعده لازم يأكّده عشان يطلب.' },
+    ] },
+    { id: 'maintenance', door: 'more', group: 'التطبيق', icon: 'fa-wrench', name: 'وضع الصيانة', desc: 'يوقف التطبيق للجميع مؤقتاً', tabs: [
+      { page: 'maintenance', name: 'وضع الصيانة', about: 'يوقف التطبيق لكل المستخدمين ويعرض لهم رسالتك. لوحة التحكم بتضل شغّالة.' },
+    ] },
+    { id: 'figures', door: 'more', group: 'المنصة', icon: 'fa-chart-pie', name: 'أرقام المنصة', desc: 'الحسابات والطلبات والعمولة', tabs: [
+      { page: 'dashboard', name: 'أرقام المنصة', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
     ] },
   ];
   if (isOwner) {
-    subjects.push({ id: 'staff', more: true, icon: 'fa-user-shield', name: 'الموظفون', desc: 'حسابات فريق العمل وطلباتهم وصلاحياتهم وسجلّهم', tabs: [
-      { page: 'staff-requests', name: 'طلبات الموظفين', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل ما يطلبه موظف وليس من صلاحياته: من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض. الإجراء العادي يُنفَّذ فور موافقتك كما طلبه بالضبط؛ وطلب العرض يسمح له بالقراءة 24 ساعة؛ والإجراء الحساس (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز) أو الذي فيه رفع ملف يستطيع تنفيذه بنفسه مرة واحدة خلال 24 ساعة. وكل شيء يُسجَّل في سجل الحركات.' },
-      { page: 'staff', name: 'حسابات الموظفين', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
-      { page: 'staff-activity', name: 'سجل حركات الموظفين', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
+    subjects.push({ id: 'server', door: 'more', group: 'المنصة', icon: 'fa-server', name: 'السيرفر', desc: 'المساحة والذاكرة والمعالج', tabs: [
+      { page: 'server-health', name: 'السيرفر', about: 'كم مستعمل من مساحة السيرفر وذاكرته ومعالجه، وشو أكثر إشي ماخذ مساحة.' },
     ] });
     // «حساب عرض» (the owner, 2026-12-18): js/demo-kits.js.
-    subjects.push({ id: 'demo', more: true, icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'حساب لشخص بيشرح التطبيق: زبون وسائق ومتجر مسكّرين على حالهم', tabs: [
+    subjects.push({ id: 'demo', door: 'more', group: 'المنصة', icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'لشخص بيشرح التطبيق', tabs: [
       { page: 'demo-kits', name: 'حساب عرض', about: 'اسم مستخدم وكلمة سر وحدة بتفتح زبون وسائق ومتجر، وفوق بالتطبيق شريط للتبديل بينهم. مسكّر على حاله: طلباته ما بتوصل لحدا غيره، ومتجره ما بيشوفه غيره. بتوقفه وبتشغّله من هون، وبيوقف لحاله لما تخلص مدته.' },
     ] });
+    subjects.push({ id: 'staff', door: 'more', group: 'الموظفون', split: true, icon: 'fa-user-shield', name: 'الموظفون', desc: 'حساباتهم وطلباتهم وسجلّهم', tabs: [
+      { page: 'staff-requests', name: 'طلبات الموظفين', icon: 'fa-hand', desc: 'بدهم موافقتك', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل ما يطلبه موظف وليس من صلاحياته: من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض. الإجراء العادي يُنفَّذ فور موافقتك كما طلبه بالضبط؛ وطلب العرض يسمح له بالقراءة 24 ساعة؛ والإجراء الحساس (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز) أو الذي فيه رفع ملف يستطيع تنفيذه بنفسه مرة واحدة خلال 24 ساعة. وكل شيء يُسجَّل في سجل الحركات.' },
+      { page: 'staff', name: 'حسابات الموظفين', icon: 'fa-user-shield', desc: 'مين هم وشو مسموح لهم', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
+      { page: 'staff-activity', name: 'سجل حركات الموظفين', icon: 'fa-clock-rotate-left', desc: 'كل ما عمله كل موظف', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
+    ] });
   }
-  // A tab with kinds opens its first kind; every tab lists all its pages.
   subjects.forEach(function (subject) {
-    subject.tabs.forEach(function (tab) {
-      if (tab.kinds) tab.page = tab.kinds[0].page;
-      tab.pages = tab.kinds ? tab.kinds.map(function (kind) { return kind.page; }) : [tab.page];
+    subject.pages = subject.tabs.map(function (tab) { return tab.page; });
+  });
+  const doors = subjects.filter(function (subject) { return !subject.door; });
+  // The tiles of a door: its options, each with the pages it opens.
+  const tilesOf = function (doorId) {
+    return subjects.filter(function (subject) { return subject.door === doorId; }).flatMap(function (subject) {
+      if (!subject.split) return [{ pages: subject.pages, group: subject.group, icon: subject.icon, name: subject.name, desc: subject.desc }];
+      return subject.tabs.map(function (tab) { return { pages: [tab.page], group: subject.group, icon: tab.icon, name: tab.name, desc: tab.desc }; });
     });
+  };
+  // A door counts what waits in its page and in all its options.
+  doors.forEach(function (door) {
+    door.allPages = door.pages.concat(tilesOf(door.id).flatMap(function (tile) { return tile.pages; }));
   });
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
@@ -132,38 +196,37 @@
 <body data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
-  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
-  <%- include('partials/sidebar', { subjects }) %>
+  <%- include('partials/sidebar', { doors }) %>
 
   <main class="main-content" id="mainContent" tabindex="-1">
     <!-- On every page while maintenance mode is on (js/maintenance.js). -->
     <div id="maintenanceBanner" class="maintenance-banner" role="status" hidden>
       <i class="fas fa-wrench" aria-hidden="true"></i>
       <span><strong>وضع الصيانة مفعّل:</strong> التطبيق متوقف لكل المستخدمين (الزبائن والسائقين والمتاجر). لوحة التحكم تعمل كالمعتاد.</span>
-      <button type="button" class="maintenance-banner-link" data-goto-page="settings" data-open-row="maintenanceRow">إيقافه من الإعدادات</button>
+      <button type="button" class="maintenance-banner-link" data-goto-page="maintenance">إيقافه</button>
     </div>
     <% if (isOwner) { %>
     <!-- On every page while the server runs out of room (js/server-health.js). -->
     <div id="serverHealthBanner" class="maintenance-banner server-health-banner" role="status" hidden>
       <i class="fas fa-server" aria-hidden="true"></i>
       <span><strong>السيرفر يحتاج انتباهك:</strong> <span id="serverHealthBannerText"></span></span>
-      <button type="button" class="maintenance-banner-link" data-goto-page="settings" data-open-row="serverHealthRow">عرض التفاصيل</button>
+      <button type="button" class="maintenance-banner-link" data-goto-page="server-health">عرض التفاصيل</button>
     </div>
     <% } %>
-    <!-- One app bar for every page: menu (phones/tablets), page title, clock,
-         day/dark switch and alerts. -->
+    <!-- One app bar for every page: the search, clock, day/dark switch, alerts
+         and the account. The title on the page is its own, under it; this one
+         is for screen readers and the browser tab. -->
     <header class="app-topbar">
-      <button type="button" class="nav-toggle" id="navToggle" aria-label="فتح القائمة" aria-controls="adminSidebar" aria-expanded="false"><i class="fas fa-bars"></i></button>
       <div class="app-topbar-titles">
-        <h1 id="pageTitle">لوحة القيادة</h1>
-        <p id="pageSubtitle">التحكم بالعمولات والإحصائيات</p>
+        <h1 id="pageTitle">الرئيسية</h1>
+        <p id="pageSubtitle"></p>
       </div>
-      <!-- One search for any account (layout B): drivers, customers and
-           stores by name, ID, phone or email, and the orders search for the
-           same text. Each kind only for an account allowed to see it. -->
-      <form class="global-search" id="globalSearchForm" role="search" data-perm-any="drivers.view users.view stores.view orders.view" autocomplete="off">
+      <!-- One search for everything: drivers, customers and stores by name, ID,
+           phone or email, orders by number, and the dashboard's own options by
+           name. Each kind only for an account allowed to see it. -->
+      <form class="global-search" id="globalSearchForm" role="search" autocomplete="off">
         <i class="fas fa-search" aria-hidden="true"></i>
-        <input id="globalSearchInput" type="search" dir="auto" maxlength="100" placeholder="ابحث عن حساب: اسم، ID، جوال، بريد" aria-label="بحث في كل الحسابات والطلبات" aria-controls="globalSearchResults" aria-expanded="false">
+        <input id="globalSearchInput" type="search" dir="auto" maxlength="100" placeholder="دوّر على أي إشي: اسم، رقم، طلب، خيار" aria-label="بحث في الحسابات والطلبات وخيارات اللوحة" aria-controls="globalSearchResults" aria-expanded="false">
         <kbd aria-hidden="true">/</kbd>
         <div class="global-search-results" id="globalSearchResults" role="region" aria-label="نتائج البحث" aria-live="polite" hidden></div>
       </form>
@@ -212,59 +275,66 @@
       </div>
     </header>
 
-    <!-- The open subject: its title, what it is for, its sections as tabs
-         and a line saying what the open section is for. main.js shows the
-         one the open page belongs to. -->
+    <!-- A subject's head: its title, its parts as tabs, a line saying what the
+         open part is for, and a door's options as tiles. The heads of the
+         options move into the option window (main.js). -->
     <% subjects.forEach(function (subject) { %>
-    <section class="subject-head<%= subject.bare ? ' subject-head-bare' : '' %>" data-subject="<%= subject.id %>" aria-labelledby="subjectTitle-<%= subject.id %>" hidden>
-      <div class="subject-head-top">
-        <div class="subject-head-titles">
-          <h2 id="subjectTitle-<%= subject.id %>"><%= subject.name %></h2>
-          <p><%= subject.desc %></p>
-        </div>
-        <%# Each button shows on its own tabs only (إضافة سائق with the drivers, إضافة متجر with the stores). %>
-        <% (subject.actions || []).forEach(function (action) { %>
-        <button type="button" class="subject-action" data-subject-action="<%= action.page %>" data-action-pages="<%= action.pages %>" hidden><i class="fas <%= action.icon %>" aria-hidden="true"></i> <%= action.label %></button>
-        <% }); %>
-      </div>
-      <div class="subject-tabs" role="tablist" aria-label="خانات <%= subject.name %>">
+    <section class="subject-head<%= subject.bare ? ' subject-head-bare' : '' %>" data-subject="<%= subject.id %>"<%- subject.door ? ' data-door="' + subject.door + '"' : '' %> aria-labelledby="subjectTitle-<%= subject.id %>" hidden>
+      <h2 id="subjectTitle-<%= subject.id %>"><i class="fas <%= subject.icon %>" aria-hidden="true"></i> <%= subject.name %></h2>
+      <div class="subject-tabs<%= subject.tabs.length === 1 ? ' subject-tabs-single' : '' %>" role="tablist" aria-label="<%= subject.name %>">
         <% subject.tabs.forEach(function (tab) { %>
-        <button type="button" role="tab" class="subject-tab" data-page="<%= tab.page %>" data-pages="<%= tab.pages.join(' ') %>" aria-selected="false" aria-controls="page-<%= tab.page %>" data-about="<%= tab.about || '' %>"><span class="subject-tab-name"><%= tab.name %></span><% if (tab.badge) { %><span class="badge-counter" id="<%= tab.badge %>" data-presentation="p015"<% if (tab.badgeTitle) { %> title="<%= tab.badgeTitle %>"<% } %>>0</span><% } %><% if (tab.kinds && tab.kinds.some(function (kind) { return kind.badge; })) { %><span class="subject-tab-sum" aria-hidden="true" hidden></span><% } %></button>
+        <button type="button" role="tab" class="subject-tab" data-page="<%= tab.page %>" aria-selected="false" aria-controls="page-<%= tab.page %>" data-about="<%= tab.about %>"><span class="subject-tab-name"><%= tab.name %></span><% if (tab.total) { %><span class="subject-tab-total" data-total="<%= tab.total %>"></span><% } %><% if (tab.badge) { %><span class="badge-counter" id="<%= tab.badge %>" data-presentation="p015"<% if (tab.badgeTitle) { %> title="<%= tab.badgeTitle %>"<% } %>>0</span><% } %></button>
         <% }); %>
       </div>
-      <% subject.tabs.filter(function (tab) { return tab.kinds; }).forEach(function (tab) { %>
-      <!-- The same job for each kind of account: one switch, one page each. -->
-      <div class="subject-kinds" role="group" aria-label="<%= tab.name %>: اختر النوع" data-kinds-of="<%= tab.page %>" hidden>
-        <% tab.kinds.forEach(function (kind) { %>
-        <button type="button" class="subject-kind" data-page="<%= kind.page %>" aria-pressed="false" data-about="<%= kind.about %>"><span class="subject-kind-name"><%= kind.name %></span><% if (kind.badge) { %><span class="badge-counter" id="<%= kind.badge %>" data-presentation="p015">0</span><% } %></button>
-        <% }); %>
-      </div>
-      <% }); %>
-      <p class="subject-about"><i class="fas fa-circle-info" aria-hidden="true"></i> <span><strong class="subject-about-name"></strong> <span class="subject-about-text"></span></span></p>
+      <p class="subject-about"></p>
+      <% if (!subject.door && !subject.bare && subject.id !== 'more') { %><%- include('partials/options', { tiles: tilesOf(subject.id), actions: subject.actions || [], label: 'خيارات ' + subject.name }) %><% } %>
     </section>
     <% }); %>
+    <!-- A door whose list this account may not see: its options are above. -->
+    <div class="door-locked" id="doorLocked" hidden>
+      <p>القائمة هون مش ضمن صلاحيات حسابك.</p>
+      <button type="button" class="staff-btn" id="doorLockedAsk"><i class="fas fa-hand" aria-hidden="true"></i> اطلب من المدير يفتحها إلك</button>
+    </div>
 
-    <!-- الرئيسية: one big circle of the accounts (the owner, 2026-12-21):
-         stores blue, drivers yellow, customers green, the total inside.
-         main.js loadHomeCircle fills it from /admin/api/stats; a kind this
+    <!-- الرئيسية: the circle of the accounts (the owner, 2026-12-21: stores
+         blue, drivers yellow, customers green, the total inside), and beside
+         it everything that waits for a decision (2026-12-23). main.js fills
+         them from /admin/api/stats and /admin/api/attention; a kind this
          account may not see stays out. Each number opens its list. -->
-    <div id="page-home" class="page-section">
-      <div class="home-circle-wrap">
-        <div class="home-circle" id="homeCircle" role="img" aria-label="الحسابات">
-          <div class="home-circle-hole"><strong id="homeCircleTotal">0</strong><span>حساب</span></div>
-        </div>
-        <div class="home-circle-legend">
-          <button type="button" class="home-circle-item home-circle-stores" data-goto-page="stores" data-home-kind="stores"><span class="home-circle-dot" aria-hidden="true"></span><span class="home-circle-text"><strong id="homeCircleStores">0</strong><small>المتاجر</small></span></button>
-          <button type="button" class="home-circle-item home-circle-drivers" data-goto-page="drivers" data-home-kind="drivers"><span class="home-circle-dot" aria-hidden="true"></span><span class="home-circle-text"><strong id="homeCircleDrivers">0</strong><small>السائقين</small></span></button>
-          <button type="button" class="home-circle-item home-circle-users" data-goto-page="users" data-home-kind="users"><span class="home-circle-dot" aria-hidden="true"></span><span class="home-circle-text"><strong id="homeCircleUsers">0</strong><small>الزبائن</small></span></button>
-        </div>
-        <p class="home-circle-note" id="homeCircleNote" role="status" hidden></p>
+    <div id="page-home" class="page-section active-page">
+      <div class="home-layout">
+        <section class="home-circle-wrap" aria-label="الحسابات">
+          <div class="home-circle" id="homeCircle" role="img" aria-label="الحسابات">
+            <div class="home-circle-hole"><strong id="homeCircleTotal">0</strong><span>حساب بسويفورا</span></div>
+          </div>
+          <div class="home-circle-legend">
+            <button type="button" class="home-circle-item home-circle-stores" data-goto-page="stores" data-home-kind="stores"><strong id="homeCircleStores">0</strong><small>المتاجر</small></button>
+            <button type="button" class="home-circle-item home-circle-drivers" data-goto-page="drivers" data-home-kind="drivers"><strong id="homeCircleDrivers">0</strong><small>السائقين</small></button>
+            <button type="button" class="home-circle-item home-circle-users" data-goto-page="users" data-home-kind="users"><strong id="homeCircleUsers">0</strong><small>الزبائن</small></button>
+          </div>
+          <p class="home-circle-note" id="homeCircleNote" role="status" hidden></p>
+        </section>
+        <section class="home-waiting" aria-labelledby="homeWaitingTitle">
+          <h2 id="homeWaitingTitle">بتستناك هلأ <span class="home-waiting-count" id="homeWaitingCount" hidden>0</span></h2>
+          <p class="follow-up-summary" id="followUpSummary" role="status" aria-live="polite">جاري التحميل...</p>
+          <div id="followUpContent" class="follow-up-list"></div>
+        </section>
       </div>
     </div>
 
-    <!-- الرئيسية ← أرقام: the platform's figures (what waits for a decision
-         is الرئيسية ← بانتظارك). -->
-    <div id="page-dashboard" class="page-section active-page">
+    <!-- المزيد: the options that belong to no other door, by group. -->
+    <div id="page-more" class="page-section">
+      <% const moreTiles = tilesOf('more'); %>
+      <% [...new Set(moreTiles.map(function (tile) { return tile.group; }))].forEach(function (group) { %>
+      <section class="option-group" aria-label="<%= group %>">
+        <h3><%= group %></h3>
+        <%- include('partials/options', { tiles: moreTiles.filter(function (tile) { return tile.group === group; }), actions: [], label: group }) %>
+      </section>
+      <% }); %>
+    </div>
+
+    <!-- المزيد ← أرقام المنصة: the platform's figures. -->
+    <div id="page-dashboard" class="page-section">
       <div class="top-header">
         <h1>لوحة القيادة <small>نظرة عامة على المنصة</small></h1>
       </div>
@@ -324,21 +394,6 @@
 
     </div>
 
-    <!-- الرئيسية ← بانتظارك, the first page the dashboard opens: everything waiting for an admin's action, grouped by
-         kind (filled by main.js from /admin/api/attention; each kind only
-         for an account allowed to see it). -->
-    <div id="page-follow-up" class="page-section">
-      <div class="top-header"><h1>بتستناك <small>كل ما ينتظر قرارك، بضغطة وحدة</small></h1></div>
-      <% if (!isOwner) { %>
-      <section class="dash-section staff-welcome" aria-label="ترحيب">
-        <p><i class="fas fa-user-shield" aria-hidden="true"></i> مرحباً <strong><%= account.fullName || '' %></strong>. تظهر لك في القائمة الأقسام المسموحة لحسابك فقط.</p>
-      </section>
-      <% } %>
-      <div class="home-counters" id="homeCounters" aria-label="ملخص ما ينتظرك"></div>
-      <p class="follow-up-summary" id="followUpSummary" role="status" aria-live="polite">جاري التحميل...</p>
-      <div id="followUpContent" class="follow-up-grid"></div>
-    </div>
-
     <!-- الطلبات -->
     <div id="page-orders" class="page-section">
       <div class="top-header"><h1>الطلبات <small>جميع طلبات التوصيل والنقل</small></h1></div>
@@ -374,10 +429,9 @@
     <!-- السائقين -->
     <div id="page-drivers" class="page-section">
       <div class="top-header"><h1>إدارة السائقين <small>بحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم</small></h1></div>
-      <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
       <div class="search-container">
         <div class="search-box">
-          <input type="search" dir="auto" id="driverSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث عن سائق">
+          <input type="search" dir="auto" id="driverSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث عن سائق">
           <button id="driverSearchBtn"><i class="fas fa-search"></i> بحث</button>
         </div>
         <div id="driverResult" class="result-card"></div>
@@ -388,10 +442,9 @@
     <!-- المستخدمين -->
     <div id="page-users" class="page-section">
       <div class="top-header"><h1>إدارة المستخدمين <small>بحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم</small></h1></div>
-      <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
       <div class="search-container">
         <div class="search-box">
-          <input type="search" dir="auto" id="userSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث عن مستخدم">
+          <input type="search" dir="auto" id="userSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث عن مستخدم">
           <button id="userSearchBtn"><i class="fas fa-search"></i> بحث</button>
         </div>
         <div id="userResult" class="result-card"></div>
@@ -414,7 +467,7 @@
           <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-provider" aria-selected="false" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="provider"><i class="fas fa-motorcycle" aria-hidden="true"></i> السائقون <span class="dacc-count" id="deletedAccountsCount-provider">0</span></button>
           <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-store" aria-selected="false" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="store"><i class="fas fa-store" aria-hidden="true"></i> المتاجر <span class="dacc-count" id="deletedAccountsCount-store">0</span></button>
         </div>
-        <form class="dacc-search" id="deletedAccountsSearchForm" role="search">
+        <form class="dacc-search" id="deletedAccountsSearchForm" role="search" data-no-save>
           <input type="search" id="deletedAccountsSearch" placeholder="ابحث بالاسم أو رقم الهاتف أو الإيميل أو رقم الحساب" aria-label="بحث في الحسابات المحذوفة" autocomplete="off" maxlength="100">
           <button type="submit" class="dacc-btn" data-tone="primary"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
         </form>
@@ -452,7 +505,7 @@
       <div class="top-header"><h1>إدارة العمولات <small>أرباح المنصة من العمولات المستحقة</small></h1></div>
       <div class="search-container compact-search">
         <div class="search-box">
-          <input type="search" dir="auto" id="commissionSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث عن سائق في العمولات" autocomplete="off">
+          <input type="search" dir="auto" id="commissionSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث عن سائق في العمولات" autocomplete="off">
         </div>
         <p id="commissionSearchStatus" class="search-status" role="status"></p>
       </div>
@@ -608,7 +661,7 @@
       <p id="supportArchiveNote" class="support-archive-note" hidden>المحادثات التي ضُغط فيها «حل المشكلة» — تُحفظ هنا للقراءة فقط مدة سنة من تاريخ الحل، ثم تُحذف تلقائياً من السيرفر.</p>
       <div class="search-container compact-search">
         <div class="search-box">
-          <input type="search" dir="auto" id="conversationSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث في محادثات الدعم" autocomplete="off">
+          <input type="search" dir="auto" id="conversationSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث في محادثات الدعم" autocomplete="off">
         </div>
         <p id="conversationSearchStatus" class="search-status" role="status"></p>
       </div>
@@ -728,7 +781,7 @@
             </div>
             <div class="form-group full-width"><label>نص الإعلان</label><textarea id="adBody" maxlength="300" placeholder="نص قصير يظهر داخل الشريط الإعلاني"></textarea></div>
             <div class="form-group full-width"><label>صور الإعلان (حتى 5 صور)</label><input type="file" id="adImages" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
-              <div class="ad-size-guide"><i class="fas fa-mobile-screen"></i><div><strong>مقاس الصورة:</strong> يظهر الإعلان بعرض شاشة الجوال كاملاً وبارتفاع يتراوح بين 160 و180 نقطة. ارفع صورة أفقية يكون عرضها بين ضعفي ارتفاعها و2.7 ضعفه — <strong>المقاس المقترح: عرض 1200 بكسل وارتفاع 540 بكسل</strong> — وضع النص والشعار في منتصف الصورة لأن أطرافها قد تُقص قليلاً على بعض الأجهزة.</div></div>
+              <div class="ad-size-guide"><i class="fas fa-mobile-alt"></i><div><strong>مقاس الصورة:</strong> يظهر الإعلان بعرض شاشة الجوال كاملاً وبارتفاع يتراوح بين 160 و180 نقطة. ارفع صورة أفقية يكون عرضها بين ضعفي ارتفاعها و2.7 ضعفه — <strong>المقاس المقترح: عرض 1200 بكسل وارتفاع 540 بكسل</strong> — وضع النص والشعار في منتصف الصورة لأن أطرافها قد تُقص قليلاً على بعض الأجهزة.</div></div>
               <small>عند تعديل الإعلان واختيار صور جديدة سيتم استبدال الصور الحالية. يُسمح بـJPEG أو PNG أو WebP أو GIF بحد أقصى 5 ميجابايت لكل صورة.</small></div>
             <div class="form-group"><label>يبدأ في (اختياري)</label><input type="datetime-local" id="adStartsAt"></div>
             <div class="form-group"><label>ينتهي في <span class="required-mark">*</span></label><input type="datetime-local" id="adEndsAt" required></div>
@@ -797,7 +850,6 @@
     <!-- المتاجر -->
     <div id="page-stores" class="page-section">
       <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة</small></h1></div>
-      <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
       <div class="search-container compact-search">
         <div class="search-box">
           <input type="search" dir="auto" id="storeSearchInput" placeholder="ابحث باسم المتجر أو رقم حسابه أو هاتفه أو صاحبه" aria-label="بحث عن متجر" autocomplete="off">
@@ -868,23 +920,6 @@
     <!-- طلبات المتاجر -->
     <div id="page-store-orders" class="page-section">
       <div class="top-header"><h1>طلبات المتاجر <small>ما طلبه الزبائن من المتاجر: السعر، والموافقة، والتحضير، ثم طلب التوصيل الذي يذهب للسائقين</small></h1></div>
-      <!-- استلام من المحل (js/store-pickup.js, services/storePickup.js): the
-           owner's switch. Off until switched on; switching it off only stops
-           new pickup orders. -->
-      <section id="storePickupPanel" class="maintenance-panel" data-perm-any="stores.view" aria-labelledby="storePickupTitle">
-        <div id="storePickupBar" class="feature-bar" data-state="loading">
-          <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-store"></i></span>
-          <div class="feature-bar-text">
-            <strong id="storePickupTitle">استلام من المحل</strong>
-            <p id="storePickupStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
-          </div>
-          <button type="button" id="storePickupEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="storePickupTitle storePickupState" data-perm-disable="stores.pickup" disabled>
-            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
-            <span id="storePickupState" class="feature-switch-label">...</span>
-          </button>
-        </div>
-        <p id="storePickupMessage" class="settings-message" role="status"></p>
-      </section>
       <div class="search-container compact-search">
         <div class="search-box">
           <input type="search" dir="auto" id="storeOrderSearchInput" placeholder="ابحث برقم الطلب أو اسم الزبون أو جواله أو اسم المتجر" aria-label="بحث في طلبات المتاجر" autocomplete="off">
@@ -910,6 +945,27 @@
       </div>
       <p id="storeOrdersCounts" class="settings-message" role="status"></p>
       <div id="storeOrdersList" class="commissions-table-container"><p>جاري تحميل طلبات المتاجر...</p></div>
+    </div>
+
+    <!-- الطلبات ← استلام من المحل -->
+    <div id="page-store-pickup" class="page-section">
+      <!-- استلام من المحل (js/store-pickup.js, services/storePickup.js): the
+           owner's switch. Off until switched on; switching it off only stops
+           new pickup orders. -->
+      <section id="storePickupPanel" class="maintenance-panel" data-perm-any="stores.view" aria-labelledby="storePickupTitle">
+        <div id="storePickupBar" class="feature-bar" data-state="loading">
+          <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-store"></i></span>
+          <div class="feature-bar-text">
+            <strong id="storePickupTitle">استلام من المحل</strong>
+            <p id="storePickupStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
+          </div>
+          <button type="button" id="storePickupEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="storePickupTitle storePickupState" data-perm-disable="stores.pickup" disabled>
+            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+            <span id="storePickupState" class="feature-switch-label">...</span>
+          </button>
+        </div>
+        <p id="storePickupMessage" class="settings-message" role="status"></p>
+      </section>
     </div>
 
     <!-- حسابات المتاجر مع المنصة (services/storeBilling.js) -->
@@ -976,7 +1032,7 @@
       <div class="areas-legend"><span class="legend-drivers"><i class="fas fa-car"></i> السائقون</span><span class="legend-users"><i class="fas fa-user"></i> الزبائن</span><span class="sort-note">اختر محافظة لعرض قرىها وأسماء المسجلين — مرتبة حسب الإجمالي تنازلياً</span></div>
       <div class="search-container compact-search">
         <div class="search-box">
-          <input type="search" dir="auto" id="areaSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث عن سائق أو مستخدم في المناطق" autocomplete="off">
+          <input type="search" dir="auto" id="areaSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث عن سائق أو مستخدم في المناطق" autocomplete="off">
         </div>
         <p id="areaSearchStatus" class="search-status" role="status"></p>
         <div id="areaSearchResults" class="area-search-results"></div>
@@ -984,156 +1040,132 @@
       <div id="areasContainer" class="areas-container"></div>
     </div>
 
-    <!-- الإعدادات -->
-    <div id="page-settings" class="page-section">
-      <div class="top-header"><h1>الإعدادات <small>إعدادات النظام العامة</small></h1></div>
-      <!-- Layout B: every setting is one row with its plain name; a click
-           opens it. The forms inside keep their ids (main.js, maintenance.js). -->
-      <div class="settings-rows">
-        <details class="settings-row" id="maintenanceRow" data-perm-any="settings.view settings.maintenance">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-wrench"></i></span><span class="settings-row-text"><strong>وضع الصيانة</strong><small>يوقف التطبيق لكل المستخدمين برسالة تكتبها، واللوحة تضل شغّالة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-          <!-- وضع الصيانة (js/maintenance.js, services/maintenance.js): stops the
-               app for every user; the dashboard keeps working. -->
-          <section id="maintenancePanel" class="maintenance-panel" data-perm-any="settings.view settings.maintenance" aria-labelledby="maintenanceTitle">
-            <div id="maintenanceBar" class="feature-bar" data-state="loading">
-              <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-wrench"></i></span>
-              <div class="feature-bar-text">
-                <strong id="maintenanceTitle">وضع الصيانة</strong>
-                <p id="maintenanceStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
-              </div>
-              <button type="button" id="maintenanceEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="maintenanceTitle maintenanceState" data-perm-disable="settings.maintenance" disabled>
-                <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
-                <span id="maintenanceState" class="feature-switch-label">...</span>
-              </button>
-            </div>
-            <form id="maintenanceForm" class="maintenance-form">
-              <label for="maintenanceText">الرسالة التي يراها المستخدم في التطبيق أثناء الصيانة</label>
-              <textarea id="maintenanceText" class="maintenance-text" rows="3" maxlength="300" dir="auto" data-perm-disable="settings.maintenance" placeholder="نعمل على تحسين الخدمة، نعود خلال وقت قصير."></textarea>
-              <div class="legal-meta">
-                <span>إذا تُركت فارغة تظهر الرسالة الافتراضية المكتوبة في الخانة.</span>
-                <span id="maintenanceCount" dir="ltr">0 / 300</span>
-              </div>
-              <div class="maintenance-actions">
-                <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ الرسالة</button>
-              </div>
-              <p id="maintenanceMessage" class="settings-message" role="status"></p>
-            </form>
-          </section>
-          </div>
-        </details>
-        <details class="settings-row" id="emailConfirmRow" data-perm-any="settings.view">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-envelope-circle-check"></i></span><span class="settings-row-text"><strong>تأكيد بريد الحسابات القديمة</strong><small>الحسابات اللي انعملت قبل تأكيد البريد: كم واحد ما أكّد، وموعد الإلزام</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-            <!-- js/email-confirmation.js, services/oldAccountsEmail.js -->
-            <section id="emailConfirmPanel" class="email-confirm-panel" aria-label="تأكيد بريد الحسابات القديمة">
-              <p id="emailConfirmCounts" class="email-confirm-counts" role="status">جاري التحميل...</p>
-              <p id="emailConfirmState" class="email-confirm-state" data-state="off"></p>
-              <ul class="email-confirm-how">
-                <li><strong>الآن:</strong> يظهر لهم في التطبيق «أكّد بريدك» مع زر يرسل رابط التأكيد، ولا يُمنع أحد من شيء.</li>
-                <li><strong>من الموعد:</strong> الحساب القديم الذي لم يؤكّد بريده يتصفّح فقط حتى يؤكّده، مثل الحساب الجديد.</li>
-                <li>من بطاقة أي حساب تقدر ترسل له رابط التأكيد بزر «إرسال رابط تأكيد البريد».</li>
-              </ul>
-              <p class="email-confirm-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> اختر الموعد بعد نزول نسخة التطبيق الجديدة على المتاجر: النسخة القديمة ليس فيها زر إرسال الرابط.</p>
-              <form id="emailConfirmForm" class="email-confirm-form">
-                <label for="emailConfirmDeadline">موعد الإلزام (يوم/شهر/سنة)</label>
-                <input type="text" id="emailConfirmDeadline" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="10/01/2027" data-perm-disable="settings.emailConfirmation">
-                <button type="submit" class="maintenance-save" data-perm-disable="settings.emailConfirmation"><i class="fas fa-save" aria-hidden="true"></i> حفظ الموعد</button>
-                <button type="button" id="emailConfirmClear" class="email-confirm-clear" data-perm-disable="settings.emailConfirmation" hidden><i class="fas fa-xmark" aria-hidden="true"></i> إلغاء الموعد</button>
-              </form>
-              <p id="emailConfirmMessage" class="settings-message" role="status"></p>
-            </section>
-          </div>
-        </details>
-        <details class="settings-row" data-perm-any="settings.view commissions.settings">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-percent"></i></span><span class="settings-row-text"><strong>عمولة المنصة على كل طلب</strong><small>مبلغ ثابت لكل طلب وضريبة القيمة المضافة عليه، على الطلبات الجديدة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-            <div class="settings-card" data-perm-any="settings.view commissions.settings">
-              <div class="icon"><i class="fas fa-percent"></i></div>
-              <h3>عمولة المنصة</h3>
-              <p>لكل من يختار «عمولة على كل طلب» من السائقين والمتاجر: مبلغ ثابت لكل طلب ناجح، تُضاف عليه ضريبة القيمة المضافة. المبلغ الجديد: على السائق والمتجر من بداية شهره الجديد (يكمل شهره الحالي على المبلغ القديم)، وفوراً على من لا يُحصَّل منه شهرياً. المتجر الذي أعطاه الفريق مبلغاً خاصاً من صفحته يبقى عليه.</p>
-              <form id="commissionSettingsForm">
-                <label for="commissionValue">العمولة على كل طلب (₪)</label>
-                <input id="commissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" required data-perm-disable="commissions.settings">
-                <label for="commissionVatPercent">ضريبة القيمة المضافة على العمولة (%)</label>
-                <input id="commissionVatPercent" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" max="100" step="0.01" required data-perm-disable="commissions.settings">
-                <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ إعدادات العمولة</button>
-              </form>
-              <p id="commissionSettingsMessage" class="settings-message" role="status"></p>
-            </div>
-          </div>
-        </details>
-        <details class="settings-row" data-perm-any="settings.view commissions.settings">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-layer-group"></i></span><span class="settings-row-text"><strong>الاشتراك الشهري</strong><small>مبلغ الاشتراك الشهري الثابت</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-            <div class="settings-card" data-perm-any="settings.view commissions.settings">
-              <div class="icon"><i class="fas fa-layer-group"></i></div>
-              <h3>الاشتراك الشهري</h3>
-              <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ والضريبة أعلاه)، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
-              <form id="commissionPlanSettingsForm">
-                <label for="planSubscriptionAmount">الاشتراك الشهري (₪)</label>
-                <input id="planSubscriptionAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0.01" step="0.01" required data-perm-disable="commissions.settings">
-                <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
-              </form>
-              <p id="commissionPlanSettingsMessage" class="settings-message" role="status"></p>
-            </div>
-          </div>
-        </details>
-        <details class="settings-row" data-perm-any="settings.view commissions.settings">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-file-invoice"></i></span><span class="settings-row-text"><strong>بيانات الشركة على الفواتير</strong><small>الاسم ورقم المشتغل المرخص والعنوان في رأس كل فاتورة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-            <div class="settings-card" data-perm-any="settings.view commissions.settings">
-              <div class="icon"><i class="fas fa-file-invoice"></i></div>
-              <h3>بيانات الشركة على الفواتير</h3>
-              <p>تظهر في رأس كل فاتورة للسائقين والمتاجر. تُحفظ في الفاتورة عند إصدارها، والفواتير الصادرة قبل تعبئتها تعرض البيانات الحالية. ما يُترك فارغاً لا يظهر.</p>
-              <form id="companyDetailsForm">
-                <label for="companyName">اسم الشركة</label>
-                <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="commissions.settings">
-                <label for="companyDealerNumber">رقم المشتغل المرخص</label>
-                <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
-                <label for="companyAddress">العنوان</label>
-                <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
-                <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
-              </form>
-              <p id="companyDetailsMessage" class="settings-message" role="status"></p>
-            </div>
-          </div>
-        </details>
-        <% if (isOwner) { %>
-        <!-- js/server-health.js, services/serverHealth.js (the owner, 2026-12-22) -->
-        <details class="settings-row" id="serverHealthRow">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-server"></i></span><span class="settings-row-text"><strong>السيرفر</strong><small>المساحة والذاكرة والمعالج، وتنبيه قبل أن يمتلئ</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-            <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
-              <div class="server-health-head">
-                <p id="serverHealthSummary" class="server-health-summary" data-level="unknown" role="status">جاري القياس...</p>
-                <button type="button" id="serverHealthRefresh" class="server-health-refresh"><i class="fas fa-rotate" aria-hidden="true"></i> قياس الآن</button>
-              </div>
-              <div class="server-meters">
-                <div class="server-meter" id="serverHealth-disk" data-level="unknown">
-                  <div class="server-meter-head"><strong id="serverHealthName-disk"><i class="fas fa-hard-drive" aria-hidden="true"></i> المساحة</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
-                  <progress max="100" value="0" aria-labelledby="serverHealthName-disk"></progress>
-                  <p class="server-meter-detail">جاري القياس...</p>
-                </div>
-                <div class="server-meter" id="serverHealth-memory" data-level="unknown">
-                  <div class="server-meter-head"><strong id="serverHealthName-memory"><i class="fas fa-memory" aria-hidden="true"></i> الذاكرة</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
-                  <progress max="100" value="0" aria-labelledby="serverHealthName-memory"></progress>
-                  <p class="server-meter-detail">جاري القياس...</p>
-                </div>
-                <div class="server-meter" id="serverHealth-cpu" data-level="unknown">
-                  <div class="server-meter-head"><strong id="serverHealthName-cpu"><i class="fas fa-microchip" aria-hidden="true"></i> المعالج</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
-                  <progress max="100" value="0" aria-labelledby="serverHealthName-cpu"></progress>
-                  <p class="server-meter-detail">جاري القياس...</p>
-                </div>
-              </div>
-              <dl id="serverHealthSizes" class="server-sizes"></dl>
-              <p class="server-health-note">يُقاس كل 5 دقائق. يصلك تنبيه على أجهزتك المفعّل عليها تنبيه اللوحة عند امتلاء 70% من المساحة للتخطيط، وعند 85% للتصرف فوراً، وكذلك إذا بقيت الذاكرة أو المعالج تحت ضغط. إذا توقف السيرفر كله فلا يستطيع إرسال تنبيه.</p>
-            </section>
-          </div>
-        </details>
-        <% } %>
+    <!-- الفلوس ← مبلغ العمولة -->
+    <div id="page-commission-amount" class="page-section">
+      <div class="settings-card" data-perm-any="settings.view commissions.settings">
+        <p>المبلغ الجديد: على السائق والمتجر من بداية شهره الجديد (يكمل شهره الحالي على المبلغ القديم)، وفوراً على من لا يُحصَّل منه شهرياً. المتجر الذي أعطاه الفريق مبلغاً خاصاً من صفحته يبقى عليه.</p>
+        <form id="commissionSettingsForm">
+          <label for="commissionValue">العمولة على كل طلب (₪)</label>
+          <input id="commissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" required data-perm-disable="commissions.settings">
+          <label for="commissionVatPercent">ضريبة القيمة المضافة على العمولة (%)</label>
+          <input id="commissionVatPercent" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" max="100" step="0.01" required data-perm-disable="commissions.settings">
+          <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ إعدادات العمولة</button>
+        </form>
+        <p id="commissionSettingsMessage" class="settings-message" role="status"></p>
       </div>
     </div>
+
+    <!-- الفلوس ← الاشتراك الشهري -->
+    <div id="page-subscription" class="page-section">
+      <div class="settings-card" data-perm-any="settings.view commissions.settings">
+        <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (مبلغها وضريبتها في «مبلغ العمولة»)، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
+        <form id="commissionPlanSettingsForm">
+          <label for="planSubscriptionAmount">الاشتراك الشهري (₪)</label>
+          <input id="planSubscriptionAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0.01" step="0.01" required data-perm-disable="commissions.settings">
+          <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
+        </form>
+        <p id="commissionPlanSettingsMessage" class="settings-message" role="status"></p>
+      </div>
+    </div>
+
+    <!-- الفلوس ← بيانات الفواتير -->
+    <div id="page-company-details" class="page-section">
+      <div class="settings-card" data-perm-any="settings.view commissions.settings">
+        <p>تُحفظ في الفاتورة عند إصدارها، والفواتير الصادرة قبل تعبئتها تعرض البيانات الحالية. ما يُترك فارغاً لا يظهر.</p>
+        <form id="companyDetailsForm">
+          <label for="companyName">اسم الشركة</label>
+          <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="commissions.settings">
+          <label for="companyDealerNumber">رقم المشتغل المرخص</label>
+          <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+          <label for="companyAddress">العنوان</label>
+          <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
+          <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
+        </form>
+        <p id="companyDetailsMessage" class="settings-message" role="status"></p>
+      </div>
+    </div>
+
+    <!-- المزيد ← وضع الصيانة (js/maintenance.js, services/maintenance.js): stops
+         the app for every user; the dashboard keeps working. -->
+    <div id="page-maintenance" class="page-section">
+      <section id="maintenancePanel" class="maintenance-panel" data-perm-any="settings.view settings.maintenance" aria-labelledby="maintenanceTitle">
+        <div id="maintenanceBar" class="feature-bar" data-state="loading">
+          <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-wrench"></i></span>
+          <div class="feature-bar-text">
+            <strong id="maintenanceTitle">وضع الصيانة</strong>
+            <p id="maintenanceStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
+          </div>
+          <button type="button" id="maintenanceEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="maintenanceTitle maintenanceState" data-perm-disable="settings.maintenance" disabled>
+            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+            <span id="maintenanceState" class="feature-switch-label">...</span>
+          </button>
+        </div>
+        <form id="maintenanceForm" class="maintenance-form">
+          <label for="maintenanceText">الرسالة التي يراها المستخدم في التطبيق أثناء الصيانة</label>
+          <textarea id="maintenanceText" class="maintenance-text" rows="3" maxlength="300" dir="auto" data-perm-disable="settings.maintenance" placeholder="نعمل على تحسين الخدمة، نعود خلال وقت قصير."></textarea>
+          <div class="legal-meta">
+            <span>إذا تُركت فارغة تظهر الرسالة الافتراضية المكتوبة في الخانة.</span>
+            <span id="maintenanceCount" dir="ltr">0 / 300</span>
+          </div>
+          <div class="maintenance-actions">
+            <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ الرسالة</button>
+          </div>
+          <p id="maintenanceMessage" class="settings-message" role="status"></p>
+        </form>
+      </section>
+    </div>
+
+    <!-- المزيد ← تأكيد البريد (js/email-confirmation.js, services/oldAccountsEmail.js) -->
+    <div id="page-email-confirm" class="page-section">
+      <section id="emailConfirmPanel" class="email-confirm-panel" aria-label="تأكيد بريد الحسابات القديمة">
+        <p id="emailConfirmCounts" class="email-confirm-counts" role="status">جاري التحميل...</p>
+        <p id="emailConfirmState" class="email-confirm-state" data-state="off"></p>
+        <ul class="email-confirm-how">
+          <li><strong>الآن:</strong> يظهر لهم في التطبيق «أكّد بريدك» مع زر يرسل رابط التأكيد، ولا يُمنع أحد من شيء.</li>
+          <li><strong>من الموعد:</strong> الحساب القديم الذي لم يؤكّد بريده يتصفّح فقط حتى يؤكّده، مثل الحساب الجديد.</li>
+          <li>من بطاقة أي حساب تقدر ترسل له رابط التأكيد بزر «إرسال رابط تأكيد البريد».</li>
+        </ul>
+        <p class="email-confirm-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> اختر الموعد بعد نزول نسخة التطبيق الجديدة على المتاجر: النسخة القديمة ليس فيها زر إرسال الرابط.</p>
+        <form id="emailConfirmForm" class="email-confirm-form">
+          <label for="emailConfirmDeadline">موعد الإلزام (يوم/شهر/سنة)</label>
+          <input type="text" id="emailConfirmDeadline" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="10/01/2027" data-perm-disable="settings.emailConfirmation">
+          <button type="submit" class="maintenance-save" data-perm-disable="settings.emailConfirmation"><i class="fas fa-save" aria-hidden="true"></i> حفظ الموعد</button>
+          <button type="button" id="emailConfirmClear" class="email-confirm-clear" data-perm-disable="settings.emailConfirmation" hidden><i class="fas fa-xmark" aria-hidden="true"></i> إلغاء الموعد</button>
+        </form>
+        <p id="emailConfirmMessage" class="settings-message" role="status"></p>
+      </section>
+    </div>
+
+    <% if (isOwner) { %>
+    <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
+    <div id="page-server-health" class="page-section">
+      <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
+        <div class="server-health-head">
+          <p id="serverHealthSummary" class="server-health-summary" data-level="unknown" role="status">جاري القياس...</p>
+          <button type="button" id="serverHealthRefresh" class="server-health-refresh"><i class="fas fa-rotate" aria-hidden="true"></i> قياس الآن</button>
+        </div>
+        <div class="server-meters">
+          <div class="server-meter" id="serverHealth-disk" data-level="unknown">
+            <div class="server-meter-head"><strong id="serverHealthName-disk"><i class="fas fa-hard-drive" aria-hidden="true"></i> المساحة</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
+            <progress max="100" value="0" aria-labelledby="serverHealthName-disk"></progress>
+            <p class="server-meter-detail">جاري القياس...</p>
+          </div>
+          <div class="server-meter" id="serverHealth-memory" data-level="unknown">
+            <div class="server-meter-head"><strong id="serverHealthName-memory"><i class="fas fa-memory" aria-hidden="true"></i> الذاكرة</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
+            <progress max="100" value="0" aria-labelledby="serverHealthName-memory"></progress>
+            <p class="server-meter-detail">جاري القياس...</p>
+          </div>
+          <div class="server-meter" id="serverHealth-cpu" data-level="unknown">
+            <div class="server-meter-head"><strong id="serverHealthName-cpu"><i class="fas fa-microchip" aria-hidden="true"></i> المعالج</strong><span class="server-meter-level"></span><span class="server-meter-percent" dir="ltr">—</span></div>
+            <progress max="100" value="0" aria-labelledby="serverHealthName-cpu"></progress>
+            <p class="server-meter-detail">جاري القياس...</p>
+          </div>
+        </div>
+        <dl id="serverHealthSizes" class="server-sizes"></dl>
+        <p class="server-health-note">يُقاس كل 5 دقائق. يصلك تنبيه على أجهزتك المفعّل عليها تنبيه اللوحة عند امتلاء 70% من المساحة للتخطيط، وعند 85% للتصرف فوراً، وكذلك إذا بقيت الذاكرة أو المعالج تحت ضغط. إذا توقف السيرفر كله فلا يستطيع إرسال تنبيه.</p>
+      </section>
+    </div>
+    <% } %>
 
     <!-- الشروط والخصوصية: the legal texts the app shows. -->
     <div id="page-legal" class="page-section">
@@ -1259,7 +1291,7 @@
         <button type="button" class="activity-range" data-staff-action="activity-range" data-range="week" aria-pressed="false">آخر 7 أيام</button>
         <button type="button" class="activity-range" data-staff-action="activity-range" data-range="all" aria-pressed="true">كل الـ60 يوماً</button>
       </div>
-      <form id="activityFilters" class="staff-filters">
+      <form id="activityFilters" data-no-save class="staff-filters">
         <label>الموظف <select id="activityActor"><option value="">كل الحسابات</option></select></label>
         <label class="staff-filter-grow">بحث <input type="search" id="activityQuery" maxlength="100" placeholder="اسم سائق أو زبون أو موظف، أو رقم طلب، أو الإجراء"></label>
         <button type="submit" class="staff-btn staff-btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> عرض</button>
@@ -1342,16 +1374,14 @@
 
   </main>
 
-  <!-- Phones: the five sections one tap away; "More" opens the full menu
-       (the owner, 2026-12-18). -->
-  <nav class="bottom-nav" id="bottomNav" aria-label="تنقل سريع">
-    <button type="button" class="bottom-nav-item active" data-nav-page="dashboard" data-nav-subject="home"><i class="fas fa-chart-pie"></i><span>الرئيسية</span></button>
-    <button type="button" class="bottom-nav-item" data-nav-page="orders" data-nav-subject="orders"><i class="fas fa-shopping-cart"></i><span>الطلبات</span></button>
-    <button type="button" class="bottom-nav-item" data-nav-page="drivers" data-nav-subject="accounts"><i class="fas fa-users"></i><span>الحسابات</span></button>
-    <button type="button" class="bottom-nav-item" data-nav-page="commissions" data-nav-subject="money"><i class="fas fa-wallet"></i><span>الفلوس</span></button>
-    <button type="button" class="bottom-nav-item" data-nav-page="support-chat" data-nav-subject="support"><i class="fas fa-headset"></i><span>الدعم</span><span class="bottom-nav-badge" id="bottomChatBadge" hidden></span></button>
-    <button type="button" class="bottom-nav-item" data-nav-menu aria-controls="adminSidebar"><i class="fas fa-bars"></i><span>المزيد</span><span class="bottom-nav-dot" id="bottomMoreDot" hidden></span></button>
-  </nav>
+  <!-- An option's window: its head and pages move in here (main.js). -->
+  <div id="optionWindow" class="modal-overlay option-window" role="dialog" aria-modal="true" aria-labelledby="optionWindowName">
+    <div class="modal-box option-box">
+      <span id="optionWindowName" class="visually-hidden"></span>
+      <button type="button" class="option-back" data-quick-close-btn><i class="fas fa-arrow-right" aria-hidden="true"></i> رجوع<span class="option-back-x"><i class="fas fa-xmark" aria-hidden="true"></i></span></button>
+      <div id="optionHost"></div>
+    </div>
+  </div>
 
   <%- include('partials/modals') %>
 
@@ -1359,6 +1389,7 @@
   <script src="/js/popup-close.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-access.js?v=<%= assetVersion %>"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
+  <script src="/js/table-cards.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>

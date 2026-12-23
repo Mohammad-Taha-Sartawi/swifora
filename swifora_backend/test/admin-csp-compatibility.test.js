@@ -103,9 +103,10 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // The free month (2026-12-19): «ما في سائقين/متاجر بالشهر المجاني» (+2).
   // «مراجعة الصور» by store (2026-12-20): one store's error line (+1).
   // Reports (2026-12-23): «حل / ارفض / رجّعه مفتوح» are account buttons (-2).
+  // The doors (2026-12-23): no second loop for the kinds' badges (-1).
   assert.equal(
     tokenMatches.length,
-    87,
+    86,
   );
 
   const tokens = new Set(

@@ -11,7 +11,7 @@ const vm = require('node:vm');
 const main = fs.readFileSync(path.join(__dirname, '..', 'src/public/js/main.js'), 'utf8').replace(/\r\n/g, '\n');
 const fnIn = (name) => main.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}\\n`))[0];
 
-function harness(page) {
+function harness(...open) {
   const calls = [];
   const listeners = {};
   const timers = [];
@@ -19,7 +19,7 @@ function harness(page) {
     calls,
     Date,
     adminAccountRestricted: () => false,
-    activePageKey: () => page,
+    activePageKeys: () => open,
     loadDashboardStats: () => calls.push('stats'),
     loadConversations: () => calls.push('chat'),
     loadFollowUp: () => calls.push('follow-up'),
@@ -80,4 +80,10 @@ test('a chat handled elsewhere lowers the support number on any page', () => {
   const { context, calls } = harness('orders');
   vm.runInContext("applyLiveTopics(new Set(['support-chat']))", context);
   assert.deepEqual(calls, ['chat']);
+});
+
+test('the page under an option\'s window follows too', () => {
+  const { context, calls } = harness('home', 'orders');
+  vm.runInContext("applyLiveTopics(new Set(['orders', 'feedback']))", context);
+  assert.deepEqual(calls, ['stats', 'follow-up', 'orders']);
 });

@@ -92,6 +92,11 @@ function dashboard({ owner = false, permissions = [] } = {}) {
     location: { hash: '' },
     history: { pushState(state, title, hash) { context.location.hash = hash; } },
     pages: Object.fromEntries(pageIds.map((page) => [page, {}])),
+    basePageId: '',
+    // Every page here is a door's; the option window has its own test
+    // (test/admin-option-windows.test.js).
+    isOptionPage: () => false,
+    hideOptionWindow() {},
     switchPage: (page) => calls.opened.push(page),
     markActiveNavigation() {},
     updatePageTitle() {},
@@ -107,7 +112,9 @@ function dashboard({ owner = false, permissions = [] } = {}) {
     },
   };
   const code = [
-    slice('const adminAccount = Object.freeze', '/** A subject with none of its sections left disappears from the menu. */'),
+    slice('const adminAccount = Object.freeze', 'if (!adminAccount.isOwner) {'),
+    slice('const MOVED_PAGES', '// ====='),
+    slice('/** Shows a door\'s page', 'function switchPage(pageId) {'),
     slice('function navigateTo(pageId', "window.addEventListener('popstate'"),
     `this.api = {
       ACTION_PERMISSIONS, PAGE_PERMISSIONS, PERMISSION_DENIED_MESSAGE,
@@ -139,7 +146,10 @@ test('every page and button stays for a staff account; only money is hidden', ()
     ordersPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'orders' }),
     usersPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'users' }),
     adsShortcut: new FakeElement('a', { 'data-goto-page': 'ads' }),
-    settingsNav: new FakeElement('button', { 'data-nav-page': 'settings' }),
+    ordersDoor: new FakeElement('button', { class: 'subject-item', 'data-pages': 'orders store-orders store-pickup' }),
+    // One of its parts is not money: the tile stays.
+    mixedTile: new FakeElement('button', { class: 'option-tile', 'data-pages': 'commissions ads' }),
+    commissionsTile: new FakeElement('button', { class: 'option-tile', 'data-pages': 'commissions' }),
     commissionsPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'commissions' }),
     paymentPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'payment-confirmation' }),
     commissionsShortcut: new FakeElement('a', { 'data-goto-page': 'commissions' }),
@@ -150,7 +160,7 @@ test('every page and button stays for a staff account; only money is hidden', ()
 
   const hidden = Object.entries(items).filter(([, element]) => element.hidden).map(([name]) => name).sort();
   assert.deepEqual(hidden, [
-    'accountsBox', 'commissionReport', 'commissionsPage', 'commissionsShortcut', 'invoices',
+    'accountsBox', 'commissionReport', 'commissionsPage', 'commissionsShortcut', 'commissionsTile', 'invoices',
     'markPaid', 'moneyBox', 'paymentPage', 'resetDriverCommission', 'statement',
   ]);
 });
@@ -195,7 +205,7 @@ test('opening a page the account lacks says "غير مخوّل", stays put, and 
   calls.posts.length = 0;
   api.navigateTo('orders', { push: false });
   assert.equal(calls.alerts.length, 1);
-  assert.deepEqual(calls.opened, ['drivers', 'dashboard']);
+  assert.deepEqual(calls.opened, ['drivers', 'home']);
   assert.deepEqual(calls.posts, []);
 });
 

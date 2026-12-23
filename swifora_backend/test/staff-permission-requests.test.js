@@ -209,7 +209,9 @@ function dashboard({ permissions = [], prompt = null } = {}) {
     markActiveNavigation() {},
     updatePageTitle() {},
     subjectTabOf: () => null,
-    subjectKindOf: () => null,
+    basePageId: '',
+    isOptionPage: () => false,
+    hideOptionWindow() {},
     loadPageData() {},
     openAddDriverPanel: () => calls.opened.push('add-driver panel'),
     closeAddDriverPanel() {},
@@ -223,7 +225,9 @@ function dashboard({ permissions = [], prompt = null } = {}) {
     },
   };
   const code = [
-    slice('const adminAccount = Object.freeze', '/** A subject with none of its sections left disappears from the menu. */'),
+    slice('const adminAccount = Object.freeze', 'if (!adminAccount.isOwner) {'),
+    slice('const MOVED_PAGES', '// ====='),
+    slice('/** Shows a door\'s page', 'function switchPage(pageId) {'),
     slice('function navigateTo(pageId', "window.addEventListener('popstate'"),
     `this.api = {
       adminCanAskOwner, adminCanAskToView, applyPermissionVisibility, askableChange, navigateTo, pageViewPermission,

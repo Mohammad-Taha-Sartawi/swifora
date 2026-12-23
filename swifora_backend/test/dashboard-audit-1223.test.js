@@ -498,7 +498,7 @@ test('popups follow what was done in them: a deleted store closes, a cancelled o
     server: () => ({ data: { success: true, message: 'أُلغي' } }),
     elements: { 'quickAccount-store': file, quickStoreOrder: order, storeOrdersPopup: waiting },
     extra: {
-      adminPrompt: async () => 'المتجر سكّر', loadStoreOrders: () => again.push('page'), activePageKey: () => 'orders',
+      adminPrompt: async () => 'المتجر سكّر', loadStoreOrders: () => again.push('page'), activePageKeys: () => ['orders'],
       loadOrders: () => again.push('orders'), window: { openStoreOrderPopup: (id) => again.push(id) },
     },
   });

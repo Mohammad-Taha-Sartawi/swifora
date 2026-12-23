@@ -24,6 +24,7 @@ test('the payment confirmation names the driver and the amount', () => {
   assert.match(main, /accountActionButton\('markPaid', \[id, driver\.fullName \|\| driver\.name \|\| '', commission\]/);
 });
 
-test('the settings page loads the commission card for an account that may change it', () => {
-  assert.match(main, /\} else if \(adminCan\('commissions\.settings'\)\) \{\s*loadCommissionSettings\(\);/);
+test('the commission card loads for an account that may read or change it', () => {
+  assert.match(main, /'commission-amount': \['settings\.view', 'commissions\.settings'\],/);
+  assert.match(main, /if \(page === 'commission-amount'\) loadCommissionSettings\(\);/);
 });

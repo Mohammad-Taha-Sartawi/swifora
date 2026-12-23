@@ -1,4 +1,4 @@
-// الإعدادات ← السيرفر: the server's disk, memory and processor
+// المزيد ← السيرفر: the server's disk, memory and processor
 // (services/serverHealth.js). The owner only, behind the admin session and
 // permission checks at /admin/server-health.
 const express = require('express');

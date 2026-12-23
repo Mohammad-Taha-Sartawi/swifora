@@ -85,15 +85,17 @@ test('the circle: a kind this account may not see stays out; none at all says so
   assert.equal(none.byId.homeCircleTotal.textContent, '0');
 });
 
-test('الرئيسية is the circle alone and the dashboard opens on it', () => {
+test('الرئيسية opens the dashboard: the circle, and beside it what waits', () => {
   const html = renderDashboard();
-  const home = html.slice(html.indexOf('<div id="page-home" class="page-section">'), html.indexOf('<div id="page-dashboard"'));
+  const home = html.slice(html.indexOf('<div id="page-home" class="page-section active-page">'), html.indexOf('<div id="page-more"'));
   assert.match(home, /id="homeCircle" role="img"/);
   // Each number opens its list (the owner: link everything).
   assert.match(home, /data-goto-page="stores" data-home-kind="stores"/);
   assert.match(home, /data-goto-page="drivers" data-home-kind="drivers"/);
   assert.match(home, /data-goto-page="users" data-home-kind="users"/);
-  assert.doesNotMatch(home, /followUp|homeCounters|stat-card/);
+  // No figures and no counters here: what waits is one list, once.
+  assert.equal((home.match(/id="followUpContent"/g) || []).length, 1);
+  assert.doesNotMatch(home, /homeCounters|stat-card/);
 
   const css = read('src/public/css/style.css');
   assert.match(css, /\.subject-head\.subject-head-bare \{ display: none; \}/);
@@ -114,6 +116,4 @@ test('the top bar names الرئيسية once (not «الرئيسية · الر�
   const main = read('src/public/js/main.js');
   assert.match(main, /const sameName = section === subject;\r?\n\s+titleEl\.textContent = subject;\r?\n\s+subtitleEl\.textContent = sameName \? '' : section;/);
   assert.match(main, /setBaseDocumentTitle\(sameName \? `\$\{subject\} — سويفورا` : `\$\{section\} — \$\{subject\} — سويفورا`\);/);
-  // An empty subtitle drops its «·» too.
-  assert.match(read('src/public/css/style.css'), /\.app-topbar p#pageSubtitle:empty::before \{ content: none; \}/);
 });

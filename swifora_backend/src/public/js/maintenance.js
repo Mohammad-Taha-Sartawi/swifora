@@ -150,7 +150,7 @@
   // banner (not more than every BANNER_RECHECK_MS).
   document.addEventListener('admin:page-open', (event) => {
     const page = event.detail?.page;
-    if (page === 'settings' && panel && !panel.classList.contains('perm-hidden')) {
+    if (page === 'maintenance' && panel && !panel.classList.contains('perm-hidden')) {
       load();
     } else if (Date.now() - lastBannerCheck >= BANNER_RECHECK_MS) {
       load({ bannerOnly: true });

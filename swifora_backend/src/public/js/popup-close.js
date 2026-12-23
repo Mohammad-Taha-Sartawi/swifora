@@ -83,7 +83,8 @@
     }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
     // A change typed in a form inside: closing asks first.
     overlay.addEventListener('input', (event) => {
-      if (event.target.closest('form, .driver-edit-modal')) overlay.dataset.dirty = '1';
+      // A form that only filters a list (data-no-save) has nothing to lose.
+      if (event.target.closest('form:not([data-no-save]), .driver-edit-modal')) overlay.dataset.dirty = '1';
     });
     overlay.addEventListener('submit', () => { overlay.dataset.dirty = ''; }, true);
   }

@@ -2,7 +2,7 @@
 // fills, and an alert to the owner before anything runs out (the owner,
 // 2026-12-22). Read every five minutes; the disk is written down once a day
 // (models/ServerHealthSample.js) to tell its growth. Shown in the
-// dashboard: الإعدادات ← السيرفر (routes/adminServerHealth.js).
+// dashboard: المزيد ← السيرفر (routes/adminServerHealth.js).
 //
 // It runs on the server it watches, so it cannot tell that the server
 // itself is down: that needs a check from outside.

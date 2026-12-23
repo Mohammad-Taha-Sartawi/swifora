@@ -1,10 +1,9 @@
-// Old accounts' email confirmation in the settings page: how many old
+// Old accounts' email confirmation («تأكيد البريد»): how many old
 // accounts have not confirmed, and the owner's day from which they must.
 // The server: routes/adminEmailConfirmation.js, services/oldAccountsEmail.js.
 // Uses main.js: adminFetch, adminConfirm, formatDisplayDate.
 (function oldAccountsEmail() {
-  const row = document.getElementById('emailConfirmRow');
-  if (!row) return;
+  if (!document.getElementById('emailConfirmPanel')) return;
 
   const countsLine = document.getElementById('emailConfirmCounts');
   const deadlineLine = document.getElementById('emailConfirmState');
@@ -105,11 +104,7 @@
     if (ok) save(null);
   });
 
-  row.addEventListener('toggle', () => {
-    if (row.open) load();
-  });
   document.addEventListener('admin:page-open', (event) => {
-    if (event.detail?.page === 'settings' && row.open) load();
+    if (event.detail?.page === 'email-confirm') load();
   });
-  if (current === null && row.open) load();
 })();

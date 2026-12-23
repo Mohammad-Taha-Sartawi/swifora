@@ -1,5 +1,5 @@
-// «استلام من المحل» in the dashboard: the owner's switch above the list of
-// store orders. Off until switched on; switching it off only stops new
+// «استلام من المحل» in the dashboard: the owner's switch, an option of
+// «الطلبات». Off until switched on; switching it off only stops new
 // pickup orders, those already placed go on to their end.
 // The server: routes/adminStores.js (/admin/stores/pickup), services/storePickup.js.
 // Uses main.js: adminFetch, adminDialog, adminCan, adminAccountRestricted.
@@ -128,9 +128,9 @@
     save(!current.enabled);
   });
 
-  // The switch is read again every time the store orders page is opened.
+  // The switch is read again every time its window is opened.
   document.addEventListener('admin:page-open', (event) => {
-    if (event.detail?.page !== 'store-orders') return;
+    if (event.detail?.page !== 'store-pickup') return;
     if (!saving) setNote('');
     load();
   });

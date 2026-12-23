@@ -75,13 +75,13 @@ test('the alert says which resource and how much is left', () => {
   assert.match(health.alertText('memory', 'critical', { percent: 96 }), /96%/);
 });
 
-test('the owner only: the requests, the row, the banner and the script', () => {
+test('the owner only: the requests, its window, the banner and the script', () => {
   for (const url of ['/admin/server-health', '/admin/server-health/alerts']) {
     assert.equal(requiredPermission(ruleFor('GET', url)), 'owner', url);
     assert.equal(ROUTE_RULES.find((rule) => rule.path === url).quiet, true, url);
   }
   const ejs = read('src/views/admin/index.ejs');
-  for (const id of ['id="serverHealthRow"', 'id="serverHealthBanner"', '/js/server-health.js']) {
+  for (const id of ['id="page-server-health"', 'id="serverHealthBanner"', '/js/server-health.js']) {
     const at = ejs.indexOf(id);
     assert.ok(at > 0, id);
     const opened = ejs.lastIndexOf('<% if (isOwner) { %>', at);

@@ -8,16 +8,10 @@ const { ROUTE_RULES } = require('../src/services/adminPermissions');
 
 const read = (relative) => fs.readFileSync(path.join(__dirname, '..', relative), 'utf8');
 
-function settingsPagePermissions(source) {
-  const line = source.match(/^\s*settings: \[([^\]]*)\],/m);
-  assert.ok(line, 'settings page permissions');
+function pagePermissions(page) {
+  const line = read('src/public/js/main.js').match(new RegExp(`^\\s*'?${page}'?: \\[([^\\]]*)\\],`, 'm'));
+  assert.ok(line, `${page} permissions`);
   return [...line[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-}
-
-function rowPermissions(ejs, id) {
-  const row = ejs.match(new RegExp(`id="${id}" data-perm-any="([^"]+)"`));
-  assert.ok(row, id);
-  return row[1].split(/\s+/);
 }
 
 function readPermission(method, url) {
@@ -26,31 +20,37 @@ function readPermission(method, url) {
   return rule.permission;
 }
 
-test('every settings row opens the settings page for the account that may read it', () => {
-  const page = settingsPagePermissions(read('src/public/js/main.js'));
+test('every setting is an option of its own, open to whoever may read or change it', () => {
+  const settings = {
+    'commission-amount': ['settings.view', 'commissions.settings'],
+    subscription: ['settings.view', 'commissions.settings'],
+    'company-details': ['settings.view', 'commissions.settings'],
+    maintenance: ['settings.view', 'settings.maintenance'],
+    'email-confirm': ['settings.view'],
+    legal: ['settings.view'],
+    'store-pickup': ['stores.view'],
+    'insurance-settings': ['insurance.view'],
+    'server-health': ['owner'],
+  };
   const ejs = read('src/views/admin/index.ejs');
-
-  for (const id of ['maintenanceRow', 'emailConfirmRow']) {
-    const row = rowPermissions(ejs, id);
-    assert.ok(row.some((p) => page.includes(p)), `${id}: ${row} vs page ${page}`);
+  // Nothing is kept inside a «settings» page any more (the owner, 2026-12-23).
+  assert.doesNotMatch(ejs, /id="page-settings"|class="settings-row"/);
+  for (const [page, permissions] of Object.entries(settings)) {
+    assert.deepEqual(pagePermissions(page), permissions, page);
+    assert.match(ejs, new RegExp(`id="page-${page}" class="page-section"`), page);
   }
-
-  // The page's server-side label list says the same.
-  const labels = require('../src/services/adminUiLabels');
-  const mirror = JSON.stringify(labels);
-  for (const p of page) assert.ok(mirror.includes(p), p);
 });
 
-test('a settings row shows only for an account its data loads for', () => {
-  const ejs = read('src/views/admin/index.ejs');
-
-  assert.deepEqual(rowPermissions(ejs, 'emailConfirmRow'), [readPermission('GET', '/admin/email-confirmation')]);
-  // The insurance has its own section (2026-12-18): no settings row.
-  assert.equal(ejs.includes('id="insuranceRow"'), false);
-  assert.equal(readPermission('GET', '/admin/insurance/settings'), 'insurance.view');
+test('an option opens only for an account its data loads for', () => {
+  assert.deepEqual(pagePermissions('email-confirm'), [readPermission('GET', '/admin/email-confirmation')]);
+  assert.deepEqual(pagePermissions('legal'), [readPermission('GET', '/admin/api/legal/:key')]);
+  assert.deepEqual(pagePermissions('store-pickup'), [readPermission('GET', '/admin/stores/pickup')]);
+  assert.deepEqual(pagePermissions('insurance-settings'), [readPermission('GET', '/admin/insurance/settings')]);
   assert.equal(readPermission('GET', '/admin/insurance/cases'), 'insurance.view');
-  // Maintenance is read by every account (the banner).
-  assert.equal(readPermission('GET', '/admin/maintenance'), 'self');
+  // Read by every account: maintenance (the banner), and the amounts.
+  for (const url of ['/admin/maintenance', '/admin/api/commission-settings', '/admin/api/commission-plan-settings', '/admin/api/company-details']) {
+    assert.equal(readPermission('GET', url), 'self', url);
+  }
 });
 
 test('store pages refresh live when their records change', () => {
@@ -64,6 +64,6 @@ test('store pages refresh live when their records change', () => {
 test('an address ending in #add-store opens the add-store panel', () => {
   assert.match(
     read('src/public/js/main.js'),
-    /if \(initial === 'add-driver' \|\| initial === 'add-store'\) \{\s*navigateTo\(initial, \{ push: false \}\);/,
+    /if \(initial === 'add-driver' \|\| initial === 'add-store' \|\| MOVED_PAGES\[initial\]\) \{\s*navigateTo\(initial, \{ push: false \}\);/,
   );
 });

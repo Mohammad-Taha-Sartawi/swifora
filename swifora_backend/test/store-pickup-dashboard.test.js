@@ -128,15 +128,16 @@ function ordersPage(answer, { fulfillment = 'all', status = 'all' } = {}) {
 
 const actions = (html) => [...html.matchAll(/data-admin-action="([^"]+)"/g)].map((m) => m[1]);
 
-test('the page: the switch above the list, the second filter, the script after main.js', () => {
+test('the pages: the switch in its own window, the second filter, the script after main.js', () => {
   const html = ejs.render(fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8'), {
     csrfToken: 'test-token',
     assetVersion: 'abc123',
     adminTimeFormat: '12h',
     adminAccount: undefined,
   }, { filename: path.join(root, 'src/views/admin/index.ejs') });
-  const page = html.slice(html.indexOf('id="page-store-orders"'), html.indexOf('id="page-money-due"'));
-  assert.ok(page.length > 0);
+  const page = html.slice(html.indexOf('id="page-store-pickup"'), html.indexOf('id="page-money-due"'));
+  const orders = html.slice(html.indexOf('id="page-store-orders"'), html.indexOf('id="page-store-pickup"'));
+  assert.ok(page.length > 0 && orders.length > 0);
 
   // The switch: shown to whoever sees the stores, switched with stores.pickup.
   assert.match(page, /<section id="storePickupPanel" class="maintenance-panel" data-perm-any="stores\.view" aria-labelledby="storePickupTitle">/);
@@ -144,10 +145,9 @@ test('the page: the switch above the list, the second filter, the script after m
   assert.match(page, /<strong id="storePickupTitle">استلام من المحل<\/strong>/);
   assert.match(page, /<button type="button" id="storePickupEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="storePickupTitle storePickupState" data-perm-disable="stores\.pickup" disabled>/);
   for (const id of ['storePickupStatus', 'storePickupState', 'storePickupMessage']) assert.ok(page.includes(`id="${id}"`), id);
-  assert.ok(page.indexOf('id="storePickupPanel"') < page.indexOf('class="feedback-toolbar"'), 'above the toolbar');
 
   // The filters: the state, then delivery or pickup.
-  const toolbar = page.slice(page.indexOf('class="feedback-toolbar"'), page.indexOf('id="storeOrdersCounts"'));
+  const toolbar = orders.slice(orders.indexOf('class="feedback-toolbar"'), orders.indexOf('id="storeOrdersCounts"'));
   assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<\/select>/);
   assert.ok(toolbar.indexOf('id="storeOrderStatusFilter"') < toolbar.indexOf('id="storeOrderFulfillmentFilter"'));
   assert.match(toolbar, /<option value="ready">جاهزة \(أُرسلت للسائقين أو بانتظار الزبون\)<\/option>/);
@@ -159,7 +159,7 @@ test('the page: the switch above the list, the second filter, the script after m
   assert.ok(script > html.indexOf('/js/maintenance.js?v=abc123'));
   assert.equal(html.split('/js/store-pickup.js').length, 2, 'once');
   // The dashboard's CSP: no inline styles or handlers in the new markup.
-  assert.doesNotMatch(page, /style=|\son[a-z]+=/);
+  assert.doesNotMatch(orders + page, /style=|\son[a-z]+=/);
 });
 
 test('the permissions the page names are the server\'s', () => {
@@ -660,23 +660,23 @@ test('the switch: nothing is sent once main.js locked it, unknown when it cannot
   unknown.state.getFails = false;
   unknown.state.enabled = true;
   await unknown.open('stores');
-  assert.equal(unknown.calls.length, 1, 'only the store orders page');
-  await unknown.open('store-orders');
+  assert.equal(unknown.calls.length, 1, 'only its own window');
+  await unknown.open('store-pickup');
   assert.equal(unknown.calls.length, 2);
   assert.equal(unknown.els.storePickupBar.dataset.state, 'on');
   assert.equal(unknown.els.storePickupStatus.className, 'feature-bar-message');
   assert.equal(unknown.toggle.disabled, false);
   // A read that fails later keeps what was known.
   unknown.state.getFails = true;
-  await unknown.open('store-orders');
+  await unknown.open('store-pickup');
   assert.equal(unknown.els.storePickupBar.dataset.state, 'on');
 
   // Not for an account that does not see the stores, or must first set its sign-in.
   const noView = await pickupSwitch({ can: (permission) => permission !== 'stores.view' });
-  await noView.open('store-orders');
+  await noView.open('store-pickup');
   assert.deepEqual(noView.calls, []);
   const restricted = await pickupSwitch({ restricted: true });
-  await restricted.open('store-orders');
+  await restricted.open('store-pickup');
   assert.deepEqual(restricted.calls, []);
 });
 
@@ -791,7 +791,7 @@ test('the switch: an answer asked for before a save never undoes what the save s
 
   // The page is opened again on a slow connection: its read is on its way.
   page.state.hold = true;
-  await page.open('store-orders');
+  await page.open('store-pickup');
   assert.deepEqual(page.held.map((item) => item.method), ['GET']);
   // Meanwhile the switch is pressed and confirmed; the save answers first.
   await page.click();
@@ -809,9 +809,9 @@ test('the switch: an answer asked for before a save never undoes what the save s
 
   // Two reads: the one asked first answers last, with what is no longer so.
   page.state.enabled = true;
-  await page.open('store-orders');
+  await page.open('store-pickup');
   page.state.enabled = false; // switched off from another browser
-  await page.open('store-orders');
+  await page.open('store-pickup');
   assert.deepEqual(page.held.map((item) => item.method), ['GET', 'GET']);
   const [first, second] = page.held.splice(0, 2);
   second.release();
@@ -833,7 +833,7 @@ test('the switch: nothing is read while a save is on its way', async () => {
   // The page is opened again before the save answered: no read is sent (it
   // could come back after the save, with the state from before it), and
   // «جاري الحفظ...» stays.
-  await page.open('store-orders');
+  await page.open('store-pickup');
   assert.deepEqual(page.calls.map((call) => call.method), ['GET', 'PUT']);
   assert.deepEqual(page.held.map((item) => item.method), ['PUT']);
   assert.equal(page.els.storePickupMessage.textContent, 'جاري الحفظ...');
@@ -847,7 +847,7 @@ test('the switch: nothing is read while a save is on its way', async () => {
   assert.equal(page.toggle.disabled, false);
   // Once saved, opening the page reads again.
   page.state.hold = false;
-  await page.open('store-orders');
+  await page.open('store-pickup');
   assert.deepEqual(page.calls.map((call) => call.method), ['GET', 'PUT', 'GET']);
   assert.equal(page.els.storePickupBar.dataset.state, 'on');
 });

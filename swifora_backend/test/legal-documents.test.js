@@ -35,9 +35,9 @@ test('admin routes read and save the text as written', () => {
   );
 });
 
-test('the settings page has both editors with save and clear', () => {
+test('«الشروط والخصوصية» has both editors with save and clear', () => {
   const view = read('src/views/admin/index.ejs');
-  const settings = view.slice(view.indexOf('id="page-settings"'));
+  const settings = view.slice(view.indexOf('id="page-legal"'));
   assert.match(settings, /key: 'privacy'[\s\S]*سياسة الخصوصية/);
   assert.match(settings, /key: 'terms'[\s\S]*شروط الاستخدام/);
   assert.match(settings, /class="legal-form" data-legal-key="<%= doc\.key %>"/);
@@ -45,8 +45,8 @@ test('the settings page has both editors with save and clear', () => {
   assert.match(settings, /maxlength="50000"/);
 
   const main = read('src/public/js/main.js');
-  // Opening the settings page loads the saved texts…
-  assert.match(main, /if \(page === 'settings'\) \{[\s\S]*?loadLegalDocuments\(\);/);
+  // Opening it loads the saved texts…
+  assert.match(main, /if \(page === 'legal'\) loadLegalDocuments\(\);/);
   // …without replacing edits that were not saved yet.
   assert.match(main, /legalIsDirty\(editor\)\) continue;/);
   // Clearing empties the editor only; the stored text changes on save.

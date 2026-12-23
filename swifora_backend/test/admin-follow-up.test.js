@@ -80,23 +80,17 @@ test('the API is open to every signed-in account and filters inside', () => {
   assert.match(service, /ATTENTION_GROUPS\.filter\(\(group\) => adminCan\(adminUser, group\.permission\)\)/);
 });
 
-test('the page: the first tab of «المتابعة والأرقام», open to whoever may see a kind', () => {
-  // The home page is the accounts circle since 2026-12-21 (the owner).
+test('«بتستناك هلأ» on الرئيسية: its kinds, their permissions and their buttons', () => {
   const html = renderDashboard({ isOwner: true, permissions: [] });
-  const home = html.match(/<section class="subject-head" data-subject="overview"[\s\S]*?<\/section>/)[0];
-  assert.match(home, /^[\s\S]*?class="subject-tab" data-page="([a-z-]+)"/);
-  assert.equal(home.match(/class="subject-tab" data-page="([a-z-]+)"/)[1], 'follow-up');
-  assert.match(html, /id="page-follow-up" class="page-section"/);
-  assert.match(html, /id="followUpContent"/);
+  const home = html.slice(html.indexOf('id="page-home"'), html.indexOf('id="page-more"'));
+  for (const id of ['homeWaitingCount', 'followUpSummary', 'followUpContent']) assert.ok(home.includes(`id="${id}"`), id);
 
   const main = read('src/public/js/main.js');
-  // Any one kind's permission opens the page.
-  const page = main.match(/'follow-up': \[([^\]]*)\]/)[1];
-  const kindPermissions = [...new Set(ATTENTION_GROUPS.map((group) => group.permission).filter((p) => p !== 'owner'))].sort();
-  assert.deepEqual([...page.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), kindPermissions);
-
-  assert.match(main, /'follow-up': document\.getElementById\('page-follow-up'\)/);
-  assert.match(main, /if \(page === 'follow-up'\) loadFollowUp\(\);/);
+  // Every account opens it; the server sends only the kinds it may see.
+  assert.doesNotMatch(main.match(/const PAGE_PERMISSIONS = Object\.freeze\(\{([\s\S]*?)\n\}\);/)[1], /\bhome:|follow-up/);
+  assert.match(main, /if \(page === 'home'\) loadFollowUp\(\);/);
+  // Its address from before 2026-12-23 still opens it.
+  assert.match(main, /const MOVED_PAGES = Object\.freeze\(\{ 'follow-up': 'home', settings: 'more' \}\);/);
   assert.match(main, /adminFetch\('\/admin\/api\/attention'\)/);
   assert.match(main, /openFollowUpList: \(key\) => FOLLOW_UP_PERMISSIONS\[key\] \|\| 'owner',/);
   assert.match(main, /openFollowUpChat: 'chat\.view',/);
@@ -109,11 +103,6 @@ test('the page: the first tab of «المتابعة والأرقام», open to 
     assert.match(main, new RegExp(`\\n  ${key.replace(/[-']/g, (c) => `\\${c}`)}: \\{ title: '`), `${group.key} has a title`);
   }
 
-  // A staff account: the page is in the menu like every page; opening one
-  // it may not open says so (test/admin-activity-log.test.js).
-  const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
-  assert.match(staff, /class="subject-tab" data-page="follow-up"/);
-  assert.match(main, /each\('\.subject-tab\[data-page\]', \(element\) => \{\r?\n[^\n]*\r?\n\s+if \(pagesOfTab\.every\(\(page\) => pageHidden\(page\)\)\) hide\(element\);/);
 });
 
 test('home shows only the kinds with something waiting, and one all-clear line when none wait', () => {
@@ -121,8 +110,6 @@ test('home shows only the kinds with something waiting, and one all-clear line w
   const main = read('src/public/js/main.js');
   const load = main.slice(main.indexOf('async function loadFollowUp()'));
   const body = load.slice(0, load.indexOf('\n}\n'));
-  assert.match(body, /const ordered = groups\.filter\(\(g\) => Number\(g\.count\) > 0\);/);
-  assert.doesNotMatch(body, /!\(Number\(g\.count\) > 0\)/);
-  assert.match(body, /ordered\.length\s*\?\s*ordered\.map\(followUpGroupHtml\)\.join\(''\)\s*:\s*'<p class="follow-up-all-clear">/);
+  assert.match(body, /groups\.filter\(\(group\) => Number\(group\.count\) > 0\)\.map\(followUpGroupHtml\)\.join\(''\)\s*\|\| '<p class="follow-up-all-clear">/);
   assert.match(read('src/public/css/style.css'), /\.follow-up-all-clear \{/);
 });

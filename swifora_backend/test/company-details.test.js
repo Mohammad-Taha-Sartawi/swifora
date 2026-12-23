@@ -176,10 +176,9 @@ test('the printed driver invoice shows the details at the top, and nothing of th
   assert.doesNotMatch(without, /رقم المشتغل المرخص/);
 });
 
-test('the settings page has the details form beside the VAT, saved without inline handlers', () => {
+test('«بيانات الفواتير» has the details form, saved without inline handlers', () => {
   const page = source('src/views/admin/index.ejs');
-  const settings = page.slice(page.indexOf('id="page-settings"'), page.indexOf('id="page-legal"'));
-  assert.ok(settings.indexOf('commissionPlanSettingsForm') < settings.indexOf('companyDetailsForm'));
+  const settings = page.slice(page.indexOf('id="page-company-details"'), page.indexOf('id="page-maintenance"'));
   for (const id of ['companyName', 'companyDealerNumber', 'companyAddress']) {
     assert.match(settings, new RegExp(`<input id="${id}"[^>]*data-perm-disable="commissions\\.settings"`));
   }
@@ -188,8 +187,9 @@ test('the settings page has the details form beside the VAT, saved without inlin
   const main = source('src/public/js/main.js');
   assert.match(main, /companyDetailsForm\.addEventListener\('submit', saveCompanyDetails\)/);
   assert.match(main, /adminFetch\('\/admin\/api\/company-details', \{\s*method: 'PUT'/);
-  // Loaded with the other settings, for either permission.
-  assert.equal((main.match(/loadCommissionPlanSettings\(\);\s*loadCompanyDetails\(\);/g) || []).length, 2);
+  // Loaded with its own window, for either permission.
+  assert.match(main, /if \(page === 'company-details'\) loadCompanyDetails\(\);/);
+  assert.match(main, /'company-details': \['settings\.view', 'commissions\.settings'\],/);
   // The store invoice in the dashboard shows them only when sent, escaped.
   assert.match(main, /const companyBlock = company\s*\?/);
   assert.match(main, /escapeHtml\(company\.dealerNumber\)/);

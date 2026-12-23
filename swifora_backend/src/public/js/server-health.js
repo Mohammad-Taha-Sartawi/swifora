@@ -1,11 +1,10 @@
-// الإعدادات ← السيرفر (the owner only): the server's disk, memory and
+// المزيد ← السيرفر (the owner only): the server's disk, memory and
 // processor, how fast the disk fills, and the banner on every page while
 // one of them is running out. The server: routes/adminServerHealth.js,
 // services/serverHealth.js. Uses main.js: adminFetch, adminAccountRestricted.
 (function serverHealth() {
-  const row = document.getElementById('serverHealthRow');
   const banner = document.getElementById('serverHealthBanner');
-  if (!row || !banner) return;
+  if (!banner) return;
 
   const bannerText = document.getElementById('serverHealthBannerText');
   const summary = document.getElementById('serverHealthSummary');
@@ -127,10 +126,9 @@
     }
   }
 
-  row.addEventListener('toggle', () => { if (row.open) load(); });
   refresh.addEventListener('click', load);
   document.addEventListener('admin:page-open', (event) => {
-    if (event.detail?.page === 'settings' && row.open) load();
+    if (event.detail?.page === 'server-health') load();
     checkBanner();
   });
   setInterval(checkBanner, BANNER_CHECK_MS + 1000);

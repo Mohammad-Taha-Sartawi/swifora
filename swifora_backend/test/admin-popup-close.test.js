@@ -40,6 +40,6 @@ test('every popup of the dashboard has a close button the script finds', () => {
     const start = html.indexOf(`<div id="${id}" class="modal-overlay`);
     const next = html.indexOf('class="modal-overlay', html.indexOf('class="modal-overlay', start) + 5);
     const block = html.slice(start, next > 0 ? next : undefined);
-    assert.match(block, /class="modal-close-btn|data-staff-action="close-(editor|password)"/, id);
+    assert.match(block, /class="modal-close-btn|data-staff-action="close-(editor|password)"|data-quick-close-btn/, id);
   }
 });

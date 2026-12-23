@@ -8,8 +8,8 @@
 // Page id -> [name, permissions (any one opens it; [] = everyone)].
 const PAGES = Object.freeze({
   home: ['الرئيسية', []],
-  dashboard: ['المتابعة والأرقام · أرقام', []],
-  'follow-up': ['المتابعة والأرقام · بتستناك', ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view', 'insurance.view']],
+  dashboard: ['أرقام المنصة', []],
+  more: ['المزيد', []],
   orders: ['طلبات التوصيل', ['orders.view']],
   commissions: ['عمولة السائقين', ['commissions.view']],
   'payment-confirmation': ['استلام دفعة من سائق', ['paymentCodes.generate']],
@@ -40,7 +40,12 @@ const PAGES = Object.freeze({
   'money-due': ['مين عليه فلوس للمنصة', ['commissions.view', 'storeBilling.view']],
   'commission-report': ['تقرير العمولة', ['dashboard.money']],
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
-  settings: ['الإعدادات العامة', ['settings.view', 'commissions.settings', 'settings.maintenance']],
+  'store-pickup': ['استلام من المحل', ['stores.view']],
+  'commission-amount': ['مبلغ العمولة', ['settings.view', 'commissions.settings']],
+  subscription: ['الاشتراك الشهري', ['settings.view', 'commissions.settings']],
+  'company-details': ['بيانات الفواتير', ['settings.view', 'commissions.settings']],
+  maintenance: ['وضع الصيانة', ['settings.view', 'settings.maintenance']],
+  'email-confirm': ['تأكيد بريد الحسابات القديمة', ['settings.view']],
   'insurance-cases': ['قضايا التأمين', ['insurance.view']],
   'insurance-wallets': ['محافظ التأمين', ['insurance.view']],
   'insurance-settings': ['إعداد التأمين', ['insurance.view']],
@@ -50,6 +55,7 @@ const PAGES = Object.freeze({
   'staff-activity': ['سجل حركات الموظفين', ['owner']],
   'staff-requests': ['طلبات الموظفين', ['owner']],
   'demo-kits': ['حساب عرض', ['owner']],
+  'server-health': ['السيرفر', ['owner']],
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);
