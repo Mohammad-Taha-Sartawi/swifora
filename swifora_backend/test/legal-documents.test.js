@@ -143,4 +143,6 @@ test('the shipped texts cover the stores as the app works (2026-12-12)', () => {
   assert.match(terms, /^المادة 10: رفض استلام طلبيات المتاجر$/m);
   assert.ok(privacy.includes('ز. بيانات المتجر'));
   assert.ok(privacy.includes('ولا يرى رقم هاتفه'));
+  // But on a pickup, once agreed (storePickup.customerPhoneForStore, 2026-12-23).
+  assert.ok(privacy.includes('إلا في طلبيات «الاستلام من المحل»، فيظهر له رقم هاتف العميل بعد الاتفاق على السعر وحتى إغلاق الطلب.'));
 });
