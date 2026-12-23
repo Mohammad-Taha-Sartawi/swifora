@@ -1171,7 +1171,14 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
         ],
         if (order.status == StoreOrderStatus.priced) ...[
           const SizedBox(height: AppSpacing.md),
-          _NoCancelAfterAgreeNote(text: t('store_order_agree_warning')),
+          // A pickup that is not collected is no violation: its own words.
+          _NoCancelAfterAgreeNote(
+            text: t(
+              order.isPickup
+                  ? 'store_pickup_agree_warning'
+                  : 'store_order_agree_warning',
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             height: 52,

@@ -248,6 +248,10 @@ class StoreOrderItem {
   final String customerArea;
   final String customerGovernorate;
 
+  /// The customer's number, for the store of a pickup: from the agreed
+  /// price until the order closes ('' otherwise, and on any delivery).
+  final String customerPhone;
+
   /// The driver delivering it, for the store, once the customer accepted
   /// an offer (empty before).
   final String driverName;
@@ -373,6 +377,7 @@ class StoreOrderItem {
     this.customerName = '',
     this.customerArea = '',
     this.customerGovernorate = '',
+    this.customerPhone = '',
     this.customerPublicId = '',
     this.driverName = '',
     this.driverPhone = '',
@@ -490,6 +495,7 @@ class StoreOrderItem {
       customerName: field(customer, 'name'),
       customerArea: field(customer, 'area'),
       customerGovernorate: field(customer, 'governorate'),
+      customerPhone: field(customer, 'phone'),
       customerPublicId: field(customer, 'publicId'),
       driverName: field(driver, 'name'),
       driverPhone: field(driver, 'phone'),

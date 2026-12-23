@@ -1147,6 +1147,19 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 code: order.handoverCode,
               ),
             ],
+            // A pickup has no driver to call the customer: the store does
+            // (the owner, 2026-12-23), from the agreed price until it closes.
+            if (order.isPickup && order.customerPhone.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              StoreContactCard(
+                key: Key('storeOrderCustomer-${order.id}'),
+                icon: Icons.person_outline,
+                title: t('store_pickup_contact_customer'),
+                name: order.customerName,
+                phone: order.customerPhone,
+                callLabel: t('store_pickup_call_customer'),
+              ),
+            ],
             if (order.driverName.isNotEmpty ||
                 order.driverPhone.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.md),

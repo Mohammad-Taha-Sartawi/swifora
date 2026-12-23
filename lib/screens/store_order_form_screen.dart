@@ -833,10 +833,12 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                   controller: _phone,
                   decoration: InputDecoration(
                     hintText: '05x xxx xxxx',
-                    // The helper is about the driver: none on a pickup.
-                    helperText: _pickup
-                        ? null
-                        : AppLocalization.get(context, 'phone_hint'),
+                    // Who sees it, and when: the driver, or on a pickup
+                    // the store.
+                    helperText: AppLocalization.get(
+                      context,
+                      _pickup ? 'store_pickup_phone_hint' : 'phone_hint',
+                    ),
                     helperMaxLines: 2,
                     errorMaxLines: 3,
                     prefixIcon: const Icon(Icons.phone_outlined),

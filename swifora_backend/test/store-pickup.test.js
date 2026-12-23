@@ -218,6 +218,23 @@ test('«الزبون ما إجا» is allowed from one hour after ready; the pic
   assert.equal(gone.noShowAllowedAt, null);
 });
 
+test('the customer\'s number is for the store of a pickup only, from the agreed price until it closes', () => {
+  const number = (fields) => storePickup.customerPhoneForStore({ fulfillment: 'pickup', phone: '0599111222', ...fields });
+  assert.equal(number({ status: 'preparing' }), '0599111222');
+  assert.equal(number({ status: 'ready' }), '0599111222');
+  // Not agreed yet, or over.
+  for (const status of ['pending', 'priced', 'refused', 'cancelled', 'expired']) assert.equal(number({ status }), '', status);
+  assert.equal(number({ status: 'ready', handedOverAt: NOW }), '');
+  assert.equal(number({ status: 'ready', deliveryClosedAt: NOW }), '');
+  assert.equal(number({ status: 'cancelled', noShowAt: NOW }), '');
+  // A delivery, also one from before pickups: the driver's alone.
+  for (const status of ['pending', 'priced', 'preparing', 'ready']) {
+    assert.equal(number({ status, fulfillment: 'delivery' }), '');
+    assert.equal(number({ status, fulfillment: undefined }), '');
+  }
+  assert.equal(number({ status: 'ready', phone: undefined }), '');
+});
+
 test('an open pickup, as a filter: ready, a pickup, not closed; a fresh object each time', () => {
   assert.deepEqual(storePickup.openPickupFilter(), { status: 'ready', fulfillment: 'pickup', deliveryClosedAt: null });
   assert.notEqual(storePickup.openPickupFilter(), storePickup.openPickupFilter());

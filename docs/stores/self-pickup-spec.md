@@ -2609,3 +2609,5 @@ Done means: `npm run check` and `npm test` green (from `swifora_backend/`).
 - 11.5: the switch is not disabled for staff without `stores.pickup`: the server refuses and the owner is asked (the dashboard-wide rule).
 - Staff log: `pickupApp` is never diffed or stored (no device hash in the log); clearing old phones logs the number of phones cleared.
 - Deletion requests: a customer with a waiting pickup gets a pickup wording (`storePickupsInProgress`).
+- 3.x / 15.3 (the owner, 2026-12-23): the store of a pickup sees the customer's number, with a call button, from the agreed price (`preparing`) until the order closes: `customer.phone` of the store's view (`storePickup.customerPhoneForStore`). Never on a new or priced order, a closed one, or a delivery. The form and the agree note tell the customer.
+- The agree note of a pickup (`store_pickup_agree_warning`) does not speak of a violation: not collecting is not recorded as one.

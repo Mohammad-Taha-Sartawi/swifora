@@ -1648,6 +1648,25 @@ class AppLocalization {
       'en':
           'The store starts making your order for you at once, so after you agree you can\'t cancel or return it. If you don\'t come to collect it at the store within an hour of it being ready, the store may cancel it.',
     },
+    'store_pickup_agree_warning': {
+      'ar':
+          'انتبه: الطلبية تُجهَّز خصيصاً لك. بعد الموافقة على السعر لا يمكن إلغاؤها أو إرجاعها، ويظهر رقم هاتفك للمتجر ليتواصل معك.',
+      'en':
+          'Note: the order is made for you. Once you agree to the price it can\'t be cancelled or returned, and the store sees your phone number to contact you.',
+    },
+    'store_pickup_phone_hint': {
+      'ar': 'هذا الرقم لن يظهر للمتجر إلا بعد الاتفاق على السعر',
+      'en': 'The store sees this number only once the price is agreed',
+    },
+    // The customer of a pickup, on the store's card.
+    'store_pickup_contact_customer': {
+      'ar': 'الزبون الذي سيستلم الطلب',
+      'en': 'The customer collecting it',
+    },
+    'store_pickup_call_customer': {
+      'ar': 'اتصل بالزبون',
+      'en': 'Call the customer',
+    },
     // The open-order notice on the page of a store that offers pickup: the
     // open order may be either way.
     'shop_open_order_body_pickup': {

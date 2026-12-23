@@ -115,6 +115,9 @@ it never holds or moves the money between customer, store and driver.
   button; the store sees the driver's name and number once the customer
   accepts the driver's offer. Neither is private. The customer's number
   keeps its usual masking until the customer accepts an offer.
+- «استلام من المحل» (the owner, 2026-12-23): no driver calls the customer,
+  so the store sees the customer's number once the price is agreed, until
+  the order closes. On a delivery it still does not.
 - The store sees its driver at once: when the delivery order changes
   (an offer accepted or taken back, cancelled, started, delivered), the
   store's and the customer's open screens reload.

@@ -131,6 +131,19 @@ function pickupView(storeOrder) {
   };
 }
 
+/**
+ * The number the customer gave, for the store of a pickup (the owner,
+ * 2026-12-23): no driver calls them, so the store does. Only once the price
+ * is agreed and until the order closes; '' otherwise and on any delivery,
+ * where the number goes to the driver alone.
+ */
+function customerPhoneForStore(storeOrder) {
+  if (!isPickup(storeOrder)) return '';
+  const agreed = storeOrder.status === 'preparing'
+    || (pickupStage(storeOrder) === 'waiting_customer' && !storeOrder.deliveryClosedAt);
+  return agreed ? storeOrder.phone || '' : '';
+}
+
 // ---- Which app the store runs ---------------------------------------------------
 
 /** The phones seen running an old store app that still count as in use. */
@@ -254,6 +267,7 @@ module.exports = {
   PICKUP_NO_SHOW_REASON,
   PICKUP_VOID_REPAIR_MS,
   clearLegacyStoreApps,
+  customerPhoneForStore,
   isPickup,
   legacyDevicesInUse,
   noShowAllowedAt,

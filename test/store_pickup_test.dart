@@ -471,6 +471,7 @@ StoreOrderItem _pickup(
   String reason = '',
   DateTime? allowedAt,
   bool noAllowedAt = false,
+  String? phone,
   Map<String, dynamic>? priceChange,
 }) => StoreOrderItem.fromJson({
   'id': id,
@@ -486,7 +487,7 @@ StoreOrderItem _pickup(
   'location': 'استلام من المحل',
   'cancelledBy': cancelledBy,
   'cancelReason': reason,
-  'customer': {'name': 'سامي'},
+  'customer': {'name': 'سامي', 'phone': ?phone},
   'readyAt': stage == null ? null : _readyAt.toIso8601String(),
   'pickup': {
     'stage': stage,
@@ -1321,8 +1322,12 @@ void main() {
       expect(find.byKey(const Key('dropoffPinCard')), findsOneWidget);
       expect(find.byKey(_info), findsNothing);
       expect(find.text(_ar('shop_order_how')), findsOneWidget);
+      expect(find.text(_ar('phone_hint')), findsOneWidget);
 
       await _tap(tester, find.byKey(_choosePickup));
+      // The number is for the store, not for a driver.
+      expect(find.text(_ar('phone_hint')), findsNothing);
+      expect(find.text(_ar('store_pickup_phone_hint')), findsOneWidget);
       expect(tester.widget<SegmentedButton<String>>(choice).selected, {
         'pickup',
       });
@@ -2007,6 +2012,17 @@ void main() {
       expect(_en('store_pickup_agree_body'), isNot(contains('driver')));
     });
 
+    testWidgets(
+      'before agreeing: no violation on a pickup; its number is said',
+      (tester) async {
+        await _page(tester, _myPickup('priced'));
+        expect(find.text(_ar('store_pickup_agree_warning')), findsOneWidget);
+        expect(find.text(_ar('store_order_agree_warning')), findsNothing);
+        expect(_ar('store_pickup_agree_warning'), isNot(contains('مخالفة')));
+        expect(_ar('store_pickup_agree_warning'), contains('رقم هاتفك'));
+      },
+    );
+
     testWidgets('agreeing to a delivery\'s price keeps its words', (
       tester,
     ) async {
@@ -2030,6 +2046,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text(_ar('store_order_agree_warning')), findsOneWidget);
       await _tap(tester, find.byKey(const Key('storeOrderAgree')));
       expect(
         find.descendant(
@@ -2332,6 +2349,39 @@ void main() {
       // It left this tab for «استلام من المحل».
       expect(find.byKey(const Key('storeOrder-a')), findsNothing);
       expect(find.text('استلام من المحل (1)'), findsOneWidget);
+      await _close(tester);
+    });
+
+    testWidgets('the customer\'s number, with a call button', (tester) async {
+      _clock(() => _readyAt.add(const Duration(minutes: 5)));
+      final service = _StoreOrders({
+        StoreOrderTab.preparing: [
+          _pickup('b', status: 'preparing', stage: null, phone: '0599111222'),
+          _delivery('e'),
+        ],
+        // The server sends no number: nothing is shown in its place.
+        StoreOrderTab.pickup: [_pickup('a', phone: '0599111333'), _pickup('c')],
+      });
+      await _openOrders(tester, service, tab: StoreOrderTab.preparing);
+      final card = find.byKey(const Key('storeOrderCustomer-b'));
+      expect(card, findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.text('سامي')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.textContaining('0599111222')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('اتصل بالزبون')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('storeOrderCustomer-e')), findsNothing);
+
+      await _openTab(tester, StoreOrderTab.pickup);
+      expect(find.byKey(const Key('storeOrderCustomer-a')), findsOneWidget);
+      expect(find.byKey(const Key('storeOrderCustomer-c')), findsNothing);
       await _close(tester);
     });
 

@@ -61,6 +61,7 @@ function storeOrderView(storeOrder, {
   const stage = storeHandover.deliveryStage(storeOrder, order);
   // «استلام من المحل» (services/storePickup.js): no delivery, so no stage.
   const pickup = storePickup.isPickup(storeOrder);
+  const customerPhone = forStore ? storePickup.customerPhoneForStore(storeOrder) : '';
   // A store app from before pickups reads only [delivery]: without one it
   // would show a handed-over order as "sent to the drivers".
   const legacyHandedOver = pickup && legacyStoreApp && forStore
@@ -190,7 +191,8 @@ function storeOrderView(storeOrder, {
       },
     } : {}),
     // The store sees the customer's first name and the delivery place to
-    // prepare the order; the phone goes to the driver, not to the store.
+    // prepare the order; the phone goes to the driver, not to the store
+    // (but on a pickup, once agreed: storePickup.customerPhoneForStore).
     // The store sees the driver who delivers it (name and number, to
     // hand the goods over) once the customer accepted an offer.
     ...(driver !== undefined ? { driver: driver || null } : {}),
@@ -201,6 +203,7 @@ function storeOrderView(storeOrder, {
         governorate: customer.governorate || '',
         // For a report about the customer ("إبلاغ" on the store's order).
         publicId: customer.publicId || '',
+        ...(customerPhone ? { phone: customerPhone } : {}),
       },
     } : {}),
   };

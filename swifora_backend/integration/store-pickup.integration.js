@@ -1024,9 +1024,9 @@ test('what the apps are sent: a pickup has its stage and what to collect; a deli
   });
   assert.equal(view.location, 'استلام من المحل');
   assert.equal(view.store, undefined);
-  // The store still does not get the customer's phone.
+  // The store calls the customer itself: their number, once agreed.
   assert.equal(view.phone, undefined);
-  assert.equal(JSON.stringify(view).includes(PICKUP.phone), false);
+  assert.equal(view.customer.phone, PICKUP.phone);
   assert.equal(JSON.stringify(view).includes('handoverCode'), false);
 
   // The customer's view: the same, and where the store is.
@@ -1067,9 +1067,40 @@ test('what the apps are sent: a pickup has its stage and what to collect; a deli
     'returnRefusedAt', 'returnStartedAt', 'returnedAt', 'stage',
   ]);
   assert.match(storeSide.delivery.handoverCode, /^\d{4}$/);
+  // A delivery's number is the driver's alone.
+  assert.deepEqual(Object.keys(storeSide.customer).sort(), ['area', 'governorate', 'name', 'publicId']);
+  assert.equal(JSON.stringify(storeSide).includes(ORDER.phone), false);
   // A pickup's view has the same fields as a delivery's: nothing an old app does not know but the two.
   assert.deepEqual(Object.keys(view).sort(), Object.keys(storeSide).sort());
   assert.deepEqual(Object.keys(mine).sort(), Object.keys(customerSide).sort());
+});
+
+test("the customer's number reaches the store of a pickup only once the price is agreed, and goes when it closes", async () => {
+  await enablePickup();
+  const shop = await openStore();
+  await capableStore(shop.token);
+  const numberIn = async (tab, id) => (await tabOf(shop, tab)).orders.find((row) => row.id === id).customer.phone;
+
+  const pickups = [];
+  for (let i = 0; i < 2; i += 1) {
+    const buyer = await customer();
+    const { id } = await placePickup(buyer.token, shop.store);
+    // Not on the new order, nor on the price the customer has not answered.
+    assert.equal(await numberIn('new', id), undefined);
+    const priced = (await shopApp(shop).put(`/store/${id}/price`, { goodsPrice: 30 }).expect(200)).body.order;
+    assert.equal(priced.status, 'priced');
+    assert.equal(JSON.stringify(priced).includes(PICKUP.phone), false);
+    await api(buyer.token).put(`/${id}/agree`).expect(200);
+    assert.equal(await numberIn('preparing', id), PICKUP.phone);
+    await shopApp(shop).put(`/store/${id}/ready`, { pickup: true }).expect(200);
+    assert.equal(await numberIn('pickup', id), PICKUP.phone);
+    pickups.push(id);
+  }
+  // «تم التسليم» and «الزبون ما إجا»: over, the number goes.
+  await shopApp(shop).put(`/store/${pickups[0]}/picked-up`).expect(200);
+  await ageReady(pickups[1], 61);
+  await shopApp(shop).put(`/store/${pickups[1]}/no-show`).expect(200);
+  for (const id of pickups) assert.equal(await numberIn('past', id), undefined);
 });
 
 test("the store's tabs: a waiting pickup is in «استلام من المحل» only; a delivery is where it was; an old app sees a handed-over one as delivered", async () => {
