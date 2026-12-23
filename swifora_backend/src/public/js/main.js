@@ -798,6 +798,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'app-update': 'appUpdate.view',
   chat: 'chat.view',
   stores: 'stores.view',
+  'store-orders': 'stores.view',
 });
 
 // The permission each button (data-admin-action) needs; a function gets
@@ -881,6 +882,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendReply: 'reports.reply',
   printIncident: 'reports.view',
   resolveReport: 'reports.status',
+  rejectReport: 'reports.status',
+  reopenReport: 'reports.status',
   approveDeletionRequest: 'deletionRequests.approve',
   declineDeletionRequest: 'deletionRequests.approve',
   openDeletedAccount: 'deletedAccounts.view',
@@ -2727,6 +2730,8 @@ const adminActionHandlers = Object.freeze({
   openResetPassword,
   rejectProvider,
   resolveReport,
+  rejectReport,
+  reopenReport,
   approveDeletionRequest,
   declineDeletionRequest,
   openDeletedAccount,
@@ -6219,7 +6224,7 @@ async function loadStoreReports() {
     const rows = reports.map((report) => {
       const replyCount = report.replies ? report.replies.length : 0;
       const content = String(report.content || '');
-      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${report.status !== 'resolved' ? accountActionButton('resolveReport', ['store', report.reportId], 'حل', 'check', 'success') : ''}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
+      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
     }).join('');
     document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
     addReportChips(document.getElementById(list.content), reports);
@@ -6236,7 +6241,7 @@ async function loadDriverReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
     document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('driverReportsContent'), data.reports);
@@ -6253,7 +6258,7 @@ async function loadUserReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
     document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('userReportsContent'), data.reports);
@@ -6442,16 +6447,24 @@ async function sendReply() {
   const to = boxes.filter((b) => b.checked).map((b) => b.value);
   if (boxes.length && to.length === 0) { adminAlert('اختار لمين بدك تبعت الرد.'); return; }
 
+  // One press, one reply.
+  const button = document.querySelector('#reportDetailModal button[data-admin-action=sendReply]');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  const reportId = currentReportId;
   try {
-    const res = await adminFetch(`/admin/reports/reply/${currentReportId}`, {
+    const res = await adminFetch(`/admin/reports/reply/${reportId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(boxes.length ? { text, to } : { text })
     });
     const data = await res.json();
     if (data.success) {
-      renderChatThread(data.report);
-      input.value = '';
+      // Another report may be open by now: its thread and box stay.
+      if (currentReportId === reportId) {
+        renderChatThread(data.report);
+        input.value = '';
+      }
       loadDashboardStats();
       adminAlert(data.sentTo?.length
         ? `وصل الرد لمحادثة الدعم عند: ${data.sentTo.join('، ')}.`
@@ -6459,27 +6472,64 @@ async function sendReply() {
     } else {
       adminAlert(data.message);
     }
-  } catch (err) { adminAlert('حدث خطأ في إرسال الرد'); }
+  } catch (err) {
+    adminAlert('حدث خطأ في إرسال الرد. النص لسا بالمربع.');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+/**
+ * What can be done with a report now (the owner, 2026-12-23): an open one is
+ * solved or refused; a closed one goes back to open.
+ */
+function reportStatusButtons(type, report) {
+  const id = String(report.reportId);
+  return REPORT_OPEN_STATUSES.has(report.status)
+    ? `${accountActionButton('resolveReport', [type, id], 'حل', 'check', 'success')}${accountActionButton('rejectReport', [type, id], 'ارفض البلاغ', 'ban', 'danger')}`
+    : accountActionButton('reopenReport', [type, id], 'رجّعه مفتوح', 'rotate-left', 'info');
+}
+
+/** Sends one change of a report and says what really happened. */
+async function changeReport(type, path, options, done) {
+  try {
+    const res = await adminFetch(path, options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      adminAlert(data.message || 'ما زبطت، والبلاغ ضل زي ما هو. جرّب كمان مرة.');
+      if (res.status === 404) reloadReports(type);
+      return;
+    }
+    reloadReports(type);
+    loadDashboardStats();
+    adminAlert(done);
+  } catch (err) { adminAlert('ما في اتصال بالسيرفر، والبلاغ ضل زي ما هو. جرّب كمان مرة.'); }
+}
+
+function setReportStatus(type, reportId, status, done) {
+  return changeReport(type, `/admin/reports/${encodeURIComponent(reportId)}/status`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+  }, done);
 }
 
 async function resolveReport(type, reportId) {
-  if (!await adminConfirm('هل أنت متأكد من تغيير الحالة إلى "تم الحل"؟')) return;
-  try {
-    await adminFetch(`/admin/reports/${reportId}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'resolved' }) });
-    reloadReports(type);
-    loadDashboardStats();
-    adminAlert('تم تغيير الحالة بنجاح.');
-  } catch (err) { adminAlert('حدث خطأ'); }
+  if (!await adminConfirm('هل أنت متأكد من تغيير الحالة إلى "تم الحل"؟ بيوصل إشعار لصاحب البلاغ.')) return;
+  await setReportStatus(type, reportId, 'resolved', 'انحل البلاغ. إذا كان بالغلط، اكبس «رجّعه مفتوح».');
+}
+
+async function rejectReport(type, reportId) {
+  if (!await adminConfirm(`بدك ترفض البلاغ ${reportId}؟ بيوصل لصاحبه إنه «مرفوض».`)) return;
+  await setReportStatus(type, reportId, 'rejected', 'انرفض البلاغ، وبتلاقيه تحت «مرفوضة».');
+}
+
+async function reopenReport(type, reportId) {
+  if (!await adminConfirm(`بدك ترجّع البلاغ ${reportId} مفتوح؟ بيوصل لصاحبه إنه «قيد المراجعة».`)) return;
+  await setReportStatus(type, reportId, 'in-review', 'رجع البلاغ مفتوح.');
 }
 
 async function deleteReport(type, reportId) {
   if (!await adminConfirm('هل أنت متأكد من حذف هذا الإبلاغ؟')) return;
-  try {
-    await adminFetch(`/admin/reports/${reportId}`, { method: 'DELETE' });
-    reloadReports(type);
-    loadDashboardStats();
-    adminAlert('تم حذف الإبلاغ بنجاح.');
-  } catch (err) { adminAlert('حدث خطأ'); }
+  await changeReport(type, `/admin/reports/${encodeURIComponent(reportId)}`, { method: 'DELETE' }, 'تم حذف الإبلاغ بنجاح.');
 }
 
 // ================================================
@@ -6764,7 +6814,9 @@ async function toggleFeedbackImplemented(id, current) {
 
 async function markAllFeedbackRead() {
   try {
-    await adminFetch('/admin/feedback/read-all', { method: 'POST' });
+    const res = await adminFetch('/admin/feedback/read-all', { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) adminAlert(data.message || 'تعذر تحديث الاقتراحات. جرّب كمان مرة.');
   } catch (err) {
     adminAlert('تعذر تحديث الاقتراحات');
   }
@@ -7322,6 +7374,13 @@ async function sendBroadcast(target) {
   broadcastsSending.add(target);
   setBroadcastButtonBusy(target, true);
   try {
+    // To whom, how many and what (the owner, 2026-12-23): it reaches them
+    // all at once and cannot be taken back. The number as it is now.
+    await loadBroadcastCounts(target);
+    const count = broadcastCounts[target]?.[audience];
+    const howMany = count === undefined ? 'العدد ما قدرنا نعرفه هلّق' : broadcastCountText(target, count);
+    if (!await adminConfirm(`بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n«${title}»\n${body}\n\nما بتقدر ترجّعها بعد ما تنبعت. أبعتها؟`)) return;
+
     const res = await adminFetch(`/admin/broadcast/${target}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -10686,6 +10745,23 @@ async function saveAd(event) {
   const link = adLinkFromForm();
   if (link === null) return;
 
+  // Pictures take a while to go up: a second press must not send it twice.
+  const submit = document.querySelector('#adForm button[type="submit"]');
+  if (submit?.disabled) return;
+  if (submit) submit.disabled = true;
+  try {
+    await sendAdForm({
+      title, body, imageFiles, audience, startsAtValue, endsAtValue, sortOrder, isActive, editingId, link,
+    });
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}
+
+/** The checked form of saveAd: its pictures made lighter, then sent. */
+async function sendAdForm({
+  title, body, imageFiles, audience, startsAtValue, endsAtValue, sortOrder, isActive, editingId, link,
+}) {
   const shapeProblem = await adImageShapeProblem(imageFiles);
   if (shapeProblem) {
     setAdFormMessage(shapeProblem, 'error');
@@ -14307,6 +14383,10 @@ async function loadPendingProviders() {
     const pending =
       await res.json();
 
+    if (!res.ok || !Array.isArray(pending)) {
+      throw new Error(`Pending drivers failed with HTTP ${res.status}`);
+    }
+
     const badge =
       document.getElementById(
         'pendingBadge',
@@ -14333,88 +14413,20 @@ async function loadPendingProviders() {
       return;
     }
 
-    const reviewedPending =
-      await Promise.all(
-        pending.map(
-          async (provider) => {
-            try {
-              const documentsResponse =
-                await adminFetch(
-                  `/admin/drivers/pending/${
-                    encodeURIComponent(
-                      String(
-                        provider._id,
-                      ),
-                    )
-                  }/documents`,
-                );
-
-              if (
-                !documentsResponse.ok
-              ) {
-                return {
-                  ...provider,
-                  documentReview: {
-                    documents: [],
-                    complete: false,
-                    unavailable: true,
-                  },
-                };
-              }
-
-              const documentReview =
-                await documentsResponse.json();
-
-              return {
-                ...provider,
-                documentReview: {
-                  ...documentReview,
-                  unavailable: false,
-                },
-              };
-            } catch (_) {
-              return {
-                ...provider,
-                documentReview: {
-                  documents: [],
-                  complete: false,
-                  unavailable: true,
-                },
-              };
-            }
-          },
-        ),
-      );
-
     let rows = '';
 
-    reviewedPending.forEach(
+    // An applicant's documents are asked for only when the team opens them
+    // («مراجعة الوثائق»): the staff log says who really looked (2026-12-23).
+    pending.forEach(
       (provider) => {
-        const review =
-          provider.documentReview
-          || {
-            documents: [],
-            complete: false,
-            unavailable: true,
-          };
-
         const licenseWaived =
-          provider.licenseNotAvailable === true
-          || review.licenseNotAvailable === true;
+          provider.licenseNotAvailable === true;
         const canApprove = true;
 
         const documentStatusText =
           licenseWaived
             ? 'لا يملك رخصة'
-            : (
-                review.unavailable
-                  ? 'لا توجد وثائق'
-                  : (
-                      review.complete
-                        ? 'مكتملة'
-                        : 'لا توجد وثائق مرفقة'
-                    )
-              );
+            : 'افتحها لتشوفها';
 
         const statusClass =
           canApprove
@@ -14500,6 +14512,12 @@ async function loadPendingProviders() {
       'Error loading pending providers:',
       err,
     );
+    const container =
+      document.getElementById('pendingProvidersContent');
+    if (container) {
+      container.innerHTML =
+        '<p class="chat-empty">تعذّر تحميل طلبات التسجيل. حدّث الصفحة أو جرّب كمان شوي.</p>';
+    }
   }
 }
 
