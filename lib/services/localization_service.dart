@@ -806,11 +806,6 @@ class AppLocalization {
       'ar': 'تم إلغاء طلب حذف الحساب',
       'en': 'Deletion request withdrawn',
     },
-    'driver_greeting': {'ar': 'أهلاً بك، كابتن!', 'en': 'Welcome, captain!'},
-    'driver_greeting_subtitle': {
-      'ar': 'جاهز لرحلة توصيل جديدة؟',
-      'en': 'Ready for a new delivery?',
-    },
     'stat_new_requests': {'ar': 'طلبات جديدة', 'en': 'New requests'},
     'stat_my_offers': {'ar': 'عروضي', 'en': 'My offers'},
     'stat_active_delivery': {'ar': 'توصيل نشط', 'en': 'Active delivery'},
@@ -4307,7 +4302,6 @@ class AppLocalization {
     'app_tour_done': {'ar': 'تمام', 'en': 'Got it'},
     'logout': {'ar': 'تسجيل الخروج', 'en': 'Log out'},
     'send': {'ar': 'إرسال', 'en': 'Send'},
-    'driver_orders_section': {'ar': 'الطلبات', 'en': 'Orders'},
     'work_settings_section': {'ar': 'إعدادات العمل', 'en': 'Work settings'},
     'support_contact_title': {
       'ar': 'التواصل مع الدعم',
