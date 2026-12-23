@@ -312,3 +312,199 @@ test('areas: the numbers at once, the names of the governorate that is still ope
   await broken.context.searchAreas('سامر');
   assert.match(broken.status.textContent, /^0\|ما قدرنا نبحث/);
 });
+
+function moneyDuePage(server) {
+  const list = { innerHTML: '' };
+  const totals = { innerHTML: '' };
+  const context = run([
+    'var moneyDueRows = []; var moneyDueSums = {}; var moneyDueChip = "all"; var moneyDueFailed = [];',
+    fn('shekels'), fn('moneyAmount'), fn('storeBillingDeadline'), constant('MONEY_DUE_CHIPS').replace('const', 'var'),
+    fn('loadMoneyDue'), fn('renderMoneyDueTotals'), fn('renderMoneyDue'),
+  ], {
+    server,
+    elements: { moneyDueList: list, moneyDueTotals: totals },
+    extra: { adminCan: () => true, quickAccountLink: (_kind, _id, name) => name, followUpQuickButton: () => '' },
+  }).context;
+  return { context, list, totals };
+}
+
+test('«مين عليه»: what could not be read is said, never «ما في حدا عليه فلوس»', async () => {
+  const down = moneyDuePage(() => ({ status: 500, data: { error: 'x' } }));
+  await down.context.loadMoneyDue();
+  assert.match(down.list.innerHTML, /ما قدرنا نحمّل اللي على السائقين والمتاجر/);
+  assert.doesNotMatch(down.list.innerHTML, /ما في حدا/);
+
+  // One of the two: the other's people still show.
+  const half = moneyDuePage((url) => (url === '/admin/commissions'
+    ? { status: 503 }
+    : { data: { stores: [{ id: 's1', name: 'مخبز', owed: 12, stage: 'cycle' }], totalOwed: 12 } }));
+  await half.context.loadMoneyDue();
+  assert.match(half.list.innerHTML, /اللي على السائقين\./);
+  assert.match(half.list.innerHTML, /مخبز[\s\S]*12\.00 ₪/);
+
+  const none = moneyDuePage(() => ({ data: { driverRows: [], stores: [] } }));
+  await none.context.loadMoneyDue();
+  assert.match(none.list.innerHTML, /ما في حدا عليه فلوس/);
+});
+
+test('«مين عليه»: a driver frozen or in his days to pay says so; a server without it still works', async () => {
+  const row = (extra) => ({ _id: extra.name, driverId: '1', commission: 5, ...extra });
+  const page = moneyDuePage((url) => ({ data: url === '/admin/commissions'
+    ? { totalUnpaid: 15, driverRows: [
+      row({ name: 'عادي', commission: 90 }),
+      row({ name: 'بالمهلة', billingStage: 'grace', graceEndsAt: '2026-12-30' }),
+      row({ name: 'مجمد', billingStage: 'frozen' }),
+    ] }
+    : { stores: [], totalOwed: 0 } }));
+  await page.context.loadMoneyDue();
+  assert.ok(page.list.innerHTML.indexOf('مجمد') < page.list.innerHTML.indexOf('بالمهلة'));
+  assert.ok(page.list.innerHTML.indexOf('بالمهلة') < page.list.innerHTML.indexOf('عادي'));
+  assert.match(page.list.innerHTML, /money-due-state frozen/);
+  assert.match(page.list.innerHTML, /آخر موعد للدفع: 2026-12-30/);
+  assert.match(page.totals.innerHTML, /مجمّدين لعدم الدفع/);
+});
+
+test('«تصفير العداد» with nothing due says nothing changed', async () => {
+  const reset = (data) => run([fn('shekels'), fn('resetDriverCommission')], {
+    server: () => ({ data }),
+    extra: { askOwnerFirst: async () => false, loadCommissions: () => {}, refreshPayoutsModal: () => {} },
+  });
+  const nothing = reset({ success: true, changed: false, amount: 0 });
+  await nothing.context.resetDriverCommission('d1');
+  assert.match(nothing.alerts[0], /ما تغيّر إشي/);
+  const done = reset({ success: true, changed: true, amount: 7.5 });
+  await done.context.resetDriverCommission('d1');
+  assert.match(done.alerts[0], /تم تصفير عداد العمولة وإرجاع 7\.50 ₪/);
+});
+
+test('a request to the owner: every kind and every detail the server sends is readable', () => {
+  const { context } = run([
+    fn('shekels'), fn('shekelSigns'),
+    main.match(/const STAFF_REQUEST_TARGETS = [\s\S]*?(?=\nfunction staffRequestMoreFacts)/)[0],
+    fn('staffRequestMoreFacts'), fn('staffRequestFacts'),
+  ]);
+  const facts = (request) => Object.fromEntries(context.staffRequestFacts({ createdAt: '-', details: {}, ...request }));
+
+  const email = facts({
+    kind: 'customerEmail', kindLabel: 'تغيير إيميل حساب زبون', target: { kind: 'customer', label: 'سارة' },
+    details: { from: 'old@example.test', to: 'new@example.test' }, summary: 'من … إلى …',
+  });
+  assert.equal(email['يطلب'], 'تغيير إيميل حساب زبون');
+  assert.equal(email['الزبون'], 'سارة');
+  assert.equal(email['الآن'], 'old@example.test');
+  assert.equal(email['يريد أن يصبح'], 'new@example.test');
+
+  const pay = facts({
+    kind: 'storePay', kindLabel: 'دفعة', target: { kind: 'store', label: 'مخبز' },
+    details: { amount: 20, graceDays: 5, note: 'دفع نقداً' }, summary: 'دفع 20 شيكل من 1,250.5 شيكل',
+  });
+  assert.equal(pay['المتجر'], 'مخبز');
+  assert.equal(pay['المبلغ'], '20.00 ₪');
+  assert.equal(pay['مهلة الباقي'], '5 يوم');
+  assert.equal(pay['ملاحظة التعديل'], 'دفع نقداً');
+  assert.equal(pay['بالتفصيل'], 'دفع 20.00 ₪ من 1,250.50 ₪');
+
+  const due = facts({ kind: 'driverDueAdjust', target: { kind: 'driver', label: 'خالد' }, details: { from: 5, to: 2 } });
+  assert.equal(due['المستحق عليه الآن'], '5.00 ₪');
+  assert.equal(due['السائق'], 'خالد');
+
+  // A kind this page has never heard of.
+  const unknown = facts({
+    kind: 'somethingNew', target: { kind: 'planet', label: 'هدف' },
+    details: { colour: 'أحمر', urgent: true, actionId: 'hidden', nested: { a: 1 }, empty: '', graceDays: null },
+  });
+  assert.equal(unknown['يطلب'], 'somethingNew');
+  assert.equal(unknown['لمين'], 'هدف');
+  assert.equal(unknown.colour, 'أحمر');
+  assert.equal(unknown.urgent, 'نعم');
+  for (const key of ['actionId', 'nested', 'empty', 'مهلة الباقي', 'المبلغ', 'بالتفصيل']) assert.equal(key in unknown, false, key);
+});
+
+test('a save refused for its new email asks the owner for it, and nothing else does', async () => {
+  const sent = [];
+  const { context } = run([constant('EMAIL_APPROVAL_KINDS'), fn('askForEmailApproval')], {
+    extra: { requestOwnerApproval: async (...args) => sent.push(args) },
+  });
+  await context.askForEmailApproval({ code: 'OWNER_APPROVAL_REQUIRED', kind: 'storeEmail' }, 's1', 'new@example.test');
+  await context.askForEmailApproval({ code: 'OWNER_APPROVAL_REQUIRED', kind: 'driverDueAdjust' }, 'd1', 'x');
+  await context.askForEmailApproval({ message: 'مستخدم' }, 'd1', 'x');
+  assert.equal(sent.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].slice(0, 2))), ['storeEmail', { targetId: 's1', to: 'new@example.test' }]);
+});
+
+test('a home card opens its own people: the customers by state, the open and the closed stores', async () => {
+  const page = read('src/views/admin/index.ejs');
+  assert.match(page, /data-store-state="open">[\s\S]{0,120}id="openStores"/);
+  assert.match(page, /data-store-state="closed">[\s\S]{0,120}id="closedStores"/);
+  assert.match(page, /<option value="cancelled">أُلغيت<\/option>/);
+
+  const content = { innerHTML: '' };
+  const { context, calls } = run([
+    'var usersModalFilter = "all";', fn('openListModal'), fn('loadUsersModalPage'),
+  ], {
+    server: () => ({ data: { users: [{ _id: 'u1', publicId: '70001', fullName: 'سارة <b>', status: 'frozen' }], pages: 1, total: 1 } }),
+    elements: {
+      listModal: { classList: { add() {} } }, listModalTitle: {}, listModalSub: {}, listModalContent: content,
+    },
+    extra: {
+      listPageToLoad: (_list, n) => n || 1, listPagePastEnd: () => false, listPagerHtml: (list) => `[pager:${list}]`,
+      quickAccountLink: (kind, id, name) => `[${kind}:${id}]${context.escapeHtml(name)}`, verifiedBadge: () => '', adminAccountStatusBadge: (s) => s,
+    },
+  });
+  await context.openListModal('users', 'inactive', 'الزبائن غير النشطين');
+  assert.equal(calls[0].url, '/admin/users?state=inactive&page=1');
+  assert.match(content.innerHTML, /\[user:70001\]سارة &lt;b>/);
+  assert.match(content.innerHTML, /\[pager:usersModal\]/);
+});
+
+test('hiding a store\'s item needs a reason, and the list is read again', async () => {
+  const opened = [];
+  const items = (answer, server) => run([fn('setStoreItemHidden'), fn('hideStoreItem'), fn('showStoreItem')], {
+    server, extra: { adminPrompt: async () => answer, openStoreItems: (id) => opened.push(id) },
+  });
+  const short = items('لا', () => ({}));
+  await short.context.hideStoreItem('s1', 'i1');
+  assert.deepEqual(short.calls, []);
+  assert.match(short.alerts[0], /اكتب السبب/);
+
+  const hidden = items('  صنف ممنوع ', () => ({ data: { success: true } }));
+  await hidden.context.hideStoreItem('s1', 'i1');
+  assert.deepEqual([hidden.calls[0].method, hidden.calls[0].url, JSON.parse(hidden.calls[0].body)],
+    ['PUT', '/admin/stores/s1/catalog/items/i1/hidden', { hidden: true, reason: 'صنف ممنوع' }]);
+  await hidden.context.showStoreItem('s1', 'i1');
+  assert.deepEqual(JSON.parse(hidden.calls[1].body), { hidden: false });
+  assert.deepEqual(opened, ['s1', 's1']);
+
+  const failed = items('صنف ممنوع', () => ({ status: 409, data: { message: 'ما زبطت' } }));
+  await failed.context.hideStoreItem('s1', 'i1');
+  assert.deepEqual(failed.alerts, ['ما زبطت']);
+  assert.equal(opened.length, 2);
+});
+
+test('popups follow what was done in them: a deleted store closes, a cancelled order is read again', async () => {
+  const popup = (shown) => {
+    const state = { shown, clicked: 0 };
+    return {
+      state,
+      classList: { contains: () => state.shown, remove: () => { state.shown = false; } },
+      querySelector: () => ({ click: () => { state.clicked += 1; state.shown = false; } }),
+    };
+  };
+  const file = popup(true);
+  const order = popup(true);
+  const waiting = popup(true);
+  const again = [];
+  const { context } = run([fn('closeStorePopups'), fn('cancelStoreOrderByAdmin')], {
+    server: () => ({ data: { success: true, message: 'أُلغي' } }),
+    elements: { 'quickAccount-store': file, quickStoreOrder: order, storeOrdersPopup: waiting },
+    extra: {
+      adminPrompt: async () => 'المتجر سكّر', loadStoreOrders: () => again.push('page'), activePageKey: () => 'orders',
+      loadOrders: () => again.push('orders'), window: { openStoreOrderPopup: (id) => again.push(id) },
+    },
+  });
+  context.closeStorePopups();
+  assert.equal(file.state.clicked, 1);
+  await context.cancelStoreOrderByAdmin('o1');
+  assert.deepEqual(again, ['page', 'o1', 'orders']);
+  assert.equal(waiting.state.shown, false);
+});

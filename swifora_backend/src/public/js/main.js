@@ -21,7 +21,7 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
 
     const text = document.createElement('p');
     text.className = 'admin-dialog-message';
-    text.textContent = String(message ?? '');
+    text.textContent = shekelSigns(message);
     text.id = `admin-dialog-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     box.setAttribute('aria-describedby', text.id);
     box.append(text);
@@ -600,6 +600,11 @@ function shekels(value) {
   return `${(Number(value) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₪`;
 }
 
+/** The same in a sentence the server wrote («دفع 5 شيكل»). */
+function shekelSigns(text) {
+  return String(text ?? '').replace(/(-?\d[\d,]*(?:\.\d+)?) شيكل/g, (_all, amount) => shekels(amount.replace(/,/g, '')));
+}
+
 /** A new password or two-factor sign-in has to be set up first. */
 function adminAccountRestricted() {
   return adminAccount.mustChangePassword || adminAccount.mustSetupTwoFactor;
@@ -799,6 +804,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   drivers: 'drivers.view',
   users: 'users.view',
   driversModal: 'drivers.view',
+  usersModal: 'users.view',
   invoices: 'invoices.view',
   feedback: 'feedback.view',
   'deletion-requests': 'deletionRequests.view',
@@ -845,6 +851,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   showAllStoreOrders: 'stores.view',
   viewStoreOrderChat: 'stores.view',
   openStoreBilling: 'storeBilling.view',
+  openStoreItems: 'stores.view',
+  hideStoreItem: 'stores.catalog',
+  showStoreItem: 'stores.catalog',
   saveStoreBillingPlan: 'storeBilling.plan',
   recordStoreBillingPayment: 'storeBilling.pay',
   addStoreBillingAdjustment: 'storeBilling.view',
@@ -2550,6 +2559,8 @@ document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target.closest('[data-goto-page]') : null;
   if (!target) return;
   if (target.dataset.orderStatus) showOrdersWithStatus(target.dataset.orderStatus);
+  // «مفتوحة الآن» and «مغلقة»: those stores only.
+  if (target.dataset.gotoPage === 'stores') showStoresWithState(target.dataset.storeState || '');
   navigateTo(target.dataset.gotoPage);
   // A link to one setting opens its row (الإعدادات ← وضع الصيانة).
   const row = target.dataset.openRow ? document.getElementById(target.dataset.openRow) : null;
@@ -2685,6 +2696,9 @@ const adminActionHandlers = Object.freeze({
   showAllStoreOrders,
   viewStoreOrderChat,
   openStoreBilling,
+  openStoreItems,
+  hideStoreItem,
+  showStoreItem,
   saveStoreBillingPlan,
   recordStoreBillingPayment,
   addStoreBillingAdjustment,
@@ -3450,6 +3464,7 @@ async function saveInlineDriverEdits(event) {
     if (!data.success) {
       msg.textContent = data.message || 'تعذر حفظ التعديلات.';
       msg.className = 'msg error';
+      await askForEmailApproval(data, id, payload.email);
       return;
     }
 
@@ -4107,7 +4122,7 @@ function renderDriverResultFromDB(data) {
   const payButton = paymentStatus === 'paid'
     ? '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> تم دفع المستحقات</button>'
     : hasDue
-      ? accountActionButton('markPaid', [id, driver.fullName || driver.name || '', commission], 'تم دفع المستحقات', 'check', 'pay-now')
+      ? accountActionButton('markPaid', [id, driver.fullName || driver.name || '', commission], 'سجّل إنه دفع المستحقات', 'check', 'pay-now')
       : '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> لا توجد مستحقات</button>';
 
   const moneySection = moneyHidden ? '' : accountSection({
@@ -4117,9 +4132,9 @@ function renderDriverResultFromDB(data) {
     fields: accountFields([
       ['حالة الدفع', paymentLabel],
       lastPayment && ['آخر دفعة مسجلة', lastPayment],
-      ['إجمالي الأرباح (صافي)', escapeHtml(netProfit)],
-      ['أرباح آخر 30 يوم (صافي)', escapeHtml(last30Profit)],
-      ['عمولة المنصة المستحقة', `<strong class="acct-money">${escapeHtml(commission)}</strong>`],
+      ['إجمالي الأرباح (صافي)', shekels(netProfit)],
+      ['أرباح آخر 30 يوم (صافي)', shekels(last30Profit)],
+      ['عمولة المنصة المستحقة', `<strong class="acct-money">${shekels(commission)}</strong>`],
       ['خطة العمولة', escapeHtml(commissionPlanLabel(driver.commissionBilling))],
       ['استحقاق العمولة', billingStatusHtml(driver.commissionBilling)],
       driver.lastCommissionAction && ['آخر عملية على العمولة', `${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}`],
@@ -5638,7 +5653,7 @@ async function loadCommissions() {
       // "Paid" opens the payment-code window: the driver confirms the amount
       // in the app with the code (owner, 2026-12-12).
       const payAction = hasDue
-        ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-presentation="p020">تحديد كمدفوع</button>`
+        ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-presentation="p020">رمز تأكيد الدفع</button>`
         : '';
       const resetAction = `<button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير العداد</button>`;
       const undoAction = commissionUndoButton(driver.lastAction, driver._id);
@@ -5800,7 +5815,21 @@ const OWNER_APPROVAL_KINDS = Object.freeze({
   storeFreeMonth: 'تعديل الشهر المجاني لمتجر',
   driversFreeMonthAll: 'تمديد الشهر المجاني لكل السائقين',
   storesFreeMonthAll: 'تمديد الشهر المجاني لكل المتاجر',
+  customerEmail: 'تغيير إيميل حساب زبون',
+  driverEmail: 'تغيير إيميل حساب سائق',
+  storeEmail: 'تغيير إيميل حساب متجر',
 });
+const EMAIL_APPROVAL_KINDS = Object.freeze(['customerEmail', 'driverEmail', 'storeEmail']);
+
+/**
+ * A save the server refused because it changes the account's email (whoever
+ * has it opens the account): the staff member asks the owner for it. After
+ * his yes the same «حفظ» goes through.
+ */
+async function askForEmailApproval(data, targetId, to) {
+  if (data?.code !== 'OWNER_APPROVAL_REQUIRED' || !EMAIL_APPROVAL_KINDS.includes(data.kind)) return;
+  await requestOwnerApproval(data.kind, { targetId, to }, `الإيميل الجديد: ${to}`);
+}
 
 /** This staff member's latest request for this driver or store (or action). */
 async function myApprovalFor(kind, match) {
@@ -5889,7 +5918,9 @@ function setPayButtonsBusy(driverId, busy) {
 async function markPaid(driverId, driverName = '', amount = '') {
   if (payingDrivers.has(driverId)) return;
   const who = driverName ? ` (${driverName})` : '';
-  const due = amount !== '' && Number.isFinite(Number(amount)) ? ` دفع ${shekels(Number(amount))}` : ' دفع مستحقاته';
+  // What is recorded is the server's to say (whole shekels, the rest stays
+  // on him): the question names what he owes.
+  const due = amount !== '' && Number.isFinite(Number(amount)) ? ` دفع مستحقاته (عليه ${shekels(amount)})` : ' دفع مستحقاته';
   if (await askOwnerFirst('commissionPay', { targetId: driverId }, `تسجيل أن السائق${who}${due} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`)) return;
   if (!await adminConfirm(`تأكيد أن السائق${who}${due}؟ ستصدر فاتورة بالمبلغ.`)) return;
   if (payingDrivers.has(driverId)) return;
@@ -5953,6 +5984,10 @@ async function resetDriverCommission(driverId) {
     const data = await res.json();
     if (!data.success) {
       adminAlert(data.message || 'تعذر تصفير عداد العمولة');
+      return;
+    }
+    if (data.changed === false) {
+      adminAlert('ما تغيّر إشي: ما على هالسائق مستحقات ليتصفّر عدّاده.');
       return;
     }
 
@@ -7935,6 +7970,7 @@ async function saveUserEdits(event) {
     if (!data.success) {
       msg.textContent = data.message || 'تعذر حفظ التعديلات.';
       msg.className = 'msg error';
+      await askForEmailApproval(data, id, payload.email);
       return;
     }
     msg.textContent = data.message || 'تم تحديث بيانات المستخدم بنجاح.';
@@ -8659,6 +8695,7 @@ const LIST_PAGER_LOADERS = Object.freeze({
   drivers: (page) => loadDriversList(page),
   users: (page) => loadUsersList(page),
   driversModal: (page) => loadDriversModalPage(page),
+  usersModal: (page) => loadUsersModalPage(page),
   invoices: (page) => loadDriverInvoicesPage(page),
   feedback: (page) => loadFeedback(page),
   'deletion-requests': (page) => loadDeletionRequests(page),
@@ -9156,7 +9193,7 @@ async function openDriverReports(driverId) {
           ? 'تم إنجاز الطلب'
           : entry.reason === 'offer_expired'
             ? 'انتهاء مدة عرض السعر'
-            : 'تم رفض الطلب من جهتك';
+            : 'السائق رفض الطلب';
         html += `<div class="order-offer-row">
           <div class="line"><strong>${escapeHtml(adminOrderTypeLabel(entry.type))}</strong><span>${escapeHtml(reason)}</span></div>
           <div class="line"><span class="muted">الزبون: ${quickAccountLink('user', customer.publicId || customer._id, customer.fullName || 'غير محدد')}${customer.publicId ? ` (ID ${escapeHtml(customer.publicId)})` : ''}</span><span class="muted">${escapeHtml(entry.phone || '')}</span></div>
@@ -9724,7 +9761,7 @@ async function openListModal(type, filter, title) {
           <td><strong>${quickAccountLink('driver', driver._id || driver.driverId, driver.name || 'غير محدد')}</strong><br><small>${escapeHtml(driver.driverId || '')}</small></td>
           <td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td>
           <td>${shekels(driver.commission)}</td>
-          <td><button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تم دفع المستحقات</button></td>
+          <td><button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">رمز تأكيد الدفع</button></td>
         </tr>`,
         )
         .join('');
@@ -9747,12 +9784,15 @@ async function openListModal(type, filter, title) {
     return;
   }
 
-  if (type !== 'drivers') {
-    subEl.textContent = 'تفاصيل الأعضاء';
-    content.innerHTML = '<p>تُدار قوائم المستخدمين من صفحة المستخدمين.</p>';
+  if (type === 'users') {
+    usersModalFilter = ['active', 'inactive'].includes(filter) ? filter : 'all';
+    subEl.textContent = { active: 'الزبائن اللي حساباتهم شغّالة', inactive: 'الزبائن اللي حساباتهم مش شغّالة' }[usersModalFilter] || 'كل الزبائن';
+    content.innerHTML = '<p>جاري التحميل...</p>';
     modal.classList.add('show');
+    await loadUsersModalPage(1);
     return;
   }
+  if (type !== 'drivers') return;
 
   const isInactive = filter === 'inactive';
   const isActive = filter === 'active';
@@ -9835,6 +9875,37 @@ async function loadDriversModalPage(page) {
       </table>${listPagerHtml('driversModal', data)}`;
   } catch (err) {
     content.innerHTML = '<p>حدث خطأ في تحميل القائمة.</p>';
+  }
+}
+
+// The customers behind a home page counter (all / active / inactive), as the
+// counters count them.
+let usersModalFilter = 'all';
+
+async function loadUsersModalPage(page) {
+  const content = document.getElementById('listModalContent');
+  if (!content) return;
+  try {
+    const res = await adminFetch(`/admin/users?state=${usersModalFilter}&page=${listPageToLoad('usersModal', page)}`);
+    const data = await res.json();
+    if (!res.ok || !Array.isArray(data.users)) throw new Error(`Users failed with HTTP ${res.status}`);
+    if (listPagePastEnd(data, data.users)) {
+      await loadUsersModalPage(data.pages);
+      return;
+    }
+    if (data.users.length === 0) {
+      content.innerHTML = '<p>ما في زبائن بهالقائمة.</p>';
+      return;
+    }
+    const rows = data.users.map((user) => `<tr>
+        <td><strong>${quickAccountLink('user', user.publicId || user._id, user.fullName || 'غير محدد')}</strong>${verifiedBadge(user)}${user.publicId ? `<br><small>ID ${escapeHtml(user.publicId)}</small>` : ''}</td>
+        <td dir="ltr">${escapeHtml(user.phone || '')}</td>
+        <td>${escapeHtml(user.city || user.area || 'غير محدد')}</td>
+        <td>${adminAccountStatusBadge(user.status)}</td>
+      </tr>`).join('');
+    content.innerHTML = `<table class="orders-table"><thead><tr><th>الزبون</th><th>الجوال</th><th>المنطقة</th><th>حالة الحساب</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('usersModal', data)}`;
+  } catch (err) {
+    content.innerHTML = '<p>ما قدرنا نحمّل قائمة الزبائن. جرّب كمان شوي.</p>';
   }
 }
 
@@ -11072,15 +11143,52 @@ async function refreshStoreRequestsBadge(count) {
 }
 
 // ---- Approved stores ----
+/** Reads a list again a moment after the typing in its search box stops. */
+function searchWhenTyped(inputId, load) {
+  let timer = null;
+  document.getElementById(inputId)?.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => load(1), 300);
+  });
+}
+
+function showStoresWithState(state) {
+  const filter = document.getElementById('storeOpenFilter');
+  if (filter) filter.value = state;
+  const search = document.getElementById('storeSearchInput');
+  if (search) search.value = '';
+  freeMonthFilter.stores = false;
+}
+
+/** Open for orders while no phone of its account gets notifications. */
+function storeUnreachedMark(store) {
+  return store.openWithoutPhone
+    ? '<br><span class="unpaid-badge" title="ما في جوال مسجّل للإشعارات على حساب المتجر: الطلب بييجي وهو ما بيعرف. اتصل فيه.">فاتح وما بتوصله إشعارات</span>'
+    : '';
+}
+
+let storesListAsked = 0;
+
 async function loadStoresList(page) {
   const container = document.getElementById('storesList');
   if (!container) return;
+  storesListAsked += 1;
+  const asked = storesListAsked;
+  const search = (document.getElementById('storeSearchInput')?.value || '').trim();
+  const open = document.getElementById('storeOpenFilter')?.value || '';
   try {
-    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}${freeMonthFilter.stores ? '&free=on' : ''}`);
+    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}${freeMonthFilter.stores ? '&free=on' : ''}${open ? `&open=${encodeURIComponent(open)}` : ''}${search ? `&q=${encodeURIComponent(search)}` : ''}`);
     const data = await res.json();
+    // An answer to what was typed before.
+    if (asked !== storesListAsked) return;
+    if (!res.ok) throw new Error(`Stores failed with HTTP ${res.status}`);
     const stores = Array.isArray(data.stores) ? data.stores : [];
     if (listPagePastEnd(data, stores)) {
       loadStoresList(data.pages);
+      return;
+    }
+    if (stores.length === 0 && (search || open)) {
+      container.innerHTML = '<p class="chat-empty">ما لقينا متاجر بهالبحث.</p>';
       return;
     }
     if (stores.length === 0) {
@@ -11096,7 +11204,7 @@ async function loadStoresList(page) {
         <td dir="ltr">${escapeHtml(store.phone)}</td>
         <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
         <td>${storeMapLink(store.location)}</td>
-        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}</td>
+        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}${storeUnreachedMark(store)}</td>
         <td>${storeOrderCountsHtml(store.orders)}</td>
         ${freeMonthCell('store', store.id, store.freeMonth)}
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
@@ -11112,6 +11220,9 @@ async function loadStoresList(page) {
     container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل المتاجر</p>';
   }
 }
+
+searchWhenTyped('storeSearchInput', (page) => loadStoresList(page));
+document.getElementById('storeOpenFilter')?.addEventListener('change', () => loadStoresList(1));
 
 // ---- One store's file (like a driver's or a customer's card) ----
 // Opened from the stores list: its details, owner and orders, and what
@@ -11172,7 +11283,7 @@ function renderStoreFile(store) {
       name: store.name,
       badge: verifiedBadge(store),
       sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, emailStateChip(store.emailState)],
+      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
       phone: store.phone,
       email: store.email,
     }),
@@ -11251,6 +11362,7 @@ function renderStoreFile(store) {
         ]),
         actions: [
           accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit acct-phone-only'),
+          accountActionButton('openStoreItems', [id, store.name], 'أصناف المتجر', 'list'),
         ],
       }),
       accountSection({
@@ -11290,6 +11402,7 @@ function renderStoreFile(store) {
         fields: accountFields([
           ['حالة الحساب', getStatusBadge(store.status)],
           ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+          store.openWithoutPhone && ['الإشعارات', 'ما في جوال مسجّل على حسابه: الطلب بييجي وهو ما بيعرف. اتصل فيه يفتح التطبيق ويسمح بالإشعارات.'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
           ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
           ['التوثيق', store.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
@@ -11430,7 +11543,13 @@ async function cancelStoreOrderByAdmin(id) {
     });
     const data = await res.json().catch(() => ({}));
     adminAlert(data.message || (res.ok ? 'تم' : 'تعذر إلغاء الطلب.'));
-    if (res.ok) loadStoreOrders();
+    if (!res.ok) return;
+    loadStoreOrders();
+    // Shown in a popup: its order is read again, and the list of the orders
+    // still at the stores no longer holds it.
+    if (document.getElementById('quickStoreOrder')?.classList.contains('show')) window.openStoreOrderPopup?.(id);
+    document.getElementById('storeOrdersPopup')?.classList.remove('show');
+    if (activePageKey() === 'orders') loadOrders();
   } catch (_) {
     adminAlert('حدث خطأ');
   }
@@ -11461,8 +11580,99 @@ async function deleteStore(id, name) {
   container.classList.remove('show');
   container.innerHTML = '';
   storeFileId = '';
+  closeStorePopups();
   loadStoresList();
   loadDashboardStats();
+}
+
+/** The store is gone: its file and its account, open in a popup, close. */
+function closeStorePopups() {
+  for (const id of ['quickAccount-store', 'quickAccount-billing', 'storeItemsPopup']) {
+    const popup = document.getElementById(id);
+    if (popup?.classList.contains('show')) popup.querySelector('[data-quick-close-btn]')?.click();
+  }
+}
+
+// ---- A store's items, to hide one that breaks the rules or show it again
+// (services/storeCatalog.js setAdminHidden; the store is told why) ----
+const STORE_ITEM_STATES = Object.freeze({ sold_out: 'نفد', hidden: 'مخفي من المتجر' });
+
+function storeItemRowHtml(storeId, item) {
+  const state = item.adminHidden
+    ? `<span class="unpaid-badge">أخفيناه عن الزبائن</span>${item.adminHiddenReason ? `<small>السبب: ${escapeHtml(item.adminHiddenReason)}</small>` : ''}`
+    : `<small>${escapeHtml(STORE_ITEM_STATES[item.status] || 'ظاهر للزبائن')}</small>`;
+  return `<div class="money-due-row">
+      <span class="money-due-avatar store" aria-hidden="true"><i class="fas fa-tag"></i></span>
+      <span class="money-due-who"><strong>${escapeHtml(item.name)}</strong>${state}</span>
+      <span class="money-due-amount">${shekels(item.price)}</span>
+      ${item.adminHidden
+    ? accountActionButton('showStoreItem', [storeId, item.id], 'رجّعه للزبائن', 'eye')
+    : accountActionButton('hideStoreItem', [storeId, item.id], 'إخفاء', 'eye-slash')}
+    </div>`;
+}
+
+async function openStoreItems(storeId, name = '') {
+  let overlay = document.getElementById('storeItemsPopup');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'storeItemsPopup';
+    overlay.className = 'modal-overlay quick-popup';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'أصناف المتجر');
+    overlay.innerHTML = '<div class="modal-box quick-list-box"><h2 class="quick-list-title"></h2><div class="quick-list-body money-due-list"></div><button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button></div>';
+    overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => overlay.classList.remove('show'));
+    document.body.append(overlay);
+  }
+  if (name) overlay.querySelector('.quick-list-title').textContent = `أصناف ${name}`;
+  overlay.dataset.storeId = storeId;
+  const body = overlay.querySelector('.quick-list-body');
+  if (overlay.classList.contains('show')) window.popupToTop?.(overlay);
+  else {
+    body.innerHTML = '<p class="quick-loading">جاري التحميل…</p>';
+    overlay.classList.add('show');
+  }
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(storeId)}/catalog`);
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(`Catalogue failed with HTTP ${res.status}`);
+    if (overlay.dataset.storeId !== storeId) return;
+    const sections = (data.categories || []).filter((category) => category.items.length > 0);
+    body.innerHTML = sections.length
+      ? sections.map((category) => `<h3>${escapeHtml(category.name)}</h3>${category.items.map((item) => storeItemRowHtml(storeId, item)).join('')}`).join('')
+      : '<p class="follow-up-empty">ما في أصناف عند هالمتجر.</p>';
+  } catch (_) {
+    if (overlay.dataset.storeId === storeId) body.innerHTML = '<p class="dash-problem" role="alert">ما قدرنا نحمّل أصناف المتجر. جرّب كمان شوي.</p>';
+  }
+}
+
+async function setStoreItemHidden(storeId, itemId, body) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(storeId)}/catalog/items/${encodeURIComponent(itemId)}/hidden`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) { adminAlert(data.message || 'ما قدرنا نغيّر الصنف. جرّب كمان مرة.'); return; }
+    adminAlert(body.hidden ? 'أخفينا الصنف عن الزبائن، ووصل للمتجر السبب.' : 'رجع الصنف ظاهر للزبائن، ووصل للمتجر خبر.');
+    openStoreItems(storeId);
+  } catch (_) {
+    adminAlert('ما قدرنا نغيّر الصنف. جرّب كمان مرة.');
+  }
+}
+
+async function hideStoreItem(storeId, itemId) {
+  const answer = await adminPrompt('ليش بدك تخفي هالصنف؟ (السبب بيوصل للمتجر)');
+  if (answer === null || answer === undefined) return;
+  const reason = String(answer).replace(/\s+/g, ' ').trim();
+  if (reason.length < 3) { adminAlert('ما أخفيناه: اكتب السبب (3 أحرف على الأقل).'); return; }
+  await setStoreItemHidden(storeId, itemId, { hidden: true, reason });
+}
+
+async function showStoreItem(storeId, itemId) {
+  if (!await adminConfirm('نرجّع هالصنف ظاهر للزبائن؟')) return;
+  await setStoreItemHidden(storeId, itemId, { hidden: false });
 }
 
 // ---- Editing a store: everything about it (the owner, 2026-12-17: full
@@ -11679,6 +11889,7 @@ document.getElementById('storeEditForm')?.addEventListener('submit', async (even
     if (!res.ok || !data.success) {
       msg.textContent = data.message || 'تعذر حفظ التعديلات.';
       msg.className = 'msg error';
+      await askForEmailApproval(data, id, document.getElementById('storeEditEmail').value);
       return;
     }
     closeStoreEdit();
@@ -11791,16 +12002,23 @@ function storeOrderPrice(value) {
   return value === null || value === undefined ? '—' : `${shekels(value)}`;
 }
 
+let storeOrdersAsked = 0;
+
 async function loadStoreOrders(page) {
   const container = document.getElementById('storeOrdersList');
   if (!container) return;
+  storeOrdersAsked += 1;
+  const asked = storeOrdersAsked;
+  const search = (document.getElementById('storeOrderSearchInput')?.value || '').trim();
   const status = document.getElementById('storeOrderStatusFilter')?.value || 'all';
   // توصيل، أو «استلام من المحل»، أو الاثنين.
   const fulfillment = document.getElementById('storeOrderFulfillmentFilter')?.value || 'all';
   try {
     const storeFilter = storeOrdersStore ? `&storeId=${encodeURIComponent(storeOrdersStore.id)}` : '';
-    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}&fulfillment=${encodeURIComponent(fulfillment)}${storeFilter}&page=${listPageToLoad('store-orders', page)}`);
+    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}&fulfillment=${encodeURIComponent(fulfillment)}${storeFilter}${search ? `&q=${encodeURIComponent(search)}` : ''}&page=${listPageToLoad('store-orders', page)}`);
     const data = await res.json();
+    if (asked !== storeOrdersAsked) return;
+    if (!res.ok) throw new Error(`Store orders failed with HTTP ${res.status}`);
     const orders = Array.isArray(data.orders) ? data.orders : [];
     if (listPagePastEnd(data, orders)) {
       loadStoreOrders(data.pages);
@@ -11823,7 +12041,9 @@ async function loadStoreOrders(page) {
         : escapeHtml(summary);
     }
     if (orders.length === 0) {
-      container.innerHTML = '<p data-presentation="p006">لا توجد طلبات من المتاجر بهذه الحالة.</p>';
+      container.innerHTML = search
+        ? '<p class="chat-empty">ما لقينا طلبات بهالبحث.</p>'
+        : '<p data-presentation="p006">لا توجد طلبات من المتاجر بهذه الحالة.</p>';
       return;
     }
     const rows = orders.map((order) => {
@@ -11891,6 +12111,7 @@ async function loadStoreOrders(page) {
 
 document.getElementById('storeOrderStatusFilter')?.addEventListener('change', () => loadStoreOrders(1));
 document.getElementById('storeOrderFulfillmentFilter')?.addEventListener('change', () => loadStoreOrders(1));
+searchWhenTyped('storeOrderSearchInput', (page) => loadStoreOrders(page));
 
 // ---- What stores pay the platform (services/storeBilling.js) ----
 const STORE_BILLING_STAGE_LABELS = Object.freeze({
@@ -11943,6 +12164,19 @@ function storeBillingDeadline(billing) {
   return '';
 }
 
+/** The search box above the accounts: the store's name or ID. */
+function applyStoreBillingSearch() {
+  const query = document.getElementById('storeBillingSearchInput')?.value || '';
+  let shown = 0;
+  document.querySelectorAll('#storeBillingList tr[data-billing-name]').forEach((row) => {
+    row.hidden = !accountMatches({ name: row.dataset.billingName, publicId: row.dataset.billingId }, query);
+    if (!row.hidden) shown += 1;
+  });
+  const none = document.querySelector('#storeBillingList [data-billing-none]');
+  if (none) none.hidden = shown > 0;
+}
+document.getElementById('storeBillingSearchInput')?.addEventListener('input', applyStoreBillingSearch);
+
 async function loadStoreBilling() {
   const container = document.getElementById('storeBillingList');
   if (!container) return;
@@ -11966,7 +12200,7 @@ async function loadStoreBilling() {
     }
     const rows = stores.map((row) => {
       const deadline = storeBillingDeadline(row);
-      return `<tr>
+      return `<tr data-billing-name="${escapeHtml(row.name)}" data-billing-id="${escapeHtml(row.publicId)}">
         <td><strong>${quickAccountLink('store', row.id, row.name)}</strong>${row.publicId ? `<br><small dir="ltr">ID ${escapeHtml(row.publicId)}</small>` : ''}</td>
         <td>${storePlanText(row)}</td>
         <td>${storeBillingStageBadge(row)}${deadline ? `<br><small>${deadline}</small>` : ''}</td>
@@ -11977,7 +12211,9 @@ async function loadStoreBilling() {
     container.innerHTML = `<table class="commissions-table">
         <thead><tr><th>المتجر</th><th>الاشتراك</th><th>التحصيل</th><th>عليه الآن</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
-      </table>`;
+      </table>
+      <p class="chat-empty" data-billing-none hidden>ما لقينا متاجر بهالبحث.</p>`;
+    applyStoreBillingSearch();
     if (storeBillingOpenId) loadStoreBillingDetail(storeBillingOpenId);
   } catch (_) {
     container.innerHTML = '<p class="store-billing-empty">حدث خطأ أثناء تحميل حسابات المتاجر</p>';
@@ -12003,21 +12239,37 @@ function moneyAmount(value) {
   return shekels(value);
 }
 
+let moneyDueFailed = [];
+
 async function loadMoneyDue() {
   const list = document.getElementById('moneyDueList');
   if (!list) return;
+  // A part the server did not give is said, never read as «ما في حدا».
+  const failed = [];
+  const part = async (permission, url, who) => {
+    if (!adminCan(permission)) return null;
+    try {
+      const res = await adminFetch(url);
+      const data = await res.json();
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return data;
+    } catch (_) {
+      failed.push(who);
+      return null;
+    }
+  };
   const [drivers, stores] = await Promise.all([
-    adminCan('commissions.view')
-      ? adminFetch('/admin/commissions').then((res) => res.json()).catch(() => null)
-      : null,
-    adminCan('storeBilling.view')
-      ? adminFetch('/admin/stores/billing').then((res) => res.json()).catch(() => null)
-      : null,
+    part('commissions.view', '/admin/commissions', 'السائقين'),
+    part('storeBilling.view', '/admin/stores/billing', 'المتاجر'),
   ]);
+  moneyDueFailed = failed;
   const rows = [];
   for (const driver of drivers?.driverRows || []) {
     if (!(Number(driver.commission) > 0)) continue;
-    rows.push({ kind: 'driver', id: String(driver._id), userId: String(driver._id), name: driver.name || '', publicId: driver.driverId || '', phone: driver.phone || '', owed: Number(driver.commission) || 0, stage: '', note: 'سائق' });
+    // Where his collection stands (an older server does not send it).
+    const stage = ['grace', 'frozen'].includes(driver.billingStage) ? driver.billingStage : '';
+    const deadline = stage ? storeBillingDeadline({ stage, graceEndsAt: driver.graceEndsAt }) : '';
+    rows.push({ kind: 'driver', id: String(driver._id), userId: String(driver._id), name: driver.name || '', publicId: driver.driverId || '', phone: driver.phone || '', owed: Number(driver.commission) || 0, stage, note: ['سائق', deadline].filter(Boolean).join(' · ') });
   }
   for (const store of stores?.stores || []) {
     if (!(Number(store.owed) > 0) && !['grace', 'frozen'].includes(store.stage)) continue;
@@ -12048,11 +12300,14 @@ function renderMoneyDueTotals(chip) {
     return `<button type="button" class="home-counter ${tone}${people > 0 ? ' has-items' : ''}${selected ? ' is-selected' : ''}" data-money-chip="${key}" aria-pressed="${selected}" title="${selected ? 'اكبس كمان مرة لترجع للكل' : 'اعرضهم بس'}"><span class="home-counter-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span class="home-counter-number">${number}</span><span class="home-counter-title">${escapeHtml(title)}${many}</span></button>`;
   };
   const hasStores = moneyDueSums.store !== null;
+  // The two states: the stores have them, and the drivers once the server
+  // sends theirs.
+  const hasStates = hasStores || moneyDueRows.some((row) => row.stage);
   totals.innerHTML = [
     moneyDueSums.driver !== null ? tile('driver', 'tone-primary', 'fa-car-side', moneyAmount(moneyDueSums.driver), 'على السائقين', count('driver')) : '',
     hasStores ? tile('store', 'tone-gold', 'fa-store', moneyAmount(moneyDueSums.store), 'على المتاجر', count('store')) : '',
-    hasStores ? tile('grace', 'tone-warning', 'fa-hourglass-half', escapeHtml(String(count('grace'))), 'مهلتهم بتخلص قريب', count('grace')) : '',
-    hasStores ? tile('frozen', 'tone-danger', 'fa-snowflake', escapeHtml(String(count('frozen'))), 'مجمّدين لعدم الدفع', count('frozen')) : '',
+    hasStates ? tile('grace', 'tone-warning', 'fa-hourglass-half', escapeHtml(String(count('grace'))), 'مهلتهم بتخلص قريب', count('grace')) : '',
+    hasStates ? tile('frozen', 'tone-danger', 'fa-snowflake', escapeHtml(String(count('frozen'))), 'مجمّدين لعدم الدفع', count('frozen')) : '',
   ].join('');
   const note = document.getElementById('moneyDueFilterNote');
   if (note) {
@@ -12069,11 +12324,14 @@ function renderMoneyDue() {
   const chip = MONEY_DUE_CHIPS.find(([key]) => key === moneyDueChip) || MONEY_DUE_CHIPS[0];
   renderMoneyDueTotals(chip);
   const shown = moneyDueRows.filter(chip[2]);
+  const problem = moneyDueFailed.length
+    ? `<p class="dash-problem" role="alert">ما قدرنا نحمّل اللي على ${escapeHtml(moneyDueFailed.join(' و'))}. حدّث الصفحة أو جرّب كمان شوي.</p>`
+    : '';
   if (shown.length === 0) {
-    list.innerHTML = `<p class="follow-up-empty">${moneyDueRows.length ? 'ما في حدا هون.' : 'ما في حدا عليه فلوس للمنصة هلأ.'}</p>`;
+    list.innerHTML = problem || `<p class="follow-up-empty">${moneyDueRows.length ? 'ما في حدا هون.' : 'ما في حدا عليه فلوس للمنصة هلأ.'}</p>`;
     return;
   }
-  list.innerHTML = shown.map((row) => {
+  list.innerHTML = problem + shown.map((row) => {
     const initial = escapeHtml((String(row.name).trim()[0]) || '•');
     const state = row.stage === 'frozen'
       ? '<span class="money-due-state frozen">مجمّد</span>'
@@ -12307,7 +12565,7 @@ function storeBillingPayBody() {
 async function recordStoreBillingPayment(id) {
   const body = storeBillingPayBody();
   const what = body.kind === 'partial' ? `دفعة ${body.amount ? shekels(body.amount) : '؟'}` : 'كل المستحق';
-  if (await askOwnerFirst('storePay', { targetId: id, payKind: body.kind, amount: body.amount }, `تسجيل أن المتجر دفع ${what}، وإصدار فاتورة.`)) return;
+  if (await askOwnerFirst('storePay', { targetId: id, payKind: body.kind, amount: body.amount, graceDays: body.graceDays }, `تسجيل أن المتجر دفع ${what}، وإصدار فاتورة.`)) return;
   if (!await adminConfirm(`تسجيل أن المتجر دفع ${what}؟ تصدر فاتورة بها ويُبلَّغ المتجر.`)) return;
   storeBillingRequest(id, '/payments', body,
     (data) => `سُجّلت الدفعة (${shekels(data.amount)}). الباقي ${shekels(data.remaining)}. الفاتورة ${data.invoice?.code || ''}.`);
@@ -12316,7 +12574,7 @@ async function recordStoreBillingPayment(id) {
 async function makeStoreBillingCode(id) {
   const body = storeBillingPayBody();
   const what = body.kind === 'partial' ? `دفعة ${body.amount ? shekels(body.amount) : '؟'}` : 'كل المستحق';
-  if (await askOwnerFirst('storeCode', { targetId: id, payKind: body.kind, amount: body.amount }, `توليد رمز تأكيد دفع للمتجر بـ${what}.`)) return;
+  if (await askOwnerFirst('storeCode', { targetId: id, payKind: body.kind, amount: body.amount, graceDays: body.graceDays }, `توليد رمز تأكيد دفع للمتجر بـ${what}.`)) return;
   const data = await storeBillingRequest(id, '/code', body);
   if (!data) return;
   // The list reloads the store's account; the code is shown after it.
@@ -13362,25 +13620,54 @@ function permissionRequestFacts(request) {
 }
 
 /** The facts of a request, one row each. */
+// Who the request is about, by the kind of account the server names.
+const STAFF_REQUEST_TARGETS = Object.freeze({ driver: 'السائق', store: 'المتجر', customer: 'الزبون', user: 'الزبون' });
+// The details with a name of their own; any other one the server sends (a
+// newer kind of request) is still shown to the owner before he decides.
+const STAFF_REQUEST_DETAILS = Object.freeze({
+  graceDays: ['مهلة الباقي', (value) => `${value} يوم`],
+  email: ['الإيميل', String],
+  oldEmail: ['الإيميل الحالي', String],
+  currentEmail: ['الإيميل الحالي', String],
+  newEmail: ['الإيميل الجديد', String],
+  phone: ['رقم الجوال', String],
+  name: ['الاسم', String],
+});
+const STAFF_REQUEST_DETAILS_SHOWN = new Set(['mode', 'days', 'from', 'to', 'amount', 'actionType', 'actionAt', 'note']);
+
+function staffRequestMoreFacts(details) {
+  return Object.entries(details)
+    .filter(([key, value]) => !STAFF_REQUEST_DETAILS_SHOWN.has(key) && !/id$/i.test(key)
+      && ['string', 'number', 'boolean'].includes(typeof value) && value !== '')
+    .map(([key, value]) => {
+      const [label, text] = STAFF_REQUEST_DETAILS[key] || [key, (raw) => (typeof raw === 'boolean' ? (raw ? 'نعم' : 'لا') : String(raw))];
+      return [label, text(value)];
+    });
+}
+
 function staffRequestFacts(request) {
   if (request.kind === 'action' || request.kind === 'view') return permissionRequestFacts(request);
   const details = request.details || {};
+  // «من … إلى …» is money, except in a change of words (an email).
+  const words = typeof details.to === 'string';
+  const value = (raw) => (words ? String(raw || '—') : shekels(raw));
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
-    ['يطلب', request.kindLabel],
-    [{ store: 'المتجر', stores: 'لمين', drivers: 'لمين' }[request.target?.kind] || 'السائق', request.target?.label || ''],
+    ['يطلب', request.kindLabel || request.kind],
   ];
+  if (request.target?.label) rows.push([STAFF_REQUEST_TARGETS[request.target.kind] || 'لمين', request.target.label]);
   if (details.mode) {
     rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
   }
-  if (details.from !== undefined) rows.push(['المستحق عليه الآن', `${shekels(details.from)}`]);
-  if (details.to !== undefined) rows.push(['يريد أن يصبح', `${shekels(details.to)}`]);
-  if (details.amount !== undefined) rows.push(['المبلغ', `${shekels(details.amount)}`]);
+  if (details.from !== undefined) rows.push([words ? 'الآن' : 'المستحق عليه الآن', value(details.from)]);
+  if (details.to !== undefined) rows.push(['يريد أن يصبح', value(details.to)]);
+  if (details.amount !== undefined) rows.push(['المبلغ', shekels(details.amount)]);
   if (details.actionType) {
     rows.push(['العملية التي يريد التراجع عنها', `${details.actionType === 'payment' ? 'دفع' : 'تصفير'}${details.actionAt ? ` بتاريخ ${formatDisplayDateTime(details.actionAt)}` : ''}`]);
   }
   if (details.note) rows.push(['ملاحظة التعديل', details.note]);
-  rows.push(['بالتفصيل', request.summary]);
+  staffRequestMoreFacts(details).forEach((fact) => rows.push(fact));
+  if (request.summary) rows.push(['بالتفصيل', shekelSigns(request.summary)]);
   return rows;
 }
 

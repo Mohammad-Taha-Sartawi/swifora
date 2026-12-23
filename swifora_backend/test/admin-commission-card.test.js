@@ -179,7 +179,7 @@ test('commissions table keeps pay and reset actions side by side', () => {
   assert.match(main, /const payAction = hasDue/);
   assert.match(main, /const resetAction = `<button class="action-btn reset-commissions"/);
   // "Paid" opens the payment-code window (owner, 2026-12-12).
-  assert.match(main, /class="action-btn pay-now"[^>]*data-admin-action="openPaymentCodeWindow"[^>]*>تحديد كمدفوع</);
+  assert.match(main, /class="action-btn pay-now"[^>]*data-admin-action="openPaymentCodeWindow"[^>]*>رمز تأكيد الدفع</);
   assert.match(main, /data-admin-action="resetDriverCommission"/);
   assert.match(main, /class="table-actions"/);
 });

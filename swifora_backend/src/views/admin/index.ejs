@@ -286,8 +286,8 @@
         </div>
         <div class="stats-row" data-perm="stores.view">
           <div class="stat-card blue" data-goto-page="stores"><span class="icon"><i class="fas fa-store"></i></span><div class="number" id="totalStores">0</div><div class="label">إجمالي المتاجر</div></div>
-          <div class="stat-card green" data-goto-page="stores"><span class="icon"><i class="fas fa-door-open"></i></span><div class="number" id="openStores">0</div><div class="label">مفتوحة الآن (متاجر)</div></div>
-          <div class="stat-card red" data-goto-page="stores"><span class="icon"><i class="fas fa-door-closed"></i></span><div class="number" id="closedStores">0</div><div class="label">مغلقة (متاجر)</div></div>
+          <div class="stat-card green" data-goto-page="stores" data-store-state="open"><span class="icon"><i class="fas fa-door-open"></i></span><div class="number" id="openStores">0</div><div class="label">مفتوحة الآن (متاجر)</div></div>
+          <div class="stat-card red" data-goto-page="stores" data-store-state="closed"><span class="icon"><i class="fas fa-door-closed"></i></span><div class="number" id="closedStores">0</div><div class="label">مغلقة (متاجر)</div></div>
         </div>
         <!-- Only to show (the owner, 2026-12-18): the accounts on each kind
              of phone (notifications, and the phone id the app sends). -->
@@ -798,6 +798,16 @@
     <div id="page-stores" class="page-section">
       <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة</small></h1></div>
       <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
+      <div class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" id="storeSearchInput" placeholder="ابحث باسم المتجر أو الـ ID أو رقم الهاتف أو صاحبه" aria-label="بحث عن متجر" autocomplete="off">
+          <select id="storeOpenFilter" aria-label="المتاجر المفتوحة أو المغلقة">
+            <option value="">كل المتاجر</option>
+            <option value="open">المفتوحة الآن</option>
+            <option value="closed">المغلقة</option>
+          </select>
+        </div>
+      </div>
       <div id="storeResult" class="result-card"></div>
       <div id="storesList" class="commissions-table-container"><p>جاري تحميل المتاجر...</p></div>
     </div>
@@ -875,6 +885,11 @@
         </div>
         <p id="storePickupMessage" class="settings-message" role="status"></p>
       </section>
+      <div class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" id="storeOrderSearchInput" placeholder="ابحث برقم الطلب أو اسم الزبون أو جواله أو اسم المتجر" aria-label="بحث في طلبات المتاجر" autocomplete="off">
+        </div>
+      </div>
       <div class="feedback-toolbar">
         <select id="storeOrderStatusFilter" aria-label="حالة طلب المتجر">
           <option value="all">كل الحالات</option>
@@ -884,7 +899,7 @@
           <option value="preparing">قيد التحضير</option>
           <option value="ready">جاهزة (أُرسلت للسائقين أو بانتظار الزبون)</option>
           <option value="refused">رفضها المتجر</option>
-          <option value="cancelled">ألغاها الزبون</option>
+          <option value="cancelled">أُلغيت</option>
           <option value="expired">انتهت المهلة</option>
         </select>
         <select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">
@@ -945,6 +960,11 @@
     <div id="page-store-billing" class="page-section">
       <div class="top-header"><h1>حسابات المتاجر <small>اشتراك المتجر أو عمولته، وما عليه للمنصة، والدفعات والفواتير</small></h1></div>
       <p class="payment-code-hint">لكل متجر: بلا رسوم، أو اشتراك ثابت يُحسب عليه أول كل دورة، أو عمولة على كل طلب يجهّزه (نسبة من ثمن البضاعة أو مبلغ ثابت، وتُلغى إن أُلغي التوصيل). عند تشغيل التحصيل: في نهاية الدورة يُبلَّغ المتجر بما عليه وله 3 أيام، ثم يُجمَّد ويُغلق حتى يدفع. الدفع يُسجَّل هنا، أو برمز تأكيد من 8 أرقام يكتبه المتجر في تطبيقه، ومع كل دفعة فاتورة.</p>
+      <div class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" id="storeBillingSearchInput" placeholder="ابحث باسم المتجر أو الـ ID" aria-label="بحث في حسابات المتاجر" autocomplete="off">
+        </div>
+      </div>
       <p id="storeBillingTotals" class="settings-message" role="status"></p>
       <div id="storeBillingList" class="commissions-table-container"><p>جاري تحميل حسابات المتاجر...</p></div>
       <div id="storeBillingDetail" class="result-card"></div>
