@@ -79,8 +79,9 @@ it never holds or moves the money between customer, store and driver.
     - a fixed monthly subscription, or
     - a commission on every order, per store either a percentage of the
       goods price or a fixed amount per order.
-14. Collecting it works exactly as for drivers: per-store cycle, notice,
-    3 days' grace, then frozen (no new orders, customers see it as
+14. Collecting it works exactly as for drivers: the calendar month, a
+    notice in its last 3 days, then, unpaid as the next month starts (the
+    owner, 2026-12-24), frozen (no new orders, customers see it as
     temporarily closed; orders already taken are finished), payment code
     from the dashboard or a payment recorded there, partial payments,
     invoices.
@@ -146,18 +147,22 @@ it never holds or moves the money between customer, store and driver.
 - Store billing, like the drivers' (items 13 and 14; the owner,
   2026-12-07), as built:
   - Per store in the dashboard ("حسابات المتاجر", or "حسابه مع المنصة"
-    in the store's file): no fees, a subscription every cycle (30 days
-    by default), or a commission per order (a percentage of the goods
+    in the store's file): no fees, a subscription every month (the
+    calendar month by default, or a length in days), or a commission per order (a percentage of the goods
     price, or a fixed amount, never more than the goods price).
   - A commission is booked when the customer agrees to the store's price,
     as a driver's is when the customer accepts the driver's offer (the
     owner, 2026-12-08; it was booked at "جاهز للتسليم" before), and taken
     off if that delivery is cancelled or the goods come back.
-  - Collection is switched on per store. At the end of a cycle the
-    subscription is owed; anything owed brings a notice and 3 days'
-    grace (a reminder each day), then the store is frozen: closed, it
-    cannot open itself, customers cannot order. Paying in full reopens
-    it as it was and starts a new cycle.
+  - Collection is switched on per store. The subscription is owed when a
+    month starts (a first month begun inside it: the days left). Anything
+    owed brings a notice in the last 3 days of the month (a reminder each
+    day), to pay before it ends; unpaid on day 1 of the next month the
+    store is frozen: closed, it cannot open itself, customers cannot
+    order. Paying in full reopens it as it was; the months keep their
+    dates. What comes after a payment in those last days, or when nothing
+    was owed as they started, is due with the next month
+    (services/billingMonth.js).
   - Payment: recorded in the dashboard, or an 8-digit code from the
     dashboard (one store, once, 24 hours; 5 wrong codes pause it for an
     hour) typed in the store's "حسابي مع المنصة". A partial payment while

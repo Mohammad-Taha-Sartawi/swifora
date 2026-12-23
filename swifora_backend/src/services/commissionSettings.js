@@ -31,12 +31,13 @@ async function getCommissionConfig() {
 // at sign-up and may change it from the account when nothing is owed.
 //   per_order    the per-order commission above (1 ₪ by default), with
 //                VAT added on top (16% by default);
-//   subscription a fixed amount each 30-day cycle (149 ₪ by default),
-//                charged when the cycle ends, VAT 0.
+//   subscription a fixed amount each calendar month (149 ₪ by default),
+//                charged when the month starts, VAT 0.
 // ------------------------------------------------------------------
 
 const COMMISSION_PLANS = Object.freeze(['per_order', 'subscription']);
 const DEFAULT_PLAN = 'per_order';
+// "A calendar month" (services/billingMonth.js), and the free days at first.
 const PLAN_CYCLE_DAYS = 30;
 const DEFAULT_PLAN_SETTINGS = Object.freeze({
   subscriptionAmount: 149,

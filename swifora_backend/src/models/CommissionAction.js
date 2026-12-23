@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 const billingSnapshotSchema = new mongoose.Schema({
   cycleStartedAt: { type: Date, default: null },
   cycleEndsAt: { type: Date, default: null },
+  clearedEndsAt: { type: Date, default: null },
   graceEndsAt: { type: Date, default: null },
   frozenAt: { type: Date, default: null },
   lastReminderAt: { type: Date, default: null },

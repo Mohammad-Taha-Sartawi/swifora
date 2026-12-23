@@ -63,6 +63,9 @@ const storeSchema = new mongoose.Schema({
     cycleDays: { type: Number, default: 30 },
     cycleStartedAt: { type: Date, default: null },
     cycleEndsAt: { type: Date, default: null },
+    // As a driver's (models/User.js): what is owed at this end waits for
+    // the next one.
+    clearedEndsAt: { type: Date, default: null },
     graceEndsAt: { type: Date, default: null },
     // A payment being recorded (2026-12-18 audit): a second one at the same
     // moment (a double click) is refused instead of counted twice.

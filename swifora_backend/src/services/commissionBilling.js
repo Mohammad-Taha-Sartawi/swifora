@@ -3,22 +3,24 @@
 //
 // - From the dashboard each driver can have collection turned on, with its
 //   own cycle (10 days, a month, 6 months...).
-// - When a cycle ends with commission due, the driver gets a notice: pay
-//   within GRACE_DAYS (calendar days) or the service is frozen.
-// - After the grace period an unpaid driver is frozen: they can still open
+// - A month is the calendar month in Palestine (the owner, 2026-12-24;
+//   services/billingMonth.js). In its last GRACE_DAYS days a driver with
+//   commission due is told to pay before the month ends.
+// - On day 1 of the next month an unpaid driver is frozen: they can still open
 //   the app and confirm the payment, but cannot become available, receive
 //   new orders or send offers. Orders already accepted can be finished.
 // - The payment is confirmed with an 8-digit code generated from the
 //   dashboard for that driver only. It settles its own amount (whole
-//   shekels: services/wholeShekels.js), unfreezes the driver and starts a
-//   new cycle; dues added since stay owed.
+//   shekels: services/wholeShekels.js) and unfreezes the driver; the month
+//   goes on as it is. Dues added since stay owed, and those of the last
+//   days of a month already paid wait for the next month's end.
 // - A payment or reset recorded from the dashboard does the same.
-// - The monthly subscription (the owner, 2026-12-10) runs in months of 30
-//   days from when it started, whatever happens: frozen or not, working or
-//   not. Each month is charged when it starts and is due by its end. A
-//   month ended unpaid: the notice (pay within 3 days), then the freeze
-//   until it is paid; the months go on meanwhile. A payment never moves
-//   the months. With nothing owed the driver may change plan at once.
+// - The monthly subscription (the owner, 2026-12-10) runs in calendar
+//   months, whatever happens: frozen or not, working or not. Each month is
+//   charged when it starts (the first one for the days left in it) and is
+//   due by its end: the warning in its last days, then the freeze until it
+//   is paid; the months go on meanwhile. A payment never moves the months.
+//   With nothing owed the driver may change plan at once.
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const User = require('../models/User');
@@ -32,7 +34,9 @@ const {
   normalizePlan,
   planOf,
 } = require('./commissionSettings');
-const { splitCommission, commissionCutoff, insuranceCreditAfterPayment, adjustmentAfterPayment } = require('./commissionLedger');
+const {
+  splitCommission, commissionCutoff, commissionDueAt, isCommissionDue, insuranceCreditAfterPayment, adjustmentAfterPayment,
+} = require('./commissionLedger');
 const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
 const { snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
 const { executeTransaction } = require('./transaction');
@@ -41,9 +45,25 @@ const { recordActivity } = require('./accountActivity');
 const { issueDriverInvoice } = require('./driverInvoices');
 const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
 const { paidPart } = require('./freeMonth');
+const {
+  WARNING_DAYS,
+  addDays,
+  formatDeadline,
+  inWarning,
+  instalmentDeadline,
+  isCalendar,
+  isCleared,
+  isMonthStart,
+  lastMoment,
+  monthEndFrom,
+  newMonthStart,
+  openPeriod,
+  payDeadline,
+  periodPrice,
+} = require('./billingMonth');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const GRACE_DAYS = 3;
+const GRACE_DAYS = WARNING_DAYS;
 const DEFAULT_CYCLE_DAYS = 30;
 const MIN_CYCLE_DAYS = 1;
 const MAX_CYCLE_DAYS = 365;
@@ -69,10 +89,6 @@ function normalizeCycleDays(value) {
     return null;
   }
   return days;
-}
-
-function addDays(date, days) {
-  return new Date(new Date(date).getTime() + days * DAY_MS);
 }
 
 function isCommissionFrozen(user) {
@@ -103,8 +119,8 @@ function billingState(user, now = new Date()) {
     stage: billingStage(user),
     cycleDays: normalizeCycleDays(billing.cycleDays) || DEFAULT_CYCLE_DAYS,
     cycleStartedAt: billing.cycleStartedAt || null,
-    cycleEndsAt: billing.cycleEndsAt || null,
-    graceEndsAt: billing.graceEndsAt || null,
+    cycleEndsAt: lastMoment(billing.cycleEndsAt),
+    graceEndsAt: lastMoment(billing.graceEndsAt),
     graceDays: GRACE_DAYS,
     frozen: Boolean(billing.frozenAt),
     frozenAt: billing.frozenAt || null,
@@ -112,14 +128,22 @@ function billingState(user, now = new Date()) {
   };
 }
 
-/** $set fields that start a new cycle now (or turn collection off). */
-function freshCycleFields(user, now = new Date()) {
-  const billing = user?.commissionBilling || {};
-  const days = normalizeCycleDays(billing.cycleDays) || DEFAULT_CYCLE_DAYS;
-  const enabled = billing.enabled === true;
+function cycleDaysOf(user) {
+  return normalizeCycleDays(user?.commissionBilling?.cycleDays) || DEFAULT_CYCLE_DAYS;
+}
+
+/**
+ * $set fields that start a new cycle now (or turn collection off). Not
+ * [settled]: something of the new month is owed already, so it is asked for
+ * at this month's end even when it starts in its last days.
+ */
+function freshCycleFields(user, now = new Date(), { settled = true } = {}) {
+  const enabled = user?.commissionBilling?.enabled === true;
+  const period = enabled ? openPeriod(now, cycleDaysOf(user)) : null;
   return {
-    'commissionBilling.cycleStartedAt': enabled ? now : null,
-    'commissionBilling.cycleEndsAt': enabled ? addDays(now, days) : null,
+    'commissionBilling.cycleStartedAt': period?.cycleStartedAt || null,
+    'commissionBilling.cycleEndsAt': period?.cycleEndsAt || null,
+    'commissionBilling.clearedEndsAt': (settled && period?.clearedEndsAt) || null,
     'commissionBilling.graceEndsAt': null,
     'commissionBilling.frozenAt': null,
     'commissionBilling.lastReminderAt': null,
@@ -150,12 +174,32 @@ function onSubscription(user) {
 }
 
 /**
- * $set fields once what is due is paid: a new cycle starts, except on the
- * subscription, whose months never move.
+ * Whether a payment leaves the cycle as it is: the subscription's months,
+ * and a calendar month that is still running.
  */
-function cycleAfterPaymentFields(user, now = new Date()) {
-  if (!onSubscription(user)) return freshCycleFields(user, now);
+function keepsCycle(user, now = new Date()) {
+  const billing = user?.commissionBilling || {};
+  return onSubscription(user) || (
+    billing.enabled === true
+    && isCalendar(cycleDaysOf(user))
+    && Boolean(billing.cycleEndsAt)
+    && new Date(billing.cycleEndsAt) > now
+  );
+}
+
+/**
+ * $set fields once nothing is due: the month goes on, and when that is in
+ * its warning days, what comes until its end waits for the next one (not
+ * when only the months before are [settled]: this one is still owed). A
+ * month already over, or a cycle in days, starts again.
+ */
+function cycleAfterPaymentFields(user, now = new Date(), { settled = true } = {}) {
+  if (!keepsCycle(user, now)) return freshCycleFields(user, now, { settled });
+  const billing = user.commissionBilling;
   return {
+    ...(settled && inWarning(billing.cycleEndsAt, cycleDaysOf(user), now)
+      ? { 'commissionBilling.clearedEndsAt': billing.cycleEndsAt }
+      : {}),
     'commissionBilling.graceEndsAt': null,
     'commissionBilling.frozenAt': null,
     'commissionBilling.lastReminderAt': null,
@@ -177,12 +221,22 @@ async function unpaidCommission(driver) {
 }
 
 /**
- * What is overdue: all that is owed, except, on the subscription, the
- * month the driver is in (it is due by its end).
+ * What has to be paid: all that is owed, except the month the driver is in
+ * (it is due by its end, so from its warning days): the subscription's
+ * charge, or what came since the month before ended.
  */
-async function overdueCommission(driver) {
-  const unpaid = await unpaidCommission(driver);
-  if (!onSubscription(driver) || !(unpaid > 0)) return unpaid;
+async function overdueCommission(driver, now = new Date()) {
+  const orders = await commissionOrders(driver._id);
+  const unpaid = splitCommission(orders, driver).unpaid;
+  if (!(unpaid > 0)) return unpaid;
+  if (!onSubscription(driver)) {
+    const newMonth = newMonthStart(driver.commissionBilling, now);
+    return newMonth ? Math.max(0, round2(unpaid - await owedSince(driver, orders, newMonth))) : unpaid;
+  }
+  const billing = driver.commissionBilling;
+  if (!billing.frozenAt && !isCleared(billing) && inWarning(billing.cycleEndsAt, cycleDaysOf(driver), now)) {
+    return unpaid;
+  }
   const month = await DriverSubscriptionCharge.findOne({
     driverId: driver._id,
     periodFrom: driver.commissionBilling.cycleStartedAt,
@@ -228,12 +282,14 @@ async function settleBilling(driverId, now = new Date(), { adminId = null } = {}
 
 /**
  * Turns collection on or off for one driver, or changes the cycle.
- * Turning it on starts a cycle now; changing the length keeps the start
- * date; turning it off lifts any notice or freeze.
+ * Turning it on starts a cycle now; a new length in days keeps the start
+ * date, and the calendar month ends with the month it is now (a
+ * subscription's running month was charged: it ends as it is, and the new
+ * length starts after it); turning it off lifts any notice or freeze.
  */
 async function configureBilling(driverId, { enabled, cycleDays }, now = new Date()) {
   const driver = await User.findOne({ _id: driverId, role: 'provider' })
-    .select('commissionBilling isAvailable')
+    .select('commissionPlan commissionBilling isAvailable')
     .lean();
   if (!driver) return { ok: false, status: 404, error: 'السائق غير موجود' };
 
@@ -253,11 +309,19 @@ async function configureBilling(driverId, { enabled, cycleDays }, now = new Date
 
   if (turnOn && !wasEnabled) {
     Object.assign(set, freshCycleFields({ commissionBilling: { enabled: true, cycleDays: days } }, now));
-  } else if (turnOn) {
+  } else if (turnOn && !onSubscription(driver) && (days !== billing.cycleDays || !billing.cycleEndsAt)) {
     const start = billing.cycleStartedAt || now;
+    const period = openPeriod(now, days);
     set['commissionBilling.cycleStartedAt'] = start;
-    set['commissionBilling.cycleEndsAt'] = addDays(start, days);
-  } else {
+    set['commissionBilling.cycleEndsAt'] = isCalendar(days) ? period.cycleEndsAt : addDays(start, days);
+    set['commissionBilling.clearedEndsAt'] = isCalendar(days) ? period.clearedEndsAt : null;
+    // A warning for the old end no longer stands; the new end has its own.
+    if (billing.graceEndsAt && !billing.frozenAt
+      && String(billing.graceEndsAt) === String(billing.cycleEndsAt)) {
+      set['commissionBilling.graceEndsAt'] = null;
+      set['commissionBilling.lastReminderAt'] = null;
+    }
+  } else if (!turnOn) {
     Object.assign(set, freshCycleFields({ commissionBilling: { enabled: false } }, now));
     Object.assign(set, unfreezeFields(driver));
   }
@@ -715,6 +779,17 @@ async function confirmCode({ driverId, code, io, now }) {
  * until then; after it, unpaid, the sweep freezes the driver as usual. The
  * cycle is kept.
  */
+/**
+ * What the driver has come to owe since [from]: orders and insurance of the
+ * month he is in. Credit he got in it is not counted: it pays the oldest.
+ */
+async function owedSince(driver, orders, from) {
+  const commission = orders
+    .filter((order) => isCommissionDue(order, driver) && commissionDueAt(order) && new Date(commissionDueAt(order)) >= from)
+    .reduce((sum, order) => sum + (Number(order.platformCommission) || 0), 0);
+  return round2(commission + await require('./insurance').insuranceDueAddedSince(driver._id, from, { chargesOnly: true }));
+}
+
 async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   let driver = loaded;
   let orders;
@@ -771,17 +846,20 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   };
   let payBy = null;
   let unfrozen = false;
-  if (!isWorthAsking(remaining)) {
-    // Nothing (or under a shekel) left after all: as a full payment, a new
-    // cycle starts.
-    Object.assign(billingUpdate, cycleAfterPaymentFields(driver, now));
+  // The last of a month that ended: what is left came in this month, and is
+  // due at its end.
+  const newMonth = onSubscription(driver) ? null : newMonthStart(current, now);
+  const left = newMonth ? round2(remaining - await owedSince(driver, orders, newMonth)) : remaining;
+  if (!isWorthAsking(left)) {
+    // Nothing (or under a shekel) left after all: as a full payment.
+    Object.assign(billingUpdate, cycleAfterPaymentFields(driver, now, { settled: !isWorthAsking(remaining) }));
     unfrozen = wasFrozen;
   } else if (
     current.enabled === true
     && (wasFrozen || current.graceEndsAt)
     && Number(claimed.graceDays) > 0
   ) {
-    payBy = addDays(now, Number(claimed.graceDays));
+    payBy = instalmentDeadline(current, Number(claimed.graceDays), now);
     billingUpdate['commissionBilling.graceEndsAt'] = payBy;
     billingUpdate['commissionBilling.frozenAt'] = null;
     billingUpdate['commissionBilling.lastReminderAt'] = now;
@@ -868,35 +946,18 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
     partial: true,
     amount: paid,
     remaining,
-    payBy,
+    payBy: lastMoment(payBy),
     invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
     unfrozen,
     billing: billingState(driver, now),
   };
 }
 
-const deadlineFormat = new Intl.DateTimeFormat('ar-u-nu-latn', {
-  timeZone: 'Asia/Hebron',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  hour: 'numeric',
-  minute: '2-digit',
-});
-
-function formatDeadline(date) {
-  try {
-    return deadlineFormat.format(new Date(date));
-  } catch (_) {
-    return new Date(date).toISOString().slice(0, 16).replace('T', ' ');
-  }
-}
-
 function dueNotice(amount, graceEndsAt) {
   return {
     type: 'commission_due',
     title: 'عمولة المنصة مستحقة',
-    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪) خلال ${GRACE_DAYS} أيام، قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
+    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪) قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
   };
 }
 
@@ -919,22 +980,66 @@ async function notify(io, driverId, notice, expireAt) {
 }
 
 /**
- * One pass over the drivers whose cycle ended, who are in a grace period or
- * frozen. Safe to run often: every step is guarded on the state it read.
+ * Per-order months from before 2026-12-24 (30 days from the driver's own
+ * start) now end with the calendar month they end in: never earlier than
+ * they did. A subscription month was charged for its days, so it ends as it
+ * was and the next one starts from there. Returns how many moved.
+ */
+async function alignCalendarMonths(now = new Date()) {
+  const drivers = await User.find({
+    role: 'provider',
+    commissionPlan: { $ne: 'subscription' },
+    'commissionBilling.enabled': true,
+    'commissionBilling.cycleDays': { $in: [DEFAULT_CYCLE_DAYS, null] },
+    'commissionBilling.cycleEndsAt': { $gt: now },
+    'commissionBilling.graceEndsAt': null,
+    'commissionBilling.frozenAt': null,
+  }).select('commissionBilling.cycleEndsAt commissionBilling.lockedRateUntil').lean();
+  let moved = 0;
+  for (const driver of drivers) {
+    const { cycleEndsAt, lockedRateUntil } = driver.commissionBilling;
+    if (isMonthStart(cycleEndsAt)) continue;
+    const end = monthEndFrom(cycleEndsAt);
+    // The old per-order amount, kept until the month ends, moves with it.
+    const keepsRate = lockedRateUntil && new Date(lockedRateUntil).getTime() === new Date(cycleEndsAt).getTime();
+    const result = await User.updateOne(
+      {
+        _id: driver._id,
+        'commissionBilling.cycleEndsAt': cycleEndsAt,
+        'commissionBilling.graceEndsAt': null,
+        'commissionBilling.frozenAt': null,
+      },
+      {
+        $set: {
+          'commissionBilling.cycleEndsAt': end,
+          ...(keepsRate ? { 'commissionBilling.lockedRateUntil': end } : {}),
+        },
+      },
+    );
+    moved += result.modifiedCount;
+  }
+  return moved;
+}
+
+/**
+ * One pass over the drivers in the last days of their cycle, whose cycle
+ * ended, who were told to pay or are frozen. Safe to run often: every step
+ * is guarded on the state it read.
  */
 async function runBillingSweep({ io = null, now = new Date() } = {}) {
   await applyPendingPlans(now);
+  await alignCalendarMonths(now);
   const rolled = await rollSubscriptionMonths({ io, now });
   const drivers = await User.find({
     role: 'provider',
     deleted: { $ne: true },
     $or: [
-      { 'commissionBilling.enabled': true, 'commissionBilling.cycleEndsAt': { $lte: now } },
+      { 'commissionBilling.enabled': true, 'commissionBilling.cycleEndsAt': { $lte: addDays(now, GRACE_DAYS) } },
       { 'commissionBilling.graceEndsAt': { $ne: null } },
       { 'commissionBilling.frozenAt': { $ne: null } },
     ],
   })
-    .select('commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable')
+    .select('commissionPlan commissionPaid commissionPaidAt commissionResetAt commissionAdjustment insuranceDue commissionBilling isAvailable')
     .lean();
 
   const summary = { checked: drivers.length, noticed: rolled.noticed, reminded: 0, frozen: 0, cleared: 0 };
@@ -945,14 +1050,32 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       _id: driver._id,
       'commissionBilling.graceEndsAt': billing.graceEndsAt || null,
       'commissionBilling.frozenAt': billing.frozenAt || null,
+      'commissionBilling.cycleEndsAt': billing.cycleEndsAt || null,
+      'commissionBilling.clearedEndsAt': billing.clearedEndsAt || null,
+      // Not paid, reset or charged since it was read.
+      ...commissionStateFilter(snapshot(driver)),
     };
-    const unpaid = await overdueCommission(driver);
+    const running = billing.enabled === true && !billing.graceEndsAt && !billing.frozenAt;
+    const ended = Boolean(billing.cycleEndsAt) && new Date(billing.cycleEndsAt) <= now;
+    // Not in the warning days yet, or already found with nothing due in them.
+    if (running && !ended
+      && (isCleared(billing) || !inWarning(billing.cycleEndsAt, cycleDaysOf(driver), now))) continue;
+    const unpaid = await overdueCommission(driver, now);
 
-    // Turned off, or nothing due (or under a shekel): start over (lifting
-    // any notice or freeze; the subscription's months stay as they are).
-    if (!billing.enabled || !isWorthAsking(unpaid)) {
+    // The warning days start with nothing due: what comes in them waits for
+    // the next month.
+    if (running && !ended && !isWorthAsking(unpaid)) {
+      await User.updateOne(guard, { $set: { 'commissionBilling.clearedEndsAt': billing.cycleEndsAt } });
+      continue;
+    }
+
+    // Turned off, nothing due (or under a shekel), or due with the next
+    // month: any notice or freeze is lifted, and a month that ended is
+    // followed by the next (the subscription's months rolled above).
+    if (!billing.enabled || !isWorthAsking(unpaid) || (running && isCleared(billing))) {
+      const settled = !isWorthAsking(await unpaidCommission(driver));
       const result = await User.updateOne(guard, {
-        $set: { ...cycleAfterPaymentFields(driver, now), ...unfreezeFields(driver) },
+        $set: { ...cycleAfterPaymentFields(driver, now, { settled }), ...unfreezeFields(driver) },
       });
       if (result.modifiedCount && (billing.graceEndsAt || billing.frozenAt)) summary.cleared += 1;
       continue;
@@ -995,8 +1118,8 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       continue;
     }
 
-    // The cycle ended with commission due: the grace period starts.
-    const graceEndsAt = addDays(now, GRACE_DAYS);
+    // The last days of the cycle with commission due: pay before it ends.
+    const graceEndsAt = payDeadline(billing.cycleEndsAt, cycleDaysOf(driver), now);
     const result = await User.updateOne(guard, {
       $set: {
         'commissionBilling.graceEndsAt': graceEndsAt,
@@ -1015,8 +1138,9 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
 }
 
 /**
- * Books one subscription month [from, to) for the driver, once. Codes not
- * used yet are cancelled: they were for less. Returns the amount, or 0.
+ * Books one subscription month [from, to) for the driver, once. A payment
+ * code made before it still works, for its own amount: whoever paid on the
+ * last evening can type it on day 1. Returns the amount, or 0.
  */
 async function bookSubscriptionMonth(driverId, from, to, fullAmount, now = new Date()) {
   if (!(fullAmount > 0)) return 0;
@@ -1041,9 +1165,7 @@ async function bookSubscriptionMonth(driverId, from, to, fullAmount, now = new D
         return true;
       },
     });
-    if (!booked) return 0;
-    await cancelActiveCodes(driverId, now);
-    return amount;
+    return booked ? amount : 0;
   } catch (error) {
     if (error?.code !== 11000) {
       console.error('Driver subscription charge failed:', String(error?.message || error).split('\n')[0]);
@@ -1066,7 +1188,8 @@ async function chargeSubscription(driverId, now = new Date()) {
   const billing = driver.commissionBilling;
   if (new Date(billing.cycleEndsAt) <= now) return 0; // the sweep rolls it first
   const { subscriptionAmount } = await getPlanSettings();
-  return bookSubscriptionMonth(driver._id, billing.cycleStartedAt, billing.cycleEndsAt, subscriptionAmount, now);
+  const price = periodPrice(subscriptionAmount, billing.cycleStartedAt, billing.cycleEndsAt, cycleDaysOf(driver));
+  return bookSubscriptionMonth(driver._id, billing.cycleStartedAt, billing.cycleEndsAt, price, now);
 }
 
 /** Charges every running subscription month not charged yet. */
@@ -1099,8 +1222,9 @@ async function chargeStartedSubscriptions(now = new Date()) {
 
 /**
  * The subscription months that ended: the next ones start straight after
- * (every month missed is charged), frozen or not. A month that ended with
- * something unpaid starts the notice: pay within GRACE_DAYS, then frozen.
+ * (every month missed is charged), frozen or not. A month that ended unpaid
+ * was warned about in its last days, and the sweep freezes now; if it was
+ * not (the server was off), the notice starts here, with the full days.
  */
 async function rollSubscriptionMonths({ io = null, now = new Date() } = {}) {
   const drivers = await User.find({
@@ -1118,21 +1242,23 @@ async function rollSubscriptionMonths({ io = null, now = new Date() } = {}) {
   const { subscriptionAmount } = await getPlanSettings();
   for (const driver of drivers) {
     const billing = driver.commissionBilling;
-    const days = normalizeCycleDays(billing.cycleDays) || DEFAULT_CYCLE_DAYS;
+    const days = cycleDaysOf(driver);
     // What was due by the month's end.
     const unpaid = await unpaidCommission(driver);
     const months = [];
     let from = new Date(billing.cycleEndsAt);
     while (from <= now) {
-      months.push([from, addDays(from, days)]);
-      from = addDays(from, days);
+      const period = openPeriod(from, days);
+      months.push(period);
+      from = period.cycleEndsAt;
     }
-    const [lastFrom, lastTo] = months[months.length - 1];
-    const notice = isWorthAsking(unpaid) && !billing.graceEndsAt && !billing.frozenAt;
+    const last = months[months.length - 1];
+    const notice = isWorthAsking(unpaid) && !billing.graceEndsAt && !billing.frozenAt && !isCleared(billing);
     const graceEndsAt = addDays(now, GRACE_DAYS);
     const set = {
-      'commissionBilling.cycleStartedAt': lastFrom,
-      'commissionBilling.cycleEndsAt': lastTo,
+      'commissionBilling.cycleStartedAt': last.cycleStartedAt,
+      'commissionBilling.cycleEndsAt': last.cycleEndsAt,
+      'commissionBilling.clearedEndsAt': last.clearedEndsAt,
       ...(notice ? { 'commissionBilling.graceEndsAt': graceEndsAt, 'commissionBilling.lastReminderAt': now } : {}),
     };
     const moved = await User.updateOne(
@@ -1141,8 +1267,9 @@ async function rollSubscriptionMonths({ io = null, now = new Date() } = {}) {
     );
     if (!moved.modifiedCount) continue;
     summary.rolled += 1;
-    for (const [monthFrom, monthTo] of months) {
-      await bookSubscriptionMonth(driver._id, monthFrom, monthTo, subscriptionAmount, now);
+    for (const { cycleStartedAt, cycleEndsAt } of months) {
+      const price = periodPrice(subscriptionAmount, cycleStartedAt, cycleEndsAt, days);
+      await bookSubscriptionMonth(driver._id, cycleStartedAt, cycleEndsAt, price, now);
     }
     if (notice) {
       summary.noticed += 1;
@@ -1281,17 +1408,21 @@ async function setDriverPlanByAdmin(driverId, plan, now = new Date()) {
 
 /**
  * The plan picked at sign-up, applied when the dashboard approves the
- * driver: collection on, a 30-day cycle starting now.
+ * driver: collection on. The first cycle is the 30 free days, to the end of
+ * the calendar month they end in; the subscription's ends with them, and
+ * its first paid month is the days left of that month.
  */
 function approvedPlanFields(plan, now = new Date()) {
+  const commissionPlan = normalizePlan(plan) || 'per_order';
+  const freeEnds = addDays(now, PLAN_CYCLE_DAYS);
   return {
-    commissionPlan: normalizePlan(plan) || 'per_order',
+    commissionPlan,
     commissionPlanChangedAt: now,
     commissionBilling: {
       enabled: true,
       cycleDays: PLAN_CYCLE_DAYS,
       cycleStartedAt: now,
-      cycleEndsAt: addDays(now, PLAN_CYCLE_DAYS),
+      cycleEndsAt: commissionPlan === 'subscription' ? freeEnds : monthEndFrom(freeEnds),
     },
   };
 }

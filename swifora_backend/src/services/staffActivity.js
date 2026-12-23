@@ -690,6 +690,7 @@ const NESTED_LABELS = {
   cycleDays: 'أيام الشهر',
   cycleStartedAt: 'بداية الشهر',
   cycleEndsAt: 'نهاية الشهر',
+  clearedEndsAt: 'مدفوع لنهاية شهر',
   graceEndsAt: 'نهاية مهلة الدفع',
   frozenAt: 'وقت التجميد',
   lastReminderAt: 'آخر تذكير',

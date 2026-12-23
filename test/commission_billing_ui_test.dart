@@ -132,9 +132,7 @@ void main() {
       );
       expect(find.text('عمولة المنصة مستحقة'), findsOneWidget);
       expect(
-        find.textContaining(
-          '(12.00 ₪) خلال 3 أيام، قبل 20/12/2026 \u200E6:30 PM',
-        ),
+        find.textContaining('(12.00 ₪) قبل 20/12/2026 \u200E6:30 PM'),
         findsOneWidget,
       );
       expect(find.textContaining('تجميد الخدمة'), findsOneWidget);
@@ -204,7 +202,7 @@ void main() {
       expect(find.byKey(const Key('commissionBillingDialog')), findsOneWidget);
       expect(find.text('Platform commission due'), findsOneWidget);
       expect(
-        find.textContaining('within 3 days, before 20/12/2026 \u200E6:30 PM'),
+        find.textContaining('before 20/12/2026 \u200E6:30 PM'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('commissionBillingDialogPay')));

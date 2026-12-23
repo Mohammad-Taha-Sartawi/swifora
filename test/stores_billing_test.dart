@@ -210,7 +210,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(StoreBillingScreen), findsOneWidget);
       expect(find.byKey(const Key('storeBillingOwed')), findsOneWidget);
-      expect(find.text('اشتراك 100.00 ₪ كل 30 يوماً'), findsOneWidget);
+      expect(find.text('اشتراك 100.00 ₪ كل شهر'), findsOneWidget);
       expect(find.textContaining('آخر موعد للدفع'), findsOneWidget);
       expect(find.byKey(const Key('storeBillingCodeCard')), findsOneWidget);
       expect(find.text('اشتراك الدورة'), findsOneWidget);

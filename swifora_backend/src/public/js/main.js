@@ -4215,7 +4215,7 @@ let paymentGeneratedCode = null;
 
 function billingCycleLabel(days) {
   const n = Number(days) || 30;
-  if (n === 30) return 'كل شهر (30 يوماً)';
+  if (n === 30) return 'كل شهر (لآخر يوم فيه)';
   if (n === 60) return 'كل شهرين (60 يوماً)';
   if (n === 90) return 'كل 3 أشهر (90 يوماً)';
   if (n === 180) return 'كل 6 أشهر (180 يوماً)';
@@ -4231,7 +4231,7 @@ function billingStatusHtml(billing) {
   }
   if (!state.enabled) return '<span class="order-status-badge pending">غير مفعّل</span>';
   if (state.stage === 'grace') {
-    return `<span class="order-status-badge pending">مهلة الدفع</span> تنتهي ${escapeHtml(formatDisplayDateTime(state.graceEndsAt))}، ثم تُجمَّد الخدمة`;
+    return `<span class="order-status-badge pending">لازم يدفع</span> قبل ${escapeHtml(formatDisplayDateTime(state.graceEndsAt))}، وإلا تُجمَّد الخدمة`;
   }
   return `<span class="order-status-badge completed">مفعّل</span> ${escapeHtml(billingCycleLabel(state.cycleDays))} — تنتهي الدورة ${escapeHtml(formatDisplayDateTime(state.cycleEndsAt))}`;
 }
@@ -4558,7 +4558,7 @@ function billingFormFields(billing) {
   return `
     <div class="form-group full-width billing-settings">
       <label class="checkbox-line"><input id="inlineDriverBillingEnabled" type="checkbox"${state.enabled ? ' checked' : ''}> تفعيل استحقاق العمولة</label>
-      <small>عند انتهاء كل مدة تظهر للسائق رسائل بدفع العمولة المستحقة خلال 3 أيام، وإلا تُجمَّد الخدمة لديه حتى يؤكد الدفع برمز من صفحة «تأكيد الدفع». الحالة الآن: ${billingStatusHtml(state)}</small>
+      <small>بآخر 3 أيام من الشهر (أو المدة) توصل السائق رسائل بدفع العمولة المستحقة قبل ما يخلص، وإذا بدأ الشهر الجديد وهو مش دافع تُجمَّد الخدمة لديه حتى يؤكد الدفع برمز من صفحة «تأكيد الدفع». الحالة الآن: ${billingStatusHtml(state)}</small>
     </div>
     <div class="form-group"><label for="inlineDriverBillingPreset">مدة التحصيل</label>
       <select id="inlineDriverBillingPreset">${options}<option value="custom"${preset === 'custom' ? ' selected' : ''}>مدة أخرى (بالأيام)</option></select>
@@ -12122,7 +12122,7 @@ function storeMoney(value) {
 function storePlanText(billing) {
   if (billing.plan === 'subscription') {
     const pending = billing.pendingPlan ? ' (ينتقل إلى العمولة لكل طلب عند نهاية الدورة)' : '';
-    return `اشتراك ${storeMoney(billing.subscriptionAmount)} كل ${escapeHtml(billing.cycleDays)} يوماً، ضريبته 0${pending}`;
+    return `اشتراك ${storeMoney(billing.subscriptionAmount)} ${Number(billing.cycleDays) === 30 ? 'كل شهر' : `كل ${escapeHtml(billing.cycleDays)} يوماً`}، ضريبته 0${pending}`;
   }
   if (billing.plan === 'commission') {
     return billing.commissionType === 'fixed'
@@ -12457,8 +12457,8 @@ function renderStoreBillingDetail(id, name, billing) {
             ${storeBillingOption('fixed', 'مبلغ ثابت لكل طلب', billing.commissionType)}
           </select></label>
           <label>قيمة العمولة <input id="storeBillingCommissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(billing.commissionValue ?? '')}"></label>
-          <label>مدة الدورة (يوم) <input id="storeBillingCycleDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="365" step="1" value="${escapeHtml(billing.cycleDays || 30)}"></label>
-          <label class="store-billing-check"><input id="storeBillingEnabled" type="checkbox"${billing.enabled ? ' checked' : ''}> تشغيل التحصيل: تنبيه في نهاية الدورة، ثم مهلة ${escapeHtml(billing.graceDays || 3)} أيام، ثم تجميد</label>
+          <label>مدة الدورة (يوم) <small>30 = شهر كامل لآخر يوم فيه</small> <input id="storeBillingCycleDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="365" step="1" value="${escapeHtml(billing.cycleDays || 30)}"></label>
+          <label class="store-billing-check"><input id="storeBillingEnabled" type="checkbox"${billing.enabled ? ' checked' : ''}> تشغيل التحصيل: تنبيه بآخر ${escapeHtml(billing.graceDays || 3)} أيام من الشهر، وتجميد أول الشهر الجديد إذا ما دفع</label>
           ${accountActionButton('saveStoreBillingPlan', [id], 'حفظ', 'save', 'edit')}
         </section>` : ''}
         ${canPay || canCode ? `<section class="store-billing-box">

@@ -38,7 +38,6 @@ String formatBillingDeadline(DateTime value) => formatDisplayDateTime(value);
       message: message(
         AppLocalization.get(context, 'commission_grace_message')
             .replaceAll('{amount}', moneyNumber(dueAmount))
-            .replaceAll('{days}', billing.graceDays.toString())
             .replaceAll(
               '{deadline}',
               deadline == null ? '—' : formatBillingDeadline(deadline),

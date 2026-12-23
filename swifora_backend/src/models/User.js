@@ -160,8 +160,8 @@ const userSchema = new mongoose.Schema({
   pendingCommissionPlan: { type: String, enum: ['per_order', 'subscription', null], default: null },
   commissionPlanChangedAt: { type: Date, default: null },
   // Periodic commission collection, set per driver from the dashboard
-  // (services/commissionBilling.js). When a cycle ends with commission due,
-  // the driver has a grace period to pay; after it the service is frozen
+  // (services/commissionBilling.js). In the last days of a cycle with
+  // commission due the driver is told to pay; at its end the service is frozen
   // (no availability, offers or new orders) until the payment is confirmed
   // with a code generated for this driver.
   commissionBilling: {
@@ -169,6 +169,9 @@ const userSchema = new mongoose.Schema({
     cycleDays: { type: Number, default: 30, min: 1, max: 365 },
     cycleStartedAt: { type: Date, default: null },
     cycleEndsAt: { type: Date, default: null },
+    // The cycle end at which what is owed waits for the next one: nothing
+    // was due when its warning started (services/billingMonth.js).
+    clearedEndsAt: { type: Date, default: null },
     graceEndsAt: { type: Date, default: null },
     frozenAt: { type: Date, default: null },
     lastReminderAt: { type: Date, default: null },

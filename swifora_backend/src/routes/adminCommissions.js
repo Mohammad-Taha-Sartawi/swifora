@@ -23,6 +23,7 @@ const {
   CommissionUndoError,
 } = require('../services/commissionActions');
 const { billingStage, chargeSubscription, settleBilling } = require('../services/commissionBilling');
+const { lastMoment } = require('../services/billingMonth');
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
@@ -128,7 +129,7 @@ router.get('/', async (req, res) => {
         earnings: totalEarnings,
         paymentStatus,
         billingStage: stage === 'grace' || stage === 'frozen' ? stage : '',
-        graceEndsAt: driver.commissionBilling?.graceEndsAt || null,
+        graceEndsAt: lastMoment(driver.commissionBilling?.graceEndsAt),
       });
     }
 

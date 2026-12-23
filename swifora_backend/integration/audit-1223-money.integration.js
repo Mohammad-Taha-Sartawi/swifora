@@ -269,8 +269,12 @@ test('a plan asked for in the app while late waits, and applies after the paymen
   assert.equal(user.commissionPlan === 'subscription' || user.pendingCommissionPlan === 'subscription', true, 'never lost');
 });
 
-test('a new general rate starts with a month opened early by a payment', async () => {
-  const s = await store({ ownRate: false, cycleDays: 30, cycleStartedAt: ago(20 * DAY), cycleEndsAt: inDays(10) });
+// A calendar month goes on after a payment (the owner, 2026-12-24), so its
+// amount does too; a cycle in days starts again with the payment.
+test('a new general rate starts with a month opened by a payment, not in a month that goes on', async () => {
+  const kept = await store({ ownRate: false, cycleDays: 30, cycleStartedAt: ago(20 * DAY), cycleEndsAt: inDays(10) });
+  await storeBilling.adjustStoreBalance(kept.store._id, { amount: 5, note: 'مستحقات' });
+  const s = await store({ ownRate: false, cycleDays: 60, cycleStartedAt: ago(20 * DAY), cycleEndsAt: inDays(40) });
   await storeBilling.adjustStoreBalance(s.store._id, { amount: 5, note: 'مستحقات' });
   await CommissionSetting.updateOne({ key: 'platform' }, { $set: { value: 3 } });
   assert.equal((await Store.findById(s.store._id).lean()).billing.commissionValue, 1);
@@ -278,6 +282,10 @@ test('a new general rate starts with a month opened early by a payment', async (
   const paid = await Store.findById(s.store._id).lean();
   assert.ok(paid.billing.cycleStartedAt > ago(60000));
   assert.equal(paid.billing.commissionValue, 3);
+  await storeBilling.recordStorePayment({ storeId: kept.store._id, method: 'manual_admin' });
+  const same = await Store.findById(kept.store._id).lean();
+  assert.equal(same.billing.cycleEndsAt.getTime(), kept.store.billing.cycleEndsAt.getTime());
+  assert.equal(same.billing.commissionValue, 1);
 });
 
 test('a restored driver on the subscription starts a new month that day', async () => {

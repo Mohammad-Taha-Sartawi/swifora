@@ -1128,9 +1128,9 @@ class AppLocalization {
     },
     'commission_plan_subscription_details': {
       'ar':
-          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0.00 ₪',
+          '{amount} ₪ كل شهر مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0.00 ₪',
       'en':
-          '{amount} ₪ every {days} days, however many orders, charged at the start of each month and paid during it. VAT: 0.00 ₪',
+          '{amount} ₪ every month, however many orders, charged at the start of each month and paid during it. VAT: 0.00 ₪',
     },
     'commission_plan_current': {'ar': 'خطتك الحالية', 'en': 'Your plan now'},
     'commission_plan_pending': {
@@ -1171,9 +1171,9 @@ class AppLocalization {
     },
     'commission_plan_confirm_subscription': {
       'ar':
-          'يبدأ اشتراكك الشهري الآن، ويُضاف {amount} ₪ إلى مستحقاتك فوراً، وتدفعه خلال {days} يوماً. بعدها يُضاف اشتراك الشهر الجديد في أوله. لا عمولة على الطلبات خلال الاشتراك.',
+          'يبدأ اشتراكك الشهري الآن: {amount} ₪ كل شهر، وعن هذا الشهر تدفع عن الأيام الباقية منه فقط. يُضاف المبلغ إلى مستحقاتك فوراً وتدفعه قبل نهاية الشهر. بعدها يُضاف اشتراك كل شهر جديد في أوله. لا عمولة على الطلبات خلال الاشتراك.',
       'en':
-          'Your subscription starts now: {amount} ₪ is added to your dues at once, to pay within {days} days. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
+          'Your subscription starts now: {amount} ₪ a month, and for this month only the days left in it. It is added to your dues at once, to pay before the month ends. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
     },
     'commission_plan_confirm_per_order': {
       'ar':
@@ -1984,6 +1984,10 @@ class AppLocalization {
     'store_billing_plan_subscription': {
       'ar': 'اشتراك {amount} ₪ كل {days} يوماً',
       'en': 'Subscription of {amount} ₪ every {days} days',
+    },
+    'store_billing_plan_subscription_month': {
+      'ar': 'اشتراك {amount} ₪ كل شهر',
+      'en': 'Subscription of {amount} ₪ every month',
     },
     'store_billing_plan_percent': {
       'ar': 'عمولة {rate}% من ثمن البضاعة لكل طلب',
@@ -3720,9 +3724,9 @@ class AppLocalization {
     },
     'commission_grace_message': {
       'ar':
-          'عليك دفع عمولة المنصة المستحقة ({amount} ₪) خلال {days} أيام، قبل {deadline}، وإلا سيتم تجميد الخدمة لديك.',
+          'عليك دفع عمولة المنصة المستحقة ({amount} ₪) قبل {deadline}، وإلا سيتم تجميد الخدمة لديك.',
       'en':
-          'Pay the platform commission due ({amount} ₪) within {days} days, before {deadline}, or your service will be frozen.',
+          'Pay the platform commission due ({amount} ₪) before {deadline}, or your service will be frozen.',
     },
     'commission_frozen_title': {
       'ar': 'تم تجميد الحساب',
@@ -5751,9 +5755,9 @@ class AppLocalization {
     },
     'dues_example_left': {'ar': 'بيضل إلك', 'en': 'You keep'},
     'dues_help_subscription': {
-      'ar': 'بتدفع {amount} ₪ كل 30 يوم بدل العمولة على كل طلب.',
+      'ar': 'بتدفع {amount} ₪ كل شهر بدل العمولة على كل طلب.',
       'en':
-          'You pay {amount} ₪ every 30 days instead of a commission on each order.',
+          'You pay {amount} ₪ every month instead of a commission on each order.',
     },
     'dues_help_insurance_q': {
       'ar': 'شو هو التأمين؟',

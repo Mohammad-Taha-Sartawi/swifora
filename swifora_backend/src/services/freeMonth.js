@@ -7,6 +7,8 @@
 // day. The owner may extend it for one account. Accounts from before keep
 // freeUntil null: no free month unless the owner gives one.
 
+const { periodAfterFree, subscriptionAfterFree } = require('./billingMonth');
+
 const FREE_DAYS = 30;
 const NOTICE_DAYS_BEFORE = 3;
 const MAX_EXTEND_DAYS = 365;
@@ -206,6 +208,38 @@ function extendFields(account, days, now = new Date(), chargedUntil = null) {
 }
 
 const NOT_FREE_ERROR = 'هذا الحساب مش بالشهر المجاني هلأ: ما في إشي تقصّره أو تنهيه.';
+
+/**
+ * The $set that brings the month of [account] (a driver or a store) back to
+ * where its free days now end. A subscription month already charged
+ * ([chargedUntil]) stays as it was sold.
+ */
+function monthFields(account, freeUntil, now, chargedUntil) {
+  const store = Boolean(account?.billing);
+  const plan = store ? account.billing.plan : account?.commissionPlan;
+  const billing = store ? account.billing : account?.commissionBilling;
+  const path = store ? 'billing' : 'commissionBilling';
+  if (plan === 'subscription') {
+    const month = chargedUntil ? null : subscriptionAfterFree(billing, freeUntil, now);
+    if (!month) return {};
+    return {
+      [`${path}.cycleStartedAt`]: month.cycleStartedAt,
+      [`${path}.cycleEndsAt`]: month.cycleEndsAt,
+      [`${path}.clearedEndsAt`]: month.clearedEndsAt,
+    };
+  }
+  const period = periodAfterFree(billing, freeUntil, now);
+  if (!period) return {};
+  // A driver's amount kept until the month's end moves with it.
+  const keepsRate = billing.lockedRateUntil
+    && new Date(billing.lockedRateUntil).getTime() === new Date(billing.cycleEndsAt).getTime();
+  return {
+    [`${path}.cycleEndsAt`]: period.cycleEndsAt,
+    [`${path}.clearedEndsAt`]: period.clearedEndsAt,
+    ...(keepsRate ? { [`${path}.lockedRateUntil`]: period.cycleEndsAt } : {}),
+  };
+}
+
 const CHANGE_MODES = Object.freeze(['extend', 'shorten', 'end']);
 
 /**
@@ -213,7 +247,7 @@ const CHANGE_MODES = Object.freeze(['extend', 'shorten', 'end']);
  * month: 'extend' by [days], 'shorten' by [days] (to today at most), or
  * 'end' it now. Returns { freeUntil, set, told } or { error }.
  * [told]: 'extended', 'changed' (shortened, still free) or 'ended'.
- * [chargedUntil]: from chargedUntilOf, for 'extend'.
+ * [chargedUntil]: from chargedUntilOf.
  */
 function changeFreeMonth(account, mode, days, now = new Date(), chargedUntil = null) {
   if (mode === 'extend') return { ...extendFields(account, days, now, chargedUntil), told: 'extended' };
@@ -221,11 +255,19 @@ function changeFreeMonth(account, mode, days, now = new Date(), chargedUntil = n
   if (mode === 'shorten') {
     const freeUntil = addDays(account.freeUntil, -days);
     if (freeUntil > now) {
-      return { freeUntil, set: { freeUntil, freeSoonNoticeAt: null, freeEndedNoticeAt: null }, told: 'changed' };
+      return {
+        freeUntil,
+        set: { freeUntil, freeSoonNoticeAt: null, freeEndedNoticeAt: null, ...monthFields(account, freeUntil, now, chargedUntil) },
+        told: 'changed',
+      };
     }
   }
   // Ended now (or shortened to today or before): told once, here.
-  return { freeUntil: now, set: { freeUntil: now, freeSoonNoticeAt: now, freeEndedNoticeAt: now }, told: 'ended' };
+  return {
+    freeUntil: now,
+    set: { freeUntil: now, freeSoonNoticeAt: now, freeEndedNoticeAt: now, ...monthFields(account, now, now, chargedUntil) },
+    told: 'ended',
+  };
 }
 
 /** Reads { mode, days } of a change request, or { error }. */

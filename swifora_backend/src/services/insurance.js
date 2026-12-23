@@ -190,8 +190,9 @@ async function payDebts(customerId, amount, { session = null, now = new Date(), 
  * collected (+), what the team charged him for a customer (+), less what he
  * was compensated (-). A payment code settles his insurance as of the time
  * the code was made; this part stays owed (2026-12-18 audit).
+ * [chargesOnly]: without what he was compensated.
  */
-async function insuranceDueAddedSince(providerId, since, { session = null } = {}) {
+async function insuranceDueAddedSince(providerId, since, { session = null, chargesOnly = false } = {}) {
   if (!providerId || !since) return 0;
   const [row] = await InsuranceEntry.aggregate([
     { $match: { accountId: new mongoose.Types.ObjectId(String(providerId)), role: 'provider', at: { $gt: since } } },
@@ -204,7 +205,7 @@ async function insuranceDueAddedSince(providerId, since, { session = null } = {}
               branches: [
                 { case: { $eq: ['$kind', 'collected'] }, then: '$amount' },
                 { case: { $eq: ['$kind', 'charged'] }, then: { $multiply: ['$amount', -1] } },
-                { case: { $eq: ['$kind', 'compensation'] }, then: { $multiply: ['$amount', -1] } },
+                { case: { $eq: ['$kind', 'compensation'] }, then: chargesOnly ? 0 : { $multiply: ['$amount', -1] } },
               ],
               default: 0,
             },

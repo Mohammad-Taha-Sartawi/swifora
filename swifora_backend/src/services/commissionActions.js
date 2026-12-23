@@ -25,6 +25,7 @@ function billingSnapshot(driver) {
   return {
     cycleStartedAt: billing.cycleStartedAt || null,
     cycleEndsAt: billing.cycleEndsAt || null,
+    clearedEndsAt: billing.clearedEndsAt || null,
     graceEndsAt: billing.graceEndsAt || null,
     frozenAt: billing.frozenAt || null,
     lastReminderAt: billing.lastReminderAt || null,
@@ -106,19 +107,28 @@ class StateChanged extends Error {}
  * $set fields that put the driver's collection cycle back as it was before
  * the operation (the operation started a new one and lifted any freeze).
  * Nothing when the operation kept no cycle (older ones), the cycle had not
- * started, collection is off now, or the driver is frozen again since.
+ * started, collection is off now, or the driver is frozen again since. A
+ * time to pay that has passed meanwhile is not put back: the next sweep
+ * tells him again, with the full days. A month brought nearer since (his
+ * free days ended early) stays where it is.
  */
-function billingRestore(before, driver) {
+function billingRestore(before, driver, now = new Date()) {
   const billing = driver?.commissionBilling || {};
   if (!before || !before.cycleEndsAt || billing.enabled !== true || billing.frozenAt) {
     return { set: {}, refrozen: false };
   }
+  const passed = Boolean(before.graceEndsAt) && !before.frozenAt && new Date(before.graceEndsAt) <= now;
+  const nearer = Boolean(billing.cycleEndsAt) && new Date(billing.cycleEndsAt) > now
+    && new Date(billing.cycleEndsAt) < new Date(before.cycleEndsAt);
   const set = {
-    'commissionBilling.cycleStartedAt': before.cycleStartedAt || null,
-    'commissionBilling.cycleEndsAt': before.cycleEndsAt,
-    'commissionBilling.graceEndsAt': before.graceEndsAt || null,
+    ...(nearer ? {} : {
+      'commissionBilling.cycleStartedAt': before.cycleStartedAt || null,
+      'commissionBilling.cycleEndsAt': before.cycleEndsAt,
+      'commissionBilling.clearedEndsAt': before.clearedEndsAt || null,
+    }),
+    'commissionBilling.graceEndsAt': passed ? null : (before.graceEndsAt || null),
     'commissionBilling.frozenAt': before.frozenAt || null,
-    'commissionBilling.lastReminderAt': before.lastReminderAt || null,
+    'commissionBilling.lastReminderAt': passed ? null : (before.lastReminderAt || null),
   };
   if (before.frozenAt) {
     // Frozen again: not available until the payment is confirmed, and back
@@ -326,6 +336,7 @@ async function latestUndoableBatch() {
 }
 
 module.exports = {
+  billingRestore,
   snapshot,
   commissionStateFilter,
   recordAction,

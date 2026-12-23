@@ -30,6 +30,7 @@ const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
 const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
 const { splitCommission } = require('./commissionLedger');
+const { MONTH_DAYS, openPeriod } = require('./billingMonth');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
 const Store = require('../models/Store');
 const PendingStore = require('../models/PendingStore');
@@ -290,9 +291,7 @@ function restoredDriver(driver, now = new Date()) {
 function restoredBilling(kept, now) {
   const billing = { ...(kept || {}) };
   if (billing.cycleEndsAt && new Date(billing.cycleEndsAt) <= now) {
-    const days = Number(billing.cycleDays) || 30;
-    billing.cycleStartedAt = now;
-    billing.cycleEndsAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+    Object.assign(billing, openPeriod(now, Number(billing.cycleDays) || MONTH_DAYS));
     billing.graceEndsAt = null;
     billing.lastReminderAt = null;
   }

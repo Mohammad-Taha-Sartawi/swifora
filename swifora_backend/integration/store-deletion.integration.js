@@ -267,7 +267,8 @@ test('a restored store starts a new billing month when its last one ended while 
   }, now);
   assert.equal(ended.open, false);
   assert.equal(ended.billing.cycleStartedAt.getTime(), now.getTime());
-  assert.equal(ended.billing.cycleEndsAt.getTime(), now.getTime() + 30 * DAY_MS);
+  // To the end of the calendar month in Palestine (the owner, 2026-12-24).
+  assert.equal(ended.billing.cycleEndsAt.toISOString(), '2027-03-31T21:00:00.000Z');
   assert.equal(ended.billing.graceEndsAt, null);
 
   // Restored within its month: the month stays as it was (already paid).

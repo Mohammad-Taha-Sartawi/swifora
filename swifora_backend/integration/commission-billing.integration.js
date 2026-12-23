@@ -1,6 +1,6 @@
 // Periodic commission collection per driver and the payment codes that
-// confirm a payment from the app: cycle -> notice (3 days) -> freeze ->
-// code -> unfrozen with a new cycle. Real HTTP, real routes and lifecycle
+// confirm a payment from the app: cycle -> notice (its last 3 days) ->
+// freeze at its end -> code -> unfrozen with a new cycle. Real HTTP, real routes and lifecycle
 // service, in-memory MongoDB replica set.
 const { after, afterEach, before, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -176,7 +176,7 @@ test('turning collection on starts a cycle; the length is per driver and validat
   assert.equal(off.body.billing.cycleEndsAt, null);
 });
 
-test('cycle end with commission due -> 3-day notice -> daily reminder -> freeze', async () => {
+test('last 3 days with commission due -> notice -> daily reminder -> freeze at the end', async () => {
   const customer = await account('customer');
   const driver = await account('provider');
   const t0 = new Date();
@@ -187,16 +187,16 @@ test('cycle end with commission due -> 3-day notice -> daily reminder -> freeze'
   await billing.runBillingSweep({ now: new Date(t0.getTime() + 5 * DAY) });
   assert.equal((await fresh(driver.id)).commissionBilling.graceEndsAt, null);
 
-  // Cycle over: notice, 3 calendar days to pay.
-  const t1 = new Date(t0.getTime() + 10 * DAY + 1000);
+  // Its last 3 days: notice, to pay before it ends.
+  const t1 = new Date(t0.getTime() + 7 * DAY + 1000);
   const first = await billing.runBillingSweep({ now: t1 });
   assert.equal(first.noticed, 1);
   let state = (await fresh(driver.id)).commissionBilling;
-  assert.equal(new Date(state.graceEndsAt) - t1, 3 * DAY);
+  assert.equal(new Date(state.graceEndsAt) - t0, 10 * DAY);
   const notices = await Notification.find({ userId: driver.id, type: 'commission_due' }).lean();
   assert.equal(notices.length, 1);
   assert.match(notices[0].body, /4\.00 ₪/);
-  assert.match(notices[0].body, /خلال 3 أيام/);
+  assert.match(notices[0].body, /\(4\.00 ₪\) قبل /);
   assert.match(notices[0].body, /تجميد الخدمة/);
   assert.equal(notices[0].pinned, true);
 
@@ -207,7 +207,7 @@ test('cycle end with commission due -> 3-day notice -> daily reminder -> freeze'
   const inGrace = await driver.as(request(app).get('/api/provider/stats')).expect(200);
   assert.equal(inGrace.body.commissionBilling.stage, 'grace');
 
-  // Grace over, still unpaid: frozen and unavailable.
+  // The cycle over, still unpaid: frozen and unavailable.
   const frozen = await billing.runBillingSweep({ now: new Date(t1.getTime() + 3 * DAY + 1000) });
   assert.equal(frozen.frozen, 1);
   const user = await fresh(driver.id);

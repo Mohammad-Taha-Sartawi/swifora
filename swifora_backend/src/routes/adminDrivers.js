@@ -191,7 +191,7 @@ router.put('/:id/free-month', async (req, res) => {
     if (input.error) return res.status(400).json({ success: false, message: input.error });
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
     const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } })
-      .select('freeUntil createdAt commissionPlan').lean();
+      .select('freeUntil createdAt commissionPlan commissionBilling').lean();
     if (!driver) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
     const now = new Date();
     const charged = await freeMonth.chargedUntilOf('drivers', [driver], now);

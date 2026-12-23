@@ -119,12 +119,13 @@ class _CommissionPlanScreenState extends State<CommissionPlanScreen> {
 
     if (!staying) {
       final message = plan == CommissionPlans.subscription
-          ? AppLocalization.get(context, 'commission_plan_confirm_subscription')
-                .replaceAll(
-                  '{amount}',
-                  moneyNumber(state.settings.subscriptionAmount),
-                )
-                .replaceAll('{days}', '${state.settings.cycleDays}')
+          ? AppLocalization.get(
+              context,
+              'commission_plan_confirm_subscription',
+            ).replaceAll(
+              '{amount}',
+              moneyNumber(state.settings.subscriptionAmount),
+            )
           : AppLocalization.get(context, 'commission_plan_confirm_per_order');
       final ok = await showAppConfirmDialog(
         context,

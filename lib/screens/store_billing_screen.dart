@@ -485,7 +485,13 @@ class StoreBillingNotice extends StatelessWidget {
 String storeBillingPlanText(BuildContext context, StoreBilling billing) {
   switch (billing.plan) {
     case 'subscription':
-      return AppLocalization.get(context, 'store_billing_plan_subscription')
+      // 30 is the calendar month (services/billingMonth.js).
+      return AppLocalization.get(
+            context,
+            billing.cycleDays == 30
+                ? 'store_billing_plan_subscription_month'
+                : 'store_billing_plan_subscription',
+          )
           .replaceAll('{amount}', moneyNumber(billing.subscriptionAmount ?? 0))
           .replaceAll('{days}', '${billing.cycleDays}');
     case 'commission':

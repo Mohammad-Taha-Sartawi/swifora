@@ -47,6 +47,7 @@ const { createAdminSessionMiddleware } = require('../src/middleware/adminSession
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
 const { runStoreBillingSweep, changeStorePlan } = require('../src/services/storeBilling');
+const { isMonthStart, monthEndAfter, periodPrice } = require('../src/services/billingMonth');
 
 const OWNER_EMAIL = 'owner@billing.example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
@@ -284,34 +285,45 @@ test('a commission store: each agreed order books its share; a cancelled deliver
   assert.equal(me.billing.stage, 'off');
 });
 
-test('a subscription store: its month owed at once; unpaid at the end, the notice, then frozen; a code reopens it', async () => {
+test('a subscription store: its month owed at once; the notice in its last days, frozen at its end; a code reopens it', async () => {
   const { store, user, token } = await openStore();
   const owner = await ownerBrowser();
   await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 100, enabled: true, cycleDays: 30 }).expect(200);
   let saved = await Store.findById(store._id).lean();
-  assert.ok(saved.billing.cycleEndsAt > new Date(Date.now() + 29 * DAY));
+  // It ends with the calendar month; the first one is the days left in it.
+  assert.equal(isMonthStart(saved.billing.cycleEndsAt), true);
+  const part = periodPrice(100, saved.billing.cycleStartedAt, saved.billing.cycleEndsAt, 30);
+  assert.equal(await owedOf(token), part);
+  // From here a whole month, whatever today is: the next one, from its start.
+  await StoreBillingEntry.deleteMany({ storeId: store._id });
+  const from = saved.billing.cycleEndsAt;
+  await Store.updateOne({ _id: store._id }, {
+    $set: { 'billing.cycleStartedAt': from, 'billing.cycleEndsAt': monthEndAfter(from), 'billing.clearedEndsAt': null },
+  });
 
   // The month is owed when it starts (the owner, 2026-12-10), once.
+  await runStoreBillingSweep({ now: from });
   assert.equal(await owedOf(token), 100);
-  await runStoreBillingSweep({ now: new Date() });
+  await runStoreBillingSweep({ now: from });
   assert.equal(await owedOf(token), 100);
 
-  // The month ends unpaid: the store is told, 3 days; the next month is
-  // owed too (the months go on, the owner, 2026-12-10).
-  const end = new Date(saved.billing.cycleEndsAt.getTime() + 1000);
-  const swept = await runStoreBillingSweep({ now: end });
+  // Its last 3 days, unpaid: the store is told, to pay before it ends.
+  const monthEnd = monthEndAfter(from);
+  const swept = await runStoreBillingSweep({ now: new Date(monthEnd.getTime() - 3 * DAY + 1000) });
   assert.equal(swept.notified, 1);
-  assert.equal(await owedOf(token), 200);
+  assert.equal(await owedOf(token), 100);
   assert.ok(await Notification.exists({ userId: user._id, type: 'store_billing_due' }));
   saved = await Store.findById(store._id).lean();
-  assert.ok(saved.billing.graceEndsAt);
-  // The same sweep again books nothing more.
+  assert.equal(saved.billing.graceEndsAt.getTime(), monthEnd.getTime());
+
+  // Day 1 of the next month: frozen, closed; it cannot open and customers
+  // cannot order. The next month is owed too (the months go on, the owner,
+  // 2026-12-10); the same sweep again books nothing more.
+  const end = new Date(monthEnd.getTime() + 1000);
+  await runStoreBillingSweep({ now: end });
   await runStoreBillingSweep({ now: end });
   assert.equal(await owedOf(token), 200);
-  const month = saved.billing.cycleStartedAt;
-
-  // Grace over: frozen, closed; it cannot open and customers cannot order.
-  await runStoreBillingSweep({ now: new Date(saved.billing.graceEndsAt.getTime() + 1000) });
+  const month = monthEnd;
   saved = await Store.findById(store._id).lean();
   assert.ok(saved.billing.frozenAt);
   assert.equal(saved.open, false);
@@ -568,24 +580,26 @@ test('plans: the sign-up plan is applied on approval; per order adds VAT; the su
   // Nothing owed: the subscription starts now, its month owed at once.
   const moved = await as(token).put('/api/stores/me/billing/plan', { plan: 'subscription' }).expect(200);
   assert.equal(moved.body.plan, 'subscription');
-  assert.equal(moved.body.owed, 149);
   store = await Store.findById(store._id).lean();
+  // Begun inside the calendar month: only the days left in it.
+  const part = periodPrice(149, store.billing.cycleStartedAt, store.billing.cycleEndsAt, 30);
+  assert.equal(moved.body.owed, part);
   assert.equal(store.billing.plan, 'subscription');
   assert.equal(store.billing.subscriptionAmount, 149);
   await readyOrder(store, token, 30);
-  assert.equal(await owedOf(token), 149, 'no commission on the subscription');
+  assert.equal(await owedOf(token), part, 'no commission on the subscription');
 
   // The month not paid yet: no move back.
   const unpaid = await as(token).put('/api/stores/me/billing/plan', { plan: 'per_order' });
   assert.equal(unpaid.status, 409);
   assert.equal(unpaid.body.code, 'COMMISSION_DUE');
-  assert.equal(unpaid.body.amount, 149);
+  assert.equal(unpaid.body.amount, part);
 
   // Paid early: the cycle does not move, and the move is made at once.
   await owner.post(`/admin/stores/${store._id}/billing/payments`, {}).expect(200);
   const second = await StoreInvoice.findOne({ storeId: store._id }).sort({ issuedAt: -1 }).lean();
   assert.equal(second.vatTotal, 0, 'the subscription has no VAT');
-  assert.equal(second.lines.find((line) => line.kind === 'subscription').amount, 149);
+  assert.equal(second.lines.find((line) => line.kind === 'subscription').amount, part);
   const kept = await Store.findById(store._id).lean();
   assert.equal(kept.billing.cycleStartedAt.getTime(), store.billing.cycleStartedAt.getTime());
   assert.equal(await owedOf(token), 0);

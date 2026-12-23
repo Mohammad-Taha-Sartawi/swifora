@@ -835,7 +835,7 @@ router.put('/:id/free-month', async (req, res) => {
     const input = freeMonth.changeInput(req.body || {});
     if (input.error) return fail(res, 400, input.error);
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'المتجر غير موجود');
-    const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt billing.plan').lean();
+    const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt billing').lean();
     if (!store) return fail(res, 404, 'المتجر غير موجود');
     const now = new Date();
     const charged = await freeMonth.chargedUntilOf('stores', [store], now);

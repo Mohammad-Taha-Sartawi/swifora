@@ -18,9 +18,10 @@ String commissionPlanDetails(
   String plan,
 ) {
   if (plan == CommissionPlans.subscription) {
-    return AppLocalization.get(context, 'commission_plan_subscription_details')
-        .replaceAll('{amount}', moneyNumber(plans.subscriptionAmount))
-        .replaceAll('{days}', '${plans.cycleDays}');
+    return AppLocalization.get(
+      context,
+      'commission_plan_subscription_details',
+    ).replaceAll('{amount}', moneyNumber(plans.subscriptionAmount));
   }
   final text = plans.perOrderType == 'percent'
       ? AppLocalization.get(context, 'commission_plan_per_order_percent')

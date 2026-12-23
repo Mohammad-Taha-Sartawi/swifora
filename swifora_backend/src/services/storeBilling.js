@@ -9,20 +9,22 @@
 //   when the customer accepts the driver's offer (taken off again when the
 //   delivery is then cancelled or the goods come back), the subscription
 //   of each cycle that ended, the team's adjustments, minus payments.
-// - Collection (on per store): when its cycle ends with something owed,
-//   the store is told to pay within GRACE_DAYS, then it is frozen: closed,
-//   it cannot open, customers see it closed. Orders it already has are
+// - Collection (on per store): a month is the calendar month in Palestine
+//   (the owner, 2026-12-24; services/billingMonth.js). In its last
+//   GRACE_DAYS days a store that owes something is told to pay before it
+//   ends; on day 1 of the next month an unpaid one is frozen: closed, it
+//   cannot open, customers see it closed. Orders it already has are
 //   finished as usual.
 // - A payment: an 8-digit code from the dashboard typed in the store's app,
 //   or recorded in the dashboard. A full one settles everything, unfreezes
-//   the store (open again if it was) and starts a new cycle; a partial one
+//   the store (open again if it was), and the month goes on; a partial one
 //   gives a store that was due or frozen some days for the rest. Each
 //   payment issues an invoice of what it settled.
-// - The monthly subscription (the owner, 2026-12-10) runs in months of 30
-//   days from when it started, whatever happens: open, closed, frozen, or
-//   the stores switched off. Each month is charged when it starts and is
-//   due by its end. A month ended unpaid: the notice (pay within 3 days),
-//   then frozen until it is paid; the months go on meanwhile, until the
+// - The monthly subscription (the owner, 2026-12-10) runs in calendar
+//   months, whatever happens: open, closed, frozen, or the stores switched
+//   off. Each month is charged when it starts (the first one for the days
+//   left in it) and is due by its end: the warning in its last days, then
+//   frozen until it is paid; the months go on meanwhile, until the
 //   store pays or the team settles with it. A payment never moves the
 //   months. With nothing owed the store may change plan at once.
 // - A payment takes whole shekels; the agorot stay owed for next time, and
@@ -44,9 +46,25 @@ const { bookStoreInsurance, voidStoreInsurance, goodsKeptByDriver } = require('.
 const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
 const { isFreeAt, paidPart } = require('./freeMonth');
 const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
+const {
+  WARNING_DAYS,
+  addDays,
+  formatDeadline,
+  inWarning,
+  instalmentDeadline,
+  isCalendar,
+  isCleared,
+  isMonthStart,
+  lastMoment,
+  monthEndFrom,
+  newMonthStart,
+  openPeriod,
+  payDeadline,
+  periodPrice,
+} = require('./billingMonth');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const GRACE_DAYS = 3;
+const GRACE_DAYS = WARNING_DAYS;
 const DEFAULT_CYCLE_DAYS = 30;
 const MIN_CYCLE_DAYS = 1;
 const MAX_CYCLE_DAYS = 365;
@@ -74,10 +92,6 @@ function round2(value) {
 }
 
 const cents = (value) => Math.round(Number(value) * 100);
-
-function addDays(date, days) {
-  return new Date(new Date(date).getTime() + days * DAY_MS);
-}
 
 /** A whole number of days in range, or null. */
 function normalizeCycleDays(value) {
@@ -153,8 +167,8 @@ function billingState(store, now = new Date()) {
     stage,
     cycleDays: billing.cycleDays || DEFAULT_CYCLE_DAYS,
     cycleStartedAt: billing.cycleStartedAt || null,
-    cycleEndsAt: billing.cycleEndsAt || null,
-    graceEndsAt: billing.graceEndsAt || null,
+    cycleEndsAt: lastMoment(billing.cycleEndsAt),
+    graceEndsAt: lastMoment(billing.graceEndsAt),
     graceDays: GRACE_DAYS,
     frozen: stage === 'frozen',
     frozenAt: billing.frozenAt || null,
@@ -162,11 +176,18 @@ function billingState(store, now = new Date()) {
   };
 }
 
-function freshCycleFields(store, now) {
-  const days = billingOf(store).cycleDays || DEFAULT_CYCLE_DAYS;
+function cycleDaysOf(store) {
+  return billingOf(store).cycleDays || DEFAULT_CYCLE_DAYS;
+}
+
+// Not [settled]: something of the new month is owed already, so it is asked
+// for at this month's end even when it starts in its last days.
+function freshCycleFields(store, now, { settled = true } = {}) {
+  const period = openPeriod(now, cycleDaysOf(store));
   return {
-    'billing.cycleStartedAt': now,
-    'billing.cycleEndsAt': addDays(now, days),
+    'billing.cycleStartedAt': period.cycleStartedAt,
+    'billing.cycleEndsAt': period.cycleEndsAt,
+    'billing.clearedEndsAt': settled ? period.clearedEndsAt : null,
     'billing.graceEndsAt': null,
     'billing.lastReminderAt': null,
   };
@@ -199,21 +220,51 @@ function onSubscription(store) {
 }
 
 /**
- * $set fields once what is due is paid: a new cycle starts, except on the
- * subscription, whose months never move.
+ * Whether a payment leaves the cycle as it is: the subscription's months,
+ * and a calendar month that is still running.
  */
-function cycleAfterPaymentFields(store, now) {
-  if (!onSubscription(store)) return freshCycleFields(store, now);
-  return { 'billing.graceEndsAt': null, 'billing.lastReminderAt': null };
+function keepsCycle(store, now) {
+  const billing = billingOf(store);
+  return onSubscription(store) || (
+    billing.enabled === true
+    && isCalendar(cycleDaysOf(store))
+    && Boolean(billing.cycleEndsAt)
+    && new Date(billing.cycleEndsAt) > now
+  );
 }
 
 /**
- * What is overdue: all that is owed, except, on the subscription, the
- * month the store is in (it is due by its end).
+ * $set fields once nothing is due: the month goes on, and when that is in
+ * its warning days, what comes until its end waits for the next one (not
+ * when only the months before are [settled]: this one is still owed). A
+ * month already over, or a cycle in days, starts again.
  */
-async function overdueOf(store) {
+function cycleAfterPaymentFields(store, now, { settled = true } = {}) {
+  if (!keepsCycle(store, now)) return freshCycleFields(store, now, { settled });
+  const { cycleEndsAt } = billingOf(store);
+  return {
+    ...(settled && inWarning(cycleEndsAt, cycleDaysOf(store), now) ? { 'billing.clearedEndsAt': cycleEndsAt } : {}),
+    'billing.graceEndsAt': null,
+    'billing.lastReminderAt': null,
+  };
+}
+
+/**
+ * What has to be paid: all that is owed, except the month the store is in
+ * (it is due by its end, so from its warning days): the subscription's
+ * charge, or what came since the month before ended.
+ */
+async function overdueOf(store, now = new Date()) {
   const owed = await balanceOf(store._id);
-  if (!onSubscription(store) || !(owed > 0)) return owed;
+  if (!(owed > 0)) return owed;
+  if (!onSubscription(store)) {
+    const newMonth = newMonthStart(billingOf(store), now);
+    return newMonth ? Math.max(0, round2(owed - await bookedSince(store._id, newMonth))) : owed;
+  }
+  const billing = billingOf(store);
+  if (!billing.frozenAt && !isCleared(billing) && inWarning(billing.cycleEndsAt, cycleDaysOf(store), now)) {
+    return owed;
+  }
   const month = await StoreBillingEntry.findOne({
     storeId: store._id,
     kind: 'subscription',
@@ -224,8 +275,9 @@ async function overdueOf(store) {
 }
 
 /**
- * Books one subscription month [from, to) for the store, once. Codes not
- * used yet are cancelled: they were for less. Returns the amount, or 0.
+ * Books one subscription month [from, to) for the store, once. A payment
+ * code made before it still works, for its own amount: whoever paid on the
+ * last evening can type it on day 1. Returns the amount, or 0.
  */
 async function bookStoreMonth(storeId, from, to, fullAmount, now = new Date()) {
   if (!(fullAmount > 0)) return 0;
@@ -246,10 +298,6 @@ async function bookStoreMonth(storeId, from, to, fullAmount, now = new Date()) {
     if (error?.code === 11000) return 0;
     throw error;
   }
-  await StorePaymentCode.updateMany(
-    { storeId, usedAt: null, cancelledAt: null },
-    { $set: { cancelledAt: now } },
-  );
   return amount;
 }
 
@@ -263,7 +311,10 @@ async function chargeStoreSubscription(storeId, { now = new Date() } = {}) {
   if (!store || !onSubscription(store)) return 0;
   const billing = billingOf(store);
   if (new Date(billing.cycleEndsAt) <= now) return 0; // the sweep rolls it first
-  return bookStoreMonth(store._id, billing.cycleStartedAt, billing.cycleEndsAt, round2(billing.subscriptionAmount), now);
+  const price = periodPrice(
+    round2(billing.subscriptionAmount), billing.cycleStartedAt, billing.cycleEndsAt, cycleDaysOf(store),
+  );
+  return bookStoreMonth(store._id, billing.cycleStartedAt, billing.cycleEndsAt, price, now);
 }
 
 /** Charges every running subscription month not charged yet. */
@@ -291,8 +342,9 @@ async function chargeStartedStoreSubscriptions(now = new Date()) {
 /**
  * The subscription months that ended: the next ones start straight after
  * (every month missed is charged), whatever the store's state. A month that
- * ended with something unpaid starts the notice: pay within GRACE_DAYS,
- * then frozen.
+ * ended unpaid was warned about in its last days, and the sweep freezes
+ * now; if it was not (the server was off), the notice starts here, with
+ * the full days.
  */
 async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {}) {
   const stores = await Store.find({
@@ -305,32 +357,35 @@ async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {})
   for (const store of stores) {
     try {
       const billing = billingOf(store);
-      const days = billing.cycleDays || DEFAULT_CYCLE_DAYS;
+      const days = cycleDaysOf(store);
       // What was due by the month's end.
       const owed = await balanceOf(store._id);
       const months = [];
       let from = new Date(billing.cycleEndsAt);
       while (from <= now) {
-        months.push([from, addDays(from, days)]);
-        from = addDays(from, days);
+        const period = openPeriod(from, days);
+        months.push(period);
+        from = period.cycleEndsAt;
       }
-      const [lastFrom, lastTo] = months[months.length - 1];
-      const notice = isWorthAsking(owed) && !billing.graceEndsAt && !billing.frozenAt;
+      const last = months[months.length - 1];
+      const notice = isWorthAsking(owed) && !billing.graceEndsAt && !billing.frozenAt && !isCleared(billing);
       const graceEndsAt = addDays(now, GRACE_DAYS);
       const moved = await Store.updateOne(
         { _id: store._id, 'billing.cycleEndsAt': billing.cycleEndsAt },
         {
           $set: {
-            'billing.cycleStartedAt': lastFrom,
-            'billing.cycleEndsAt': lastTo,
+            'billing.cycleStartedAt': last.cycleStartedAt,
+            'billing.cycleEndsAt': last.cycleEndsAt,
+            'billing.clearedEndsAt': last.clearedEndsAt,
             ...(notice ? { 'billing.graceEndsAt': graceEndsAt, 'billing.lastReminderAt': now } : {}),
           },
         },
       );
       if (!moved.modifiedCount) continue;
       summary.rolled += 1;
-      for (const [monthFrom, monthTo] of months) {
-        await bookStoreMonth(store._id, monthFrom, monthTo, round2(billing.subscriptionAmount), now);
+      for (const { cycleStartedAt, cycleEndsAt } of months) {
+        const price = periodPrice(round2(billing.subscriptionAmount), cycleStartedAt, cycleEndsAt, days);
+        await bookStoreMonth(store._id, cycleStartedAt, cycleEndsAt, price, now);
       }
       if (notice) {
         summary.noticed += 1;
@@ -341,23 +396,6 @@ async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {})
     }
   }
   return summary;
-}
-
-const deadlineFormat = new Intl.DateTimeFormat('ar-u-nu-latn', {
-  timeZone: 'Asia/Hebron',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  hour: 'numeric',
-  minute: '2-digit',
-});
-
-function formatDeadline(date) {
-  try {
-    return deadlineFormat.format(new Date(date));
-  } catch (_) {
-    return new Date(date).toISOString().slice(0, 16).replace('T', ' ');
-  }
 }
 
 async function notifyStore(io, store, notice, { pinned = true, expireAt = null } = {}) {
@@ -375,7 +413,7 @@ function dueNotice(amount, graceEndsAt) {
   return {
     type: 'store_billing_due',
     title: 'مستحقات المنصة',
-    body: `عليك دفع مستحقات المنصة (${round2(amount)} ₪) خلال ${GRACE_DAYS} أيام، قبل ${formatDeadline(graceEndsAt)}، وإلا يُغلق متجرك ولا يستقبل طلبات حتى الدفع.`,
+    body: `عليك دفع مستحقات المنصة (${round2(amount)} ₪) قبل ${formatDeadline(graceEndsAt)}، وإلا يُغلق متجرك ولا يستقبل طلبات حتى الدفع.`,
   };
 }
 
@@ -669,14 +707,28 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
   const newCycle = enabled && (!wasEnabled || toSubscription);
   if (newCycle) {
     Object.assign(set, freshCycleFields({ billing: { cycleDays: days } }, now), unfreezeFields(store));
-  } else if (enabled && store.billing?.cycleStartedAt) {
-    // A new length keeps the cycle's start.
-    set['billing.cycleEndsAt'] = addDays(store.billing.cycleStartedAt, days);
+  } else if (enabled && plan === 'subscription' && onSubscription(store)) {
+    // The running month was charged: it ends as it is, and a new length
+    // starts after it.
+  } else if (enabled && store.billing?.cycleStartedAt
+    && (days !== store.billing.cycleDays || !store.billing.cycleEndsAt)) {
+    // A new length in days keeps the cycle's start; the calendar month ends
+    // with the month it is now.
+    const period = openPeriod(now, days);
+    set['billing.cycleEndsAt'] = isCalendar(days) ? period.cycleEndsAt : addDays(store.billing.cycleStartedAt, days);
+    set['billing.clearedEndsAt'] = isCalendar(days) ? period.clearedEndsAt : null;
+    // A warning for the old end no longer stands; the new end has its own.
+    if (store.billing.graceEndsAt && !store.billing.frozenAt
+      && String(store.billing.graceEndsAt) === String(store.billing.cycleEndsAt)) {
+      set['billing.graceEndsAt'] = null;
+      set['billing.lastReminderAt'] = null;
+    }
   }
   if (!enabled) {
     Object.assign(set, {
       'billing.cycleStartedAt': null,
       'billing.cycleEndsAt': null,
+      'billing.clearedEndsAt': null,
       'billing.graceEndsAt': null,
       'billing.lastReminderAt': null,
     }, unfreezeFields(store));
@@ -769,11 +821,14 @@ function subscriptionPlanFields(settings) {
 
 /**
  * The billing of a store approved now with the plan picked at sign-up:
- * collection on, a 30-day cycle starting now.
+ * collection on. The first cycle is the 30 free days, to the end of the
+ * calendar month they end in; the subscription's ends with them, and its
+ * first paid month is the days left of that month.
  */
 async function approvedStoreBilling(plan, now = new Date()) {
   const settings = await getPlanSettings();
   const subscription = normalizePlan(plan) === 'subscription';
+  const freeEnds = addDays(now, PLAN_CYCLE_DAYS);
   return {
     plan: subscription ? 'subscription' : 'commission',
     subscriptionAmount: subscription ? settings.subscriptionAmount : 0,
@@ -783,7 +838,7 @@ async function approvedStoreBilling(plan, now = new Date()) {
     enabled: true,
     cycleDays: PLAN_CYCLE_DAYS,
     cycleStartedAt: now,
-    cycleEndsAt: addDays(now, PLAN_CYCLE_DAYS),
+    cycleEndsAt: subscription ? freeEnds : monthEndFrom(freeEnds),
   };
 }
 
@@ -1154,7 +1209,22 @@ async function withPaymentSlot(storeId, now, work) {
   }
 }
 
-async function recordStorePaymentClaimed({ io = null, storeId, amount = null, method, adminId = null, graceDays = null, now = new Date() }) {
+/** What the store has come to owe since [from]. Credit is not counted: it pays the oldest. */
+async function bookedSince(storeId, from) {
+  const [row] = await StoreBillingEntry.aggregate([
+    { $match: { storeId, voidedAt: null, amount: { $gt: 0 }, at: { $gte: from } } },
+    { $group: { _id: null, total: { $sum: '$amount' } } },
+  ]);
+  return round2(row?.total || 0);
+}
+
+// [whole]: a full code, for all that was owed when it was made: what came
+// after it waits for the month's end, as a driver's does.
+// [untimed]: a part-payment code made before any warning, so no days were
+// asked for: a time to pay (or a freeze) since then stays as it is.
+async function recordStorePaymentClaimed({
+  io = null, storeId, amount = null, method, adminId = null, graceDays = null, whole = false, untimed = false, now = new Date(),
+}) {
   const store = await Store.findById(storeId).lean();
   if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
   const owed = await balanceOf(store._id);
@@ -1166,7 +1236,12 @@ async function recordStorePaymentClaimed({ io = null, storeId, amount = null, me
   // Under one shekel left is as good as all of it.
   const partial = !settlesDue(owed, paid);
   const stage = billingStage(store);
-  if (partial && ['grace', 'frozen'].includes(stage)) {
+  // The last of a month that ended: what is left came in this month, and is
+  // due at its end.
+  const newMonth = partial && !onSubscription(store) ? newMonthStart(billingOf(store), now) : null;
+  const monthLeft = Boolean(newMonth) && !isWorthAsking(round2(owed - paid - await bookedSince(store._id, newMonth)));
+  const settles = !partial || whole || monthLeft;
+  if (!settles && !untimed && ['grace', 'frozen'].includes(stage)) {
     const days = Number(graceDays);
     if (!Number.isInteger(days) || days < 1 || days > MAX_PARTIAL_GRACE_DAYS) {
       throw new StoreBillingError('INVALID_GRACE_DAYS', 400, `حدد مهلة دفع الباقي (من 1 إلى ${MAX_PARTIAL_GRACE_DAYS} يوماً).`);
@@ -1178,22 +1253,22 @@ async function recordStorePaymentClaimed({ io = null, storeId, amount = null, me
   });
   const remaining = round2(owed - paid);
   let set = {};
-  if (!partial) {
-    // Settled: a new cycle (a subscription month still running is kept),
-    // the freeze lifted, older codes cancelled.
+  if (settles) {
+    // Settled: a month still running goes on, one that ended is followed by
+    // a new one; the freeze lifted, older codes cancelled.
     set = store.billing?.enabled === true
-      ? { ...cycleAfterPaymentFields(store, now), ...unfreezeFields(store) }
+      ? { ...cycleAfterPaymentFields(store, now, { settled: !partial || whole }), ...unfreezeFields(store) }
       : unfreezeFields(store);
     await StorePaymentCode.updateMany(
       { storeId: store._id, usedAt: null, cancelledAt: null },
       { $set: { cancelledAt: now } },
     );
-  } else if (['grace', 'frozen'].includes(stage)) {
-    set = { 'billing.graceEndsAt': addDays(now, Number(graceDays)), 'billing.lastReminderAt': now, ...unfreezeFields(store) };
+  } else if (!untimed && ['grace', 'frozen'].includes(stage)) {
+    set = { 'billing.graceEndsAt': instalmentDeadline(billingOf(store), Number(graceDays), now), 'billing.lastReminderAt': now, ...unfreezeFields(store) };
   }
   if (Object.keys(set).length) await Store.updateOne({ _id: store._id }, { $set: set });
   // A new month started with it.
-  if (!partial && store.billing?.enabled === true) await takeGeneralRate({ _id: store._id });
+  if (set['billing.cycleStartedAt']) await takeGeneralRate({ _id: store._id });
 
   const invoice = await issueStoreInvoice({
     store, payment, totalDue: owed, remaining, partial, method, adminId, now,
@@ -1207,7 +1282,7 @@ async function recordStorePaymentClaimed({ io = null, storeId, amount = null, me
   }, { pinned: false });
   // Paid after the month ended: the next month starts, and is charged.
   if (!partial) await chargeStoreSubscription(store._id, { now });
-  return { amount: paid, remaining, invoice, unfrozen: stage === 'frozen', partial };
+  return { amount: paid, remaining, invoice, unfrozen: stage === 'frozen' && (settles || !untimed), partial };
 }
 
 function codeSecret() {
@@ -1347,9 +1422,9 @@ async function payWithStoreCode({ io, store, latest, now }) {
       amount: paying,
       method: partial ? 'store_code_partial' : 'store_code',
       adminId: used.createdBy,
-      // A full code that no longer covers everything: the usual days to pay
-      // the rest.
-      graceDays: used.graceDays ?? GRACE_DAYS,
+      graceDays: used.graceDays,
+      whole: used.kind === 'full',
+      untimed: used.graceDays == null,
       now,
     });
     return { ...result, credit: extra };
@@ -1474,9 +1549,37 @@ async function billingSummary(store, { now = new Date() } = {}) {
 // ------------------------------------------------------------------
 
 /**
- * Ends the stores' cycles that are over (booking the subscription of the
- * cycle), tells the stores that owe something, reminds them daily, and
- * freezes those whose grace is over. Returns what it did.
+ * Per-order months from before 2026-12-24 (30 days from the store's own
+ * start) now end with the calendar month they end in, as the drivers' do
+ * (commissionBilling.alignCalendarMonths). Returns how many moved.
+ */
+async function alignStoreMonths(now = new Date()) {
+  const stores = await Store.find({
+    'billing.plan': { $ne: 'subscription' },
+    'billing.enabled': true,
+    'billing.cycleDays': { $in: [DEFAULT_CYCLE_DAYS, null] },
+    'billing.cycleEndsAt': { $gt: now },
+    'billing.graceEndsAt': null,
+    'billing.frozenAt': null,
+  }).select('billing.cycleEndsAt').lean();
+  let moved = 0;
+  for (const store of stores) {
+    const { cycleEndsAt } = store.billing;
+    if (isMonthStart(cycleEndsAt)) continue;
+    const result = await Store.updateOne(
+      { _id: store._id, 'billing.cycleEndsAt': cycleEndsAt, 'billing.graceEndsAt': null, 'billing.frozenAt': null },
+      { $set: { 'billing.cycleEndsAt': monthEndFrom(cycleEndsAt) } },
+    );
+    moved += result.modifiedCount;
+  }
+  return moved;
+}
+
+/**
+ * Tells the stores that owe something in the last days of their cycle,
+ * reminds them daily, freezes those that did not pay by its end, and ends
+ * the cycles that are over (booking the subscription of the next).
+ * Returns what it did.
  */
 async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
   // Runs with the stores switched off too: the subscription's months go on
@@ -1487,12 +1590,13 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
     { 'billing.pendingPlan': 'commission', 'billing.cycleEndsAt': { $lte: now } },
     { $set: { ...perOrderPlanFields(settings), 'billing.pendingPlan': null } },
   );
+  await alignStoreMonths(now);
   // A month that ended: the new general per-order amount from now on.
   await applyGeneralRateAtMonthEnd(settings, now);
   const rolled = await rollStoreSubscriptionMonths({ io, now });
   const stores = await Store.find({
     $or: [
-      { 'billing.enabled': true, 'billing.cycleEndsAt': { $lte: now } },
+      { 'billing.enabled': true, 'billing.cycleEndsAt': { $lte: addDays(now, GRACE_DAYS) } },
       { 'billing.enabled': true, 'billing.graceEndsAt': { $ne: null } },
       { 'billing.frozenAt': { $ne: null } },
     ],
@@ -1505,24 +1609,40 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
         _id: store._id,
         'billing.graceEndsAt': billing.graceEndsAt || null,
         'billing.frozenAt': billing.frozenAt || null,
+        'billing.cycleEndsAt': billing.cycleEndsAt || null,
+        // Not paid since it was read.
+        'billing.clearedEndsAt': billing.clearedEndsAt || null,
       };
+      const running = billing.enabled === true && !billing.graceEndsAt && !billing.frozenAt;
+      const ended = Boolean(billing.cycleEndsAt) && new Date(billing.cycleEndsAt) <= now;
+      // Not in the warning days yet, or already found with nothing due in them.
+      if (running && !ended
+        && (isCleared(billing) || !inWarning(billing.cycleEndsAt, cycleDaysOf(store), now))) continue;
       // A cycle that ended (the subscription's months rolled above).
-      if (billing.enabled === true && !billing.graceEndsAt && !billing.frozenAt
-        && billing.cycleEndsAt && new Date(billing.cycleEndsAt) <= now) {
-        result.cycles += 1;
-      }
-      // On the subscription, the month it is in is not due yet.
-      const owed = await overdueOf(store);
+      if (running && ended) result.cycles += 1;
+      // On the subscription, the month it is in is due from its warning days.
+      const owed = await overdueOf(store, now);
 
-      if (!isWorthAsking(owed)) {
-        // Nothing due (or under a shekel): a fresh cycle (the
-        // subscription's months stay), the freeze lifted.
-        const set = billing.enabled === true ? { ...cycleAfterPaymentFields(store, now), ...unfreezeFields(store) } : unfreezeFields(store);
+      // The warning days start with nothing due: what comes in them waits
+      // for the next month.
+      if (running && !ended && !isWorthAsking(owed)) {
+        await Store.updateOne(guard, { $set: { 'billing.clearedEndsAt': billing.cycleEndsAt } });
+        continue;
+      }
+
+      if (!isWorthAsking(owed) || (running && isCleared(billing))) {
+        // Nothing due (or under a shekel), or due with the next month: a
+        // month that ended is followed by the next (the subscription's
+        // rolled above), the freeze lifted.
+        const settled = !isWorthAsking(await balanceOf(store._id));
+        const set = billing.enabled === true
+          ? { ...cycleAfterPaymentFields(store, now, { settled }), ...unfreezeFields(store) }
+          : unfreezeFields(store);
         if (Object.keys(set).length) {
           const updated = await Store.updateOne(guard, { $set: set });
           if (updated.modifiedCount) {
             result.settled += 1;
-            if (billing.enabled === true) await takeGeneralRate({ _id: store._id }, settings);
+            if (set['billing.cycleStartedAt']) await takeGeneralRate({ _id: store._id }, settings);
           }
         }
         continue;
@@ -1550,8 +1670,8 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
         }
         continue;
       }
-      // The cycle ended with something owed: the notice and the grace.
-      const graceEndsAt = addDays(now, GRACE_DAYS);
+      // The last days of the cycle with something owed: pay before it ends.
+      const graceEndsAt = payDeadline(billing.cycleEndsAt, cycleDaysOf(store), now);
       const noticed = await Store.updateOne(guard, {
         $set: { 'billing.graceEndsAt': graceEndsAt, 'billing.lastReminderAt': now },
       });
