@@ -148,6 +148,8 @@ async function account(role) {
     governorate: RAMALLAH,
     area: 'Al-Bireh',
     publicId: String(90000 + accountCount),
+    // As a real customer: a number of its own (one number, one account).
+    ...(role === 'customer' ? { phoneNumbers: [{ number: `0597${String(100000 + accountCount)}`, primary: true }] } : {}),
   });
 }
 

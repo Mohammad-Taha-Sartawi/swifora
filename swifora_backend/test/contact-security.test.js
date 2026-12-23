@@ -307,7 +307,7 @@ test('legacy guest domain is blocked before registration and login database look
 
   const registrationLookup =
     authRoute.indexOf(
-      'const existingUser',
+      'emailHolder(normalizedEmail)',
     );
 
   assert.ok(

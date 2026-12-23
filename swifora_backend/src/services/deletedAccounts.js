@@ -28,6 +28,7 @@ const AdEventUser = require('../models/AdEventUser');
 const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
+const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
 const { splitCommission } = require('./commissionLedger');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
 const Store = require('../models/Store');
@@ -305,6 +306,15 @@ function restoredBilling(kept, now) {
  * phone stop working (the session version moves on).
  */
 async function restoreDeletedAccount(archiveId) {
+  const hold = identityHold();
+  try {
+    return await restoreHolding(archiveId, hold);
+  } finally {
+    await hold.release();
+  }
+}
+
+async function restoreHolding(archiveId, hold) {
   const archive = await DeletedAccount.findById(archiveId).select('+account +store').lean();
   if (!archive) {
     throw new DeletedAccountRestoreConflict('NOT_FOUND', 'الحساب المحذوف غير موجود.');
@@ -312,18 +322,14 @@ async function restoreDeletedAccount(archiveId) {
   const account = archive.account;
   const phones = phonesOf(account);
 
-  const [sameId, sameEmail, pendingEmail, samePhone, pendingPhone, samePublicId, sameGoogle, sameApple] = await Promise.all([
+  // One email and one number, one account (services/accountIdentity.js).
+  await hold.take({ email: account.email, phones });
+  const [sameId, sameEmail, takenPhones, samePublicId, sameGoogle, sameApple] = await Promise.all([
     User.exists({ _id: account._id }),
-    account.email ? User.exists({ email: account.email }) : null,
-    account.email
-      ? PendingProvider.exists({ email: account.email })
-        .then((found) => found || PendingStore.exists({ email: account.email }))
-      : null,
-    phones.length ? User.findOne({ 'phoneNumbers.number': { $in: phones } }).select('phoneNumbers').lean() : null,
-    phones.length
-      ? PendingProvider.findOne({ phone: { $in: phones } }).select('phone').lean()
-        .then((found) => found || PendingStore.findOne({ phone: { $in: phones } }).select('phone').lean())
-      : null,
+    account.email ? emailHolder(account.email, { exceptUserId: account._id }) : null,
+    Promise.all(phones.map(async (phone) => (
+      await phoneInUse(phone, { exceptUserId: account._id }) ? phone : null
+    ))),
     account.publicId ? User.exists({ publicId: account.publicId }) : null,
     account.googleId ? User.exists({ googleId: account.googleId }) : null,
     account.appleId ? User.exists({ appleId: account.appleId }) : null,
@@ -331,13 +337,11 @@ async function restoreDeletedAccount(archiveId) {
   if (sameId) {
     throw new DeletedAccountRestoreConflict('ALREADY_RESTORED', 'هذا الحساب موجود الآن (تم استرجاعه من قبل).');
   }
-  if (sameEmail || pendingEmail) {
+  if (sameEmail) {
     throw new DeletedAccountRestoreConflict('EMAIL_TAKEN', `لا يمكن الاسترجاع: البريد ${account.email} مستخدم في حساب آخر الآن.`);
   }
-  if (samePhone || pendingPhone) {
-    const taken = pendingPhone?.phone
-      || (samePhone?.phoneNumbers || []).map((p) => p.number).find((n) => phones.includes(n))
-      || phones[0];
+  const taken = takenPhones.find(Boolean);
+  if (taken) {
     throw new DeletedAccountRestoreConflict('PHONE_TAKEN', `لا يمكن الاسترجاع: رقم الهاتف ${taken} مستخدم في حساب آخر الآن.`);
   }
   if (samePublicId) {

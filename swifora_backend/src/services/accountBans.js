@@ -11,55 +11,16 @@
 //   waits for review anyway: it is marked (banMatch) so the reviewer sees it.
 // - Signing in to an existing, active account from a blocked phone is
 //   allowed (a shared family phone), and the team is alerted.
-// - One phone number belongs to one live account of each kind.
+// - One phone number belongs to one account only (services/accountIdentity.js).
 // Not proof against everything: a factory reset gives an Android phone a new
 // id, and a rooted phone can fake one. It makes coming back a lot harder.
 const mongoose = require('mongoose');
 const AccountBan = require('../models/AccountBan');
 const Device = require('../models/Device');
-const PendingProvider = require('../models/PendingProvider');
-const PendingStore = require('../models/PendingStore');
 const User = require('../models/User');
+const { phoneKey } = require('./accountIdentity');
 const { alertAdmins } = require('./adminAlerts');
 const { formatDateTime } = require('./displayTime');
-
-// --- Phone numbers ---------------------------------------------------------
-
-const MOBILE = /^(?:0|\+97[02])(5\d{8})$/;
-
-/** The number's local form (0599123456), or '' if it is not a mobile number. */
-function phoneKey(number) {
-  const match = MOBILE.exec(typeof number === 'string' ? number.trim() : '');
-  return match ? `0${match[1]}` : '';
-}
-
-/** Every way the same number may be saved on an account. */
-function phoneForms(key) {
-  if (!key) return [];
-  const rest = key.slice(1);
-  return [key, `+970${rest}`, `+972${rest}`];
-}
-
-/**
- * Whether [phone] is already on another live account of [role] (or waits on
- * a driver's or a store's sign-up). Accounts made before this rule may share
- * a number; they keep it.
- */
-async function phoneInUse(phone, role, { exceptUserId = null } = {}) {
-  const forms = phoneForms(phoneKey(phone));
-  if (forms.length === 0) return false;
-  const query = { role, deleted: { $ne: true }, 'phoneNumbers.number': { $in: forms } };
-  if (exceptUserId) query._id = { $ne: exceptUserId };
-  if (await User.exists(query)) return true;
-  if (role === 'provider') return Boolean(await PendingProvider.exists({ phone: { $in: forms } }));
-  if (role === 'store') return Boolean(await PendingStore.exists({ phone: { $in: forms } }));
-  return false;
-}
-
-const PHONE_IN_USE = Object.freeze({
-  error: 'رقم الهاتف مستخدم في حساب آخر. سجّل الدخول بذلك الحساب أو تواصل مع الدعم.',
-  code: 'PHONE_IN_USE',
-});
 
 // --- Devices ---------------------------------------------------------------
 
@@ -349,7 +310,6 @@ function resetForTesting() {
 }
 
 module.exports = {
-  PHONE_IN_USE,
   UNDER_REVIEW,
   accountDevicesView,
   alertIfBlockedDevice,
@@ -361,8 +321,5 @@ module.exports = {
   liftBlock,
   noteDevices,
   noteDevicesNow,
-  phoneForms,
-  phoneInUse,
-  phoneKey,
   resetForTesting,
 };

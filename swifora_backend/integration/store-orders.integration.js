@@ -160,6 +160,8 @@ async function account(role, { status = 'active', governorate = RAMALLAH, area =
     governorate,
     area,
     publicId: String(80000 + accountCount),
+    // As a real customer: a number of its own (one number, one account).
+    ...(role === 'customer' ? { phoneNumbers: [{ number: `0597${String(100000 + accountCount)}`, primary: true }] } : {}),
   });
 }
 
@@ -434,21 +436,30 @@ test('ordering checks the store, the feature and every field; a retry is the sam
 
 });
 
-test('a number another account holds goes on the order, not on the account', async () => {
+test('a first order with a number another account holds is refused; a free one becomes the account\'s', async () => {
   const { store } = await openStore();
   const { user: holder } = await customer();
-  await User.updateOne({ _id: holder._id }, { $set: { phoneNumbers: [{ number: '0599111222', primary: true }] } });
+  await User.updateOne({ _id: holder._id }, { $set: { phoneNumbers: [{ number: ORDER.phone, primary: true }] } });
+  // An account from Google or Apple has no number before its first order.
   const { user: buyer, token } = await customer();
-  const { user: fresh, token: freshToken } = await customer();
+  await User.updateOne({ _id: buyer._id }, { $set: { phoneNumbers: [] } });
 
-  // One number, one account (as for a normal order): the order still goes.
-  const order = await placeOrder(token, store);
-  assert.ok(order.id);
+  const refused = await api(token).post('', { storeId: String(store._id), ...ORDER });
+  assert.equal(refused.status, 409, refused.text);
+  assert.equal(refused.body.code, 'PHONE_IN_USE');
+  assert.equal(await StoreOrder.countDocuments(), 0);
   assert.deepEqual((await User.findById(buyer._id).lean()).phoneNumbers, []);
 
   // A number nobody has becomes the account's number.
-  await placeOrder(freshToken, store, { phone: '0599333444' });
-  assert.equal((await User.findById(fresh._id).lean()).phoneNumbers[0].number, '0599333444');
+  await placeOrder(token, store, { phone: '0599333444' });
+  assert.equal((await User.findById(buyer._id).lean()).phoneNumbers[0].number, '0599333444');
+
+  // An account with its own number may order to someone else's.
+  const { user: other, token: otherToken } = await customer();
+  const own = (await User.findById(other._id).lean()).phoneNumbers[0].number;
+  const order = await placeOrder(otherToken, store);
+  assert.ok(order.id);
+  assert.equal((await User.findById(other._id).lean()).phoneNumbers[0].number, own);
 });
 
 test('each side reaches only its own orders and only its own steps', async () => {
