@@ -73,11 +73,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   Future<void> _checkSavedSession(Emitter<AuthState> emit) async {
     // Trying again keeps the «no internet» screen as it is.
     final before = state;
-    emit(
-      before is AuthOffline
-          ? AuthOffline(serverAnswered: before.serverAnswered, checking: true)
-          : AuthRestoring(),
-    );
+    emit(before is AuthOffline ? AuthOffline(checking: true) : AuthRestoring());
 
     try {
       final savedToken = await _sessionStorage.readToken();
@@ -100,15 +96,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
             .timeout(checkTimeout);
       } on SessionRejectedException {
         rethrow;
-      } catch (e) {
+      } catch (_) {
         // Network/server availability is not proof that the token is
         // invalid: it is kept, and checked again.
-        emit(
-          AuthOffline(
-            serverAnswered:
-                e is SessionCheckFailedException || e is FormatException,
-          ),
-        );
+        emit(AuthOffline());
         return;
       }
 

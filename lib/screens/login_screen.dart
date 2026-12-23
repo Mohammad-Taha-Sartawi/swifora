@@ -424,10 +424,8 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           if (_offline case final offline?)
             OfflineStartScreen(
-              serverAnswered: offline.serverAnswered,
               checking: offline.checking,
               onRetry: () => context.read<AuthBloc>().add(CheckAuthEvent()),
-              onSignInAgain: () => context.read<AuthBloc>().add(LogoutEvent()),
             ),
           if (_startupCover) const StartupCover(),
         ],

@@ -5749,21 +5749,6 @@ class AppLocalization {
       'ar': 'لسا ما في إنترنت. تأكد من الشبكة وجرّب مرة ثانية.',
       'en': 'Still no internet. Check your connection and try again.',
     },
-    'offline_server_title': {
-      'ar': 'في مشكلة عنا، مش عندك',
-      'en': 'The problem is on our side',
-    },
-    'offline_server_body': {
-      'ar':
-          'حسابك لسا مفتوح على هالجوال، بس السيرفر مش عم يرد هلأ. أول ما يرجع بيفتح لحاله.',
-      'en':
-          'You are still signed in on this phone, but our server is not answering right now. We will take you to your account as soon as it is back.',
-    },
-    'offline_server_still': {
-      'ar': 'لسا ما رجع. استنى شوي وجرّب مرة ثانية.',
-      'en': 'Not back yet. Wait a little and try again.',
-    },
-    'offline_sign_in_again': {'ar': 'سجّل دخول من جديد', 'en': 'Sign in again'},
     'pay_whole_shekels': {
       'ar': 'ادفع الآن {amount} ₪، والباقي {rest} ₪ يبقى للمرة القادمة.',
       'en': 'Pay {amount} ₪ now; the other {rest} ₪ stays for next time.',

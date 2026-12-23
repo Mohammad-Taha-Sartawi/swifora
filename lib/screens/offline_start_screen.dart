@@ -12,25 +12,18 @@ import '../widgets/ui/app_tone.dart';
 /// The app was opened without internet while an account is signed in on this
 /// phone (the owner, 2026-12-23): it says so, that the account is still in,
 /// and goes in by itself as soon as the internet is back. The sign-in form
-/// never shows for a network failure.
-///
-/// [serverAnswered]: the internet works and the server had a fault; the
-/// words say that instead, and [onSignInAgain] offers the sign-in form.
+/// never shows for a network failure. The same screen when the server is
+/// the one not answering (the owner's choice).
 class OfflineStartScreen extends StatefulWidget {
   const OfflineStartScreen({
     super.key,
-    this.serverAnswered = false,
     this.checking = false,
     required this.onRetry,
-    this.onSignInAgain,
   });
-
-  final bool serverAnswered;
 
   /// An attempt is on its way.
   final bool checking;
   final VoidCallback onRetry;
-  final VoidCallback? onSignInAgain;
 
   /// How often it tries by itself.
   static const retryEvery = Duration(seconds: 5);
@@ -96,7 +89,6 @@ class _OfflineStartScreenState extends State<OfflineStartScreen>
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final answered = widget.serverAnswered;
     String t(String key) => AppLocalization.get(context, key);
     return Material(
       key: const Key('offlineStartScreen'),
@@ -112,10 +104,8 @@ class _OfflineStartScreenState extends State<OfflineStartScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SwiforaIconTile(
-                    icon: answered
-                        ? Icons.cloud_off_outlined
-                        : Icons.wifi_off_rounded,
+                  const SwiforaIconTile(
+                    icon: Icons.wifi_off_rounded,
                     tone: AppTone.warning,
                     size: 88,
                   ),
@@ -123,7 +113,7 @@ class _OfflineStartScreenState extends State<OfflineStartScreen>
                   Semantics(
                     header: true,
                     child: Text(
-                      t(answered ? 'offline_server_title' : 'offline_title'),
+                      t('offline_title'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
@@ -132,7 +122,7 @@ class _OfflineStartScreenState extends State<OfflineStartScreen>
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    t(answered ? 'offline_server_body' : 'offline_body'),
+                    t('offline_body'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
                   ),
@@ -152,13 +142,7 @@ class _OfflineStartScreenState extends State<OfflineStartScreen>
                   Semantics(
                     liveRegion: _stillOff,
                     child: Text(
-                      t(
-                        !_stillOff
-                            ? 'offline_auto'
-                            : answered
-                            ? 'offline_server_still'
-                            : 'offline_still',
-                      ),
+                      t(_stillOff ? 'offline_still' : 'offline_auto'),
                       key: const Key('offlineNote'),
                       textAlign: TextAlign.center,
                       style: _stillOff
@@ -171,14 +155,6 @@ class _OfflineStartScreenState extends State<OfflineStartScreen>
                           : muted,
                     ),
                   ),
-                  if (answered && widget.onSignInAgain != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    TextButton(
-                      key: const Key('offlineSignInAgain'),
-                      onPressed: widget.onSignInAgain,
-                      child: Text(t('offline_sign_in_again')),
-                    ),
-                  ],
                 ],
               ),
             ),

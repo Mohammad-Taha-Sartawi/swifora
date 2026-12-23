@@ -228,20 +228,32 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a fault of the server is not called a missing internet', (
-    tester,
-  ) async {
-    gateway.answer = () async =>
-        throw const SessionCheckFailedException('Server error');
-    await openApp(tester);
+  testWidgets('the server is the one failing: the same screen, still signed '
+      'in, and in by itself when it is back', (tester) async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:1/api'));
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) => handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.badResponse,
+            response: Response(requestOptions: options, statusCode: 502),
+          ),
+        ),
+      ),
+    );
+    final service = AuthService(dio: dio);
+    gateway.answer = () => service.validateSession('t');
+    final auth = await openApp(tester);
     expect(screen, findsOneWidget);
-    expect(find.text('ما في إنترنت'), findsNothing);
-    expect(find.text('في مشكلة عنا، مش عندك'), findsOneWidget);
-    // Nobody is stuck here: the form is one tap away.
-    await tester.tap(find.byKey(const Key('offlineSignInAgain')));
+    expect(find.text('ما في إنترنت'), findsOneWidget);
+    expect(vault.values[SessionStorage.secureTokenKey], isNotNull);
+
+    gateway.answer = () async => Map<String, dynamic>.from(_me);
+    await tester.pump(const Duration(seconds: 5));
     await settle(tester);
-    expect(screen, findsNothing);
-    expect(find.text('زبون'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(auth.state, isA<AuthSuccess>());
     await close(tester);
   });
 

@@ -42,18 +42,6 @@ String? authErrorCode(Object? data) {
   return code is String && code.isNotEmpty ? code : null;
 }
 
-/// The server answered the check of a saved session with a fault of its own
-/// (a 5xx, too many requests): not a word about the session, and not a
-/// missing internet either.
-class SessionCheckFailedException implements Exception {
-  final String message;
-
-  const SessionCheckFailedException(this.message);
-
-  @override
-  String toString() => message;
-}
-
 class AuthRequestException implements Exception {
   final String message;
   final String? code;
@@ -210,11 +198,6 @@ class AuthService implements AuthGateway {
         );
       }
 
-      if (e.response != null) {
-        throw SessionCheckFailedException(
-          _serverMessage(e) ?? _dioErrorMessage(e),
-        );
-      }
       throw Exception(_dioErrorMessage(e));
     }
   }
