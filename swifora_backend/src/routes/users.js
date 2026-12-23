@@ -3,8 +3,6 @@ const express = require('express');
 const { personName, PERSON_NAME_MESSAGE, boundedTrimmedString } = require('../security/requestInput');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
-const PendingProvider = require('../models/PendingProvider');
-const PendingStore = require('../models/PendingStore');
 const PushToken = require('../models/PushToken');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -83,7 +81,7 @@ const {
   isValidPhoneNumber,
   INVALID_PHONE_MESSAGE,
 } = require('../services/phoneNumbers');
-const { PHONE_IN_USE, phoneInUse } = require('../services/accountBans');
+const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const { forgetOtherPhones, pushDeviceOf } = require('../services/pushDevices');
 const { customerDebt, debtBlocksDeletionMessage } = require('../services/insurance');
 const { isWorthAsking } = require('../services/wholeShekels');
@@ -568,6 +566,7 @@ router.put('/password', currentPasswordLimiter, async (req, res) => {
 // The email is a login identifier and future recovery destination,
 // so changing it requires knowledge of the current credential.
 router.put('/email', currentPasswordLimiter, async (req, res) => {
+  const hold = identityHold();
   try {
     const currentPassword =
       typeof req.body.currentPassword === 'string'
@@ -655,31 +654,9 @@ router.put('/email', currentPasswordLimiter, async (req, res) => {
       });
     }
 
-    const [
-      existingUser,
-      existingPending,
-      existingPendingStore,
-    ] =
-      await Promise.all([
-        User.exists({
-          email: newEmail,
-          _id: {
-            $ne: user._id,
-          },
-        }),
-        PendingProvider.exists({
-          email: newEmail,
-        }),
-        PendingStore.exists({
-          email: newEmail,
-        }),
-      ]);
-
-    if (
-      existingUser
-      || existingPending
-      || existingPendingStore
-    ) {
+    // One email, one account (services/accountIdentity.js).
+    await hold.take({ email: newEmail });
+    if (await emailHolder(newEmail, { exceptUserId: user._id })) {
       return res.status(409).json({
         error: 'Email is already in use',
         code: 'EMAIL_IN_USE',
@@ -721,6 +698,7 @@ router.put('/email', currentPasswordLimiter, async (req, res) => {
         'Concurrent recovery identity rotation',
       );
     }
+    await hold.release();
     await forgetOtherPhones(user._id, { exceptDevice: pushDeviceOf(req) });
 
     const io = req.app.get('io');
@@ -758,6 +736,8 @@ router.put('/email', currentPasswordLimiter, async (req, res) => {
     }
 
     return sendInternalServerError(res, err);
+  } finally {
+    await hold.release();
   }
 });
 
@@ -896,6 +876,7 @@ router.get('/phones', async (req, res) => {
 });
 
 router.post('/phones', phoneChangeLimiter, async (req, res) => {
+  const hold = identityHold();
   try {
     const number = normalizePhoneNumber(req.body?.number);
     if (!number) return res.status(400).json({ error: 'Phone required' });
@@ -903,8 +884,9 @@ router.post('/phones', phoneChangeLimiter, async (req, res) => {
       return res.status(400).json({ error: INVALID_PHONE_MESSAGE, code: 'INVALID_PHONE' });
     }
     const user = await User.findById(req.userId);
-    // One number, one live account of each kind (services/accountBans.js).
-    if (await phoneInUse(number, user.role, { exceptUserId: user._id })) {
+    // One number, one account (services/accountIdentity.js).
+    await hold.take({ phones: [number] });
+    if (await phoneInUse(number, { exceptUserId: user._id })) {
       return res.status(409).json(PHONE_IN_USE);
     }
     if (!user.phoneNumbers.some(p => p.number === number)) {
@@ -914,12 +896,15 @@ router.post('/phones', phoneChangeLimiter, async (req, res) => {
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
     sendInternalServerError(res, err);
+  } finally {
+    await hold.release();
   }
 });
 
 // Changes one of the account's numbers in place; a primary number stays
 // primary, so the driver or customer can switch to a new number directly.
 router.put('/phones', phoneChangeLimiter, async (req, res) => {
+  const hold = identityHold();
   try {
     const number = typeof req.body?.number === 'string' ? req.body.number : '';
     const newNumber = normalizePhoneNumber(req.body?.newNumber);
@@ -936,7 +921,8 @@ router.put('/phones', phoneChangeLimiter, async (req, res) => {
     if (number !== newNumber && user.phoneNumbers.some(p => p.number === newNumber)) {
       return res.status(409).json({ error: 'هذا الرقم مضاف إلى حسابك بالفعل.', code: 'PHONE_EXISTS' });
     }
-    if (number !== newNumber && await phoneInUse(newNumber, user.role, { exceptUserId: user._id })) {
+    await hold.take({ phones: [newNumber] });
+    if (number !== newNumber && await phoneInUse(newNumber, { exceptUserId: user._id })) {
       return res.status(409).json(PHONE_IN_USE);
     }
     entry.number = newNumber;
@@ -945,6 +931,8 @@ router.put('/phones', phoneChangeLimiter, async (req, res) => {
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
     sendInternalServerError(res, err);
+  } finally {
+    await hold.release();
   }
 });
 

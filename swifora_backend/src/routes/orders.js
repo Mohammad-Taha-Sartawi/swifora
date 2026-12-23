@@ -63,7 +63,7 @@ const {
   isValidPhoneNumber,
   normalizePhoneNumber,
 } = require('../services/phoneNumbers');
-const { phoneInUse } = require('../services/accountBans');
+const { FIRST_PHONE_IN_USE, claimFirstPhone } = require('../services/accountIdentity');
 
 const MAX_ORDER_DESCRIPTION = 2000;
 const MAX_ORDER_LOCATION = 500;
@@ -245,13 +245,13 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       pickupGovernorate && orderGovernorate && pickupGovernorate !== orderGovernorate,
     );
 
-    // The first number a customer gives becomes the account's number.
-    // Not when another live account has it (one number, one account,
-    // services/accountBans.js): the order still goes, with the number.
+    // The first number a customer gives becomes the account's number. One
+    // that another account has is refused: one number, one account
+    // (services/accountIdentity.js).
     const hasPhone = Array.isArray(user.phoneNumbers)
       && user.phoneNumbers.some((entry) => entry?.number);
-    if (!hasPhone && !await phoneInUse(phone, user.role, { exceptUserId: user._id })) {
-      user.phoneNumbers = [{ number: phone, primary: true }];
+    if (!hasPhone && !await claimFirstPhone(user, phone)) {
+      return res.status(409).json(FIRST_PHONE_IN_USE);
     }
     if (user.isModified()) await user.save();
     // Scope is the driver's choice; customers no longer have a governorate

@@ -10,7 +10,8 @@ router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../services/accountEmailChange');
 const { forgetOtherPhones } = require('../services/pushDevices');
-const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
+const { applyAccountBlocks } = require('../services/accountBans');
+const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -50,7 +51,6 @@ const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const {
-  findActiveAccountByEmail,
   findActiveAccountByPublicId,
 } = require('../services/accountRelease');
 const { isValidAdminPublicId } = require('../utils/publicId');
@@ -213,6 +213,7 @@ router.post('/:id/profile-reports/clear', async (req, res) => {
 // Edits a customer's details from the dashboard (the same fields drivers
 // have): name, email, primary phone, governorate/city and public ID.
 router.put('/:id/profile', async (req, res) => {
+  const hold = identityHold();
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
@@ -257,12 +258,6 @@ router.put('/:id/profile', async (req, res) => {
       return res.json({ success: false, message: 'ID المستخدم يجب أن يتكون من أرقام فقط.' });
     }
 
-    if (email !== customer.email) {
-      const owner = await findActiveAccountByEmail(email);
-      if (owner && !owner._id.equals(customer._id)) {
-        return res.json({ success: false, message: 'البريد الإلكتروني مستخدم في حساب آخر.' });
-      }
-    }
     if (publicId !== customer.publicId) {
       const owner = await findActiveAccountByPublicId(publicId);
       if (owner && !owner._id.equals(customer._id)) {
@@ -271,12 +266,15 @@ router.put('/:id/profile', async (req, res) => {
     }
     const { others, error: othersError } = otherPhonesFrom(body.otherPhones, phone);
     if (othersError) return res.json({ success: false, message: othersError });
-    for (const number of others || []) {
-      const had = (customer.phoneNumbers || []).some((entry) => entry.number === number);
-      if (!had && await phoneInUse(number, 'customer', { exceptUserId: customer._id })) {
-        return res.json({ success: false, message: `الرقم ${number} مستخدم في حساب زبون آخر.` });
-      }
-    }
+    // One email and one number, one account (services/accountIdentity.js);
+    // what it has already stays.
+    const newIdentity = {
+      ...(email !== customer.email ? { email } : {}),
+      phones: newPhonesFor(customer, [phone, ...(others || [])]),
+    };
+    await hold.take(newIdentity);
+    const taken = await identityProblem(newIdentity, { exceptUserId: customer._id });
+    if (taken) return res.json({ success: false, message: taken });
 
     // The email opens the account: a staff member needs the owner's approval.
     const emailChanged = email !== customer.email;
@@ -307,6 +305,7 @@ router.put('/:id/profile', async (req, res) => {
     if (!updated) {
       return res.status(409).json({ success: false, message: 'تغيّر الحساب للتو. حدّث الصفحة وأعد المحاولة.' });
     }
+    await hold.release();
     if (emailChanged) await afterEmailChange(req, customer, email);
 
     res.json({
@@ -327,6 +326,8 @@ router.put('/:id/profile', async (req, res) => {
       return res.json({ success: false, message: 'البريد الإلكتروني أو الـ ID مستخدم بالفعل.' });
     }
     sendInternalServerFailure(res, err);
+  } finally {
+    await hold.release();
   }
 });
 

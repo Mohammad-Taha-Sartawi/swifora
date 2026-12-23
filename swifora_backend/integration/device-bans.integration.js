@@ -4,8 +4,8 @@ process.env.EMAIL_VERIFICATION = 'off';
 // Blocking a frozen account's phones and number (services/accountBans.js):
 // the app sends its device id, the dashboard freezes with "block the phones"
 // and "block the number", a new customer from that phone waits for review,
-// a driver's request is marked, one number belongs to one live account of
-// each kind, and activating lifts it all. Real routes, real MongoDB
+// a driver's request is marked, one number belongs to one account, and
+// activating lifts it all. Real routes, real MongoDB
 // (in-memory), a real dashboard sign-in.
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -209,18 +209,22 @@ test('freezing with blocks holds the next sign-up from that phone, and activatin
   await signIn('again@example.test', PHONE_A_REINSTALLED).expect(200);
 });
 
-test('a frozen customer\'s blocked number: no second customer gets it, a driver request with it is marked', async () => {
+test('a frozen customer\'s blocked number: no second account gets it; a driver request from its phone is marked', async () => {
   await signUp({ email: 'bad@example.test', phone: '0599410001', device: PHONE_A }).expect(201);
   const bad = await customer('bad@example.test');
   const owner = await dashboard();
   await owner.put(`/admin/users/${bad._id}/status`, { status: 'blocked', blockPhone: true }).expect(200);
   assert.equal(await AccountBan.countDocuments({ kind: 'device' }), 0, 'only what was ticked');
 
-  // The frozen account still holds the number: one number, one customer.
+  // The frozen account still holds the number: one number, one account.
   const same = await signUp({ email: 'same@example.test', phone: '+970599410001', device: PHONE_B }).expect(409);
   assert.equal(same.body.code, 'PHONE_IN_USE');
 
-  // A driver may use it (one account of each kind), but the request is marked.
+  // Not a driver either (services/accountIdentity.js).
+  await signUp({ email: 'driver@example.test', phone: '0599410001', device: PHONE_B, role: 'provider' }).expect(409);
+
+  // Its owner deleted, the number is free but still blocked: marked.
+  await User.deleteOne({ _id: bad._id });
   await signUp({ email: 'driver@example.test', phone: '0599410001', device: PHONE_B, role: 'provider' }).expect(201);
   const request = await PendingProvider.findOne({ email: 'driver@example.test' }).lean();
   assert.equal(request.banMatch.phone, true);
