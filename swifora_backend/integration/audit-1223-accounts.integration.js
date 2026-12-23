@@ -216,6 +216,18 @@ test('a changed password stops the notifications of the other phones only', asyn
   assert.equal(await PushToken.countDocuments({ userId: customer.id }), 0);
 });
 
+test("a phone's notification sounds are the ones its app says it has", async () => {
+  const customer = await account('customer');
+  const register = (body) => customer.call('post', '/api/users/push-token', { token: 'phone', ...body }).expect(200);
+  const soundSet = async () => (await PushToken.findOne({ token: 'phone' }).lean()).soundSet;
+  await register({ platform: 'ios', appBuild: 15 });
+  assert.equal(await soundSet(), 1);
+  await register({ platform: 'ios', appBuild: 16, soundSet: 2 });
+  assert.equal(await soundSet(), 2);
+  await register({ platform: 'ios', appBuild: 15 });
+  assert.equal(await soundSet(), 1);
+});
+
 test('an account never loses its last or its primary number, and adding numbers is limited', async () => {
   const customer = await account('customer');
   const [{ number }] = customer.user.phoneNumbers;

@@ -144,6 +144,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
             ? platform
             : 'unknown',
           appBuild,
+          soundSet: req.body?.soundSet === 2 ? 2 : 1,
           device: pushDeviceOf(req),
           updatedAt: new Date(),
         },

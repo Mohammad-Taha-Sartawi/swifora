@@ -84,7 +84,7 @@ lib/                   كود التطبيق
   models/              شكل البيانات
 test/                  اختبارات التطبيق
 assets/                الشعار والصور
-android/ ios/          إعدادات المنصات (ورنة سويفورا new_order.wav)
+android/ ios/          إعدادات المنصات (ورنّات سويفورا swifora_order.wav وswifora_notice.wav)
 web/                   نسخة الرابط api.swifora.com/app/
 swifora_backend/       السيرفر ولوحة التحكم
   src/routes/          واجهات API وصفحات لوحة التحكم

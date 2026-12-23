@@ -18,7 +18,9 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		5A1F0000000000000000A001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000A002 /* InfoPlist.strings */; };
 		5A1F0000000000000000A005 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000A006 /* PrivacyInfo.xcprivacy */; };
-		5A1F0000000000000000A007 /* new_order.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000A008 /* new_order.wav */; };
+		5A1F0000000000000000A007 /* swifora_order.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000A008 /* swifora_order.wav */; };
+		5A1F0000000000000000A207 /* new_order.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000A208 /* new_order.wav */; };
+		5A1F0000000000000000A107 /* swifora_notice.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000A108 /* swifora_notice.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -65,7 +67,9 @@
 		5A1F0000000000000000A003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5A1F0000000000000000A004 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5A1F0000000000000000A006 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		5A1F0000000000000000A008 /* new_order.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = new_order.wav; sourceTree = "<group>"; };
+		5A1F0000000000000000A008 /* swifora_order.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = swifora_order.wav; sourceTree = "<group>"; };
+		5A1F0000000000000000A208 /* new_order.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = new_order.wav; sourceTree = "<group>"; };
+		5A1F0000000000000000A108 /* swifora_notice.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = swifora_notice.wav; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -128,7 +132,9 @@
 				97C147021CF9000F007C117D /* Info.plist */,
 				5A1F0000000000000000A002 /* InfoPlist.strings */,
 				5A1F0000000000000000A006 /* PrivacyInfo.xcprivacy */,
-				5A1F0000000000000000A008 /* new_order.wav */,
+				5A1F0000000000000000A008 /* swifora_order.wav */,
+				5A1F0000000000000000A208 /* new_order.wav */,
+				5A1F0000000000000000A108 /* swifora_notice.wav */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
@@ -242,7 +248,9 @@
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				5A1F0000000000000000A001 /* InfoPlist.strings in Resources */,
 				5A1F0000000000000000A005 /* PrivacyInfo.xcprivacy in Resources */,
-				5A1F0000000000000000A007 /* new_order.wav in Resources */,
+				5A1F0000000000000000A007 /* swifora_order.wav in Resources */,
+				5A1F0000000000000000A207 /* new_order.wav in Resources */,
+				5A1F0000000000000000A107 /* swifora_notice.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

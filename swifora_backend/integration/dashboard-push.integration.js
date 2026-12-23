@@ -227,9 +227,24 @@ test('an order sent out again from the dashboard reaches the drivers like a new 
   assert.ok(message, 'the driver gets a push');
   assert.equal(message.notification.title, 'طلب جديد');
   assert.deepEqual(message.data, { type: 'new_order', orderId: order._id.toString() });
+  assert.equal(message.android.notification.channelId, 'swifora_new_order_v2');
+  assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   const live = emitted.find((item) => item.event === 'new_order');
   assert.ok(live, 'open apps get the live event too');
   assert.equal(live.payload.phoneMasked, '0527123***', 'the full customer number is never broadcast');
+});
+
+test('a phone whose app has the new sounds is sent the long one for a new order', async (t) => {
+  await PushToken.updateOne({ token: 'driver-phone' }, { $set: { soundSet: 2 } });
+  t.after(() => PushToken.updateOne({ token: 'driver-phone' }, { $set: { soundSet: 1 } }));
+  const order = await Order.create({
+    customerId: customer._id, type: 'goods', description: 'كرتونة ماء', phone: '0527123456',
+    area: 'Al-Bireh', status: 'pending',
+  });
+  await request(app).post(`/admin/orders/${order._id}/resend`).expect(200);
+  const [message] = await pushesTo('driver-phone');
+  assert.equal(message.android.notification.channelId, 'swifora_new_order_v3');
+  assert.equal(message.apns.payload.aps.sound, 'swifora_order.wav');
 });
 
 test('cancelling an order from the dashboard tells the customer and the driver', async () => {

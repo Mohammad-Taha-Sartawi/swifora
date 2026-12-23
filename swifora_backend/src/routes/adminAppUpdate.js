@@ -38,11 +38,11 @@ function noticeJson(notice) {
 }
 
 /** Devices on [platform] whose app is older than [versionCode], of active accounts. */
-async function tokensBelow(platform, versionCode) {
+async function devicesBelow(platform, versionCode) {
   const rows = await PushToken.find({
     platform,
     $or: [{ appBuild: null }, { appBuild: { $lt: versionCode } }],
-  }).select('token userId').lean();
+  }).select('token userId soundSet').lean();
   if (rows.length === 0) return [];
   const active = await User.find({
     _id: { $in: [...new Set(rows.map((row) => String(row.userId)))] },
@@ -51,7 +51,7 @@ async function tokensBelow(platform, versionCode) {
     status: 'active',
   }).select('_id').lean();
   const activeIds = new Set(active.map((user) => String(user._id)));
-  return rows.filter((row) => activeIds.has(String(row.userId))).map((row) => row.token);
+  return rows.filter((row) => activeIds.has(String(row.userId)));
 }
 
 // GET /admin/app-update -> the notices sent (newest first), and the newest
@@ -125,20 +125,20 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const tokens = await tokensBelow(platform, versionCode);
+    const devices = await devicesBelow(platform, versionCode);
     const notice = await AppUpdateNotice.create({
       platform,
       versionCode,
       mandatory,
       title,
       body,
-      recipientCount: tokens.length,
+      recipientCount: devices.length,
       sentBy: staffName(req),
     });
 
     // Phones with the app closed or in the background get it in the tray;
     // an open app shows its update message at once.
-    sendPushToTokens(tokens, {
+    sendPushToTokens(devices, {
       title,
       body,
       data: {
@@ -150,8 +150,8 @@ router.post('/', async (req, res) => {
 
     res.json({
       success: true,
-      message: `تم إرسال إشعار التحديث إلى ${tokens.length} جهاز`,
-      count: tokens.length,
+      message: `تم إرسال إشعار التحديث إلى ${devices.length} جهاز`,
+      count: devices.length,
       notice: noticeJson(notice.toObject()),
     });
   } catch (err) {

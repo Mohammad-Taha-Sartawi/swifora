@@ -66,22 +66,29 @@ function stringData(data = {}) {
 // Firebase accepts at most 500 devices in one multicast call.
 const MAX_TOKENS_PER_CALL = 500;
 
-async function sendPushToTokens(tokens, payload) {
+/**
+ * [devices]: { token, soundSet } as in PushToken, which says the sounds the
+ * phone has; a bare token is taken as an older app.
+ */
+async function sendPushToTokens(devices, payload) {
   const app = getFirebaseApp();
-  if (!app || !messagingClient || tokens.length === 0) return;
+  if (!app || !messagingClient || devices.length === 0) return;
 
-  for (let start = 0; start < tokens.length; start += MAX_TOKENS_PER_CALL) {
-    await sendPushBatch(tokens.slice(start, start + MAX_TOKENS_PER_CALL), payload);
+  const rows = devices.map((device) => (typeof device === 'string' ? { token: device } : device));
+  for (const sounds of [SOUNDS, FIRST_SOUNDS]) {
+    const tokens = rows.filter((row) => soundsOf(row.soundSet) === sounds).map((row) => row.token);
+    for (let start = 0; start < tokens.length; start += MAX_TOKENS_PER_CALL) {
+      await sendPushBatch(tokens.slice(start, start + MAX_TOKENS_PER_CALL), payload, sounds);
+    }
   }
 }
 
-// A new order a driver can take has its own Android channel and sound
-// (res/raw/new_order.wav, channels created in NotificationChannels.kt), so
-// it is told apart from other order updates. A channel's sound cannot
-// change once a phone has created it: a different sound needs a new channel
-// id there and here. A new order reaching a store has the same sound as the
-// driver's (owner decision). Every other push has the same Swifora sound
-// too (the owner, 2026-12-18).
+// «توقيع سويفورا» (the owner, 2026-12-23): a new order, a driver's or a
+// store's, has the long sound, so it is told apart; every other push has
+// the short one. On Android the channels carry them (NotificationChannels.kt)
+// and a channel's sound cannot change once a phone has created it: a
+// different sound needs new channel ids there and here. On an iPhone each
+// push names a file in the app (ios/Runner).
 //
 // The `_v2` channels (2026-12-22): the first ones kept the sound by its
 // number in the build, which changes from one build to the next, so after
@@ -89,21 +96,29 @@ async function sendPushToTokens(tokens, payload) {
 // silent. An app from before the `_v2` channels does not know them, so
 // Android uses that app's default channel, which rings: never send the old
 // ids again.
-const NEW_ORDER_ANDROID = { channelId: 'swifora_new_order_v2', sound: 'new_order' };
-const DEFAULT_ANDROID = { channelId: 'swifora_notify_v2', sound: 'new_order' };
+const NEW_ORDER_ANDROID = { channelId: 'swifora_new_order_v3', sound: 'swifora_order' };
+const DEFAULT_ANDROID = { channelId: 'swifora_notify_v3', sound: 'swifora_notice' };
+const SOUNDS = {
+  newOrder: { android: NEW_ORDER_ANDROID, ios: 'swifora_order.wav' },
+  other: { android: DEFAULT_ANDROID, ios: 'swifora_notice.wav' },
+};
+
+// An app with those files says so when it registers its device (soundSet 2,
+// PushToken; not by its build number, which counts apart on iPhones). An
+// iPhone told to play a file its app does not have falls back to the
+// phone's own sound, so every other app keeps the one it has: «طلب جديد»
+// (the owner, 2026-12-18; from 1.0.6) for every push. That file stays in
+// the iPhone app: a phone that updated by itself, or a sign-up not signed
+// in yet, has not said it has the new ones.
+const NEW_SOUND_SET = 2;
+const FIRST_SOUNDS = {
+  newOrder: { android: { channelId: 'swifora_new_order_v2', sound: 'new_order' }, ios: 'new_order.wav' },
+  other: { android: { channelId: 'swifora_notify_v2', sound: 'new_order' }, ios: 'new_order.wav' },
+};
 const NEW_ORDER_TYPES = new Set(['new_order', 'store_new_order']);
 
-function androidNotificationFor(data = {}) {
-  return NEW_ORDER_TYPES.has(data.type) ? NEW_ORDER_ANDROID : DEFAULT_ANDROID;
-}
-
-// On an iPhone the same sound for every push, Swifora's «طلب جديد» (the
-// owner, 2026-12-18), a file in the app (ios/Runner/new_order.wav, from
-// 1.0.6). An older app without the file plays the phone's default sound.
-const IOS_SOUND = 'new_order.wav';
-
-function iosSoundFor() {
-  return IOS_SOUND;
+function soundsOf(soundSet) {
+  return soundSet >= NEW_SOUND_SET ? SOUNDS : FIRST_SOUNDS;
 }
 
 // What the tray shows is cut so the message stays under FCM's size limit
@@ -114,14 +129,15 @@ function clip(text, max) {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
 }
 
-async function sendPushBatch(tokens, { title, body, data = {} }) {
+async function sendPushBatch(tokens, { title, body, data = {} }, sounds) {
+  const sound = NEW_ORDER_TYPES.has(data.type) ? sounds.newOrder : sounds.other;
   const message = {
     tokens,
     notification: { title: clip(title, 100), body: clip(body, 300) },
     data: stringData(data),
     android: {
       priority: 'high',
-      notification: { ...androidNotificationFor(data) },
+      notification: { ...sound.android },
     },
     apns: {
       // Said outright: with `content-available` beside it, it must never be
@@ -129,7 +145,7 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
       headers: { 'apns-push-type': 'alert', 'apns-priority': '10' },
       payload: {
         aps: {
-          sound: iosSoundFor(data),
+          sound: sound.ios,
           'content-available': 1,
         },
       },
@@ -204,8 +220,7 @@ async function sendDataPushToUsers(userIds, data = {}) {
 
 async function sendPushToUser(userId, payload) {
   if (!userId) return;
-  const tokens = await PushToken.find({ userId }).select('token').lean();
-  await sendPushToTokens(tokens.map((row) => row.token), payload);
+  await sendPushToTokens(await PushToken.find({ userId }).select('token soundSet').lean(), payload);
 }
 
 async function sendPushToUsers(userIds, payload) {
@@ -213,9 +228,9 @@ async function sendPushToUsers(userIds, payload) {
   if (ids.length === 0) return;
 
   const tokens = await PushToken.find({ userId: { $in: ids } })
-    .select('token')
+    .select('token soundSet')
     .lean();
-  await sendPushToTokens(tokens.map((row) => row.token), payload);
+  await sendPushToTokens(tokens, payload);
 }
 
 /** Push for a support-team reply; the text is shortened for the tray. */

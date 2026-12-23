@@ -15,36 +15,40 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     // While the app is open iOS plays no sound for a push, so a new order's
     // sound is played from here when the app asks for it (as on Android,
-    // MainActivity.kt): Swifora's own new_order.wav in the bundle (the same
-    // file the server names in a new order's push), else a system sound.
+    // MainActivity.kt): Swifora's own files in the bundle (the ones the
+    // server names in a push), else a system sound.
     // With the phone on silent it vibrates.
     let sound = FlutterMethodChannel(
       name: "swifora/sound",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     sound.setMethodCallHandler { call, result in
-      if call.method == "playNewOrder" {
-        AudioServicesPlayAlertSound(AppDelegate.newOrderSound())
+      switch call.method {
+      case "playNewOrder":
+        AudioServicesPlayAlertSound(AppDelegate.sound("swifora_order"))
         result(true)
-      } else {
+      case "playNotice":
+        AudioServicesPlayAlertSound(AppDelegate.sound("swifora_notice"))
+        result(true)
+      default:
         result(FlutterMethodNotImplemented)
       }
     }
   }
 
-  private static var cachedNewOrderSound: SystemSoundID?
+  private static var cachedSounds: [String: SystemSoundID] = [:]
 
-  /// Swifora's new-order sound, loaded once; the system "tri-tone" if missing.
-  static func newOrderSound() -> SystemSoundID {
-    if let known = cachedNewOrderSound { return known }
+  /// One of Swifora's sounds, loaded once; the system "tri-tone" if missing.
+  static func sound(_ name: String) -> SystemSoundID {
+    if let known = cachedSounds[name] { return known }
     var id = SystemSoundID(1007)
-    if let url = Bundle.main.url(forResource: "new_order", withExtension: "wav") {
+    if let url = Bundle.main.url(forResource: name, withExtension: "wav") {
       var made: SystemSoundID = 0
       if AudioServicesCreateSystemSoundID(url as CFURL, &made) == kAudioServicesNoError {
         id = made
       }
     }
-    cachedNewOrderSound = id
+    cachedSounds[name] = id
     return id
   }
 }

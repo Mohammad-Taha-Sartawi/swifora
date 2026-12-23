@@ -4,10 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// The new-order sound while the app is open. With the app in the
-/// background or closed, Android plays it from the `swifora_new_order_v2`
-/// notification channel (NotificationChannels.kt); while it is open no
-/// notification is shown, so the app asks for the sound itself.
+/// The new-order sound while the app is open, and the short one of every
+/// other notification ([playNotice]). With the app in the background or
+/// closed, Android plays them from the `swifora_new_order_v3` and
+/// `swifora_notify_v3` notification channels (NotificationChannels.kt);
+/// while it is open no notification is shown, so the app asks for the
+/// sound itself.
 ///
 /// A new order rings again every 5 seconds for 30 seconds after the latest
 /// one, for the available driver and for the store (the owner, 2026-12-18:
@@ -27,9 +29,14 @@ class NewOrderSound {
   /// it stopped.
   static final ValueNotifier<DateTime?> ringingSince = ValueNotifier(null);
 
-  /// Plays the sound; replaced in tests.
+  /// Plays the new-order sound; replaced in tests.
   @visibleForTesting
-  static Future<void> Function() player = _playOnDevice;
+  static Future<void> Function() player = () => _playOnDevice('playNewOrder');
+
+  /// Plays the short sound of any other notification; replaced in tests.
+  @visibleForTesting
+  static Future<void> Function() noticePlayer = () =>
+      _playOnDevice('playNotice');
 
   static Timer? _repeat;
   static int _ringsLeft = 0;
@@ -38,12 +45,19 @@ class NewOrderSound {
   /// Whether the sound is still ringing again.
   static bool get isRepeating => _repeat != null;
 
-  static Future<void> play() async {
+  /// The new-order sound, once.
+  static Future<void> play() => _try(player);
+
+  /// The short sound, once: any notification that is not a new order (the
+  /// owner, 2026-12-23).
+  static Future<void> playNotice() => _try(noticePlayer);
+
+  static Future<void> _try(Future<void> Function() sound) async {
     try {
-      await player();
+      await sound();
     } catch (error) {
-      // No sound is not worth failing over: the order still shows.
-      debugPrint('New-order sound skipped: $error');
+      // No sound is not worth failing over: the notification still shows.
+      debugPrint('Notification sound skipped: $error');
     }
   }
 
@@ -80,13 +94,13 @@ class NewOrderSound {
     _lifecycle = null;
   }
 
-  static Future<void> _playOnDevice() async {
+  static Future<void> _playOnDevice(String method) async {
     if (kIsWeb) return;
     // Android and iPhone play it natively (MainActivity.kt, AppDelegate.swift).
     if (defaultTargetPlatform != TargetPlatform.android &&
         defaultTargetPlatform != TargetPlatform.iOS) {
       return;
     }
-    await _channel.invokeMethod<bool>('playNewOrder');
+    await _channel.invokeMethod<bool>(method);
   }
 }

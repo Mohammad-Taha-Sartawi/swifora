@@ -94,7 +94,8 @@ test('sends a visible, high-priority message and drops dead tokens', async (t) =
   assert.deepEqual(deleted, [{ token: { $in: ['gone'] } }]);
 });
 
-// One Swifora sound for every notification (the owner, 2026-12-18).
+// An app from before «توقيع سويفورا»: one sound for every notification (the
+// owner, 2026-12-18), as it does not have the newer files.
 test('other pushes ring with the Swifora sound on their own channel', async (t) => {
   const sent = [];
   push.setMessagingClientForTesting({
@@ -145,4 +146,44 @@ test("a store's new order rings on the new-order channel, never on an old one", 
     assert.equal(message.android.notification.sound, 'new_order');
     assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   }
+});
+
+// «توقيع سويفورا» (the owner, 2026-12-23): long for a new order, short for
+// the rest; only an app that has the files is told to play them.
+test('a phone with the new sounds is sent them, an older one keeps its own', async (t) => {
+  const sent = [];
+  push.setMessagingClientForTesting({
+    sendEachForMulticast: async (message) => {
+      sent.push(message);
+      return { responses: message.tokens.map(() => ({ success: true })) };
+    },
+  });
+  t.after(() => push.setMessagingClientForTesting(null));
+
+  const devices = [
+    { token: 'new', soundSet: 2 },
+    { token: 'old', soundSet: 1, appBuild: 3201 },
+    { token: 'unknown' },
+    { token: 'iphone', soundSet: 2, appBuild: 16 },
+  ];
+  const told = async (type) => {
+    sent.length = 0;
+    await push.sendPushToTokens(devices, { title: 'طلب', body: 'خبز', data: { type } });
+    return sent.map((message) => [
+      message.tokens.join(),
+      message.android.notification.channelId,
+      message.android.notification.sound,
+      message.apns.payload.aps.sound,
+    ]);
+  };
+  for (const type of ['new_order', 'store_new_order']) {
+    assert.deepEqual(await told(type), [
+      ['new,iphone', 'swifora_new_order_v3', 'swifora_order', 'swifora_order.wav'],
+      ['old,unknown', 'swifora_new_order_v2', 'new_order', 'new_order.wav'],
+    ]);
+  }
+  assert.deepEqual(await told('offer_accepted'), [
+    ['new,iphone', 'swifora_notify_v3', 'swifora_notice', 'swifora_notice.wav'],
+    ['old,unknown', 'swifora_notify_v2', 'new_order', 'new_order.wav'],
+  ]);
 });

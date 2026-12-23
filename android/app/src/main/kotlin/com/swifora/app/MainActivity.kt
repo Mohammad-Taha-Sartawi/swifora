@@ -12,17 +12,17 @@ class MainActivity : FlutterActivity() {
     private var ringing: Ringtone? = null
 
     /**
-     * While the app is open Android shows no notification for a push, so a
-     * new order's sound is played from here when the app asks for it.
+     * While the app is open Android shows no notification for a push, so its
+     * sound is played from here when the app asks for it.
      */
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SOUND_CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "playNewOrder") {
-                    result.success(playNewOrderSound())
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "playNewOrder" -> result.success(play(NotificationChannels.ORDER_SOUND))
+                    "playNotice" -> result.success(play(NotificationChannels.NOTICE_SOUND))
+                    else -> result.notImplemented()
                 }
             }
         // ANDROID_ID: the same for this phone and this app until a factory
@@ -53,10 +53,10 @@ class MainActivity : FlutterActivity() {
         return true
     }
 
-    private fun playNewOrderSound(): Boolean = try {
+    private fun play(sound: String): Boolean = try {
         ringing = RingtoneManager.getRingtone(
             applicationContext,
-            NotificationChannels.soundUri(applicationContext),
+            NotificationChannels.soundUri(applicationContext, sound),
         )?.apply { play() }
         ringing != null
     } catch (error: Exception) {

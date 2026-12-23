@@ -26,8 +26,8 @@ const storeNewOrderPushType = 'store_new_order';
 
 /// Runs in a background isolate when a push arrives while the app is in the
 /// background or closed. The system tray shows the notification by itself
-/// (the server sends a `notification` block on the `swifora_notify_v2`
-/// channel, or `swifora_new_order_v2` for a new order; both ring with
+/// (the server sends a `notification` block on the `swifora_notify_v3`
+/// channel, or `swifora_new_order_v3` for a new order; both ring with
 /// Swifora's own sound); a
 /// silent location request sends the location.
 @pragma('vm:entry-point')
@@ -129,7 +129,7 @@ class PushNotificationService {
     if (shownByLiveConnection.contains(push.data['type']?.toString()) ||
         (shownWhileConnected.contains(push.data['type']?.toString()) &&
             SocketService.instance.isConnected)) {
-      unawaited(NewOrderSound.play());
+      unawaited(NewOrderSound.playNotice());
       return;
     }
     // A store's new order also arrives live, and the store's home rings for
@@ -156,9 +156,9 @@ class PushNotificationService {
         push.data['orderId']?.toString() == OrderChatPresence.openOrderId) {
       return;
     }
-    // Any other notice shown rings once with the same Swifora sound, as it
-    // would with the app closed (the owner, 2026-12-18).
-    if (!isNewOrder) unawaited(NewOrderSound.play());
+    // Any other notice shown rings once with the short Swifora sound, as
+    // it would with the app closed (the owner, 2026-12-23).
+    if (!isNewOrder) unawaited(NewOrderSound.playNotice());
     _foregroundController.add(push);
   }
 
@@ -273,6 +273,9 @@ class PushNotificationService {
           'token': token,
           'platform': Platform.isIOS ? 'ios' : 'android',
           'appBuild': ?appBuild,
+          // This app has the sounds of 2026-12-23 («توقيع سويفورا»); without
+          // it the server names the ones before (pushNotifications.js).
+          'soundSet': 2,
         },
       );
     } catch (_) {

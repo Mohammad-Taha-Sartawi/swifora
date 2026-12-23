@@ -1,6 +1,7 @@
 // A new order has its own sound: with the app closed Android plays it from
-// the `swifora_new_order_v2` notification channel the server sends it on;
-// with the app open the app plays the same sound itself.
+// the `swifora_new_order_v3` notification channel the server sends it on;
+// with the app open the app plays the same sound itself. Every other
+// notification has the short sound (the owner, 2026-12-23).
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -22,15 +23,20 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final service = PushNotificationService.instance;
   final devicePlayer = NewOrderSound.player;
+  final deviceNoticePlayer = NewOrderSound.noticePlayer;
   late int played;
+  late int notices;
 
   setUp(() {
     played = 0;
+    notices = 0;
     NewOrderSound.player = () async => played++;
+    NewOrderSound.noticePlayer = () async => notices++;
   });
   tearDown(() {
     NewOrderSound.stopRepeating();
     NewOrderSound.player = devicePlayer;
+    NewOrderSound.noticePlayer = deviceNoticePlayer;
   });
 
   ForegroundPush push(String type) => ForegroundPush(
@@ -46,6 +52,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(played, 1);
+    expect(notices, 0);
     expect(received.single.data['type'], 'new_order');
     await sub.cancel();
   });
@@ -62,11 +69,12 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
       await devicePlayer();
+      await deviceNoticePlayer();
     } finally {
       debugDefaultTargetPlatformOverride = null;
       messenger.setMockMethodCallHandler(channel, null);
     }
-    expect(calls, ['playNewOrder']);
+    expect(calls, ['playNewOrder', 'playNotice']);
   });
 
   group('it rings again until it is opened (the owner, 2026-12-18)', () {
@@ -137,14 +145,14 @@ void main() {
     });
   });
 
-  // One Swifora sound for every notification (the owner, 2026-12-18):
-  // another notice rings once, without ringing again.
-  test('other pushes ring once with the same sound, not again', () async {
+  // Another notice has the short sound, once, without ringing again.
+  test('other pushes ring once with the short sound, not again', () async {
     for (final type in ['new_offer', 'offer_accepted', 'order_chat', '']) {
       service.handleForeground(push(type));
     }
     await Future<void>.delayed(Duration.zero);
-    expect(played, 4);
+    expect(notices, 4);
+    expect(played, 0);
     expect(NewOrderSound.isRepeating, isFalse);
   });
 
@@ -181,7 +189,8 @@ void main() {
       final sub = service.onForeground.listen(received.add);
       service.handleForeground(push('broadcast'));
       await Future<void>.delayed(Duration.zero);
-      expect(played, 1);
+      expect(notices, 1);
+      expect(played, 0);
       expect(received, isEmpty);
       await sub.cancel();
     },
@@ -189,7 +198,7 @@ void main() {
 
   test('a silent location request makes no sound', () {
     service.handleForeground(push(locationRefreshPushType));
-    expect(played, 0);
+    expect(played + notices, 0);
   });
 
   test('a sound that fails to play changes nothing', () async {
@@ -204,6 +213,7 @@ void main() {
 
   test('on Android the app asks MainActivity to play it', () async {
     NewOrderSound.player = devicePlayer;
+    NewOrderSound.noticePlayer = deviceNoticePlayer;
     const channel = MethodChannel('swifora/sound');
     final calls = <String>[];
     final messenger =
@@ -215,7 +225,8 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await NewOrderSound.play();
-    expect(calls, ['playNewOrder']);
+    await NewOrderSound.playNotice();
+    expect(calls, ['playNewOrder', 'playNotice']);
   });
 
   group('the Android side matches', () {
@@ -249,7 +260,7 @@ void main() {
     // 2026-12-22: the channel kept the sound by its number, which changed
     // in an update, and new orders arrived silent.
     test('the sound is named, never by its number in one build', () {
-      expect(channels, contains('/raw/new_order"'));
+      expect(channels, contains(r'/raw/$sound"'));
       for (final source in [channels, activity, application]) {
         final code = source
             .split('\n')
@@ -266,27 +277,60 @@ void main() {
 
     test('the open-app call is answered', () {
       expect(activity, contains('SOUND_CHANNEL = "swifora/sound"'));
-      expect(activity, contains('call.method == "playNewOrder"'));
+      expect(activity, contains('"playNewOrder" ->'));
+      expect(activity, contains('"playNotice" ->'));
     });
 
-    test('the sound is a short PCM wave kept in release builds', () {
-      final bytes = File(
-        'android/app/src/main/res/raw/new_order.wav',
-      ).readAsBytesSync();
-      final header = ByteData.sublistView(bytes);
-      String ascii(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
-      expect(ascii(0), 'RIFF');
-      expect(ascii(8), 'WAVE');
-      expect(header.getUint16(20, Endian.little), 1, reason: 'PCM');
-      final seconds =
-          header.getUint32(40, Endian.little) /
-          header.getUint32(28, Endian.little);
-      expect(seconds, inInclusiveRange(0.3, 2.0));
-
-      expect(
-        File('android/app/src/main/res/raw/keep.xml').readAsStringSync(),
-        contains('tools:keep="@raw/new_order"'),
-      );
+    // An iPhone that does not find the file rings with its own sound.
+    test('both sounds are the ones the server names, on both phones', () {
+      final project = File(
+        'ios/Runner.xcodeproj/project.pbxproj',
+      ).readAsStringSync();
+      final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
+      for (final (constant, name) in [
+        ('ORDER_SOUND', 'swifora_order'),
+        ('NOTICE_SOUND', 'swifora_notice'),
+      ]) {
+        expect(channels, contains('const val $constant = "$name"'));
+        expect(server, contains("sound: '$name'"));
+        expect(server, contains("ios: '$name.wav'"));
+        expect(project, contains('/* $name.wav in Resources */,'));
+        expect(delegate, contains('AppDelegate.sound("$name")'));
+        expect(
+          File('ios/Runner/$name.wav').readAsBytesSync(),
+          File('android/app/src/main/res/raw/$name.wav').readAsBytesSync(),
+        );
+      }
+      // The app says it has them, or the server names the older one.
+      final registration = File(
+        'lib/services/push_notification_service.dart',
+      ).readAsStringSync();
+      expect(registration, contains("'soundSet': 2"));
+      expect(server, contains('NEW_SOUND_SET = 2;'));
+      // Apps that have not said so yet are still sent this one.
+      expect(project, contains('/* new_order.wav in Resources */,'));
     });
+
+    for (final name in ['swifora_order', 'swifora_notice']) {
+      test('$name is a short PCM wave kept in release builds', () {
+        final bytes = File(
+          'android/app/src/main/res/raw/$name.wav',
+        ).readAsBytesSync();
+        final header = ByteData.sublistView(bytes);
+        String ascii(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
+        expect(ascii(0), 'RIFF');
+        expect(ascii(8), 'WAVE');
+        expect(header.getUint16(20, Endian.little), 1, reason: 'PCM');
+        final seconds =
+            header.getUint32(40, Endian.little) /
+            header.getUint32(28, Endian.little);
+        expect(seconds, inInclusiveRange(0.3, 4.0));
+
+        expect(
+          File('android/app/src/main/res/raw/keep.xml').readAsStringSync(),
+          contains('@raw/$name'),
+        );
+      });
+    }
   });
 }

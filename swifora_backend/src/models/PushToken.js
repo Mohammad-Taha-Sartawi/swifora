@@ -23,6 +23,12 @@ const pushTokenSchema = new mongoose.Schema({
     type: Number,
     default: null,
   },
+  // The notification sounds in this device's app (pushNotifications.js):
+  // 2 from the build with «توقيع سويفورا»; 1 for apps that do not say.
+  soundSet: {
+    type: Number,
+    default: 1,
+  },
   // The phone it belongs to (services/pushDevices.js), hashed; empty for
   // an app that does not send it.
   device: {
