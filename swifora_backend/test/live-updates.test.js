@@ -57,6 +57,21 @@ test('user changes: availability for customers, account for the user', () => {
   assert.ok(routine.adminTopics.includes('drivers'), 'the dashboard still refreshes');
 });
 
+test('a phone reporting its place or that it is in use reloads no dashboard', () => {
+  const update = (fields, removed = []) => planLiveEffects(change('users', 'update', {
+    updateDescription: { updatedFields: fields, removedFields: removed },
+  })).adminTopics;
+  const at = new Date();
+  assert.deepEqual(update({
+    lastLatitude: 32.2, lastLongitude: 35.2, lastLocationUpdate: at, lastLocationMocked: false,
+    currentGovernorate: 'نابلس', currentGovernorateAt: at, __v: 2,
+  }), []);
+  assert.deepEqual(update({ lastSeenAt: at, seenReminderAt: null }), []);
+  // With anything else in it, the pages follow.
+  assert.ok(update({ lastSeenAt: at, isAvailable: false }).includes('drivers'));
+  assert.ok(update({ lastLatitude: 32.2, area: 'حوارة' }).includes('areas'));
+});
+
 test('a commission payment refreshes that driver\'s earnings', () => {
   const { appEvents } = planLiveEffects(change('commissionpayments', 'insert', {
     fullDocument: { driverId: { toString: () => 'driver-9' } },

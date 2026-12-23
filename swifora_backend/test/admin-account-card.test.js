@@ -48,6 +48,7 @@ function draw(kind, data, { owner = true, can = () => true } = {}) {
   };
   vm.runInNewContext([
     fn('escapeHtml'),
+    fn('shekels'),
     fn('verifiedBadge'),
     fn('getStatusBadge'),
     fn('accountStatusButton'),

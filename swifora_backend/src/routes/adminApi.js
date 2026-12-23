@@ -9,8 +9,6 @@ const { overdueOrdersFilter } = require('../services/overdueOrders');
 const Report = require('../models/Report');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const Feedback = require('../models/Feedback');
-const PushToken = require('../models/PushToken');
-const Device = require('../models/Device');
 const CommissionSetting = require('../models/CommissionSetting');
 const mongoose = require('mongoose');
 const LegalDocument = require('../models/LegalDocument');
@@ -29,15 +27,8 @@ const {
   keepDriversRateUntilMonthEnd,
 } = require('../services/commissionSettings');
 const { getCompanyDetails, setCompanyDetails } = require('../services/companyDetails');
-const {
-  orderStatBoundaries,
-  normalizeOrderTypeCounts,
-} = require('../services/orderStats');
-const {
-  reportPeriod,
-  commissionTotal,
-  commissionReport,
-} = require('../services/commissionReport');
+const { dashboardStats } = require('../services/dashboardStats');
+const { commissionReport } = require('../services/commissionReport');
 const {
   commissionCsvRows,
   commissionMonthReport,
@@ -46,216 +37,30 @@ const {
 } = require('../services/commissionMonthExport');
 const { sendCsv } = require('../services/csvExport');
 
+// The figures (services/dashboardStats.js, shared for 45 s; ?fresh=1 after an
+// action) and what the sidebar badges count, read as it is now.
 router.get('/stats', async (req, res) => {
   try {
-    const [totalDrivers, activeDrivers, inactiveDrivers, totalUsers, activeUsers] = await Promise.all([
-      User.countDocuments({ role: 'provider', deleted: { $ne: true }, demoKitId: null }),
-      // Drivers who kept receiving orders enabled.
-      User.countDocuments({
-        role: 'provider',
-        status: 'active',
-        deleted: { $ne: true }, demoKitId: null,
-        isAvailable: { $ne: false },
-      }),
-      // Drivers who switched themselves unavailable for new orders.
-      User.countDocuments({
-        role: 'provider',
-        status: 'active',
-        deleted: { $ne: true }, demoKitId: null,
-        isAvailable: false,
-      }),
-      User.countDocuments({ role: 'customer', deleted: { $ne: true }, demoKitId: null }),
-      User.countDocuments({
-        role: 'customer',
-        status: 'active',
-        deleted: { $ne: true }, demoKitId: null,
-      }),
+    const open = { $in: ['in-review', 'in-progress'] };
+    const [
+      stats, driverReportsPending, userReportsPending, storeReportsPending,
+      deletionRequestsPending, feedbackNew, overdueOrders,
+    ] = await Promise.all([
+      dashboardStats({ fresh: req.query.fresh === '1' }),
+      Report.countDocuments({ reportType: 'driver', status: open }),
+      Report.countDocuments({ reportType: 'user', status: open }),
+      Report.countDocuments({ reportType: 'store', status: open }),
+      AccountDeletionRequest.countDocuments({ status: 'pending' }),
+      Feedback.countDocuments({ status: 'new' }),
+      Order.countDocuments(overdueOrdersFilter(new Date())),
     ]);
-
-    const { startOfToday, startOfMonth } = orderStatBoundaries();
-
-    // Platform commission booked today and this month (Palestine time),
-    // see services/commissionReport.js.
-    const commissionToday = reportPeriod('today');
-    const [todayCommission, monthCommission] = await Promise.all([
-      commissionTotal(commissionToday),
-      commissionTotal(reportPeriod('month')),
-    ]);
-    const totalCommission = todayCommission.total;
-
-    // Drivers who still have unpaid platform commission and the amount due.
-    // Commission accrued after the driver's last payment timestamp is unpaid;
-    // legacy commissionPaid accounts without a timestamp are fully settled.
-    const legacyPaidCutoff = new Date('9999-12-31T23:59:59.999Z');
-    const noPaymentCutoff = new Date(0);
-    const unpaidCommissionAgg = await Order.aggregate([
-      {
-        $match: {
-          status: { $in: ['accepted', 'fulfilling', 'completed'] },
-          providerId: { $ne: null },
-        },
-      },
-      {
-        $lookup: {
-          from: 'users',
-          localField: 'providerId',
-          foreignField: '_id',
-          as: 'provider',
-        },
-      },
-      { $unwind: '$provider' },
-      { $match: { 'provider.role': 'provider' } },
-      {
-        $addFields: {
-          dueAt: { $ifNull: ['$acceptedAt', '$createdAt'] },
-          cutoff: {
-            $cond: [
-              {
-                $ne: [
-                  { $ifNull: ['$provider.commissionPaidAt', null] },
-                  null,
-                ],
-              },
-              '$provider.commissionPaidAt',
-              {
-                $cond: [
-                  { $eq: ['$provider.commissionPaid', true] },
-                  legacyPaidCutoff,
-                  noPaymentCutoff,
-                ],
-              },
-            ],
-          },
-        },
-      },
-      { $match: { $expr: { $gt: ['$dueAt', '$cutoff'] } } },
-      {
-        $group: {
-          _id: '$providerId',
-          unpaid: { $sum: '$platformCommission' },
-        },
-      },
-      { $match: { unpaid: { $gt: 0 } } },
-      {
-        $group: {
-          _id: null,
-          pendingAmount: { $sum: '$unpaid' },
-          pendingDrivers: { $sum: 1 },
-        },
-      },
-    ]);
-    const adjustmentAgg = await User.aggregate([
-      {
-        $match: {
-          role: 'provider',
-          $or: [{ commissionAdjustment: { $ne: 0 } }, { insuranceDue: { $nin: [0, null] } }],
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          // With the insurance drivers collected for the platform.
-          total: { $sum: { $add: [{ $ifNull: ['$commissionAdjustment', 0] }, { $ifNull: ['$insuranceDue', 0] }] } },
-        },
-      },
-    ]);
-    const pendingAmount = Math.max(
-      0,
-      (unpaidCommissionAgg[0]?.pendingAmount || 0)
-        + (adjustmentAgg[0]?.total || 0),
-    );
-    const pendingDrivers = unpaidCommissionAgg[0]?.pendingDrivers || 0;
-
-    const inactiveUsers = totalUsers - activeUsers;
-
-    // The approved stores, and how many have opened themselves for orders.
-    const demoStoreOwners = await User.distinct('_id', { role: 'store', demoKitId: { $ne: null } });
-    const canSeeStores = adminCan(req.adminUser, 'dashboard.view')
-      && adminCan(req.adminUser, 'stores.view');
-    const [totalStores, openStores] = canSeeStores
-      // Not a «حساب عرض» kit's store (services/demoKits.js).
-      ? await Promise.all([
-        Store.countDocuments({ userId: { $nin: demoStoreOwners } }),
-        Store.countDocuments({ open: true, userId: { $nin: demoStoreOwners } }),
-      ])
-      : [0, 0];
-
-    // The phones the accounts use (only to show: the owner, 2026-12-18):
-    // an account counts once per kind of phone, known from where the app
-    // registered for notifications or from the phone id it sends
-    // (models/Device.js); a deleted account is left out.
-    const phoneUsers = {};
-    await Promise.all(['android', 'ios', 'web'].map(async (platform) => {
-      const [fromPush, fromDevice] = await Promise.all([
-        PushToken.distinct('userId', { platform }),
-        Device.distinct('users.userId', { platform }),
-      ]);
-      const ids = [...new Set([...fromPush, ...fromDevice].map(String))];
-      phoneUsers[platform] = ids.length
-        ? await User.countDocuments({ _id: { $in: ids }, deleted: { $ne: true }, demoKitId: null })
-        : 0;
-    }));
-
-    const orderTypeRows = await Order.aggregate([
-      { $match: { createdAt: { $gte: startOfMonth }, demoKitId: null } },
-      {
-        $group: {
-          _id: '$type',
-          month: { $sum: 1 },
-          today: {
-            $sum: {
-              $cond: [{ $gte: ['$createdAt', startOfToday] }, 1, 0],
-            },
-          },
-          accepted: {
-            $sum: {
-              $cond: [
-                {
-                  $in: [
-                    '$status',
-                    ['accepted', 'fulfilling', 'completed'],
-                  ],
-                },
-                1,
-                0,
-              ],
-            },
-          },
-        },
-      },
-    ]);
-    const orderTypeCounts = normalizeOrderTypeCounts(orderTypeRows);
-
-    const driverReportsPending = await Report.countDocuments({ reportType: 'driver', status: { $in: ['in-review', 'in-progress'] } });
-    const userReportsPending = await Report.countDocuments({ reportType: 'user', status: { $in: ['in-review', 'in-progress'] } });
-    const storeReportsPending = await Report.countDocuments({ reportType: 'store', status: { $in: ['in-review', 'in-progress'] } });
-    const deletionRequestsPending = await AccountDeletionRequest.countDocuments({ status: 'pending' });
-    const feedbackNew = await Feedback.countDocuments({ status: 'new' });
-    const overdueOrders = await Order.countDocuments(overdueOrdersFilter(new Date()));
 
     // Each part only for an account allowed to see it.
     const can = (permission) => adminCan(req.adminUser, permission);
     res.json({
-      ...(can('dashboard.view') ? {
-        totalDrivers, activeDrivers, inactiveDrivers,
-        totalUsers, activeUsers, inactiveUsers,
-        orderTypeCounts, phoneUsers,
-      } : {}),
-      ...(canSeeStores ? {
-        totalStores, openStores, closedStores: totalStores - openStores,
-      } : {}),
-      ...(can('dashboard.money') ? {
-        totalCommission, pendingAmount, pendingDrivers,
-        monthCommission: monthCommission.total,
-        commissionOrdersToday: todayCommission.orders,
-        commissionOrdersMonth: monthCommission.orders,
-        commissionDate: {
-          year: commissionToday.year,
-          month: commissionToday.month,
-          day: commissionToday.day,
-          timeZone: commissionToday.timeZone,
-        },
-      } : {}),
+      ...(can('dashboard.view') ? stats.accounts : {}),
+      ...(can('dashboard.view') && can('stores.view') ? stats.stores : {}),
+      ...(can('dashboard.money') ? stats.money : {}),
       ...(can('reports.view') ? { driverReportsPending, userReportsPending, storeReportsPending } : {}),
       ...(can('deletionRequests.view') ? { deletionRequestsPending } : {}),
       ...(can('feedback.view') ? { feedbackNew } : {}),
@@ -307,7 +112,7 @@ router.get('/commission-report/export.csv', async (req, res) => {
 router.get('/top-driver', async (req, res) => {
   try {
     const topDriver = await Order.aggregate([
-      { $match: { status: { $in: ['accepted', 'fulfilling', 'completed'] }, providerId: { $exists: true, $ne: null } } },
+      { $match: { status: { $in: ['accepted', 'fulfilling', 'completed'] }, providerId: { $exists: true, $ne: null }, demoKitId: null } },
       { $group: { _id: '$providerId', earnings: { $sum: '$providerEarning' }, count: { $sum: 1 } } },
       { $sort: { earnings: -1 } },
       { $limit: 1 }
@@ -412,7 +217,7 @@ router.put('/preferences', async (req, res) => {
 
 function commissionText(config) {
   const value = Number(config?.value) || 0;
-  return config?.type === 'percent' ? `${value}%` : `${value} شيكل`;
+  return config?.type === 'percent' ? `${value}%` : `${Number(value).toFixed(2)} ₪`;
 }
 
 router.get('/commission-settings', async (req, res) => {
@@ -532,7 +337,7 @@ router.put('/commission-plan-settings', async (req, res) => {
     res.json({
       success: true,
       settings: result.settings,
-      message: `خطط العمولة: الاشتراك من ${previous.subscriptionAmount} إلى ${result.settings.subscriptionAmount} شيكل`
+      message: `خطط العمولة: الاشتراك من ${Number(previous.subscriptionAmount).toFixed(2)} إلى ${Number(result.settings.subscriptionAmount).toFixed(2)} ₪`
         + (previous.vatPercent !== result.settings.vatPercent ? `، الضريبة من ${previous.vatPercent}% إلى ${result.settings.vatPercent}%` : ''),
     });
   } catch (err) {

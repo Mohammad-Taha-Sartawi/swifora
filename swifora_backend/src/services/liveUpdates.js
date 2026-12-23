@@ -73,6 +73,15 @@ const ACCOUNT_FIELDS = Object.freeze([
   'verified',
 ]);
 
+// What a driver's phone writes by itself while they drive (routes/users.js
+// location, services/driverPresence.js): nothing on the dashboard's pages
+// changes with it, so it does not make every open dashboard reload.
+const PHONE_REPORT_FIELDS = Object.freeze([
+  'lastLatitude', 'lastLongitude', 'lastLocationUpdate', 'lastLocationMocked',
+  'currentGovernorate', 'currentGovernorateAt', 'lastSeenAt', 'seenReminderAt',
+  'updatedAt', '__v',
+]);
+
 // Store fields customers see in the stores lists and on a store's page
 // (the owner, 2026-12-17: a store that opens must show open at once, or
 // customers go to another).
@@ -121,6 +130,10 @@ function planLiveEffects(change) {
   }
 
   if (collection === 'users') {
+    if (change.operationType === 'update'
+      && changedFields(change).every((field) => PHONE_REPORT_FIELDS.includes(field))) {
+      adminTopics.length = 0;
+    }
     if (touches(change, AVAILABILITY_FIELDS)) {
       appEvents.push({ room: 'role:customer', event: 'drivers_changed' });
     }
@@ -282,6 +295,7 @@ module.exports = {
   ACCOUNT_FIELDS,
   AVAILABILITY_FIELDS,
   COLLECTION_TOPICS,
+  PHONE_REPORT_FIELDS,
   STORE_PUBLIC_FIELDS,
   createDebouncer,
   createLiveNotifier,

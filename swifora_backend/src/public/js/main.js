@@ -502,11 +502,13 @@ updateClocks();
 // pages as soon as data changes (see "Live updates" below), and the badges
 // are read again every minute anyway (refreshLiveBadges below).
 setInterval(() => {
+  // Nobody is looking: the return to the tab reads everything again.
+  if (document.hidden) return;
   if (supportSocket && supportSocket.connected) return;
   const dashboard = document.getElementById('page-dashboard');
   const home = document.getElementById('page-home');
   if ([dashboard, home].some((page) => page && page.classList.contains('active-page'))) {
-    loadDashboardStats();
+    loadDashboardStats({ live: true });
   }
   const followUp = document.getElementById('page-follow-up');
   if (followUp && followUp.classList.contains('active-page') && !adminAccountRestricted()) {
@@ -589,6 +591,14 @@ const adminAccount = Object.freeze({
   mustChangePassword: document.body.dataset.mustChangePassword === '1',
   mustSetupTwoFactor: document.body.dataset.mustSetupTwoFactor === '1',
 });
+
+/**
+ * An amount as the whole dashboard shows it (the owner, 2026-12-23): always
+ * with its agorot and the sign, «12.50 ₪». Input boxes keep plain numbers.
+ */
+function shekels(value) {
+  return `${(Number(value) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₪`;
+}
 
 /** A new password or two-factor sign-in has to be set up first. */
 function adminAccountRestricted() {
@@ -2352,7 +2362,7 @@ function loadPageData(page) {
     // Pages that live in other scripts (staff.js) load on this event.
     document.dispatchEvent(new CustomEvent('admin:page-open', { detail: { page } }));
     // الرئيسية's circle comes from the same figures as أرقام.
-    if (page === 'dashboard' || page === 'home') loadDashboardStats();
+    if (page === 'dashboard' || page === 'home') loadDashboardStats({ live: true });
     if (page === 'follow-up') loadFollowUp();
     if (page === 'orders') loadOrders();
     if (page === 'drivers') loadDriversList();
@@ -3320,7 +3330,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
-          ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
+          ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (₪)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
           <div class="form-group full-width">
             <label class="checkbox-line"><input id="inlineDriverLicenseNotAvailable" type="checkbox"${driver.licenseNotAvailable === true ? ' checked' : ''}> لا يملك رخصة قيادة</label>
             <label class="checkbox-line"><input id="inlineDriverAvailable" type="checkbox"${driver.isAvailable !== false ? ' checked' : ''}> متاح لاستقبال الطلبات الآن</label>
@@ -3468,7 +3478,7 @@ async function saveInlineDriverEdits(event) {
     msg.className = 'msg success';
     if (dueToAsk !== null) {
       msg.textContent += ' تعديل المبلغ المستحق يحتاج موافقة المدير.';
-      await requestOwnerApproval('driverDueAdjust', { targetId: id, to: dueToAsk }, `تعديل المبلغ المستحق على السائق إلى ${dueToAsk} شيكل.`);
+      await requestOwnerApproval('driverDueAdjust', { targetId: id, to: dueToAsk }, `تعديل المبلغ المستحق على السائق إلى ${shekels(dueToAsk)}.`);
     }
     loadDriversList();
     loadDashboardStats();
@@ -4085,14 +4095,14 @@ function renderDriverResultFromDB(data) {
   const joined = driver.joinDate ? ` · منذ ${formatDisplayDate(driver.joinDate)}` : '';
 
   const paymentLabel = hasDue
-    ? `<span class="unpaid-badge">غير مدفوع (${escapeHtml(commission)} شيكل)</span>`
+    ? `<span class="unpaid-badge">غير مدفوع (${shekels(commission)})</span>`
     : paymentStatus === 'reset'
       ? '<span class="reset-badge">تم تصفير العداد</span>'
       : paymentStatus === 'paid'
         ? '<span class="paid-badge">تم دفع المستحقات</span>'
         : '<span class="paid-badge">لا توجد مستحقات</span>';
   const lastPayment = Array.isArray(financial.payments) && financial.payments.length > 0
-    ? `${escapeHtml(financial.payments[0].amount)} شيكل — ${escapeHtml(formatDisplayDateTime(financial.payments[0].paidAt))}`
+    ? `${shekels(financial.payments[0].amount)} — ${escapeHtml(formatDisplayDateTime(financial.payments[0].paidAt))}`
     : '';
   const payButton = paymentStatus === 'paid'
     ? '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> تم دفع المستحقات</button>'
@@ -4141,7 +4151,7 @@ function renderDriverResultFromDB(data) {
         accountKpi('طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0)),
         accountKpi('طلبات غير مقبولة', escapeHtml(notAcceptedOrdersCount ?? 0)),
         accountKpi('بلاغات ضده', `${escapeHtml(reports)}${openReports > 0 ? ` <small>قيد المراجعة ${escapeHtml(openReports)}</small>` : ''}`, reports > 0 ? 'bad' : ''),
-        moneyHidden ? '' : accountKpi('عمولة مستحقة', `${escapeHtml(commission)} <small>₪</small>`, 'money'),
+        moneyHidden ? '' : accountKpi('عمولة مستحقة', shekels(commission), 'money'),
       ]),
       accountSupportPart(id),
       accountSection({
@@ -4323,16 +4333,16 @@ function renderPaymentDriver(driver) {
     <div class="row"><span class="label">المحافظة / المدينة</span><span class="value">${escapeHtml(place || 'غير محدد')}</span></div>
     <div class="row"><span class="label">حالة الحساب</span><span class="value">${getStatusBadge(driver.status)}</span></div>
     <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>
-    <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value"><strong>${escapeHtml(due.toFixed(2))} شيكل</strong></span></div>
+    <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value"><strong>${shekels(due)}</strong></span></div>
     ${driver.commissionPaidAt ? `<div class="row"><span class="label">آخر تأكيد دفع</span><span class="value">${escapeHtml(formatDisplayDateTime(driver.commissionPaidAt))}</span></div>` : ''}
     ${generated ? `
       <div class="payment-code-box" role="status">
         <span class="payment-code-label">رمز تأكيد الدفع</span>
         <span class="payment-code-value" dir="ltr">${escapeHtml(generated.code)}</span>
-        <span class="payment-code-meta">${generated.kind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'} ${escapeHtml(Number(generated.amount).toFixed(2))} شيكل — صالح حتى ${escapeHtml(formatDisplayDateTime(generated.expiresAt))}</span>
+        <span class="payment-code-meta">${generated.kind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'} ${shekels(generated.amount)} — صالح حتى ${escapeHtml(formatDisplayDateTime(generated.expiresAt))}</span>
         <button type="button" class="action-btn change-password" id="paymentCodeCopy"><i class="fas fa-copy"></i> نسخ الرمز</button>
       </div>` : driver.activeCode ? `
-      <div class="row"><span class="label">رمز فعّال</span><span class="value">${driver.activeCode.kind === 'partial' ? 'دفعة جزئية ' : ''}بقيمة ${escapeHtml(Number(driver.activeCode.amount).toFixed(2))} شيكل، صالح حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. لا يمكن عرضه مرة أخرى؛ ولّد رمزاً جديداً إن لزم.</span></div>` : ''}
+      <div class="row"><span class="label">رمز فعّال</span><span class="value">${driver.activeCode.kind === 'partial' ? 'دفعة جزئية ' : ''}بقيمة ${shekels(driver.activeCode.amount)}، صالح حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. لا يمكن عرضه مرة أخرى؛ ولّد رمزاً جديداً إن لزم.</span></div>` : ''}
     <div class="action-buttons">
       ${due > 0
         ? '<button type="button" class="action-btn pay-now" id="paymentCodeGenerate"><i class="fas fa-key"></i> توليد رمز تأكيد الدفع</button>'
@@ -4342,7 +4352,7 @@ function renderPaymentDriver(driver) {
       <div class="commissions-table-container">
         <h3>آخر رموز الدفع لهذا السائق</h3>
         <table class="commissions-table"><thead><tr><th>تاريخ التوليد</th><th>المبلغ</th><th>الحالة</th><th>المبلغ المسدّد</th></tr></thead><tbody>
-          ${codes.map((code) => `<tr><td>${escapeHtml(formatDisplayDateTime(code.createdAt))}</td><td>${escapeHtml(Number(code.amount).toFixed(2))} شيكل${code.kind === 'partial' ? ' (جزئي)' : ''}</td><td>${paymentCodeStatus(code)}</td><td>${code.usedAt ? `${escapeHtml(Number(code.paidAmount).toFixed(2))} شيكل` : '—'}</td></tr>`).join('')}
+          ${codes.map((code) => `<tr><td>${escapeHtml(formatDisplayDateTime(code.createdAt))}</td><td>${shekels(code.amount)}${code.kind === 'partial' ? ' (جزئي)' : ''}</td><td>${paymentCodeStatus(code)}</td><td>${code.usedAt ? `${shekels(code.paidAmount)}` : '—'}</td></tr>`).join('')}
         </tbody></table>
       </div>` : ''}
   `;
@@ -4405,7 +4415,7 @@ function renderPaymentCodeWindow(driver) {
   const needsDays = stage === 'frozen' || stage === 'grace';
   const head = `
     <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(driver.name)} · ID ${escapeHtml(driver.publicId || '')}</span></div>
-    <div class="row"><span class="label">المستحق الآن</span><span class="value"><strong>${escapeHtml(due.toFixed(2))} شيكل</strong></span></div>
+    <div class="row"><span class="label">المستحق الآن</span><span class="value"><strong>${shekels(due)}</strong></span></div>
     <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>`;
   if (due <= 0) {
     content.innerHTML = `<div class="payment-code-form">${head}<p class="not-found">لا توجد مستحقات على هذا السائق حالياً.</p></div>`;
@@ -4414,14 +4424,14 @@ function renderPaymentCodeWindow(driver) {
   content.innerHTML = `
     <form class="payment-code-form" id="paymentCodeForm" novalidate>
       ${head}
-      ${driver.activeCode ? `<p class="payment-code-hint">لدى السائق رمز فعّال بقيمة ${escapeHtml(Number(driver.activeCode.amount).toFixed(2))} شيكل حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. الرمز الجديد يلغيه.</p>` : ''}
+      ${driver.activeCode ? `<p class="payment-code-hint">لدى السائق رمز فعّال بقيمة ${shekels(driver.activeCode.amount)} حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. الرمز الجديد يلغيه.</p>` : ''}
       <fieldset class="payment-kind">
         <legend>نوع الدفعة</legend>
         <label class="checkbox-line"><input type="radio" name="paymentKind" value="full" checked> سداد كامل</label>
         <label class="checkbox-line"><input type="radio" name="paymentKind" value="partial"> سداد جزئي</label>
       </fieldset>
       <div class="form-group">
-        <label for="paymentCodeAmount">المبلغ الذي دفعه السائق (شيكل)</label>
+        <label for="paymentCodeAmount">المبلغ الذي دفعه السائق (₪)</label>
         <input id="paymentCodeAmount" type="text" data-number autocomplete="off" inputmode="decimal" min="0.01" step="0.01" dir="ltr" value="${escapeHtml(due.toFixed(2))}" readonly>
         <small id="paymentCodeAmountHint">السداد الكامل = كل المستحق الآن.</small>
       </div>
@@ -4456,7 +4466,7 @@ function renderPaymentCodeWindow(driver) {
     } else {
       amount.value = '';
       amount.readOnly = false;
-      hint.textContent = `اكتب المبلغ الذي دفعه، أقل من ${due.toFixed(2)} شيكل.`;
+      hint.textContent = `اكتب المبلغ الذي دفعه، أقل من ${shekels(due)}.`;
       daysPart.hidden = false;
       amount.focus();
     }
@@ -4473,7 +4483,7 @@ function renderPaymentCodeWindow(driver) {
       return;
     }
     if (Math.round(value * 100) > Math.round(due * 100)) {
-      error.textContent = `المبلغ أكبر من المستحق (${due.toFixed(2)} شيكل).`;
+      error.textContent = `المبلغ أكبر من المستحق (${shekels(due)}).`;
       return;
     }
     if (chosen === 'partial' && Math.round(value * 100) === Math.round(due * 100)) {
@@ -4490,10 +4500,10 @@ function renderPaymentCodeWindow(driver) {
     }
     const rest = Math.round((due - value) * 100) / 100;
     const message = chosen === 'full'
-      ? `سيتم توليد رمز تأكيد سداد كامل بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}. متابعة؟`
-      : `سيتم توليد رمز تأكيد دفعة جزئية بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}، ويبقى عليه ${rest.toFixed(2)} شيكل${graceDays ? ` يدفعها خلال ${paymentDaysText(graceDays)}` : ''}. متابعة؟`;
+      ? `سيتم توليد رمز تأكيد سداد كامل بقيمة ${shekels(value)} للسائق ${driver.name}. متابعة؟`
+      : `سيتم توليد رمز تأكيد دفعة جزئية بقيمة ${shekels(value)} للسائق ${driver.name}، ويبقى عليه ${shekels(rest)}${graceDays ? ` يدفعها خلال ${paymentDaysText(graceDays)}` : ''}. متابعة؟`;
     if (await askOwnerFirst('driverCode', { targetId: driver._id, payKind: chosen, amount: value },
-      `توليد رمز تأكيد دفع للسائق ${driver.name} بـ${value.toFixed(2)} شيكل.`)) return;
+      `توليد رمز تأكيد دفع للسائق ${driver.name} بـ${shekels(value)}.`)) return;
     if (!await adminConfirm(message)) return;
     try {
       const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driver._id)}/code`, {
@@ -4529,8 +4539,8 @@ function showPaymentCodeResult(data) {
   form.querySelectorAll('input, button[type="submit"]').forEach((element) => { element.disabled = true; });
   const result = document.getElementById('paymentCodeResult');
   const what = data.kind === 'partial'
-    ? `دفعة جزئية ${Number(data.amount).toFixed(2)} شيكل، يبقى ${Number(data.remaining).toFixed(2)} شيكل${data.graceDays ? ` خلال ${paymentDaysText(data.graceDays)}` : ''}`
-    : `سداد كامل ${Number(data.amount).toFixed(2)} شيكل`;
+    ? `دفعة جزئية ${shekels(data.amount)}، يبقى ${shekels(data.remaining)}${data.graceDays ? ` خلال ${paymentDaysText(data.graceDays)}` : ''}`
+    : `سداد كامل ${shekels(data.amount)}`;
   result.innerHTML = `
     <div class="payment-code-box" role="status">
       <span class="payment-code-label">رمز تأكيد الدفع</span>
@@ -4888,11 +4898,19 @@ function renderHomeCircle(data) {
   }
 }
 
-async function loadDashboardStats() {
+/**
+ * [live]: a page opening or a live notice, which share one answer for up to
+ * 45 seconds (services/dashboardStats.js); after an action here the figures
+ * are read again.
+ */
+async function loadDashboardStats({ live = false } = {}) {
   if (adminAccountRestricted()) return;
   try {
-    const res = await adminFetch('/admin/api/stats');
+    const res = await adminFetch(live ? '/admin/api/stats' : '/admin/api/stats?fresh=1');
     const data = await res.json();
+    if (!res.ok) throw new Error(`Stats failed with HTTP ${res.status}`);
+    dashboardStatsShown = true;
+    showDashboardStatsProblem(false);
     renderHomeCircle(data);
     // A part this account may not see is missing from the answer.
     ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers'].forEach((key) => {
@@ -4921,14 +4939,9 @@ async function loadDashboardStats() {
     document.getElementById('cargoAccepted').textContent = goodsOrders.accepted || 0;
     document.getElementById('cargoNotAccepted').textContent =
       goodsOrders.notAccepted || 0;
-    const totalCommission = Number(data.totalCommission) || 0;
-    document.getElementById('totalCommission').textContent =
-      totalCommission.toLocaleString('en-US');
+    document.getElementById('totalCommission').textContent = shekels(data.totalCommission);
     const monthCommissionEl = document.getElementById('monthCommission');
-    if (monthCommissionEl) {
-      monthCommissionEl.textContent =
-        (Number(data.monthCommission) || 0).toLocaleString('en-US');
-    }
+    if (monthCommissionEl) monthCommissionEl.textContent = shekels(data.monthCommission);
     const commissionDate = data.commissionDate || {};
     const todayDateEl = document.getElementById('commissionTodayDate');
     if (todayDateEl && commissionDate.year) {
@@ -4939,8 +4952,7 @@ async function loadDashboardStats() {
       monthLabelEl.textContent = commissionMonthLabel(commissionDate);
     }
     document.getElementById('pendingDrivers').textContent = Number(data.pendingDrivers) || 0;
-    document.getElementById('pendingAmount').textContent =
-      (Number(data.pendingAmount) || 0).toLocaleString('en-US');
+    document.getElementById('pendingAmount').textContent = shekels(data.pendingAmount);
 
     const driverBadge = document.getElementById('driverReportsBadge');
     if (data.driverReportsPending > 0) { driverBadge.textContent = data.driverReportsPending; setInlineDisplay(driverBadge, true); }
@@ -4995,13 +5007,47 @@ async function loadDashboardStats() {
     if (!adminCan('dashboard.money')) return;
     const topRes = await adminFetch('/admin/api/top-driver');
     const topData = await topRes.json();
+    if (!topRes.ok) throw new Error(`Top driver failed with HTTP ${topRes.status}`);
     document.getElementById('topDriver').textContent = topData.name;
-    document.getElementById('topDriverEarn').textContent =
-      (Number(topData.earnings) || 0).toLocaleString('en-US');
+    document.getElementById('topDriverEarn').textContent = shekels(topData.earnings);
   } catch (err) {
     adminAlertsReady('stats');
     console.error('Error loading stats:', err);
+    showDashboardStatsProblem(true);
   }
+}
+
+// The figures as they last came. A server problem never looks like zero, nor
+// like something this account may not see (2026-12-23).
+let dashboardStatsShown = false;
+const DASHBOARD_FIGURES = Object.freeze([
+  'totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers',
+  'totalStores', 'openStores', 'closedStores', 'androidUsers', 'iosUsers', 'webUsers',
+  'prodAccepted', 'prodNotAccepted', 'passAccepted', 'passNotAccepted', 'cargoAccepted', 'cargoNotAccepted',
+  'totalCommission', 'monthCommission', 'pendingDrivers', 'pendingAmount', 'topDriverEarn',
+  'homeCircleTotal', 'homeCircleStores', 'homeCircleDrivers', 'homeCircleUsers',
+]);
+
+function showDashboardStatsProblem(failed) {
+  const text = dashboardStatsShown
+    ? 'ما قدرنا نحدّث الأرقام هلّق. اللي قدامك آخر أرقام وصلت.'
+    : 'ما قدرنا نحمّل الأرقام هلّق. حدّث الصفحة أو جرّب كمان شوي.';
+  const note = document.getElementById('dashStatsProblem');
+  if (note) {
+    note.hidden = !failed;
+    note.textContent = failed ? text : '';
+  }
+  if (!failed) return;
+  const home = document.getElementById('homeCircleNote');
+  if (home) {
+    home.hidden = false;
+    home.textContent = text;
+  }
+  if (dashboardStatsShown) return;
+  DASHBOARD_FIGURES.forEach((id) => {
+    const element = document.getElementById(id);
+    if (element) element.textContent = '—';
+  });
 }
 
 // ================================================
@@ -5252,7 +5298,7 @@ async function saveCommissionSettings(event) {
   const vatPercent = Number(vatEl.value);
 
   if (String(valueEl.value).trim() === '' || !Number.isFinite(value) || value < 0) {
-    message.textContent = 'أدخل مبلغ العمولة بالشيكل.';
+    message.textContent = 'اكتب مبلغ العمولة بالأرقام، مثلاً 1.50.';
     message.className = 'settings-message error';
     return;
   }
@@ -5583,7 +5629,7 @@ async function loadCommissions() {
       const isReset = driver.paymentStatus === 'reset';
       const hasDue = Number(driver.commission) > 0;
       const statusText = hasDue
-        ? `<span class="status-unpaid">غير مدفوع (${escapeHtml(driver.commission)} شيكل)</span>`
+        ? `<span class="status-unpaid">غير مدفوع (${shekels(driver.commission)})</span>`
         : isReset
           ? '<span class="status-reset">تم تصفير العداد</span>'
           : isPaid
@@ -5597,19 +5643,19 @@ async function loadCommissions() {
       const resetAction = `<button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير العداد</button>`;
       const undoAction = commissionUndoButton(driver.lastAction, driver._id);
       const actionHtml = `<div class="table-actions">${payAction}${resetAction}${undoAction}</div>`;
-      rows += `<tr data-commission-row="${escapeHtml(index)}"><td><strong>${quickAccountLink('driver', driver._id, driver.name)}</strong><br><small data-presentation="p008">${escapeHtml(driver.driverId)}</small></td><td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td><td>${escapeHtml(driver.commission)} شيكل</td><td>${statusText}</td><td>${actionHtml}</td></tr>`;
+      rows += `<tr data-commission-row="${escapeHtml(index)}"><td><strong>${quickAccountLink('driver', driver._id, driver.name)}</strong><br><small data-presentation="p008">${escapeHtml(driver.driverId)}</small></td><td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td><td>${shekels(driver.commission)}</td><td>${statusText}</td><td>${actionHtml}</td></tr>`;
     });
 
     const resetAll = data.lastResetAll;
     const resetAllBar = resetAll
-      ? `<div class="undo-reset-all" role="status"><span>آخر «تصفير الكل»: ${escapeHtml(resetAll.drivers)} سائق، ${escapeHtml(resetAll.amount)} شيكل — ${escapeHtml(formatDisplayDateTime(resetAll.at))}</span><button class="action-btn undo-commission" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="undoResetAll" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(resetAll.batchId)}" data-admin-arg-2="${escapeHtml(resetAll.drivers)}" data-admin-arg-3="${escapeHtml(resetAll.amount)}"><i class="fas fa-rotate-left"></i> تراجع عن تصفير الكل</button></div>`
+      ? `<div class="undo-reset-all" role="status"><span>آخر «تصفير الكل»: ${escapeHtml(resetAll.drivers)} سائق، ${shekels(resetAll.amount)} — ${escapeHtml(formatDisplayDateTime(resetAll.at))}</span><button class="action-btn undo-commission" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="undoResetAll" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(resetAll.batchId)}" data-admin-arg-2="${escapeHtml(resetAll.drivers)}" data-admin-arg-3="${escapeHtml(resetAll.amount)}"><i class="fas fa-rotate-left"></i> تراجع عن تصفير الكل</button></div>`
       : '';
     document.getElementById('commissionsContent').innerHTML = `
       ${resetAllBar}
       <div class="commissions-summary">
-        <div class="summary-card"><div class="label">إجمالي العمولات المستحقة</div><div class="number red">${escapeHtml(data.totalUnpaid)} شيكل</div></div>
+        <div class="summary-card"><div class="label">إجمالي العمولات المستحقة</div><div class="number red">${shekels(data.totalUnpaid)}</div></div>
         <div class="summary-card"><div class="label">عدد السائقين المستحقين</div><div class="number orange">${escapeHtml(data.unpaidDrivers)}</div></div>
-        <div class="summary-card"><div class="label">إجمالي العمولات المدفوعة</div><div class="number green">${escapeHtml(data.totalPaid)} شيكل</div></div>
+        <div class="summary-card"><div class="label">إجمالي العمولات المدفوعة</div><div class="number green">${shekels(data.totalPaid)}</div></div>
         <div class="summary-card"><div class="label">عدد السائقين المدفوعين</div><div class="number">${escapeHtml(data.paidDrivers)}</div></div>
       </div>
       <div class="commissions-table-container">
@@ -5666,7 +5712,7 @@ document.getElementById('commissionSearchInput')?.addEventListener('input', appl
 // ---- Undo a commission "paid" / "reset" (newest first) ----
 function commissionActionLabel(action) {
   if (!action) return '';
-  const amount = `${escapeHtml(action.amount)} شيكل`;
+  const amount = shekels(action.amount);
   const when = escapeHtml(formatDisplayDateTime(action.at));
   return action.type === 'payment'
     ? `تسجيل دفع ${amount} — ${when}`
@@ -5691,11 +5737,11 @@ function refreshAfterCommissionChange(driverId) {
 
 async function undoCommissionAction(actionId, driverId, type, amount) {
   if (await askOwnerFirst('commissionUndo', { targetId: driverId, actionId }, type === 'payment'
-    ? `التراجع عن تسجيل دفع ${amount} شيكل، فيعود المبلغ مستحقاً على السائق.`
-    : `التراجع عن تصفير ${amount} شيكل، فتعود العمولة مستحقة على السائق.`)) return;
+    ? `التراجع عن تسجيل دفع ${shekels(amount)}، فيعود المبلغ مستحقاً على السائق.`
+    : `التراجع عن تصفير ${shekels(amount)}، فتعود العمولة مستحقة على السائق.`)) return;
   const message = type === 'payment'
-    ? `التراجع عن تسجيل دفع ${amount} شيكل؟ سيعود المبلغ مستحقاً على السائق كما كان قبل الدفع.`
-    : `التراجع عن تصفير العداد؟ ستعود عمولة المنصة (${amount} شيكل) مستحقة على السائق كما كانت قبل التصفير.`;
+    ? `التراجع عن تسجيل دفع ${shekels(amount)}؟ سيعود المبلغ مستحقاً على السائق كما كان قبل الدفع.`
+    : `التراجع عن تصفير العداد؟ ستعود عمولة المنصة (${shekels(amount)}) مستحقة على السائق كما كانت قبل التصفير.`;
   if (!await adminConfirm(message)) return;
   try {
     const res = await adminFetch(`/admin/commissions/undo/${encodeURIComponent(actionId)}`, { method: 'POST' });
@@ -5706,8 +5752,8 @@ async function undoCommissionAction(actionId, driverId, type, amount) {
       return;
     }
     adminAlert(data.type === 'payment'
-      ? `تم التراجع عن الدفع. عاد ${data.amount} شيكل مستحقاً على السائق.`
-      : `تم التراجع عن التصفير. عادت عمولة ${data.amount} شيكل مستحقة على السائق.`);
+      ? `تم التراجع عن الدفع. عاد ${shekels(data.amount)} مستحقاً على السائق.`
+      : `تم التراجع عن التصفير. عادت عمولة ${shekels(data.amount)} مستحقة على السائق.`);
     refreshAfterCommissionChange(driverId);
   } catch (err) {
     adminAlert('حدث خطأ أثناء التراجع. لم يتغير شيء.');
@@ -5715,7 +5761,7 @@ async function undoCommissionAction(actionId, driverId, type, amount) {
 }
 
 async function undoResetAll(batchId, drivers, amount) {
-  if (!await adminConfirm(`التراجع عن «تصفير الكل»؟ ستعود عمولة ${drivers} سائق (${amount} شيكل) مستحقة كما كانت.`)) return;
+  if (!await adminConfirm(`التراجع عن «تصفير الكل»؟ ستعود عمولة ${drivers} سائق (${shekels(amount)}) مستحقة كما كانت.`)) return;
   try {
     const res = await adminFetch(`/admin/commissions/undo-batch/${encodeURIComponent(batchId)}`, { method: 'POST' });
     const data = await res.json();
@@ -5724,7 +5770,7 @@ async function undoResetAll(batchId, drivers, amount) {
       return;
     }
     adminAlert(
-      `تم التراجع عن التصفير لـ ${data.undone} سائق (${data.amount} شيكل).`
+      `تم التراجع عن التصفير لـ ${data.undone} سائق (${shekels(data.amount)}).`
       + (data.skipped > 0 ? ` لم يُتراجع عن ${data.skipped} سائق لأن لديهم عمليات أحدث.` : ''),
     );
     refreshAfterCommissionChange(null);
@@ -5843,7 +5889,7 @@ function setPayButtonsBusy(driverId, busy) {
 async function markPaid(driverId, driverName = '', amount = '') {
   if (payingDrivers.has(driverId)) return;
   const who = driverName ? ` (${driverName})` : '';
-  const due = amount !== '' && Number.isFinite(Number(amount)) ? ` دفع ${Number(amount)} شيكل` : ' دفع مستحقاته';
+  const due = amount !== '' && Number.isFinite(Number(amount)) ? ` دفع ${shekels(Number(amount))}` : ' دفع مستحقاته';
   if (await askOwnerFirst('commissionPay', { targetId: driverId }, `تسجيل أن السائق${who}${due} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`)) return;
   if (!await adminConfirm(`تأكيد أن السائق${who}${due}؟ ستصدر فاتورة بالمبلغ.`)) return;
   if (payingDrivers.has(driverId)) return;
@@ -5913,7 +5959,7 @@ async function resetDriverCommission(driverId) {
     adminAlert(
       'تم تصفير عداد العمولة' +
         (Number(data.amount) > 0
-          ? ` وإرجاع ${data.amount} شيكل للسائق.`
+          ? ` وإرجاع ${shekels(data.amount)} للسائق.`
           : '.') +
         (data.action ? ' يمكنك التراجع من بطاقة السائق أو صفحة العمولات.' : ''),
     );
@@ -5951,7 +5997,7 @@ async function resetAllCommissions() {
     }
 
     adminAlert(
-      `تم تصفير ${data.drivers} سائق وإرجاع ${data.amount} شيكل لهم. يمكنك التراجع من صفحة العمولات.`
+      `تم تصفير ${data.drivers} سائق وإرجاع ${shekels(data.amount)} لهم. يمكنك التراجع من صفحة العمولات.`
         + (Number(data.skipped) > 0
           ? ` لم يُصفَّر ${data.skipped} سائق لأن مستحقاتهم تغيّرت في نفس اللحظة؛ حدّث الصفحة وتأكد منهم.`
           : ''),
@@ -5979,72 +6025,73 @@ function refreshPayoutsModal() {
 // ================================================
 // 11. المناطق
 // ================================================
+// The numbers of every governorate; its names come when it is opened, and
+// the search asks the server (2026-12-23: the page used to load everyone).
 let governorateStats = {};
+let shownGovernorate = '';
 
 async function loadAreas() {
+  const container = document.getElementById('areasContainer');
   try {
     const res = await adminFetch('/admin/areas');
     const data = await res.json();
+    if (!res.ok) throw new Error(`Areas failed with HTTP ${res.status}`);
     governorateStats = data.stats;
 
-    let listHtml = '', firstGov = null;
-    for (const gov of data.governorateOrder) {
-      if (governorateStats[gov]) {
-        const s = governorateStats[gov];
-        listHtml += `<div class="area-item" data-gov="${escapeHtml(String(gov))}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectGovernorate" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(gov))}"><span class="name">${escapeHtml(gov)}</span><span class="counts" title="عدد السائقين وعدد المستخدمين"><span class="drivers"><i class="fas fa-car"></i> ${escapeHtml(s.totalDrivers)}</span><span class="users"><i class="fas fa-user"></i> ${escapeHtml(s.totalUsers)}</span></span></div>`;
-        if (!firstGov) firstGov = gov;
-      }
-    }
-
-    let detailHtml = firstGov && governorateStats[firstGov] ? buildGovernorateDetail(firstGov, governorateStats[firstGov]) : '<div class="no-city">لا توجد بيانات</div>';
-    document.getElementById('areasContainer').innerHTML = `<div class="areas-list">${listHtml}</div><div class="areas-detail" id="areasDetail">${detailHtml}</div>`;
-    const firstItem = document.getElementById('areasContainer').querySelector('.area-item');
-    if (firstItem) firstItem.classList.add('active');
-    applyAreaSearch();
+    const listHtml = data.governorateOrder.filter((gov) => governorateStats[gov]).map((gov) => {
+      const s = governorateStats[gov];
+      return `<div class="area-item" data-gov="${escapeHtml(String(gov))}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectGovernorate" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(gov))}"><span class="name">${escapeHtml(gov)}</span><span class="counts" title="عدد السائقين وعدد المستخدمين"><span class="drivers"><i class="fas fa-car"></i> ${escapeHtml(s.totalDrivers)}</span><span class="users"><i class="fas fa-user"></i> ${escapeHtml(s.totalUsers)}</span></span></div>`;
+    }).join('');
+    container.innerHTML = `<div class="areas-list">${listHtml}</div><div class="areas-detail" id="areasDetail"><div class="no-city">لا توجد بيانات</div></div>`;
+    // A live refresh keeps the governorate that is open.
+    const first = governorateStats[shownGovernorate] ? shownGovernorate : data.governorateOrder[0];
+    if (first) await selectGovernorate(first);
   } catch (err) {
     console.error('Error loading areas:', err);
+    if (container) container.innerHTML = '<div class="no-city">ما قدرنا نحمّل المناطق. جرّب كمان شوي.</div>';
   }
 }
 
 // يبحث عن سائق أو مستخدم في كل المحافظات ويعرض مكانه؛ الضغط يفتح محافظته.
+let areaSearchTimer = null;
+let areaSearchAsked = 0;
+
 function applyAreaSearch() {
-  const input = document.getElementById('areaSearchInput');
-  const status = document.getElementById('areaSearchStatus');
-  const results = document.getElementById('areaSearchResults');
-  if (!input || !results) return;
-  const query = input.value;
-  results.innerHTML = '';
+  clearTimeout(areaSearchTimer);
+  areaSearchAsked += 1;
+  const query = document.getElementById('areaSearchInput')?.value.trim() || '';
   document.querySelectorAll('#areasDetail .account-chip.search-hit')
     .forEach((chip) => chip.classList.remove('search-hit'));
-  if (!query.trim()) {
-    if (status) status.textContent = '';
+  if (!query) {
+    renderAreaHits([], '');
     return;
   }
+  areaSearchTimer = setTimeout(() => searchAreas(query), 300);
+}
 
-  const hits = [];
-  for (const [gov, stats] of Object.entries(governorateStats || {})) {
-    for (const city of stats.cities || []) {
-      const add = (accounts, role) => (accounts || []).forEach((account) => {
-        if (accountMatches({
-          name: account.fullName,
-          publicId: account.publicId,
-          email: account.email,
-          phones: account.phones,
-        }, query)) {
-          hits.push({ gov, city: city.name, role, account });
-        }
-      });
-      add(city.driverAccounts, 'سائق');
-      add(city.userAccounts, 'مستخدم');
-    }
-  }
-
-  if (status) {
-    status.textContent = hits.length === 0
+async function searchAreas(query) {
+  const asked = areaSearchAsked;
+  try {
+    const res = await adminFetch(`/admin/areas/search?q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(`Area search failed with HTTP ${res.status}`);
+    if (asked !== areaSearchAsked) return;
+    const count = data.more ? `أكثر من ${data.hits.length}` : String(data.hits.length);
+    renderAreaHits(data.hits, data.hits.length === 0
       ? 'لا يوجد سائق أو مستخدم يطابق البحث.'
-      : `${hits.length} نتيجة. اضغط على النتيجة لعرض محافظتها.`;
+      : `${count} نتيجة. اضغط على النتيجة لعرض محافظتها.`);
+  } catch (err) {
+    if (asked === areaSearchAsked) renderAreaHits([], 'ما قدرنا نبحث هلّق. جرّب كمان شوي.');
   }
-  hits.slice(0, 50).forEach((hit) => {
+}
+
+function renderAreaHits(hits, text) {
+  const status = document.getElementById('areaSearchStatus');
+  const results = document.getElementById('areaSearchResults');
+  if (status) status.textContent = text;
+  if (!results) return;
+  results.innerHTML = '';
+  hits.forEach((hit) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'area-search-hit';
@@ -6052,7 +6099,7 @@ function applyAreaSearch() {
     name.textContent = hit.account.fullName || 'غير محدد';
     const role = document.createElement('span');
     role.className = 'hit-role';
-    role.textContent = hit.role;
+    role.textContent = hit.role === 'provider' ? 'سائق' : 'مستخدم';
     const place = document.createElement('span');
     place.className = 'hit-place';
     place.textContent = `${hit.gov} / ${hit.city}`;
@@ -6070,8 +6117,8 @@ function applyAreaSearch() {
   });
 }
 
-function showAreaAccount(gov, accountId) {
-  selectGovernorate(gov);
+async function showAreaAccount(gov, accountId) {
+  await selectGovernorate(gov);
   const detail = document.getElementById('areasDetail');
   if (!detail) return;
   const chip = [...detail.querySelectorAll('.account-chip')]
@@ -6111,13 +6158,27 @@ function buildGovernorateDetail(gov, stats) {
   return `<h3>${escapeHtml(gov)}</h3>${citiesHtml}<div class="total-badge"><span class="label">إجمالي المحافظة</span><span class="total-counts"><span class="drivers" title="السائقون"><i class="fas fa-car"></i> ${escapeHtml(totalDrivers)}</span><span class="users" title="المستخدمون" data-presentation="p022"><i class="fas fa-user"></i> ${escapeHtml(totalUsers)}</span></span></div>`;
 }
 
-function selectGovernorate(gov) {
+async function selectGovernorate(gov) {
   const items = document.getElementById('areasContainer').querySelectorAll('.area-item');
   items.forEach(item => item.classList.toggle('active', item.dataset.gov === gov));
   const stats = governorateStats[gov];
   if (!stats) return;
-  const detailDiv = document.getElementById('areasDetail');
-  if (detailDiv) detailDiv.innerHTML = buildGovernorateDetail(gov, stats);
+  shownGovernorate = gov;
+  // The numbers at once, then the names.
+  const show = (shown, note = '') => {
+    const detail = document.getElementById('areasDetail');
+    if (detail && shownGovernorate === gov) detail.innerHTML = note + buildGovernorateDetail(gov, shown);
+  };
+  show(stats);
+  if (!stats.total) return;
+  try {
+    const res = await adminFetch(`/admin/areas/accounts?governorate=${encodeURIComponent(gov)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(`Area accounts failed with HTTP ${res.status}`);
+    show(data.stats);
+  } catch (err) {
+    show(stats, '<div class="no-city">ما قدرنا نحمّل الأسماء. اضغط على المحافظة مرة ثانية.</div>');
+  }
 }
 
 // ================================================
@@ -6370,7 +6431,7 @@ function incidentHtml(report, incident, type) {
     ${incidentRow('العنوان المكتوب', escapeHtml(order.location))}
     ${incidentRow('مكان التسليم', mapPointLink(order.dropoff, 'على الخريطة'))}
     ${incidentRow('هاتف الطلب', order.phone ? `<a href="tel:${escapeHtml(order.phone.replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}
-    ${incidentRow('سعر التوصيل', order.price ? `${escapeHtml(String(order.price))} ₪` : '')}
+    ${incidentRow('سعر التوصيل', order.price ? `${shekels(order.price)}` : '')}
     <div class="incident-no-print">${accountActionButton('openOrderDetails', [order._id], 'تفاصيل الطلب كاملة', 'receipt', 'info')}</div>
   </div>` : '';
   const timeline = (incident.timeline || []).map((event) => `<li class="incident-event ${escapeHtml(event.kind || '')}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
@@ -6560,7 +6621,7 @@ function deletionBlockers(request) {
   if (!request || request.status !== 'pending' || request.accountExists === false) return [];
   const blockers = [];
   const count = (value) => Number(value) || 0;
-  const money = (value) => `${(Number(value) || 0).toLocaleString('en-US')} ₪`;
+  const money = shekels;
   if (request.role === 'provider' && request.hasUnpaidCommission) {
     const amount = request.unpaidCommission === undefined ? '' : ` ${money(request.unpaidCommission)}`;
     blockers.push({
@@ -7062,7 +7123,7 @@ function deletedAccountKv(label, value) {
 }
 
 function deletedAccountOrderRows(orders) {
-  return orders.map((order) => `<tr><td>${escapeHtml(String(order.id).slice(-8))}</td><td>${escapeHtml(formatDisplayDate(order.createdAt))}</td><td>${escapeHtml(deletedAccountOrderStatus(order))}</td><td>${Number(order.price) > 0 ? `${escapeHtml(Number(order.price).toLocaleString('en-US'))} ₪` : '—'}</td></tr>`).join('');
+  return orders.map((order) => `<tr><td>${escapeHtml(String(order.id).slice(-8))}</td><td>${escapeHtml(formatDisplayDate(order.createdAt))}</td><td>${escapeHtml(deletedAccountOrderStatus(order))}</td><td>${Number(order.price) > 0 ? `${shekels(order.price)}` : '—'}</td></tr>`).join('');
 }
 
 /** A store's orders have their own states (StoreOrder). */
@@ -7161,8 +7222,8 @@ function renderDeletedAccount(account) {
   if (account.commission) {
     const last = account.commission.lastPayment;
     html += `<section class="dacc-sec"><h3><i class="fas fa-coins" aria-hidden="true"></i> العمولة عند الحذف</h3><div class="dacc-grid">
-      ${deletedAccountKv('المستحق', `${escapeHtml(Number(account.commission.due || 0).toLocaleString('en-US'))} ₪`)}
-      ${deletedAccountKv('آخر دفعة', last ? `${escapeHtml(Number(last.amount || 0).toLocaleString('en-US'))} ₪ — ${escapeHtml(formatDisplayDate(last.paidAt))}` : 'لا توجد دفعات')}
+      ${deletedAccountKv('المستحق', `${shekels(account.commission.due)}`)}
+      ${deletedAccountKv('آخر دفعة', last ? `${shekels(last.amount)} — ${escapeHtml(formatDisplayDate(last.paidAt))}` : 'لا توجد دفعات')}
     </div></section>`;
   }
 
@@ -8442,13 +8503,13 @@ async function viewDriverOrdersViaDB(driverId) {
     if (driver.financial && driver.financial.transactions && driver.financial.transactions.length > 0) {
       let rows = '';
       driver.financial.transactions.forEach(t => {
-        rows += `<tr><td>${escapeHtml(t.id.slice(-8))}</td><td>${escapeHtml(t.desc)}</td><td>${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}${moneyHidden ? '' : `<td class="amount">${escapeHtml(t.amount)} شيكل</td>`}<td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(t.id))}">عرض</button></td></tr>`;
+        rows += `<tr><td>${escapeHtml(t.id.slice(-8))}</td><td>${escapeHtml(t.desc)}</td><td>${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}${moneyHidden ? '' : `<td class="amount">${shekels(t.amount)}</td>`}<td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(t.id))}">عرض</button></td></tr>`;
       });
       content.innerHTML = `
         <div class="invoice-box">
           <table class="invoice-table"><thead><tr><th>رقم المعاملة</th><th>الوصف</th><th>التاريخ</th><th>الوقت</th>${moneyHidden ? '' : '<th>المبلغ</th>'}<th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>
-          ${moneyHidden ? '' : `<div class="invoice-total"><span class="total-label">صافي الأرباح</span><span class="total-value">${escapeHtml(netProfit)} شيكل</span></div>
-          <div data-presentation="p029"><span>آخر 30 يوم: ${escapeHtml(last30Profit)} شيكل</span><span>عمولة المنصة: ${escapeHtml(totalCommission || 0)} شيكل</span></div>`}
+          ${moneyHidden ? '' : `<div class="invoice-total"><span class="total-label">صافي الأرباح</span><span class="total-value">${shekels(netProfit)}</span></div>
+          <div data-presentation="p029"><span>آخر 30 يوم: ${shekels(last30Profit)}</span><span>عمولة المنصة: ${shekels(totalCommission)}</span></div>`}
         </div>`;
     } else {
       content.innerHTML = '<p data-presentation="p030">لا توجد معاملات مسجلة.</p>';
@@ -8468,7 +8529,7 @@ async function viewUserOrdersViaDB(userId) {
     if (user.orders && user.orders.length > 0) {
       let rows = '';
       user.orders.forEach(o => {
-        rows += `<tr><td>${escapeHtml(o.orderId)}</td><td>${escapeHtml(adminOrderTypeLabel(o.type))}</td><td>${escapeHtml(formatDisplayDate(o.at || o.date))}</td>${timeCell(o.at)}<td>${escapeHtml(adminOrderStatusLabel(o.status))}</td><td class="amount">${escapeHtml(o.amount)} شيكل</td><td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(o.fullId || ''))}">عرض</button></td></tr>`;
+        rows += `<tr><td>${escapeHtml(o.orderId)}</td><td>${escapeHtml(adminOrderTypeLabel(o.type))}</td><td>${escapeHtml(formatDisplayDate(o.at || o.date))}</td>${timeCell(o.at)}<td>${escapeHtml(adminOrderStatusLabel(o.status))}</td><td class="amount">${shekels(o.amount)}</td><td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(o.fullId || ''))}">عرض</button></td></tr>`;
       });
       content.innerHTML = `<div class="invoice-box"><table class="invoice-table"><thead><tr><th>رقم الطلب</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المبلغ</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     } else {
@@ -8674,7 +8735,7 @@ function openStoreOrdersPopup(orders) {
     ? orders.map((order) => `<div class="money-due-row">
         <span class="money-due-avatar store" aria-hidden="true"><i class="fas fa-store"></i></span>
         <span class="money-due-who"><strong>${quickStoreOrderLink(order.id, `طلب ${String(order.id).slice(-8)}`)} · ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName, order.createdAt ? formatDisplayDateTime(order.createdAt) : ''].filter(Boolean).join(' · '))}</small></span>
-        <span class="money-due-amount">${order.goodsPrice != null ? escapeHtml(`${order.goodsPrice} ₪`) : ''}</span>
+        <span class="money-due-amount">${order.goodsPrice != null ? escapeHtml(`${shekels(order.goodsPrice)}`) : ''}</span>
       </div>`).join('')
     : '<p class="follow-up-empty">ما في طلبات عند المتاجر هلأ.</p>';
   if (overlay.classList.contains('show')) window.popupToTop?.(overlay);
@@ -8758,7 +8819,7 @@ async function loadOrders(page) {
         <td>${quickAccountLink('driver', provider.publicId || provider.id, provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
         <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? '<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام</small>' : ''}</td>
-        <td>${escapeHtml(String(order.price || 0))}</td>
+        <td>${Number(order.price) > 0 ? shekels(order.price) : '—'}</td>
         <td>${escapeHtml(formatDisplayDate(order.createdAt))}</td>
         ${timeCell(order.createdAt)}
         <td><div class="order-actions">${actions}</div></td>
@@ -8833,7 +8894,7 @@ function adminOrderOffersTable(order, offers) {
       : '';
     return `<tr class="${offer.status === 'accepted' ? 'is-accepted' : ''}">
       <td class="order-offer-driver">${adminOrderPerson(adminOfferDriver(offer))}</td>
-      <td class="order-offer-price"><b>${escapeHtml(String(offer.price || 0))} شيكل</b>${isCheapest ? ' <span class="order-chip" data-tone="info">الأرخص</span>' : ''}</td>
+      <td class="order-offer-price"><b>${shekels(offer.price)}</b>${isCheapest ? ' <span class="order-chip" data-tone="info">الأرخص</span>' : ''}</td>
       <td>${escapeHtml(String(offer.estimatedTime || 0))} دقيقة</td>
       <td><span class="order-chip" data-tone="${tone}"${offer.rejectionReason ? ` title="${escapeHtml(offer.rejectionReason)}"` : ''}>${escapeHtml(label)}</span></td>
       <td class="order-offer-when">${escapeHtml(adminOrderDate(offer.createdAt))}</td>
@@ -8904,7 +8965,7 @@ async function openOrderDetails(orderId) {
     const provider = adminOrderProvider(order);
     const summary = [
       ['النوع', adminOrderTypeLabel(order.type)],
-      ['السعر', `${order.price || 0} شيكل`],
+      ['السعر', `${shekels(order.price)}`],
       ['المنطقة', order.area || 'غير محدد'],
       ['أُنشئ', adminOrderDate(order.createdAt)],
     ];
@@ -9536,7 +9597,7 @@ async function renderCommissionReport(period, subEl, content, selectId) {
     : commissionDayLabel(data);
 
   subEl.textContent =
-    `${when} — الإجمالي: ${money(data.total)} شيكل من ${money(data.orders)} طلب`;
+    `${when} — الإجمالي: ${shekels(data.total)} من ${money(data.orders)} طلب`;
 
   const exportBar = commissionExportBar(data, selectId);
   const drivers = Array.isArray(data.drivers) ? data.drivers : [];
@@ -9557,8 +9618,8 @@ async function renderCommissionReport(period, subEl, content, selectId) {
         <td>${name}<br><small>${escapeHtml(driver.publicId ? `ID ${driver.publicId}` : '')}</small></td>
         <td>${escapeHtml(driver.phone || '—')}</td>
         <td>${escapeHtml(money(driver.orders))}</td>
-        <td>${escapeHtml(money(driver.revenue))} شيكل</td>
-        <td><strong>${escapeHtml(money(driver.commission))} شيكل</strong><br><small>${escapeHtml(share)}٪ من الإجمالي</small></td>
+        <td>${shekels(driver.revenue)}</td>
+        <td><strong>${shekels(driver.commission)}</strong><br><small>${escapeHtml(share)}٪ من الإجمالي</small></td>
       </tr>`;
   }).join('');
 
@@ -9580,7 +9641,7 @@ async function renderCommissionReport(period, subEl, content, selectId) {
             <th colspan="2">الإجمالي</th>
             <th>${escapeHtml(money(data.orders))}</th>
             <th>—</th>
-            <th>${escapeHtml(money(data.total))} شيكل</th>
+            <th>${shekels(data.total)}</th>
           </tr>
         </tfoot>
       </table>
@@ -9649,9 +9710,7 @@ async function openListModal(type, filter, title) {
       );
 
       subEl.textContent =
-        'إجمالي المستحقات: ' +
-        (Number(data.totalUnpaid) || 0).toLocaleString('en-US') +
-        ' شيكل';
+        `إجمالي المستحقات: ${shekels(data.totalUnpaid)}`;
 
       if (drivers.length === 0) {
         content.innerHTML = '<p>لا يوجد سائقون مستحقون للدفع حالياً.</p>';
@@ -9664,7 +9723,7 @@ async function openListModal(type, filter, title) {
         <tr>
           <td><strong>${quickAccountLink('driver', driver._id || driver.driverId, driver.name || 'غير محدد')}</strong><br><small>${escapeHtml(driver.driverId || '')}</small></td>
           <td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td>
-          <td>${escapeHtml(String(driver.commission))} شيكل</td>
+          <td>${shekels(driver.commission)}</td>
           <td><button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تم دفع المستحقات</button></td>
         </tr>`,
         )
@@ -11729,7 +11788,7 @@ function storeOrderCountsHtml(orders) {
 }
 
 function storeOrderPrice(value) {
-  return value === null || value === undefined ? '—' : `${escapeHtml(value)} ₪`;
+  return value === null || value === undefined ? '—' : `${shekels(value)}`;
 }
 
 async function loadStoreOrders(page) {
@@ -11856,7 +11915,7 @@ const STORE_BILLING_METHOD_LABELS = Object.freeze({
 let storeBillingOpenId = '';
 
 function storeMoney(value) {
-  return `${escapeHtml(Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }))} ₪`;
+  return shekels(value);
 }
 
 function storePlanText(billing) {
@@ -11941,7 +12000,7 @@ const MONEY_DUE_CHIPS = Object.freeze([
 ]);
 
 function moneyAmount(value) {
-  return `${escapeHtml(Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }))} ₪`;
+  return shekels(value);
 }
 
 async function loadMoneyDue() {
@@ -12040,8 +12099,8 @@ async function remindMoneyDue(key) {
   if (!row) return;
   const title = 'تذكير بمستحقات سويفورا';
   const body = row.stage === 'frozen'
-    ? `حسابك مجمّد لأن عليك ${Number(row.owed).toLocaleString('en-US')} ₪ للمنصة. ادفعها ليرجع يشتغل حسابك.`
-    : `عليك ${Number(row.owed).toLocaleString('en-US')} ₪ للمنصة. يا ريت تدفعها بأقرب وقت. شكراً إلك.`;
+    ? `حسابك مجمّد لأن عليك ${shekels(row.owed)} للمنصة. ادفعها ليرجع يشتغل حسابك.`
+    : `عليك ${shekels(row.owed)} للمنصة. يا ريت تدفعها بأقرب وقت. شكراً إلك.`;
   if (!await adminConfirm(`رح توصل لـ${row.name} هالرسالة:\n\n${title}\n${body}\n\nأبعتها؟`)) return;
   try {
     const target = row.kind === 'driver' ? 'drivers' : 'stores';
@@ -12247,16 +12306,16 @@ function storeBillingPayBody() {
 
 async function recordStoreBillingPayment(id) {
   const body = storeBillingPayBody();
-  const what = body.kind === 'partial' ? `دفعة ${body.amount || '؟'} ₪` : 'كل المستحق';
+  const what = body.kind === 'partial' ? `دفعة ${body.amount ? shekels(body.amount) : '؟'}` : 'كل المستحق';
   if (await askOwnerFirst('storePay', { targetId: id, payKind: body.kind, amount: body.amount }, `تسجيل أن المتجر دفع ${what}، وإصدار فاتورة.`)) return;
   if (!await adminConfirm(`تسجيل أن المتجر دفع ${what}؟ تصدر فاتورة بها ويُبلَّغ المتجر.`)) return;
   storeBillingRequest(id, '/payments', body,
-    (data) => `سُجّلت الدفعة (${data.amount} ₪). الباقي ${data.remaining} ₪. الفاتورة ${data.invoice?.code || ''}.`);
+    (data) => `سُجّلت الدفعة (${shekels(data.amount)}). الباقي ${shekels(data.remaining)}. الفاتورة ${data.invoice?.code || ''}.`);
 }
 
 async function makeStoreBillingCode(id) {
   const body = storeBillingPayBody();
-  const what = body.kind === 'partial' ? `دفعة ${body.amount || '؟'} ₪` : 'كل المستحق';
+  const what = body.kind === 'partial' ? `دفعة ${body.amount ? shekels(body.amount) : '؟'}` : 'كل المستحق';
   if (await askOwnerFirst('storeCode', { targetId: id, payKind: body.kind, amount: body.amount }, `توليد رمز تأكيد دفع للمتجر بـ${what}.`)) return;
   const data = await storeBillingRequest(id, '/code', body);
   if (!data) return;
@@ -12311,7 +12370,7 @@ async function viewStoreInvoice(id, invoiceId) {
     // VAT: on the per-order commission; 0 on the subscription.
     const vatLine = Number(invoice.vatTotal) > 0
       ? `<p>المبلغ قبل الضريبة: <strong>${storeMoney(invoice.totalBeforeVat)}</strong> · ضريبة القيمة المضافة ${escapeHtml(invoice.vatPercent)}%: <strong>${storeMoney(invoice.vatTotal)}</strong></p>`
-      : (invoice.plan === 'subscription' ? '<p>ضريبة القيمة المضافة: <strong>0 ₪</strong></p>' : '');
+      : (invoice.plan === 'subscription' ? '<p>ضريبة القيمة المضافة: <strong>${shekels(0)}</strong></p>' : '');
     // The company's tax details: only when the server sends them.
     const company = invoice.company || null;
     const companyBlock = company
@@ -12827,7 +12886,7 @@ async function loadStoreDeals() {
         <div class="store-image-body">
           <strong>${escapeHtml(deal.itemName || '—')}</strong>
           <span>${quickAccountLink('store', deal.storeId, deal.storeName || '—')} · ${escapeHtml(deal.governorate || '')}</span>
-          <span><b>${escapeHtml(String(deal.price))} ₪</b> بدل <s>${escapeHtml(String(deal.listPrice))} ₪</s> (خصم ${escapeHtml(String(deal.percent))}%)</span>
+          <span><b>${shekels(deal.price)}</b> بدل <s>${shekels(deal.listPrice)}</s> (خصم ${escapeHtml(String(deal.percent))}%)</span>
           <small>ينتهي ${escapeHtml(formatDisplayDateTime(deal.endsAt))}</small>
           <div class="store-image-actions"><button type="button" class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="removeStoreDeal" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(deal.storeId)}" data-admin-arg-2="${escapeHtml(deal.itemId)}"><i class="fas fa-times" aria-hidden="true"></i> إزالة العرض</button></div>
         </div>
@@ -13038,7 +13097,7 @@ document.getElementById('storeSectionCancel')?.addEventListener('click', resetSt
 // changes; the page on screen (and the sidebar badges) reload at once.
 // ================================================
 const LIVE_PAGE_LOADERS = {
-  dashboard: () => loadDashboardStats(),
+  dashboard: () => loadDashboardStats({ live: true }),
   'follow-up': () => loadFollowUp(),
   orders: () => loadOrders(),
   drivers: () => loadDriversList(),
@@ -13097,7 +13156,7 @@ function activePageKey() {
 
 function applyLiveTopics(topics) {
   if (LIVE_BADGE_TOPICS.some((topic) => topics.has(topic))) {
-    loadDashboardStats();
+    loadDashboardStats({ live: true });
   }
   const page = activePageKey();
   // A chat answered, solved or read by another employee: the support
@@ -13126,14 +13185,17 @@ function applyLiveTopics(topics) {
  */
 function refreshLiveBadges() {
   if (adminAccountRestricted()) return;
-  loadDashboardStats();
+  loadDashboardStats({ live: true });
   if (activePageKey() !== 'support-chat') loadConversations();
 }
 
-// Every minute, also while the tab is in the background: the bell, the
-// tab's title and the sound must notice new things without a refresh.
+// Every minute while the tab is in front. In the background the live notices
+// (socket) still move the bell, the title and the sound; the reading every
+// minute waits for the return to the tab, below (2026-12-23).
 const LIVE_BADGES_EVERY_MS = 60 * 1000;
-setInterval(refreshLiveBadges, LIVE_BADGES_EVERY_MS);
+setInterval(() => {
+  if (!document.hidden) refreshLiveBadges();
+}, LIVE_BADGES_EVERY_MS);
 
 // Back to the tab after a while away (another tab, the computer asleep):
 // the badges and the page in front are read again at once.
@@ -13311,9 +13373,9 @@ function staffRequestFacts(request) {
   if (details.mode) {
     rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
   }
-  if (details.from !== undefined) rows.push(['المستحق عليه الآن', `${details.from} شيكل`]);
-  if (details.to !== undefined) rows.push(['يريد أن يصبح', `${details.to} شيكل`]);
-  if (details.amount !== undefined) rows.push(['المبلغ', `${details.amount} شيكل`]);
+  if (details.from !== undefined) rows.push(['المستحق عليه الآن', `${shekels(details.from)}`]);
+  if (details.to !== undefined) rows.push(['يريد أن يصبح', `${shekels(details.to)}`]);
+  if (details.amount !== undefined) rows.push(['المبلغ', `${shekels(details.amount)}`]);
   if (details.actionType) {
     rows.push(['العملية التي يريد التراجع عنها', `${details.actionType === 'payment' ? 'دفع' : 'تصفير'}${details.actionAt ? ` بتاريخ ${formatDisplayDateTime(details.actionAt)}` : ''}`]);
   }

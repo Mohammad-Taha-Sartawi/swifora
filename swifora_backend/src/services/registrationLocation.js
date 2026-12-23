@@ -179,7 +179,12 @@ function emptyGroup() {
   };
 }
 
-function buildGovernorateStats(drivers = [], users = []) {
+/**
+ * The drivers and customers of each governorate and its villages. [drivers]
+ * and [users] are accounts, or with { accounts: false } places with how many
+ * are registered in each ({ governorate, area, count }), without the names.
+ */
+function buildGovernorateStats(drivers = [], users = [], { accounts = true } = {}) {
   const groups = new Map();
 
   for (const name of PRIMARY_GOVERNORATES) {
@@ -196,7 +201,8 @@ function buildGovernorateStats(drivers = [], users = []) {
   const addRecord = (record, countKey, cityKey, accountsKey) => {
     const location = resolveRegistrationLocation(record);
     const group = ensureGroup(location.governorate);
-    group[countKey] += 1;
+    const count = accounts ? 1 : record.count;
+    group[countKey] += count;
 
     const cityName = location.city || 'غير محدد';
     if (!group.cities.has(cityName)) {
@@ -208,8 +214,8 @@ function buildGovernorateStats(drivers = [], users = []) {
       });
     }
     const city = group.cities.get(cityName);
-    city[cityKey] += 1;
-    city[accountsKey].push(accountEntry(record));
+    city[cityKey] += count;
+    if (accounts) city[accountsKey].push(accountEntry(record));
   };
 
   for (const driver of drivers) {
@@ -227,8 +233,7 @@ function buildGovernorateStats(drivers = [], users = []) {
         drivers: counts.drivers,
         users: counts.users,
         total: counts.drivers + counts.users,
-        driverAccounts: counts.driverAccounts,
-        userAccounts: counts.userAccounts,
+        ...(accounts ? { driverAccounts: counts.driverAccounts, userAccounts: counts.userAccounts } : {}),
       }))
       .sort(
         (a, b) =>
@@ -262,6 +267,7 @@ function buildGovernorateStats(drivers = [], users = []) {
 }
 
 module.exports = {
+  accountEntry,
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
   governorateAliases,

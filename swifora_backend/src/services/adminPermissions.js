@@ -246,6 +246,8 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/activity/attempt', 'self', 'محاولة بدون صلاحية', { quiet: true }),
   // The areas page: who is registered in each governorate.
   R('GET', '/admin/areas', 'areas.view', 'عرض المناطق'),
+  R('GET', '/admin/areas/accounts', 'areas.view', 'عرض المسجلين في محافظة'),
+  R('GET', '/admin/areas/search', 'areas.view', 'البحث في المناطق'),
 
   // Home page. The counters on it are filtered by permission in the route.
   R('GET', '/admin/api/stats', 'self', 'عرض الإحصائيات'),

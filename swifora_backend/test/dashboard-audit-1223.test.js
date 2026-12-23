@@ -204,3 +204,111 @@ test('the store orders pager asks for what the list itself needs', () => {
     assert.match(permitted, new RegExp(`\\n {2}'?${quoted || plain}'?:`), quoted || plain);
   }
 });
+
+test('amounts: always two decimals and the sign', () => {
+  const { context } = run([fn('shekels')]);
+  assert.deepEqual([12.5, 0, '3', 1234.567, null, 'x', -2].map(context.shekels),
+    ['12.50 ₪', '0.00 ₪', '3.00 ₪', '1,234.57 ₪', '0.00 ₪', '0.00 ₪', '-2.00 ₪']);
+  // No amount beside «شيكل» or a bare «₪» of its own in the dashboard's scripts.
+  for (const file of ['main.js', 'quick-access.js', 'insurance.js', 'account-page.js']) {
+    assert.doesNotMatch(read(`src/public/js/${file}`).replace(fn('shekels'), ''), /\}[^`'\n]{0,3} (?:شيكل|₪)/, file);
+  }
+});
+
+function statsPage(server) {
+  const elements = Object.fromEntries(['dashStatsProblem', 'homeCircleNote', 'totalDrivers', 'pendingAmount', 'homeCircleDrivers']
+    .map((id) => [id, { textContent: '0', hidden: true }]));
+  const drawn = [];
+  const { context, calls } = run([
+    main.match(/let dashboardStatsShown = false;\n/)[0].replace('let', 'var'), constant('DASHBOARD_FIGURES'), fn('showDashboardStatsProblem'), fn('loadDashboardStats'),
+  ], {
+    server,
+    elements,
+    extra: { adminAccountRestricted: () => false, adminAlertsReady: () => {}, renderHomeCircle: (data) => drawn.push(data) },
+  });
+  return { context, calls, elements, drawn };
+}
+
+test('figures the server could not give are neither zero nor «مش ضمن صلاحيات حسابك»', async () => {
+  const first = statsPage(() => ({ status: 500, data: { error: 'x' } }));
+  await first.context.loadDashboardStats();
+  assert.deepEqual(first.drawn, []);
+  assert.equal(first.elements.dashStatsProblem.hidden, false);
+  assert.match(first.elements.homeCircleNote.textContent, /ما قدرنا نحمّل الأرقام/);
+  for (const id of ['totalDrivers', 'pendingAmount', 'homeCircleDrivers']) assert.equal(first.elements[id].textContent, '—');
+
+  // Figures already on screen stay, said to be the last ones.
+  const later = statsPage(() => ({ status: 503 }));
+  later.context.dashboardStatsShown = true;
+  later.elements.totalDrivers.textContent = '62';
+  await later.context.loadDashboardStats();
+  assert.equal(later.elements.totalDrivers.textContent, '62');
+  assert.match(later.elements.dashStatsProblem.textContent, /آخر أرقام وصلت/);
+});
+
+test('a live notice shares the figures; an action here reads them again', async () => {
+  const { context, calls } = statsPage(() => ({ status: 500 }));
+  await context.loadDashboardStats({ live: true });
+  await context.loadDashboardStats();
+  assert.deepEqual(calls.map((call) => call.url), ['/admin/api/stats', '/admin/api/stats?fresh=1']);
+});
+
+test('the figures are computed once for everybody, and again after a while or when asked fresh', async () => {
+  const { createStatsCache, CACHE_MS } = require('../src/services/dashboardStats');
+  assert.ok(CACHE_MS >= 30000 && CACHE_MS <= 60000);
+  let now = 0;
+  let computed = 0;
+  const stats = createStatsCache({ compute: async () => { computed += 1; return computed; }, clock: () => now });
+  assert.deepEqual(await Promise.all([stats(), stats(), stats()]), [1, 1, 1]);
+  now = CACHE_MS - 1;
+  assert.equal(await stats(), 1);
+  assert.equal(await stats({ fresh: true }), 2);
+  assert.equal(await stats(), 2);
+  now = CACHE_MS * 3;
+  assert.equal(await stats(), 3);
+
+  // A failure is not kept.
+  let fail = true;
+  const shaky = createStatsCache({ compute: async () => { if (fail) throw new Error('db'); return 'ok'; }, clock: () => now });
+  await assert.rejects(shaky(), /db/);
+  fail = false;
+  assert.equal(await shaky(), 'ok');
+});
+
+function areasPage(server) {
+  const detail = { innerHTML: '' };
+  const status = { textContent: '' };
+  const input = { value: '' };
+  const { context, calls } = run([
+    "var governorateStats = {}; var shownGovernorate = ''; var areaSearchAsked = 0;",
+    fn('selectGovernorate'), fn('searchAreas'),
+  ], {
+    server,
+    elements: { areasContainer: { querySelectorAll: () => [] }, areasDetail: detail, areaSearchStatus: status, areaSearchInput: input },
+    extra: {
+      buildGovernorateDetail: (gov, stats) => `${gov}:${stats.names ? 'أسماء' : 'أرقام'}`,
+      renderAreaHits: (hits, text) => { status.textContent = `${hits.length}|${text}`; },
+    },
+  });
+  context.governorateStats = { نابلس: { total: 3 }, جنين: { total: 2 } };
+  return { context, calls, detail, status };
+}
+
+test('areas: the numbers at once, the names of the governorate that is still open', async () => {
+  const waiting = {};
+  const page = areasPage((url) => new Promise((resolve) => { waiting[decodeURIComponent(url)] = resolve; }));
+  const first = page.context.selectGovernorate('نابلس');
+  assert.equal(page.detail.innerHTML, 'نابلس:أرقام');
+  const second = page.context.selectGovernorate('جنين');
+  waiting['/admin/areas/accounts?governorate=جنين']({ data: { stats: { names: true } } });
+  await second;
+  waiting['/admin/areas/accounts?governorate=نابلس']({ data: { stats: { names: true } } });
+  await first;
+  assert.equal(page.detail.innerHTML, 'جنين:أسماء');
+
+  const broken = areasPage(() => ({ status: 500 }));
+  await broken.context.selectGovernorate('نابلس');
+  assert.match(broken.detail.innerHTML, /ما قدرنا نحمّل الأسماء/);
+  await broken.context.searchAreas('سامر');
+  assert.match(broken.status.textContent, /^0\|ما قدرنا نبحث/);
+});

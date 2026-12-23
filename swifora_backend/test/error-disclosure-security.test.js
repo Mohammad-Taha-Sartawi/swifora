@@ -294,7 +294,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     ],
     [
       'src/routes/adminAreas.js',
-      { error: 1, failure: 0 },
+      // +2: a governorate's names, the page's search (2026-12-23).
+      { error: 3, failure: 0 },
     ],
     [
       'src/routes/adminBroadcast.js',
@@ -405,11 +406,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 failure: extending every driver's free month at once (adminDrivers.js).
   // -2 error: the owner's name in support chats went (2026-12-21).
   // +1 failure: the counts for «لمين الرسالة؟» (adminBroadcast.js, 2026-12-22).
-  assert.equal(errorTotal, 39);
+  // +2 error: a governorate's names and the search (adminAreas.js, 2026-12-23).
+  assert.equal(errorTotal, 41);
   assert.equal(failureTotal, 43);
   assert.equal(
     errorTotal + failureTotal,
-    82,
+    84,
   );
 });
 

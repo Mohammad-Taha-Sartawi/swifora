@@ -363,7 +363,7 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
   const stores = await owner.get('/admin/stores').expect(200);
   assert.deepEqual(stores.body.stores[0].orders, { total: 1, active: 0, ready: 1 });
   // The home page's stores row: one store, open.
-  const stats = await owner.get('/admin/api/stats').expect(200);
+  const stats = await owner.get('/admin/api/stats?fresh=1').expect(200);
   assert.deepEqual(
     [stats.body.totalStores, stats.body.openStores, stats.body.closedStores],
     [1, 1, 0],

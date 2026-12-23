@@ -73,10 +73,10 @@ test('availability, the badge, payments and the platform commission read as what
 
   const paid = describeActivity(line({
     action: 'تسجيل دفع مستحقات سائق', target: AHMAD,
-    details: [{ key: 'amount', label: 'المبلغ', value: '38 شيكل' }],
+    details: [{ key: 'amount', label: 'المبلغ', value: '38.00 ₪' }],
   }));
   assert.equal(paid.headline, 'تسجيل دفع مستحقات السائق أحمد علي (62014)');
-  assert.equal(paid.note, 'المبلغ: 38 شيكل');
+  assert.equal(paid.note, 'المبلغ: 38.00 ₪');
   assert.equal(paid.icon, 'money-bill-wave');
 
   assert.equal(describeActivity(line({
@@ -88,7 +88,7 @@ test('availability, the badge, payments and the platform commission read as what
     action: 'تغيير عمولة المنصة',
     target: { kind: '', id: '', label: '' },
     details: [{ key: 'type', label: 'النوع', value: 'fixed' }, { key: 'value', label: 'القيمة', value: '3' }],
-  })).headline, 'تغيير عمولة المنصة إلى 3 شيكل لكل طلب');
+  })).headline, 'تغيير عمولة المنصة إلى 3.00 ₪ لكل طلب');
 });
 
 test('any other action names its record instead of the generic word', () => {
@@ -156,7 +156,7 @@ test('the details leave out what the changes already say', () => {
     details: [
       { key: 'status', label: 'الحالة', value: 'blocked' },
       { key: 'reason', label: 'السبب', value: 'شكوى' },
-      { key: 'amount', label: 'المبلغ', value: '5 شيكل' },
+      { key: 'amount', label: 'المبلغ', value: '5.00 ₪' },
     ],
   });
   assert.deepEqual(detailsBesideChanges(entry).map((detail) => detail.key), ['amount']);

@@ -37,7 +37,7 @@ test('dashboard uses the existing inactive card for unavailable drivers', () => 
 });
 
 test('driver stats split active accounts by availability', () => {
-  const adminApi = source('src/routes/adminApi.js');
+  const adminApi = source('src/services/dashboardStats.js');
   const adminDrivers = source('src/routes/adminDrivers.js');
 
   assert.match(adminApi, /isAvailable: false/);
