@@ -94,7 +94,7 @@ test('the disk passes 70%: the owner alone is told, once, then after a week', as
   await check({ disk: 71 }, START + 5 * MINUTE);
   assert.equal(pushes.length, 1);
   assert.match(pushes[0].endpoint, /owner$/);
-  assert.equal(pushes[0].page, 'settings');
+  assert.equal(pushes[0].page, 'server-health');
   assert.match(pushes[0].body, /71%.*29\.0 GB/);
 
   // A restart forgets what is in memory, not what was sent.
