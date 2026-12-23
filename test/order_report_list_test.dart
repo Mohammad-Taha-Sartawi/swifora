@@ -156,7 +156,7 @@ void main() {
     expect(
       find.descendant(
         of: card,
-        matching: find.textContaining('Goods 35 ₪ · Delivery 10 ₪'),
+        matching: find.textContaining('Goods 35.00 ₪ · Delivery 10.00 ₪'),
       ),
       findsOne,
     );

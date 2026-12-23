@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'saved_dropoff_places.dart';
+import 'store_cart_storage.dart';
 
 abstract interface class TokenVault {
   Future<String?> read(String key);
@@ -137,6 +138,8 @@ class SessionStorage {
     await prefs.remove(legacyUserKey);
     // Signed out: the earlier delivery places kept on this phone go too.
     await SavedDropoffPlaces.clearAll(prefs);
+    // And the carts kept for the stores.
+    await StoreCartStorage.clearAll(prefs);
   }
 
   Future<void> _clearLegacyPreferences() async {

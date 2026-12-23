@@ -111,7 +111,10 @@ class SwiforaApp extends StatelessWidget {
             builder: (context, child) => MaintenanceGate(
               onEnded: () {
                 final auth = context.read<AuthBloc>();
-                if (auth.state is AuthError) auth.add(CheckAuthEvent());
+                final state = auth.state;
+                if (state is AuthError || state is AuthOffline) {
+                  auth.add(CheckAuthEvent());
+                }
               },
               child: BlocBuilder<AuthBloc, AuthState>(
                 buildWhen: (previous, current) =>

@@ -11,6 +11,7 @@ import '../services/mobile_api_client.dart';
 import '../services/theme_service.dart';
 import 'ui/app_feedback.dart';
 import 'ui/app_tone.dart';
+import 'ui/sized_picture.dart';
 
 /// «صوّر التسليم» (the owner, 2026-12-18): the driver may photograph the
 /// goods where they left them before «تم التوصيل» (optional); the customer
@@ -273,13 +274,21 @@ class _DeliveryPhotoViewState extends State<DeliveryPhotoView> {
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  child: Image.memory(
-                    bytes,
-                    key: const Key('deliveryPhotoImage'),
-                    height: 160,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Image(
+                      image: sizedPicture(
+                        context,
+                        MemoryImage(bytes),
+                        width: box.maxWidth,
+                        height: 160,
+                      ),
+                      key: const Key('deliveryPhotoImage'),
+                      height: 160,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

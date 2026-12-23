@@ -4,6 +4,7 @@
 /// lines and the invoices issued with its payments.
 library;
 
+import '../services/money.dart' as money;
 import 'invoice_company.dart';
 
 export 'invoice_company.dart' show InvoiceCompany;
@@ -32,14 +33,6 @@ List<Map<String, dynamic>> _maps(Object? value) => value is List
           .map((item) => Map<String, dynamic>.from(item))
           .toList()
     : const [];
-
-/// "12.5" or "12": an amount as the store reads it.
-String storeMoneyText(double value) {
-  final rounded = (value * 100).round() / 100;
-  return rounded == rounded.roundToDouble()
-      ? rounded.toStringAsFixed(0)
-      : rounded.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
-}
 
 /// One line of the store's account: a commission, a subscription, an
 /// adjustment by the team, or a payment (negative).
@@ -320,6 +313,9 @@ class StoreBilling {
   /// Wrong codes paused typing them until then.
   final DateTime? codeLockedUntil;
   final double owed;
+
+  /// What a payment of all of it takes now, from a server that says it.
+  final double? payable;
   final List<StoreBillingEntry> entries;
   final List<StoreInvoiceSummary> invoices;
 
@@ -336,12 +332,20 @@ class StoreBilling {
     this.frozenAt,
     this.codeLockedUntil,
     this.owed = 0,
+    this.payable,
     this.entries = const [],
     this.invoices = const [],
   });
 
   bool get frozen => stage == StoreBillingStage.frozen;
-  bool get due => stage == StoreBillingStage.grace || frozen;
+
+  /// A payment is asked for: its grace days run with one shekel or more
+  /// owed, or it is closed until it pays.
+  bool get due =>
+      frozen || (stage == StoreBillingStage.grace && payableNow >= 1);
+
+  /// The whole shekels to pay now (the owner, 2026-12-23).
+  double get payableNow => money.payableNow(owed, payable);
 
   factory StoreBilling.fromJson(Object? value) {
     if (value is! Map) return const StoreBilling();
@@ -359,6 +363,7 @@ class StoreBilling {
       frozenAt: _date(json['frozenAt']),
       codeLockedUntil: _date(json['codeLockedUntil']),
       owed: _money(json['owed']),
+      payable: _maybeMoney(json['payable']),
       entries: _maps(json['entries']).map(StoreBillingEntry.fromJson).toList(),
       invoices: _maps(
         json['invoices'],

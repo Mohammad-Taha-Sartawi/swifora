@@ -15,8 +15,10 @@ import 'store_mirror_screen.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/live_refresh.dart';
 import '../services/location_catalog.dart';
 import '../services/mobile_session_failure.dart';
+import '../services/money.dart';
 import '../services/new_order_sound.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
@@ -38,6 +40,7 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/broadcast_popup.dart';
 import '../widgets/ui/important_alert.dart';
 import 'account_deletion_screen.dart';
 import 'create_order_screen.dart';
@@ -89,7 +92,11 @@ class StoreHomeScreen extends StatefulWidget {
 }
 
 class _StoreHomeScreenState extends State<StoreHomeScreen>
-    with WidgetsBindingObserver, ImportantAlertHost {
+    with
+        WidgetsBindingObserver,
+        BroadcastPopupHost,
+        ImportantAlertHost,
+        LiveRefresh {
   late final StoreService _service = widget.service ?? StoreService();
   late final StoreOrderService _orderService =
       widget.orderService ?? StoreOrderService();
@@ -128,7 +135,21 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       );
     });
 
+    // Messages the team sent to the stores while the app was closed, and
+    // those that arrive while it is open: a pop-up, as on the customer's and
+    // the driver's homes.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.live) {
+        unawaited(showPendingBroadcasts(widget.token));
+      }
+    });
     final socket = SocketService.instance;
+    _subs.add(
+      socket.onBroadcast.listen((_) {
+        _loadNotifications();
+        unawaited(showPendingBroadcasts(widget.token));
+      }),
+    );
     _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
     _subs.add(socket.onStoreOrderNew.listen((_) => _newOrderArrived()));
     _subs.add(socket.onNotificationNew.listen(_openForNotification));
@@ -179,8 +200,17 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     if (!SocketService.instance.isConnected) {
       SocketService.instance.connect(token: widget.token);
     }
-    _loadCounts();
+    unawaited(showPendingBroadcasts(widget.token));
   }
+
+  /// Back in the app, or the live connection came back: the orders of each
+  /// step, the store itself (open, frozen, verified) and support's badge.
+  @override
+  Future<void> refreshLive() =>
+      Future.wait([_loadCounts(), _load(silent: true), _loadSupportUnread()]);
+
+  @override
+  void onBroadcastsConfirmed() => _loadNotifications();
 
   /// A tap on a push opens its screen; a push while the app is open is a
   /// short message (a new order also has its sound from the live event).
@@ -189,7 +219,18 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     _subs.add(push.onOpened.listen(_openFromPush));
     _subs.add(
       push.onForeground.listen((message) {
-        if (!mounted || message.data['type'] == 'store_new_order') return;
+        if (!mounted) return;
+        if (message.data['type'] == 'store_new_order') {
+          // Its words come with the live event; the counts are read again
+          // here too. Without a live connection the push is the only news: it
+          // rings and says so.
+          if (SocketService.instance.isConnected) {
+            unawaited(_loadCounts());
+          } else {
+            unawaited(_newOrderArrived());
+          }
+          return;
+        }
         // The live event opens it (or says it) already.
         if (SocketService.instance.isConnected &&
             (NotificationRouter.storeLiveTypes.contains(message.data['type']) ||
@@ -503,18 +544,19 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     } catch (_) {}
   }
 
-  Future<void> _load() async {
-    setState(() => _error = null);
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => _error = null);
     try {
       final store = await _service.me(widget.token);
       if (mounted) {
         setState(() {
           _store = store;
-          _open = store.open;
+          if (!_saving) _open = store.open;
+          _error = null;
         });
       }
     } on StoreRequestException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && !silent) setState(() => _error = e.message);
     }
   }
 
@@ -685,7 +727,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             child: _header(context),
           ),
           Expanded(
-            child: _error != null
+            child: _error != null && _store == null
                 ? AppErrorState(message: _error!, onRetry: _load)
                 : const AppLoadingState(),
           ),
@@ -1094,7 +1136,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           Text(
             t('store_month_figures')
                 .replaceAll('{n}', '${counts.monthOrders}')
-                .replaceAll('{amount}', storeOrderPrice(counts.monthSales)),
+                .replaceAll('{amount}', moneyNumber(counts.monthSales)),
             key: const Key('storeMonthFigures'),
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
@@ -1119,11 +1161,11 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     final rating = store.rating.count == 0
         ? AppLocalization.get(context, 'store_rating_none')
         : '${store.rating.average.toStringAsFixed(1)} ★ · ${AppLocalization.get(context, 'store_rating_count').replaceAll('{n}', '${store.rating.count}')}';
-    final billing = store.billing.owed > 0
+    final billing = store.billing.payableNow >= 1
         ? AppLocalization.get(
             context,
             'store_billing_owed_short',
-          ).replaceAll('{amount}', storeMoneyText(store.billing.owed))
+          ).replaceAll('{amount}', moneyNumber(store.billing.owed))
         : storeBillingPlanText(context, store.billing);
 
     // The pages as rows of one list (approved «واضح وكبير», 2026-12-15).

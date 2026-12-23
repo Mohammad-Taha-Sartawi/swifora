@@ -204,6 +204,7 @@ class _HomeScreenState extends State<HomeScreen>
     _socketConnectedSub = SocketService.instance.onConnected.listen((_) {
       if (!mounted) return;
       _loadOrderCounts();
+      _loadShop();
       context.read<NotificationBloc>().add(
         LoadNotifications(token: widget.token),
       );
@@ -215,14 +216,11 @@ class _HomeScreenState extends State<HomeScreen>
 
     _loadOrderCounts();
     _loadAvailableDriversCount();
-    _loadShopSections();
-    _loadDeals();
-    _loadFavoriteStores();
+    _loadShop();
     // An offer started or ended, a store opened or closed: seen at once.
     _dealsSub = SocketService.instance.onStoreMenuChanged.listen(
       (_) => _loadDeals(),
     );
-    _loadStoreOrders();
     _storeOrdersSub = SocketService.instance.onStoreOrdersChanged.listen(
       (_) => _loadStoreOrders(),
     );
@@ -517,22 +515,30 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (_) {}
   }
 
+  /// Everything of the stores on this screen: at start, and again when the
+  /// app or the live connection comes back.
+  void _loadShop() {
+    unawaited(_loadShopSections());
+    unawaited(_loadDeals());
+    unawaited(_loadFavoriteStores());
+    unawaited(_loadStoreOrders());
+  }
+
   Future<void> _loadShopSections() async {
-    List<StoreSection> sections;
     try {
-      sections = await _storeService.sections();
+      final sections = await _storeService.sections();
+      if (mounted) setState(() => _shopSections = sections);
     } catch (_) {
-      // Offline or an older server: no تسوّق card.
-      sections = const [];
+      // Offline: the تسوّق row keeps what it showed; loaded again on resume
+      // and on reconnect.
     }
-    if (mounted) setState(() => _shopSections = sections);
   }
 
   Future<void> _loadDeals() async {
     try {
       final deals = await _catalogService.deals(
         widget.token,
-        governorate: widget.user.governorate,
+        governorate: _user.governorate,
       );
       if (mounted) setState(() => _deals = deals);
     } catch (_) {
@@ -558,7 +564,7 @@ class _HomeScreenState extends State<HomeScreen>
           store: store,
           service: _storeService,
           orderService: _storeOrderService,
-          customerPhone: widget.user.phone,
+          customerPhone: _user.phone,
         ),
       ),
     );
@@ -592,8 +598,8 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute(
         builder: (_) => StoreDealsScreen(
           token: widget.token,
-          governorate: widget.user.governorate,
-          customerPhone: widget.user.phone,
+          governorate: _user.governorate,
+          customerPhone: _user.phone,
           catalogService: _catalogService,
           storeService: _storeService,
           orderService: _storeOrderService,
@@ -611,9 +617,9 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute(
         builder: (_) => ShopSectionsScreen(
           token: widget.token,
-          governorate: widget.user.governorate,
+          governorate: _user.governorate,
           service: _storeService,
-          customerPhone: widget.user.phone,
+          customerPhone: _user.phone,
         ),
       ),
     ).then((_) => _loadStoreOrders());
@@ -722,6 +728,7 @@ class _HomeScreenState extends State<HomeScreen>
       }
       LocationService.syncToBackend(widget.token);
       _loadOrderCounts();
+      _loadShop();
       _loadAvailableDriversCount();
       _loadSupportUnreadCount();
       unawaited(showPendingBroadcasts(widget.token));
@@ -1125,6 +1132,8 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       setState(() => _user = updated);
       _loadAvailableDriversCount();
+      // Its governorate may be another one now.
+      unawaited(_loadDeals());
     } catch (_) {
       // Session failures are handled by the session listeners.
     }
@@ -1209,6 +1218,7 @@ class _HomeScreenState extends State<HomeScreen>
               _user = updated;
             });
             _loadAvailableDriversCount();
+            unawaited(_loadDeals());
           },
         ),
       ),

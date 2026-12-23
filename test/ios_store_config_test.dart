@@ -45,6 +45,27 @@ void main() {
     }
   });
 
+  test('the photo texts name every use: chat, delivery, store items', () {
+    const uses = {
+      'ar': ['محادثة الطلب', 'تسليمه', 'متجرك', 'أصنافه'],
+      'en': ["order's chat", 'delivered order', "store's photos", 'item'],
+    };
+    for (final MapEntry(key: language, value: words) in uses.entries) {
+      final strings = stringsOf(language);
+      for (final key in [
+        'NSPhotoLibraryUsageDescription',
+        'NSCameraUsageDescription',
+      ]) {
+        for (final word in words) {
+          // The delivery photo is taken with the camera only.
+          if (key.contains('Library') && word == words[1]) continue;
+          expect(strings[key], contains(word), reason: '$language $key');
+        }
+        if (language == 'en') expect(infoPlist, contains(strings[key]!));
+      }
+    }
+  });
+
   test('the texts and the privacy manifest are in the app bundle', () {
     expect(project, contains('path = en.lproj/InfoPlist.strings;'));
     expect(project, contains('path = ar.lproj/InfoPlist.strings;'));

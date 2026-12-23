@@ -7,6 +7,7 @@ import '../bloc/offer/offer_state.dart';
 import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/offer_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
@@ -237,7 +238,7 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                         children: OfferService.quickPrices
                             .map(
                               (p) => ChoiceChip(
-                                label: Text('$p ILS'),
+                                label: Text(moneyText(p)),
                                 selected: _quickPrice == p,
                                 onSelected: (_) => _setPrice(p),
                               ),
@@ -269,7 +270,7 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                                 'min_offer_price_hint',
                               ).replaceAll(
                                 '{min}',
-                                '${OfferService.minOfferPrice}',
+                                moneyNumber(OfferService.minOfferPrice),
                               ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -297,7 +298,7 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                               'price_below_minimum',
                             ).replaceAll(
                               '{min}',
-                              '${OfferService.minOfferPrice}',
+                              moneyNumber(OfferService.minOfferPrice),
                             );
                           }
                           return null;

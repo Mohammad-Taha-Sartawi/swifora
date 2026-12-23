@@ -1159,7 +1159,7 @@ class AppLocalization {
     },
     'commission_plan_per_order_fixed': {
       'ar': '{amount} ₪ على كل طلب ناجح + ضريبة القيمة المضافة {vat}%',
-      'en': '₪{amount} per successful order + {vat}% VAT',
+      'en': '{amount} ₪ per successful order + {vat}% VAT',
     },
     'commission_plan_per_order_percent': {
       'ar': '{amount}% من سعر كل طلب ناجح + ضريبة القيمة المضافة {vat}%',
@@ -1171,9 +1171,9 @@ class AppLocalization {
     },
     'commission_plan_subscription_details': {
       'ar':
-          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0 ₪',
+          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0.00 ₪',
       'en':
-          '₪{amount} every {days} days, however many orders, charged at the start of each month and paid during it. VAT: ₪0',
+          '{amount} ₪ every {days} days, however many orders, charged at the start of each month and paid during it. VAT: 0.00 ₪',
     },
     'commission_plan_current': {'ar': 'خطتك الحالية', 'en': 'Your plan now'},
     'commission_plan_pending': {
@@ -1205,7 +1205,7 @@ class AppLocalization {
       'ar':
           'لا يمكن تغيير عمولة المنصة إلا بعد دفع كامل المستحقات في محفظتك ({amount} ₪).',
       'en':
-          'The platform commission can change only after all dues in your wallet are paid (₪{amount}).',
+          'The platform commission can change only after all dues in your wallet are paid ({amount} ₪).',
     },
     'commission_plan_pay_dues': {'ar': 'دفع المستحقات', 'en': 'Pay dues'},
     'commission_plan_confirm_title': {
@@ -1216,7 +1216,7 @@ class AppLocalization {
       'ar':
           'يبدأ اشتراكك الشهري الآن، ويُضاف {amount} ₪ إلى مستحقاتك فوراً، وتدفعه خلال {days} يوماً. بعدها يُضاف اشتراك الشهر الجديد في أوله. لا عمولة على الطلبات خلال الاشتراك.',
       'en':
-          'Your subscription starts now: ₪{amount} is added to your dues at once, to pay within {days} days. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
+          'Your subscription starts now: {amount} ₪ is added to your dues at once, to pay within {days} days. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
     },
     'commission_plan_confirm_per_order': {
       'ar':
@@ -1551,10 +1551,7 @@ class AppLocalization {
       'ar': 'كيف بدك تستلم طلبك؟',
       'en': 'How do you want to get your order?',
     },
-    'store_pickup_option_delivery': {
-      'ar': 'توصيل',
-      'en': 'Delivery',
-    },
+    'store_pickup_option_delivery': {'ar': 'توصيل', 'en': 'Delivery'},
     'store_pickup_option_pickup': {
       'ar': 'استلام من المحل',
       'en': 'Pick up at the store',
@@ -1578,9 +1575,9 @@ class AppLocalization {
     },
     'store_pickup_debt_how': {
       'ar':
-          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للمتجر مع ثمن البضاعة عند الاستلام، ويصل لمن تضرّر.',
+          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2.00 ₪ على الأقل). تدفعه للمتجر مع ثمن البضاعة عند الاستلام، ويصل لمن تضرّر.',
       'en':
-          'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the store with the goods price when you collect, and it goes to whoever was harmed.',
+          'To order, agree to pay a part of it with this order (at least 2.00 ₪). You pay it to the store with the goods price when you collect, and it goes to whoever was harmed.',
     },
     'store_pickup_status_preparing_body': {
       'ar': 'لما يجهز بنبعتلك إشعار لتيجي تستلمه من المحل.',
@@ -1616,10 +1613,7 @@ class AppLocalization {
       'ar': 'المبلغ الذي تدفعه للمتجر',
       'en': 'What you pay the store',
     },
-    'store_pickup_pay_total': {
-      'ar': 'المجموع',
-      'en': 'Total',
-    },
+    'store_pickup_pay_total': {'ar': 'المجموع', 'en': 'Total'},
     'store_pickup_debt_note': {
       'ar': 'وافقت تدفعه لما طلبت. بتدفعه للمتجر مع ثمن البضاعة.',
       'en':
@@ -1710,8 +1704,8 @@ class AppLocalization {
       'en': 'E.g. added 2 Pepsi, or the way is longer than expected',
     },
     'driver_price_change_invalid': {
-      'ar': 'اكتب سعراً بين 9 و 100000 شيكل.',
-      'en': 'Write a price between 9 and 100000 shekels.',
+      'ar': 'اكتب سعراً بين 9.00 و 100000.00 ₪.',
+      'en': 'Write a price between 9.00 and 100000.00 ₪.',
     },
     'driver_price_change_info': {
       'ar':
@@ -2659,10 +2653,7 @@ class AppLocalization {
       'ar': 'الزبون جاي يستلم',
       'en': 'The customer collects it',
     },
-    'store_pickup_tab': {
-      'ar': 'استلام من المحل',
-      'en': 'Pick-up',
-    },
+    'store_pickup_tab': {'ar': 'استلام من المحل', 'en': 'Pick-up'},
     'store_pickup_tab_empty': {
       'ar':
           'لا توجد طلبات بانتظار الزبون. هنا تظهر الطلبات الجاهزة التي اختار الزبون استلامها من محلك.',
@@ -2717,10 +2708,7 @@ class AppLocalization {
       'ar': 'الزبون ما إجا',
       'en': 'The customer did not come',
     },
-    'store_pickup_done_button': {
-      'ar': 'تم التسليم',
-      'en': 'Handed over',
-    },
+    'store_pickup_done_button': {'ar': 'تم التسليم', 'en': 'Handed over'},
     'store_pickup_done_title': {
       'ar': 'سلّمت الطلب للزبون؟',
       'en': 'Did you hand the order to the customer?',
@@ -3424,12 +3412,12 @@ class AppLocalization {
           "The customer approved another driver's price offer for this order.",
     },
     'your_offer_price': {
-      'ar': 'عرض سعرك هو %d شيكل',
-      'en': 'Your price offer is %d shekels',
+      'ar': 'عرض سعرك هو %s ₪',
+      'en': 'Your price offer is %s ₪',
     },
     'winning_offer_price': {
-      'ar': 'عرض سعر السائق الذي تم اعتماده هو %d شيكل',
-      'en': "The approved driver's price offer is %d shekels",
+      'ar': 'عرض سعر السائق الذي تم اعتماده هو %s ₪',
+      'en': "The approved driver's price offer is %s ₪",
     },
     'view_reports': {'ar': 'عرض التقارير', 'en': 'View reports'},
     'reject_order': {'ar': 'رفض الطلب', 'en': 'Reject Order'},
@@ -3796,9 +3784,9 @@ class AppLocalization {
     },
     'commission_grace_message': {
       'ar':
-          'عليك دفع عمولة المنصة المستحقة ({amount} شيكل) خلال {days} أيام، قبل {deadline}، وإلا سيتم تجميد الخدمة لديك.',
+          'عليك دفع عمولة المنصة المستحقة ({amount} ₪) خلال {days} أيام، قبل {deadline}، وإلا سيتم تجميد الخدمة لديك.',
       'en':
-          'Pay the platform commission due ({amount} ILS) within {days} days, before {deadline}, or your service will be frozen.',
+          'Pay the platform commission due ({amount} ₪) within {days} days, before {deadline}, or your service will be frozen.',
     },
     'commission_frozen_title': {
       'ar': 'تم تجميد الحساب',
@@ -3806,9 +3794,9 @@ class AppLocalization {
     },
     'commission_frozen_message': {
       'ar':
-          'تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة ({amount} شيكل). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع لإعادة تفعيل حسابك.',
+          'تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة ({amount} ₪). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع لإعادة تفعيل حسابك.',
       'en':
-          'Your account is frozen because the platform commission due ({amount} ILS) was not paid. Contact support, then enter the payment confirmation code to reactivate your account.',
+          'Your account is frozen because the platform commission due ({amount} ₪) was not paid. Contact support, then enter the payment confirmation code to reactivate your account.',
     },
     'commission_frozen_offer': {
       'ar':
@@ -3821,14 +3809,10 @@ class AppLocalization {
       'ar': 'تُحتسب على الطلبات الناجحة المكتملة',
       'en': 'Calculated from completed successful orders',
     },
-    'shekel': {'ar': 'شيكل', 'en': 'SHE'},
     'successful_orders': {'ar': 'طلب ناجح', 'en': 'Successful Orders'},
 
     // Offers
-    'delivery_price': {
-      'ar': 'سعر التوصيل (شيكل)',
-      'en': 'Delivery Price (ILS)',
-    },
+    'delivery_price': {'ar': 'سعر التوصيل (₪)', 'en': 'Delivery Price (₪)'},
     'delivery_time': {
       'ar': 'الوقت المطلوب لتوصيل الطرد',
       'en': 'Estimated Delivery Time',
@@ -3843,12 +3827,12 @@ class AppLocalization {
       'en': 'Enter the price in numbers only, like 15 or 12.5',
     },
     'price_below_minimum': {
-      'ar': 'أقل سعر مسموح هو {min} شيكل',
-      'en': 'The lowest allowed price is {min} ILS',
+      'ar': 'أقل سعر مسموح هو {min} ₪',
+      'en': 'The lowest allowed price is {min} ₪',
     },
     'min_offer_price_hint': {
-      'ar': 'أقل سعر مسموح: {min} شيكل',
-      'en': 'Lowest allowed price: {min} ILS',
+      'ar': 'أقل سعر مسموح: {min} ₪',
+      'en': 'Lowest allowed price: {min} ₪',
     },
     'time_required': {'ar': 'الوقت مطلوب', 'en': 'Time required'},
     'invalid_time': {
@@ -4055,8 +4039,8 @@ class AppLocalization {
       'en': 'The Swifora team removed an offer on your order.',
     },
     'another_driver_selected_body': {
-      'ar': 'تم قبول عرض سائق آخر لهذا الطلب بقيمة %d شيكل.',
-      'en': 'Another driver offer was accepted for this order at %d shekels.',
+      'ar': 'تم قبول عرض سائق آخر لهذا الطلب بقيمة %s ₪.',
+      'en': 'Another driver offer was accepted for this order at %s ₪.',
     },
     'continue_viewing_offers': {
       'ar': 'متابعة العروض',
@@ -4860,8 +4844,8 @@ class AppLocalization {
     'insurance_lines_title': {'ar': 'الحركات', 'en': 'History'},
     'insurance_no_lines': {'ar': 'لا توجد حركات بعد.', 'en': 'Nothing yet.'},
     'insurance_offer_breakdown': {
-      'ar': '%s سعر السائق + %s تأمين',
-      'en': 'Driver %s + insurance %s',
+      'ar': '%s ₪ سعر السائق + %s ₪ تأمين',
+      'en': 'Driver %s ₪ + insurance %s ₪',
     },
     'insurance_accept_price': {
       'ar': '%s ₪ (%s ₪ للسائق + %s ₪ تأمين يصير رصيداً لك بعد الاستلام)',
@@ -4878,17 +4862,17 @@ class AppLocalization {
     },
     'insurance_debt_how': {
       'ar':
-          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
+          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2.00 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
       'en':
-          'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
+          'To order, agree to pay a part of it with this order (at least 2.00 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
     },
     'insurance_debt_amount': {
-      'ar': 'المبلغ الذي تدفعه مع هذا الطلب (%s على الأقل)',
-      'en': 'Amount you pay with this order (at least %s)',
+      'ar': 'المبلغ الذي تدفعه مع هذا الطلب (%s ₪ على الأقل)',
+      'en': 'Amount you pay with this order (at least %s ₪)',
     },
     'insurance_debt_amount_error': {
-      'ar': 'اكتب مبلغاً من %s إلى %s.',
-      'en': 'Enter an amount from %s to %s.',
+      'ar': 'اكتب مبلغاً من %s إلى %s ₪.',
+      'en': 'Enter an amount from %s to %s ₪.',
     },
     'insurance_debt_agree': {
       'ar': 'أوافق، أكمل الطلب',
@@ -4924,11 +4908,11 @@ class AppLocalization {
       'en': 'Earlier insurance debt you agreed to pay',
     },
     'customer_pay_breakdown': {
-      'ar': '%s + %s تأمين',
-      'en': '%s + %s insurance',
+      'ar': '%s ₪ + %s ₪ تأمين',
+      'en': '%s ₪ + %s ₪ insurance',
     },
     'customer_pay_credit_note': {
-      'ar': 'التأمين (%s شيكل) بيرجع رصيد إلك بمحفظة التأمين بعد ما تستلم.',
+      'ar': 'التأمين (%s ₪) بيرجع رصيد إلك بمحفظة التأمين بعد ما تستلم.',
       'en':
           'The insurance (%s ₪) becomes credit in your insurance wallet after delivery.',
     },
@@ -4940,8 +4924,8 @@ class AppLocalization {
     'insurance_collect_store': {'ar': 'للمتجر', 'en': 'For the store'},
     'insurance_collect_platform': {'ar': 'للمنصة', 'en': 'For the platform'},
     'insurance_collect_platform_detail': {
-      'ar': '%s (تأمين %s + دين سابق على الزبون %s)',
-      'en': '%s (insurance %s + the customer’s earlier debt %s)',
+      'ar': '%s (تأمين %s ₪ + دين سابق على الزبون %s ₪)',
+      'en': '%s (insurance %s ₪ + the customer’s earlier debt %s ₪)',
     },
     // The official store (owner 2026-12-15): «قائمتي», «صنف جديد», an
     // order from the list (confirm with a discount, edit), this month.
@@ -5321,19 +5305,19 @@ class AppLocalization {
     'store_menu_amount_hint': {'ar': 'اكتب المبلغ', 'en': 'Type the amount'},
     'store_menu_amount_min': {
       'ar': 'المبلغ من {min} ₪ فما فوق.',
-      'en': 'From ₪{min} up.',
+      'en': 'From {min} ₪ up.',
     },
     'store_menu_amount_max': {
       'ar': 'أكثر مبلغ لهالصنف {max} ₪.',
-      'en': 'At most ₪{max} for this item.',
+      'en': 'At most {max} ₪ for this item.',
     },
     'store_menu_amount_fix': {'ar': 'صحّح المبلغ', 'en': 'Fix the amount'},
     'store_menu_about_weight': {
       'ar': 'حوالي {weight}، والمتجر بيوزن على المبلغ.',
       'en': 'About {weight}; the store weighs it to the amount.',
     },
-    'store_cart_less_amount': {'ar': '5 ₪ أقل', 'en': '₪5 less'},
-    'store_cart_more_amount': {'ar': '5 ₪ أكثر', 'en': '₪5 more'},
+    'store_cart_less_amount': {'ar': '5.00 ₪ أقل', 'en': '5.00 ₪ less'},
+    'store_cart_more_amount': {'ar': '5.00 ₪ أكثر', 'en': '5.00 ₪ more'},
     'store_cart_about_weight': {'ar': 'حوالي {weight}', 'en': 'About {weight}'},
     'store_cart_less_weight': {
       'ar': 'ربع كيلو أقل',
@@ -5699,7 +5683,7 @@ class AppLocalization {
       'en': 'Give the customer a discount?',
     },
     'store_discount_total': {'ar': 'مجموع الطلب', 'en': 'Order total'},
-    'store_discount_off': {'ar': 'خصم {amount}', 'en': '{amount} off'},
+    'store_discount_off': {'ar': 'خصم {amount} ₪', 'en': '{amount} ₪ off'},
     'store_discount_manual': {
       'ar': 'أو اكتب المبلغ',
       'en': 'Or write the amount',
@@ -5728,5 +5712,62 @@ class AppLocalization {
       'en': '{n} orders • {amount} ₪',
     },
     'store_month_top': {'ar': 'الأكثر طلباً', 'en': 'Ordered most'},
+    'stale_note': {
+      'ar': 'ما قدرنا نحدّث، وهذا آخر ما وصلنا. اضغط للمحاولة من جديد.',
+      'en':
+          'Couldn\'t refresh. This is the last update we have. Tap to try again.',
+    },
+    'orders_refresh_failed': {
+      'ar': 'ما قدرنا نحدّث الطلبات. جرّب مرة ثانية.',
+      'en': 'Couldn\'t refresh the orders. Try again.',
+    },
+    'store_cart_prices_moved': {
+      'ar': 'تغيّر السعر عند المتجر: {names}. حدّثنا المجموع بسلتك.',
+      'en':
+          'The store changed the price of: {names}. Your cart total is updated.',
+    },
+    'leave_form_title': {'ar': 'بدك تطلع؟', 'en': 'Leave this page?'},
+    'leave_form_body': {
+      'ar': 'اللي كتبته لسا ما انحفظ، وإذا طلعت بيروح.',
+      'en': 'What you wrote is not saved yet. If you leave, it is lost.',
+    },
+    'leave_form_stay': {'ar': 'كمّل', 'en': 'Keep writing'},
+    'leave_form_leave': {'ar': 'اطلع', 'en': 'Leave'},
+    'offline_title': {'ar': 'ما في إنترنت', 'en': 'No internet'},
+    'offline_body': {
+      'ar':
+          'حسابك لسا مفتوح على هالجوال. شغّل الواي فاي أو بيانات الجوال، وبيفتح لحاله.',
+      'en':
+          'You are still signed in on this phone. Turn on Wi-Fi or mobile data and we will take you straight to your account.',
+    },
+    'offline_retry': {'ar': 'جرّب مرة ثانية', 'en': 'Try again'},
+    'offline_auto': {
+      'ar': 'التطبيق بيجرّب لحاله كل كم ثانية',
+      'en': 'We keep trying every few seconds',
+    },
+    'offline_still': {
+      'ar': 'لسا ما في إنترنت. تأكد من الشبكة وجرّب مرة ثانية.',
+      'en': 'Still no internet. Check your connection and try again.',
+    },
+    'pay_whole_shekels': {
+      'ar': 'ادفع الآن {amount} ₪، والباقي {rest} ₪ يبقى للمرة القادمة.',
+      'en': 'Pay {amount} ₪ now; the other {rest} ₪ stays for next time.',
+    },
+    'pay_under_one_shekel': {
+      'ar': 'أقل من شيكل واحد: لا شيء تدفعه الآن، ويبقى للمرة القادمة.',
+      'en': 'Less than one shekel: nothing to pay now, it stays for next time.',
+    },
+    'pay_rest_next_time': {
+      'ar': 'والباقي {rest} ₪ يبقى للمرة القادمة.',
+      'en': 'The other {rest} ₪ stays for next time.',
+    },
+    'invoice_partial_paid': {'ar': 'دفعات سابقة', 'en': 'Earlier payments'},
+    'password_too_obvious': {
+      'ar': 'اختر كلمة مرور أصعب، غير الكلمات المعروفة.',
+      'en': 'Choose a harder password, not a common one.',
+    },
+    'seconds_short': {'ar': '{n} ث', 'en': '{n} s'},
+    'order_edit_from': {'ar': 'من: {place}', 'en': 'From: {place}'},
+    'order_edit_to': {'ar': 'إلى: {place}', 'en': 'To: {place}'},
   };
 }

@@ -12,6 +12,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/failed_message_retry.dart';
+import '../widgets/ui/sized_picture.dart';
 
 /// A picture chosen to send: its bytes and file name.
 typedef PickedChatImage = ({Uint8List bytes, String name});
@@ -696,8 +697,8 @@ class _ChatImageState extends State<_ChatImage> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.md),
-              child: Image.memory(
-                bytes,
+              child: Image(
+                image: sizedPicture(context, MemoryImage(bytes), width: 220),
                 width: 220,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>

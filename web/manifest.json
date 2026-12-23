@@ -1,11 +1,13 @@
 {
-    "name": "Swifora",
+    "name": "سويفورا | Swifora",
     "short_name": "Swifora",
+    "lang": "ar",
+    "dir": "auto",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#031432",
+    "theme_color": "#031432",
+    "description": "سويفورا: اطلب من متاجر منطقتك أو اطلب سائقاً يوصّل لك، وتابع طلبك خطوة بخطوة.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

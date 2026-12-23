@@ -6,8 +6,11 @@ import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
 import '../services/report_service.dart';
 import '../services/insurance_service.dart';
+import '../services/jwt_token.dart';
 import '../services/location_catalog.dart';
+import '../services/money.dart';
 import '../services/store_cart.dart';
+import '../services/store_cart_storage.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_option_examples.dart';
 import '../services/store_order_service.dart';
@@ -26,6 +29,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/directions_button.dart';
+import '../widgets/ui/sized_picture.dart';
 import 'order_chat_screen.dart';
 import 'store_order_form_screen.dart';
 import 'store_order_screen.dart';
@@ -52,8 +56,13 @@ class ShopStoreLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     if (url.isNotEmpty) {
       return ClipOval(
-        child: Image.network(
-          url,
+        child: Image(
+          image: sizedPicture(
+            context,
+            NetworkImage(url),
+            width: radius * 2,
+            height: radius * 2,
+          ),
           key: const Key('shopStoreLogoPicture'),
           width: radius * 2,
           height: radius * 2,
@@ -130,8 +139,13 @@ class StoreProfileBanner extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.xl),
                   child: coverUrl.isEmpty
                       ? band
-                      : Image.network(
-                          coverUrl,
+                      : Image(
+                          image: sizedPicture(
+                            context,
+                            NetworkImage(coverUrl),
+                            width: constraints.maxWidth,
+                            height: coverHeight,
+                          ),
                           key: const Key('shopStoreCoverPicture'),
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => band,
@@ -238,11 +252,19 @@ class StoreProfileCard extends StatelessWidget {
           : Stack(
               fit: StackFit.expand,
               children: [
-                Image.network(
-                  coverUrl,
-                  key: const Key('shopStoreCoverPicture'),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => band,
+                LayoutBuilder(
+                  builder: (context, box) => Image(
+                    image: sizedPicture(
+                      context,
+                      NetworkImage(coverUrl),
+                      width: box.maxWidth,
+                      height: box.maxHeight,
+                    ),
+                    key: const Key('shopStoreCoverPicture'),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => band,
+                  ),
                 ),
                 // A soft shade at the bottom, under the card.
                 const DecoratedBox(
@@ -961,6 +983,13 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   String? _menuCategory;
   final StoreCart _cart = StoreCart();
 
+  /// Whose cart it is, on this phone (StoreCartStorage).
+  late final String _userId = JwtToken.userId(widget.token);
+
+  /// The cart they left here before is back; from then on every change of
+  /// it is kept.
+  late final Future<void> _cartReady = _restoreCart();
+
   /// [ShopStoreScreen.openItemId] was opened (once), after the store's
   /// details were read (open now? an order of theirs still open here?).
   bool _openedAsked = false;
@@ -979,6 +1008,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(_cartReady);
     final first = widget.mirrorFirst;
     if (first != null) {
       _store = first.store;
@@ -1010,6 +1040,18 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     super.dispose();
   }
 
+  Future<void> _restoreCart() async {
+    if (_mirror) return;
+    final saved = await StoreCartStorage.load(_userId, widget.store.id);
+    if (!mounted) return;
+    if (saved != null) _cart.restore(saved);
+    _cart.addListener(_keepCart);
+    if (saved == null && !_cart.isEmpty) _keepCart();
+  }
+
+  void _keepCart() =>
+      unawaited(StoreCartStorage.save(_userId, widget.store.id, _cart));
+
   /// The list being read now: one read at a time.
   Future<void>? _menuLoading;
 
@@ -1022,6 +1064,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     if (_mirror) return _refresh();
     try {
       final menu = await _catalog.menu(widget.token, widget.store.id);
+      await _cartReady;
       if (!mounted) return;
       setState(() {
         _menu = menu;
@@ -1029,13 +1072,19 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         final ids = menu.map((category) => category.id);
         if (!ids.contains(_menuCategory)) _menuCategory = ids.firstOrNull;
       });
-      final removed = _cart.refresh(menu.expand((category) => category.items));
-      if (removed > 0 && mounted) {
-        AppFeedback.info(
-          context,
+      final changes = _cart.refresh(menu.expand((category) => category.items));
+      final said = [
+        if (changes.removed > 0)
           AppLocalization.get(context, 'store_cart_items_gone'),
-        );
-      }
+        if (changes.repriced.isNotEmpty)
+          AppLocalization.get(context, 'store_cart_prices_moved').replaceAll(
+            '{names}',
+            changes.repriced.join(
+              AppLocalization.isArabic(context) ? '، ' : ', ',
+            ),
+          ),
+      ];
+      if (said.isNotEmpty) AppFeedback.info(context, said.join('\n'));
       _openAskedItem(menu);
     } on StoreRequestException catch (e) {
       if (mounted) setState(() => _menuError = e.message);
@@ -1358,7 +1407,12 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: _cart,
-        builder: (context, _) => _cart.isEmpty || !_canOrder || _gone != null
+        builder: (context, _) =>
+            _cart.isEmpty ||
+                !_canOrder ||
+                _gone != null ||
+                // A kept cart, and the store has no list any more.
+                (!_store.hasCatalog && _menu == null)
             ? const SizedBox.shrink()
             : _cartBar(context),
       ),
@@ -1408,7 +1462,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
                     AppLocalization.get(context, 'store_menu_view_cart'),
                   ),
                 ),
-                Text('${storeOrderPrice(_cart.total)} ₪'),
+                Text(moneyText(_cart.total)),
               ],
             ),
           ),
@@ -1555,33 +1609,32 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         ),
         const SizedBox(height: AppSpacing.md),
       ],
-      ListenableBuilder(
-        listenable: _cart,
-        builder: (context, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final item in shown.items) ...[
-              StoreMenuItemTile(
-                item: item,
-                inCart: _cart.quantityOf(item.id),
-                onTap: _opens(item) ? () => _openItem(item) : null,
-                preview: _mirror,
-                // A plain piece (no choices): «+» adds it at once, then
-                // «− 2 +» on the list (the owner, 2026-12-18).
-                plainInCart: () {
-                  final index = _cart.plainLineOf(item.id);
-                  return index < 0 ? 0 : _cart.lines[index].quantity.round();
-                }(),
-                onAddOne: _canOrder && item.status == StoreItemStatus.available
-                    ? () => _cart.addOne(item)
-                    : null,
-                onRemoveOne: () => _cart.removeOne(item),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-          ],
+      // Each item is a row of the page's own list, so only the ones on the
+      // screen are built and their pictures loaded.
+      for (final item in shown.items)
+        ListenableBuilder(
+          key: ValueKey('shopMenuRow-${item.id}'),
+          listenable: _cart,
+          builder: (context, _) => Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
+            child: StoreMenuItemTile(
+              item: item,
+              inCart: _cart.quantityOf(item.id),
+              onTap: _opens(item) ? () => _openItem(item) : null,
+              preview: _mirror,
+              // A plain piece (no choices): «+» adds it at once, then
+              // «− 2 +» on the list (the owner, 2026-12-18).
+              plainInCart: () {
+                final index = _cart.plainLineOf(item.id);
+                return index < 0 ? 0 : _cart.lines[index].quantity.round();
+              }(),
+              onAddOne: _canOrder && item.status == StoreItemStatus.available
+                  ? () => _cart.addOne(item)
+                  : null,
+              onRemoveOne: () => _cart.removeOne(item),
+            ),
+          ),
         ),
-      ),
       // In the mirror too, as customers have it, but it opens nothing.
       if (_takesOrders) ...[
         const SizedBox(height: AppSpacing.sm),

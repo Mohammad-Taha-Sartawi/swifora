@@ -269,8 +269,14 @@ class _OrderEditScreenState extends State<OrderEditScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (pickup.isNotEmpty) Text('من: $pickup'),
-                      if (location.isNotEmpty) Text('إلى: $location'),
+                      if (pickup.isNotEmpty)
+                        Text(
+                          _t('order_edit_from').replaceAll('{place}', pickup),
+                        ),
+                      if (location.isNotEmpty)
+                        Text(
+                          _t('order_edit_to').replaceAll('{place}', location),
+                        ),
                       const SizedBox(height: 6),
                       Text(
                         _t('order_edit_address_stays'),

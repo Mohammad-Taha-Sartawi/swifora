@@ -219,7 +219,7 @@ void main() {
       await tester.tap(find.byKey(const Key('offersEditOrder')));
       await settle(tester);
       expect(find.byType(OrderEditScreen), findsOneWidget);
-      expect(find.text('إلى: Main street'), findsOneWidget);
+      expect(find.text('To: Main street'), findsOneWidget);
 
       // Nothing written: not sent.
       await tester.enterText(find.byKey(const Key('orderEditDetails')), ' ');

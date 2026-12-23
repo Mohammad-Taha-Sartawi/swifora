@@ -105,7 +105,10 @@ void main() {
     await pump(tester);
     final card = find.byKey(const Key('reportOrder:delivered:a'));
     expect(
-      find.descendant(of: card, matching: find.textContaining('Delivery 20 ₪')),
+      find.descendant(
+        of: card,
+        matching: find.textContaining('Delivery 20.00 ₪'),
+      ),
       findsOne,
     );
     expect(find.byKey(const Key('rateCustomer:a')), findsOne);

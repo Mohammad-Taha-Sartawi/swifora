@@ -6,6 +6,7 @@ import '../models/driver_invoice.dart';
 import '../services/date_format.dart';
 import '../services/driver_invoice_pdf.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
@@ -31,18 +32,6 @@ Future<void> _systemPrint(String fileName, Uint8List bytes) =>
 
 Future<void> _systemShare(String fileName, Uint8List bytes) =>
     Printing.sharePdf(bytes: bytes, filename: fileName);
-
-String _money(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(2);
-
-/// A percent as the invoice shows it: 16, 7.5.
-String _plainNumber(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(2);
-
-String _shekels(BuildContext context, double value) =>
-    '${_money(value)} ${AppLocalization.get(context, 'shekel')}';
 
 String _date(DateTime? value) =>
     value == null ? '' : formatDisplayDateTime(value);
@@ -272,7 +261,7 @@ class _InvoiceTile extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    _shekels(context, invoice.paidAmount),
+                    moneyText(invoice.paidAmount),
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -527,7 +516,7 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
         children: [
           InvoiceRow(
             label: AppLocalization.get(context, 'invoice_gross'),
-            value: _shekels(context, invoice.gross),
+            value: moneyText(invoice.gross),
           ),
           if (invoice.vat > 0) ...[
             InvoiceRow(
@@ -535,61 +524,68 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
                 context,
                 'invoice_commission_before_vat',
               ),
-              value: _shekels(context, invoice.commissionBeforeVat),
+              value: moneyText(invoice.commissionBeforeVat),
             ),
             InvoiceRow(
               key: const Key('invoiceVatRow'),
               label: AppLocalization.get(
                 context,
                 'invoice_vat_line',
-              ).replaceAll('{vat}', _plainNumber(invoice.vatPercent)),
-              value: _shekels(context, invoice.vat),
+              ).replaceAll('{vat}', plainNumber(invoice.vatPercent)),
+              value: moneyText(invoice.vat),
             ),
           ] else
             InvoiceRow(
               label: AppLocalization.get(context, 'invoice_commission'),
-              value: _shekels(context, invoice.commission),
+              value: moneyText(invoice.commission),
             ),
           if (invoice.subscription > 0)
             InvoiceRow(
               label: AppLocalization.get(context, 'invoice_subscription_line'),
-              value: _shekels(context, invoice.subscription),
+              value: moneyText(invoice.subscription),
             ),
           if (invoice.plan == 'subscription' || invoice.subscription > 0)
             InvoiceRow(
               key: const Key('invoiceVatZeroRow'),
               label: AppLocalization.get(context, 'invoice_vat_zero'),
-              value: _shekels(context, 0),
+              value: moneyText(0),
             ),
           if (invoice.adjustment != 0)
             InvoiceRow(
               label: AppLocalization.get(context, 'invoice_adjustment'),
-              value: _shekels(context, invoice.adjustment),
+              value: moneyText(invoice.adjustment),
             ),
           if (invoice.insurance != 0)
             InvoiceRow(
               key: const Key('invoiceInsuranceRow'),
               label: AppLocalization.get(context, 'invoice_insurance'),
-              value: _shekels(context, invoice.insurance),
+              value: moneyText(invoice.insurance),
+            ),
+          // Paid in part before this invoice: already off the total due.
+          if (invoice.partialPaid > 0)
+            InvoiceRow(
+              key: const Key('invoicePartialPaidRow'),
+              label: AppLocalization.get(context, 'invoice_partial_paid'),
+              value: moneyText(-invoice.partialPaid),
             ),
           InvoiceRow(
             label: AppLocalization.get(context, 'invoice_total_due'),
-            value: _shekels(context, invoice.totalDue),
+            value: moneyText(invoice.totalDue),
           ),
           InvoiceRow(
             label: AppLocalization.get(context, 'invoice_paid'),
-            value: _shekels(context, invoice.paidAmount),
+            value: moneyText(invoice.paidAmount),
             strong: true,
           ),
           if (invoice.remaining > 0)
             InvoiceRow(
               label: AppLocalization.get(context, 'invoice_remaining'),
-              value: _shekels(context, invoice.remaining),
+              value: moneyText(invoice.remaining),
             ),
           const Divider(height: AppSpacing.lg),
           InvoiceRow(
             label: AppLocalization.get(context, 'invoice_net'),
-            value: _shekels(context, invoice.net),
+            value: moneyText(invoice.net),
             strong: true,
           ),
         ],
@@ -786,17 +782,17 @@ class _OrderTile extends StatelessWidget {
             children: [
               Text(
                 '${AppLocalization.get(context, 'invoice_order_price')}: '
-                '${_shekels(context, order.price)}',
+                '${moneyText(order.price)}',
                 style: theme.textTheme.bodySmall,
               ),
               Text(
                 '${AppLocalization.get(context, 'invoice_order_commission')}: '
-                '${_shekels(context, order.commission)}',
+                '${moneyText(order.commission)}',
                 style: theme.textTheme.bodySmall,
               ),
               Text(
                 '${AppLocalization.get(context, 'invoice_order_net')}: '
-                '${_shekels(context, order.net)}',
+                '${moneyText(order.net)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),

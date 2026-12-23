@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/driver_invoice.dart';
 import 'date_format.dart';
 import 'invoice_pdf_text.dart';
+import 'money.dart';
 
 /// The text of a label: the app's translation of [key], or [fallback] (the
 /// server's Arabic label) when the app has none; [key] itself when neither.
@@ -20,10 +21,6 @@ const _accent = PdfColor.fromInt(0xFF007D89);
 const _line = PdfColor.fromInt(0xFFD7E2E6);
 const _soft = PdfColor.fromInt(0xFFEEF4F6);
 const _danger = PdfColor.fromInt(0xFFB42318);
-
-String _money(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(2);
 
 String _date(DateTime? value) =>
     value == null ? '' : formatDisplayDateTime(value);
@@ -43,8 +40,6 @@ Future<Uint8List> buildDriverInvoicePdf(
 
   final say = invoicePdfSay(latin: latin, rtl: rtl);
 
-  final shekel = t('shekel');
-  String money(double value) => '${_money(value)} $shekel';
   // pw.Table keeps its columns left to right: reverse them for Arabic.
   List<T> ordered<T>(List<T> cells) => rtl ? cells.reversed.toList() : cells;
 
@@ -265,48 +260,50 @@ Future<Uint8List> buildDriverInvoicePdf(
                         order.status,
                       ),
                     ),
-                    cell(_money(order.price)),
-                    cell(_money(order.commission)),
-                    cell(_money(order.net)),
+                    cell(moneyText(order.price)),
+                    cell(moneyText(order.commission)),
+                    cell(moneyText(order.net)),
                   ]),
                 ),
             ],
           ),
         heading(t('invoice_totals')),
-        pair(t('invoice_gross'), say(money(invoice.gross))),
+        pair(t('invoice_gross'), say(moneyText(invoice.gross))),
         if (invoice.vat > 0) ...[
           pair(
             t('invoice_commission_before_vat'),
-            say(money(invoice.commissionBeforeVat)),
+            say(moneyText(invoice.commissionBeforeVat)),
           ),
           pair(
             t(
               'invoice_vat_line',
-            ).replaceAll('{vat}', _money(invoice.vatPercent)),
-            say(money(invoice.vat)),
+            ).replaceAll('{vat}', plainNumber(invoice.vatPercent)),
+            say(moneyText(invoice.vat)),
           ),
         ] else
-          pair(t('invoice_commission'), say(money(invoice.commission))),
+          pair(t('invoice_commission'), say(moneyText(invoice.commission))),
         if (invoice.subscription > 0)
           pair(
             t('invoice_subscription_line'),
-            say(money(invoice.subscription)),
+            say(moneyText(invoice.subscription)),
           ),
         if (invoice.plan == 'subscription' || invoice.subscription > 0)
-          pair(t('invoice_vat_zero'), say(money(0))),
+          pair(t('invoice_vat_zero'), say(moneyText(0))),
         if (invoice.adjustment != 0)
-          pair(t('invoice_adjustment'), say(money(invoice.adjustment))),
+          pair(t('invoice_adjustment'), say(moneyText(invoice.adjustment))),
         if (invoice.insurance != 0)
-          pair(t('invoice_insurance'), say(money(invoice.insurance))),
-        pair(t('invoice_total_due'), say(money(invoice.totalDue))),
-        pair(t('invoice_paid'), say(money(invoice.paidAmount))),
+          pair(t('invoice_insurance'), say(moneyText(invoice.insurance))),
+        if (invoice.partialPaid > 0)
+          pair(t('invoice_partial_paid'), say(moneyText(-invoice.partialPaid))),
+        pair(t('invoice_total_due'), say(moneyText(invoice.totalDue))),
+        pair(t('invoice_paid'), say(moneyText(invoice.paidAmount))),
         if (invoice.remaining > 0)
-          pair(t('invoice_remaining'), say(money(invoice.remaining))),
+          pair(t('invoice_remaining'), say(moneyText(invoice.remaining))),
         pw.Divider(color: _line),
         pair(
           t('invoice_net'),
           say(
-            money(invoice.net),
+            moneyText(invoice.net),
             style: const pw.TextStyle(fontSize: 13, color: _ink),
           ),
         ),

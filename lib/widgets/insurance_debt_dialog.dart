@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/insurance_service.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import 'ui/app_tone.dart';
 
 /// Before a new order, for a customer with an insurance debt (the owner,
@@ -41,7 +42,7 @@ class InsuranceDebtDialog extends StatefulWidget {
 
 class _InsuranceDebtDialogState extends State<InsuranceDebtDialog> {
   late final TextEditingController _amount = TextEditingController(
-    text: insuranceMoney(widget.wallet.minPayment),
+    text: plainNumber(widget.wallet.minPayment),
   );
   String? _error;
 
@@ -56,11 +57,12 @@ class _InsuranceDebtDialogState extends State<InsuranceDebtDialog> {
     final value = double.tryParse(text);
     final wallet = widget.wallet;
     final cents = value == null ? -1 : (value * 100).round();
-    if (cents < (wallet.minPayment * 100).round() || cents > (wallet.toPay * 100).round()) {
+    if (cents < (wallet.minPayment * 100).round() ||
+        cents > (wallet.toPay * 100).round()) {
       setState(() {
         _error = AppLocalization.get(context, 'insurance_debt_amount_error')
-            .replaceFirst('%s', insuranceMoney(wallet.minPayment))
-            .replaceFirst('%s', insuranceMoney(wallet.toPay));
+            .replaceFirst('%s', moneyNumber(wallet.minPayment))
+            .replaceFirst('%s', moneyNumber(wallet.toPay));
       });
       return;
     }
@@ -81,9 +83,14 @@ class _InsuranceDebtDialogState extends State<InsuranceDebtDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              AppLocalization.get(context, 'insurance_debt_message')
-                  .replaceFirst('%s', insuranceMoney(wallet.toPay)),
-              style: TextStyle(color: danger.foreground, fontWeight: FontWeight.w600),
+              AppLocalization.get(
+                context,
+                'insurance_debt_message',
+              ).replaceFirst('%s', moneyNumber(wallet.toPay)),
+              style: TextStyle(
+                color: danger.foreground,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 8),
             for (final debt in wallet.debts)
@@ -92,8 +99,11 @@ class _InsuranceDebtDialogState extends State<InsuranceDebtDialog> {
                 child: Text(
                   '• ${debt.description.isEmpty ? '#${debt.orderId.length > 8 ? debt.orderId.substring(debt.orderId.length - 8) : debt.orderId}' : debt.description}'
                   '${debt.reason.isEmpty ? '' : ' — ${debt.reason}'}'
-                  ' (${insuranceMoney(debt.left)} ${AppLocalization.get(context, 'shekel')})',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                  ' (${moneyText(debt.left)})',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             const SizedBox(height: 8),
@@ -107,12 +117,16 @@ class _InsuranceDebtDialogState extends State<InsuranceDebtDialog> {
             TextField(
               key: const Key('insuranceDebtAmount'),
               controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textDirection: TextDirection.ltr,
               decoration: InputDecoration(
-                labelText: AppLocalization.get(context, 'insurance_debt_amount')
-                    .replaceFirst('%s', insuranceMoney(wallet.minPayment)),
-                suffixText: AppLocalization.get(context, 'shekel'),
+                labelText: AppLocalization.get(
+                  context,
+                  'insurance_debt_amount',
+                ).replaceFirst('%s', moneyNumber(wallet.minPayment)),
+                suffixText: '₪',
                 errorText: _error,
                 border: const OutlineInputBorder(),
               ),

@@ -203,6 +203,16 @@ class SocketService {
   Stream<void> get onSessionRevoked => _sessionRevokedController.stream;
   Stream<void> get onConnected => _connectedController.stream;
 
+  /// The live connection came (back) up, as if the socket had reported it
+  /// (tests only).
+  @visibleForTesting
+  void debugConnected() => _connectedController.add(null);
+
+  /// Delivers a dashboard message as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveBroadcast(Map<String, dynamic> event) =>
+      _broadcastController.add(event);
+
   bool get isConnected => _socket?.connected ?? false;
 
   static SocketService get instance {

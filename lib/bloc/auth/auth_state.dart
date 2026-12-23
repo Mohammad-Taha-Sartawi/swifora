@@ -15,6 +15,19 @@ class AuthLoading extends AuthState {}
 /// sign-in form on the way to their home screen.
 class AuthRestoring extends AuthLoading {}
 
+/// A session is saved on this phone and could not be checked: no internet,
+/// or the server did not answer. Nobody was signed out; the «ما في إنترنت»
+/// screen shows in both cases, never the sign-in form (the owner,
+/// 2026-12-23). [checking]: trying again now.
+class AuthOffline extends AuthState {
+  final bool checking;
+
+  AuthOffline({this.checking = false});
+
+  @override
+  List<Object?> get props => [checking];
+}
+
 class AuthSuccess extends AuthState {
   final UserModel user;
   final String token;

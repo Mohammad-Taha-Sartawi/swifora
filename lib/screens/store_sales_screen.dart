@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
@@ -116,7 +117,7 @@ class _StoreSalesScreenState extends State<StoreSalesScreen> {
             Expanded(
               child: _Figure(
                 key: const Key('storeSalesAmount'),
-                value: '${storeOrderPrice(period.sales)} ₪',
+                value: moneyText(period.sales),
                 label: t('store_sales_amount'),
                 tone: AppTone.accent,
               ),

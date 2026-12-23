@@ -191,9 +191,6 @@ void main() {
     expect(billing.entries.last.voided, isTrue);
     expect(billing.entries.last.goodsPrice, 45);
     expect(StoreBilling.fromJson(null).stage, StoreBillingStage.off);
-    expect(storeMoneyText(4.5), '4.5');
-    expect(storeMoneyText(100), '100');
-    expect(storeMoneyText(12.25), '12.25');
   });
 
   testWidgets(
@@ -207,13 +204,13 @@ void main() {
       expect(find.byKey(const Key('storeBillingNotice')), findsOneWidget);
       expect(find.textContaining('ادفعها قبل'), findsOneWidget);
       expect(find.byKey(const Key('storeBillingRow')), findsOneWidget);
-      expect(find.text('عليك 100 ₪'), findsOneWidget);
+      expect(find.text('عليك 100.00 ₪'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('storeBillingRow')));
       await tester.pumpAndSettle();
       expect(find.byType(StoreBillingScreen), findsOneWidget);
       expect(find.byKey(const Key('storeBillingOwed')), findsOneWidget);
-      expect(find.text('اشتراك 100 ₪ كل 30 يوماً'), findsOneWidget);
+      expect(find.text('اشتراك 100.00 ₪ كل 30 يوماً'), findsOneWidget);
       expect(find.textContaining('آخر موعد للدفع'), findsOneWidget);
       expect(find.byKey(const Key('storeBillingCodeCard')), findsOneWidget);
       expect(find.text('اشتراك الدورة'), findsOneWidget);
@@ -248,7 +245,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.codes.last, '12345678');
       expect(find.byKey(const Key('storeBillingCodeCard')), findsNothing);
-      expect(find.text('0 ₪'), findsOneWidget);
+      expect(find.text('0.00 ₪'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('storeInvoice-inv1')));
       await tester.pumpAndSettle();
@@ -301,7 +298,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('متجرك مغلق مؤقتاً لعدم دفع 25 ₪'),
+      find.textContaining('متجرك مغلق مؤقتاً لعدم دفع 25.00 ₪'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('storeOpenSwitch')));

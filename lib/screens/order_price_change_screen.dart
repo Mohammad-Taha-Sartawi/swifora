@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../services/error_text.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/offer_service.dart';
 import '../services/order_chat_service.dart';
 import '../services/order_service.dart';
@@ -48,7 +50,7 @@ class OrderPriceChangeScreen extends StatefulWidget {
 }
 
 class _OrderPriceChangeScreenState extends State<OrderPriceChangeScreen>
-    with ListScreenNavigation {
+    with ListScreenNavigation, LiveRefresh {
   late final OrderService _service = widget.service ?? OrderService();
   late final OfferService _offers = widget.offerService ?? OfferService();
   Map<String, dynamic>? _order;
@@ -87,6 +89,9 @@ class _OrderPriceChangeScreenState extends State<OrderPriceChangeScreen>
     });
     _live.value = order;
   }
+
+  @override
+  Future<void> refreshLive() => _load();
 
   Future<void> _load() async {
     try {
@@ -357,10 +362,6 @@ class _PinnedDriverPrice extends StatelessWidget {
     required this.onCancel,
   });
 
-  String _money(BuildContext context, double value) =>
-      '${value == value.roundToDouble() ? value.toInt() : value.toStringAsFixed(2)} '
-      '${AppLocalization.get(context, 'shekel')}';
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -391,8 +392,8 @@ class _PinnedDriverPrice extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Text(
               t('store_price_change_from_to')
-                  .replaceAll('{old}', _money(context, price ?? 0))
-                  .replaceAll('{new}', _money(context, newPrice)),
+                  .replaceAll('{old}', moneyText(price ?? 0))
+                  .replaceAll('{new}', moneyText(newPrice)),
               key: const Key('orderChatPinnedPriceText'),
               style: theme.textTheme.bodyLarge?.copyWith(
                 fontWeight: FontWeight.w700,

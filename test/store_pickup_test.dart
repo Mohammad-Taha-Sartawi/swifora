@@ -380,7 +380,7 @@ String _message(WidgetTester tester) => tester
     .data!;
 
 InsuranceDebtRequired _debt() => const InsuranceDebtRequired(
-  'عليك 7 ₪',
+  'عليك 7.00 ₪',
   InsuranceWallet(enabled: true, debt: 7, toPay: 7, minPayment: 2),
 );
 
@@ -1758,7 +1758,7 @@ void main() {
         expect(orders.sent[2]['debt'], isNull);
         expect(
           find.text(
-            'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للمتجر مع ثمن البضاعة عند الاستلام، ويصل لمن تضرّر.',
+            'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2.00 ₪ على الأقل). تدفعه للمتجر مع ثمن البضاعة عند الاستلام، ويصل لمن تضرّر.',
           ),
           findsOneWidget,
         );
@@ -1894,9 +1894,9 @@ void main() {
           find.descendant(of: box, matching: find.text(text));
       expect(inBox(_ar('store_pickup_pay_title')), findsOneWidget);
       expect(inBox(_ar('store_order_goods_price')), findsOneWidget);
-      expect(inBox('25 ₪'), findsOneWidget);
+      expect(inBox('25.00 ₪'), findsOneWidget);
       expect(inBox(_ar('store_cart_insurance')), findsOneWidget);
-      expect(inBox('1 ₪'), findsOneWidget);
+      expect(inBox('1.00 ₪'), findsOneWidget);
       // The debt on its own row, and the total.
       expect(inBox(_ar('insurance_order_debt_title')), findsOneWidget);
       expect(_text(tester, 'storeOrderPickupDebt'), '5.50 ₪');
@@ -1951,7 +1951,7 @@ void main() {
       expect(find.byKey(const Key('storeOrderPickupBox')), findsOneWidget);
       expect(find.byKey(const Key('directionsToStore')), findsNothing);
       expect(find.byKey(const Key('storeOrderPickupDebt')), findsNothing);
-      expect(_text(tester, 'storeOrderPickupTotal'), '26 ₪');
+      expect(_text(tester, 'storeOrderPickupTotal'), '26.00 ₪');
     });
 
     testWidgets('ready: the store\'s town is named with its governorate', (
@@ -2406,7 +2406,7 @@ void main() {
       expect(
         find.descendant(
           of: card,
-          matching: find.text('${_ar('store_order_goods_price')}: 25 ₪'),
+          matching: find.text('${_ar('store_order_goods_price')}: 25.00 ₪'),
         ),
         findsOneWidget,
       );
@@ -2416,7 +2416,7 @@ void main() {
       );
       expect(
         _text(tester, 'storeOrderPickupInsurance-a'),
-        'تأمين الطلب: 1 ₪ (تدفعه للمنصة مع عمولتها)',
+        'تأمين الطلب: 1.00 ₪ (تدفعه للمنصة مع عمولتها)',
       );
       expect(
         _text(tester, 'storeOrderPickupDebt-a'),
@@ -2467,7 +2467,7 @@ void main() {
       expect(find.byKey(const Key('storeOrderPickupDebt-a')), findsNothing);
       expect(
         _text(tester, 'storeOrderPickupTotal-a'),
-        'المجموع الذي تقبضه من الزبون: 25 ₪',
+        'المجموع الذي تقبضه من الزبون: 25.00 ₪',
       );
       await _close(tester);
     });
@@ -2501,7 +2501,9 @@ void main() {
       await _press(tester, find.byKey(const Key('storeOrderPickedUp-b')));
       expect(find.text('سلّمت الطلب للزبون؟'), findsOneWidget);
       expect(
-        find.text('تأكد أنك قبضت 26 ₪ من الزبون. لا يمكن التراجع بعد التأكيد.'),
+        find.text(
+          'تأكد أنك قبضت 26.00 ₪ من الزبون. لا يمكن التراجع بعد التأكيد.',
+        ),
         findsOneWidget,
       );
       // Not a destructive question: the usual button.
@@ -2902,7 +2904,7 @@ void main() {
         expect(
           find.descendant(
             of: card,
-            matching: find.text('${_ar('store_order_goods_price')}: 25 ₪'),
+            matching: find.text('${_ar('store_order_goods_price')}: 25.00 ₪'),
           ),
           findsOneWidget,
         );
@@ -2910,7 +2912,7 @@ void main() {
       // Handed over: what it collected stays, line by line.
       expect(
         _text(tester, 'storeOrderPickupInsurance-h'),
-        'تأمين الطلب: 1 ₪ (تدفعه للمنصة مع عمولتها)',
+        'تأمين الطلب: 1.00 ₪ (تدفعه للمنصة مع عمولتها)',
       );
       expect(
         _text(tester, 'storeOrderPickupDebt-h'),

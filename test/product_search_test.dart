@@ -146,8 +146,8 @@ void main() {
     expect(find.byKey(const Key('shopSearchItemSoldOut:i3')), findsOneWidget);
     expect(find.byKey(const Key('shopSearchItemSoldOut:i1')), findsNothing);
     // The offer price, and the old one.
-    expect(find.text('12 ₪'), findsOneWidget);
-    expect(find.text('15 ₪'), findsOneWidget);
+    expect(find.text('12.00 ₪'), findsOneWidget);
+    expect(find.text('15.00 ₪'), findsOneWidget);
     // No store is named شاورما: no "nothing found".
     expect(find.byKey(const Key('shopSearchEmpty')), findsNothing);
     expect(find.byKey(const Key('shopSectionNoMatch')), findsNothing);

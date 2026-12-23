@@ -659,10 +659,6 @@ class StoreSalesReport {
   }
 }
 
-String storeOrderPrice(double price) => price == price.roundToDouble()
-    ? price.toInt().toString()
-    : price.toStringAsFixed(2);
-
 /// Orders from stores: the customer's side (order, agree, cancel, follow)
 /// and the store's (its orders, price or refuse, ready).
 class StoreOrderService {

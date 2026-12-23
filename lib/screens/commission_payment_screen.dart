@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import '../models/provider_stats.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../widgets/commission_billing_notice.dart';
+import '../widgets/pay_now_text.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import 'driver_invoices_screen.dart';
@@ -110,12 +112,16 @@ class CommissionPaymentScreen extends StatelessWidget {
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           // With its agorot, as on the home card.
-                          '${dueAmount == dueAmount.roundToDouble() ? dueAmount.toStringAsFixed(0) : dueAmount.toStringAsFixed(2)} '
-                          '${AppLocalization.get(context, 'shekel')}',
+                          moneyText(dueAmount),
                           style: theme.textTheme.headlineMedium?.copyWith(
                             color: warningTone.foreground,
                             fontWeight: FontWeight.bold,
                           ),
+                        ),
+                        PayNowLine(
+                          owed: dueAmount,
+                          payable: billing.payable,
+                          color: warningTone.foreground,
                         ),
                       ],
                     ),
@@ -506,23 +512,26 @@ class _PaymentCodeCardState extends State<PaymentCodeCard> {
 /// notification the server sends does.
 String paymentConfirmedText(BuildContext context, PaymentCodeResult result) {
   if (!result.partial) {
-    return AppLocalization.get(
+    final paid = AppLocalization.get(
       context,
       result.unfrozen
           ? 'payment_code_success_unfrozen'
           : 'payment_code_success',
     );
+    // Paid in whole shekels: the agorot wait (the owner, 2026-12-23).
+    if (result.remaining <= 0) return paid;
+    final rest = AppLocalization.get(
+      context,
+      'pay_rest_next_time',
+    ).replaceAll('{rest}', moneyNumber(result.remaining));
+    return '$paid $rest';
   }
-  final shekel = AppLocalization.get(context, 'shekel');
-  String money(double value) => value == value.roundToDouble()
-      ? value.toInt().toString()
-      : value.toStringAsFixed(2);
   final paid = AppLocalization.get(
     context,
     result.unfrozen
         ? 'payment_code_success_partial_unfrozen'
         : 'payment_code_success_partial',
-  ).replaceAll('{amount}', '${money(result.amount)} $shekel');
+  ).replaceAll('{amount}', moneyText(result.amount));
   final payBy = result.payBy;
   final rest =
       AppLocalization.get(
@@ -531,7 +540,7 @@ String paymentConfirmedText(BuildContext context, PaymentCodeResult result) {
                 ? 'payment_code_remaining'
                 : 'payment_code_remaining_by',
           )
-          .replaceAll('{amount}', '${money(result.remaining)} $shekel')
+          .replaceAll('{amount}', moneyText(result.remaining))
           .replaceAll(
             '{date}',
             payBy == null ? '' : formatDisplayDateTime(payBy.toLocal()),

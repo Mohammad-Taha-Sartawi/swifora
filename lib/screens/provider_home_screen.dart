@@ -35,6 +35,7 @@ import '../widgets/new_order_ring_card.dart';
 import '../widgets/location_disclosure.dart';
 import '../widgets/ui/ad_banner_carousel.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -67,7 +68,9 @@ import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
 import '../services/error_text.dart';
+import '../services/money.dart';
 import '../widgets/insurance_wallet_row.dart';
+import '../widgets/pay_now_text.dart';
 
 class ProviderHomeScreen extends StatefulWidget {
   final UserModel user;
@@ -459,7 +462,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         LoadNotifications(token: widget.token),
       );
 
-      final price = (data['price'] as num?)?.toInt() ?? 0;
+      final price = moneyOf(data['price']);
       final route = ModalRoute.of(context);
       if (route == null || route.isCurrent) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -470,7 +473,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   : AppLocalization.get(
                       context,
                       'another_driver_selected_body',
-                    ).replaceAll('%d', '$price'),
+                    ).replaceAll('%s', moneyNumber(price)),
             ),
             action: SnackBarAction(
               label: AppLocalization.get(context, 'view_reports'),
@@ -635,7 +638,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   /// the service is frozen; the banner stays on the home screen meanwhile.
   void _maybeShowBillingNotice(ProviderStats s) {
     final billing = s.commissionBilling;
-    if (!billing.needsAttention) {
+    if (!billing.asksToPay(s.totalCommissionDue)) {
       _billingNoticeShownFor = null;
       return;
     }
@@ -1095,30 +1098,46 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     });
   }
 
-  /// Loads one of the lists again ([event]) and returns the fresh copy
-  /// ([pick] takes it from the state), or null when it does not arrive in
-  /// time. Lets a tap open its screen at once instead of on a second tap.
+  /// The list a tap is loading now (the stat's key), shown as a spinner in
+  /// place of its number.
+  String? _loadingList;
+
+  /// Loads one of the lists again and returns what the server sent, or null
+  /// when it could not be loaded in time. Lets a tap open its screen at once
+  /// instead of on a second tap.
   Future<List<Map<String, dynamic>>?> _loadFresh(
-    ProviderEvent event,
-    List<Map<String, dynamic>>? Function(ProviderStatsLoaded state) pick,
+    String list,
+    ProviderEvent Function(FreshOrders fresh) event,
   ) async {
-    final bloc = context.read<ProviderBloc>();
-    final current = bloc.state;
-    final before = current is ProviderStatsLoaded ? pick(current) : null;
-    final fresh = bloc.stream
-        .where(
-          (state) =>
-              state is ProviderStatsLoaded &&
-              pick(state) != null &&
-              !identical(pick(state), before),
-        )
-        .first
-        .timeout(const Duration(seconds: 10));
-    bloc.add(event);
+    final fresh = FreshOrders();
+    setState(() => _loadingList = list);
+    context.read<ProviderBloc>().add(event(fresh));
     try {
-      return pick(await fresh as ProviderStatsLoaded);
-    } catch (_) {
-      return null;
+      return await fresh.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => null,
+      );
+    } finally {
+      if (mounted) setState(() => _loadingList = null);
+    }
+  }
+
+  /// A tap on a list with nothing to open: the server's "none", or that it
+  /// could not be asked.
+  void _sayNothingToOpen(
+    List<Map<String, dynamic>>? orders,
+    String emptyKey,
+    VoidCallback retry,
+  ) {
+    if (orders == null) {
+      AppFeedback.warning(
+        context,
+        AppLocalization.get(context, 'orders_refresh_failed'),
+        actionLabel: AppLocalization.get(context, 'retry'),
+        onAction: retry,
+      );
+    } else {
+      AppFeedback.info(context, AppLocalization.get(context, emptyKey));
     }
   }
 
@@ -1236,19 +1255,17 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   /// The new orders. Not loaded yet (or empty while the count says there
   /// are some): load them and open them on this same tap.
   Future<void> _openPendingOrders() async {
+    if (_loadingList != null) return;
     final state = context.read<ProviderBloc>().state;
     var orders = state is ProviderStatsLoaded ? state.pendingOrders : null;
     if (orders == null || orders.isEmpty) {
       orders = await _loadFresh(
-        LoadPendingOrders(token: widget.token),
-        (state) => state.pendingOrders,
+        'pending',
+        (fresh) => LoadPendingOrders(token: widget.token, fresh: fresh),
       );
       if (!mounted) return;
       if (orders == null || orders.isEmpty) {
-        AppFeedback.info(
-          context,
-          AppLocalization.get(context, 'no_new_orders'),
-        );
+        _sayNothingToOpen(orders, 'no_new_orders', _openPendingOrders);
         return;
       }
     }
@@ -1258,19 +1275,17 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   /// The orders this driver offered on, opened on the first tap (loaded
   /// first when they are not yet).
   Future<void> _openOfferedOrders() async {
+    if (_loadingList != null) return;
     final state = context.read<ProviderBloc>().state;
     var orders = state is ProviderStatsLoaded ? state.offeredOrders : null;
     if (orders == null || orders.isEmpty) {
       orders = await _loadFresh(
-        LoadOfferedOrders(token: widget.token),
-        (state) => state.offeredOrders,
+        'offered',
+        (fresh) => LoadOfferedOrders(token: widget.token, fresh: fresh),
       );
       if (!mounted) return;
       if (orders == null || orders.isEmpty) {
-        AppFeedback.info(
-          context,
-          AppLocalization.get(context, 'no_offered_orders'),
-        );
+        _sayNothingToOpen(orders, 'no_offered_orders', _openOfferedOrders);
         return;
       }
     }
@@ -1453,7 +1468,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       // A payment is due or the service is frozen:
                       // always shown, whatever the commission-card
                       // setting is.
-                      if (s.commissionBilling.needsAttention) ...[
+                      if (s.commissionBilling.asksToPay(
+                        s.totalCommissionDue,
+                      )) ...[
                         CommissionBillingBanner(
                           billing: s.commissionBilling,
                           dueAmount: s.totalCommissionDue,
@@ -1511,6 +1528,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                               'pending_orders_btn',
                             ),
                             tone: AppTone.primary,
+                            loading: _loadingList == 'pending',
                             onTap: _openPendingOrders,
                           ),
                         ),
@@ -1530,6 +1548,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                               'offered_orders_btn',
                             ),
                             tone: AppTone.warning,
+                            loading: _loadingList == 'offered',
                             onTap: _openOfferedOrders,
                           ),
                         ),
@@ -1688,6 +1707,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     required String semanticTitle,
     required AppTone tone,
     required VoidCallback onTap,
+    bool loading = false,
   }) {
     final theme = Theme.of(context);
     final style = appToneStyle(context, tone);
@@ -1707,11 +1727,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                '$count',
-                style: theme.textTheme.headlineLarge?.copyWith(
-                  color: style.solid,
-                ),
+              // The number keeps its place while its list loads.
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Visibility.maintain(
+                    visible: !loading,
+                    child: Text(
+                      '$count',
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        color: style.solid,
+                      ),
+                    ),
+                  ),
+                  if (loading) const AppButtonLoadingIndicator(size: 24),
+                ],
               ),
               const SizedBox(height: AppSpacing.xxs),
               Text(
@@ -2154,7 +2184,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     final dailyCard = _buildMetricCard(
       context,
       label: AppLocalization.get(context, 'daily_earnings'),
-      value: '${_formatMoney(s.dailyEarnings)} ILS',
+      value: moneyText(s.dailyEarnings),
       tone: AppTone.info,
       footer: _buildMetricFooter(
         context,
@@ -2167,7 +2197,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     final monthlyCard = _buildMetricCard(
       context,
       label: AppLocalization.get(context, 'monthly_earnings'),
-      value: '${_formatMoney(s.monthlyEarnings)} ILS',
+      value: moneyText(s.monthlyEarnings),
       tone: AppTone.success,
       footer: _buildMetricFooter(
         context,
@@ -2201,13 +2231,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         );
       },
     );
-  }
-
-  String _formatMoney(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toStringAsFixed(0);
-    }
-    return value.toStringAsFixed(2);
   }
 
   Widget _buildMetricFooter(
@@ -2310,11 +2333,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              '${_formatMoney(s.totalCommissionDue)} ILS',
+              moneyText(s.totalCommissionDue),
               style: theme.textTheme.headlineMedium?.copyWith(
                 color: tone.foreground,
                 fontWeight: FontWeight.bold,
               ),
+            ),
+            PayNowLine(
+              owed: s.totalCommissionDue,
+              payable: s.commissionBilling.payable,
+              color: tone.foreground,
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -2323,7 +2351,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 color: tone.foreground.withValues(alpha: 0.84),
               ),
             ),
-            if (s.totalCommissionDue > 0) ...[
+            // Under one shekel waits for next time (the owner, 2026-12-23).
+            if (s.commissionBilling.payableOf(s.totalCommissionDue) >= 1 ||
+                s.commissionBilling.isFrozen) ...[
               const SizedBox(height: AppSpacing.md),
               SizedBox(
                 width: double.infinity,
