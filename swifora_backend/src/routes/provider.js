@@ -22,6 +22,7 @@ const { recordActivity } = require('../services/accountActivity');
 const DriverInvoice = require('../models/DriverInvoice');
 const { invoiceView, invoiceListItem, invoiceDetails } = require('../services/driverInvoices');
 const { splitCommission } = require('../services/commissionLedger');
+const { driverDues } = require('../services/driverDues');
 const { reportPeriod, bookedInPeriodFilter } = require('../services/commissionReport');
 const earningsHistory = require('../services/driverEarningsHistory');
 const {
@@ -268,7 +269,7 @@ router.get('/stats', async (req, res) => {
       Order.find({ ...match, ...bookedInPeriodFilter(today) }).lean(),
       Order.find({ ...match, ...bookedInPeriodFilter(thisMonth) }).lean(),
       Order.find(match)
-        .select('platformCommission acceptedAt commissionBookedAt completedAt createdAt')
+        .select('platformCommission commissionVat commissionVatPercent acceptedAt commissionBookedAt completedAt createdAt')
         .lean(),
       User.findById(req.userId),
       Rating.aggregate([
@@ -399,6 +400,12 @@ router.get('/stats', async (req, res) => {
       user,
     );
 
+    // That figure line by line; the page works without it.
+    const dues = await driverDues(user, allCommissionOrders, now).catch((err) => {
+      console.error('Driver dues error:', err.message);
+      return null;
+    });
+
     res.json({
       dailyEarnings: dailyOrders.reduce((s, o) => s + (o.providerEarning || 0), 0),
       monthlyEarnings: monthlyOrders.reduce((s, o) => s + (o.providerEarning || 0), 0),
@@ -407,6 +414,7 @@ router.get('/stats', async (req, res) => {
       dailyCommission: dailyCommissionDue,
       monthlyCommission: monthlyCommissionDue,
       totalCommissionDue,
+      dues,
       pendingOrdersCount,
       offeredOrdersCount,
       ordersReportCount,
