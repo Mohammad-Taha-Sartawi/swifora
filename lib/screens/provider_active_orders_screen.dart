@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/store_batch_parts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
+import '../services/live_refresh.dart';
 import '../services/poll_gate.dart';
 import '../services/provider_service.dart';
 import '../services/error_text.dart';
@@ -25,6 +26,7 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cannot_deliver_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_phone_link.dart';
+import '../widgets/ui/app_stale_note.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
@@ -44,7 +46,7 @@ class ProviderActiveOrdersScreen extends StatefulWidget {
 }
 
 class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
-    with ListScreenNavigation, AppBusyActions {
+    with ListScreenNavigation, AppBusyActions, LiveRefresh {
   final ProviderService _service = ProviderService();
   List<Map<String, dynamic>>? _orders;
   bool _loading = true;
@@ -109,12 +111,24 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     super.dispose();
   }
 
+  @override
+  Future<void> refreshLive() => Future.wait([
+    _loadOrders(),
+    _loadChatSummary(),
+    _loadCannotDeliverStatus(),
+  ]);
+
+  /// Once a list is on screen a reload is silent, and one that fails keeps
+  /// it (the driver needs the addresses and phones most where the network
+  /// is weak), with the "not refreshed" line above.
   Future<void> _loadOrders() async {
     if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (_orders == null) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final orders = await _service.getMyOrders(widget.token);
       if (!mounted) return;
@@ -123,6 +137,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
         // sent the whole history, which left the list blank instead of empty
         // and kept location syncing with no delivery.
         _orders = orders.where(_isActive).toList();
+        _error = null;
         _loading = false;
       });
       // On a delivery the location also goes out while the driver follows
@@ -510,7 +525,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
 
   @override
   Widget build(BuildContext context) {
-    trackListItems(_loading || _error != null ? null : (_orders?.length ?? 0));
+    trackListItems(_loading ? null : _orders?.length);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -524,386 +539,442 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error != null
-                  ? AppErrorState(message: _error!, onRetry: _loadOrders)
-                  : _orders == null || _orders!.isEmpty
-                  ? AppEmptyState(
-                      icon: Icons.local_shipping_outlined,
-                      title: AppLocalization.get(
-                        context,
-                        'no_active_orders_title',
-                      ),
-                      message: AppLocalization.get(
-                        context,
-                        'no_active_orders_driver_hint',
-                      ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: () => _loadOrders(),
-                      child: ListView.builder(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: Responsive.paddingHorizontal(context),
-                          vertical: Responsive.paddingVertical(context),
-                        ),
-                        itemCount: _orders!.length,
-                        itemBuilder: (_, i) {
-                          final o = _orders![i];
-                          final completionRequested =
-                              o['completionRequestedAt'] != null &&
-                              o['completionRequestedAt'].toString().isNotEmpty;
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+              child: Column(
+                children: [
+                  if (_orders != null && _error != null)
+                    AppStaleNote(onRetry: _loadOrders),
+                  Expanded(
+                    child: _loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _orders == null
+                        ? AppErrorState(
+                            message:
+                                _error ?? AppLocalization.get(context, 'error'),
+                            onRetry: _loadOrders,
+                          )
+                        : _orders!.isEmpty
+                        ? AppEmptyState(
+                            icon: Icons.local_shipping_outlined,
+                            title: AppLocalization.get(
+                              context,
+                              'no_active_orders_title',
                             ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  OrderCardHeader(
-                                    order: o,
-                                    trailing: AppStatusChip(
-                                      label: _statusLabel(o['status']),
-                                      tone: _statusTone(o['status']),
-                                    ),
+                            message: AppLocalization.get(
+                              context,
+                              'no_active_orders_driver_hint',
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: () => _loadOrders(),
+                            child: ListView.builder(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: Responsive.paddingHorizontal(
+                                  context,
+                                ),
+                                vertical: Responsive.paddingVertical(context),
+                              ),
+                              itemCount: _orders!.length,
+                              itemBuilder: (_, i) {
+                                final o = _orders![i];
+                                final completionRequested =
+                                    o['completionRequestedAt'] != null &&
+                                    o['completionRequestedAt']
+                                        .toString()
+                                        .isNotEmpty;
+                                return Card(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  // Orders of one store together (up to 3,
-                                  // the owner 2026-12-20): the store wrote
-                                  // this on the bag.
-                                  if (o['storeOrderId'] != null &&
-                                      _storeOrderCount > 1) ...[
-                                    const SizedBox(height: 10),
-                                    StoreBatchNote(
-                                      key: Key('driverBagLabel:${o['_id']}'),
-                                      icon: Icons.sell_outlined,
-                                      text:
-                                          AppLocalization.get(
-                                            context,
-                                            'store_batch_bag',
-                                          ).replaceFirst(
-                                            '%s',
-                                            storeBagLabel(
-                                              '${o['_id'] ?? ''}',
-                                              OrderPersonRow.customerNameOf(o),
-                                            ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        OrderCardHeader(
+                                          order: o,
+                                          trailing: AppStatusChip(
+                                            label: _statusLabel(o['status']),
+                                            tone: _statusTone(o['status']),
                                           ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  // The customer's number once the delivery
-                                  // started; the way while it is theirs.
-                                  OrderRoute(
-                                    order: o,
-                                    storeActions: true,
-                                    deliveryExtras: [
-                                      if ((o['status'] == 'fulfilling' ||
-                                              o['status'] == 'completed') &&
-                                          o['phone'] != null)
-                                        AppPhoneLink(
-                                          phone: o['phone'].toString(),
                                         ),
-                                      if (o['status'] == 'accepted' ||
-                                          o['status'] == 'fulfilling') ...[
-                                        // The blue line on the app's map
-                                        // (the owner, 2026-12-20).
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 8,
-                                          ),
-                                          child: SizedBox(
-                                            width: double.infinity,
-                                            child: FilledButton.tonalIcon(
-                                              key: Key(
-                                                'driverRouteOpen:${o['_id']}',
-                                              ),
-                                              onPressed: () =>
-                                                  Navigator.of(context).push(
-                                                    MaterialPageRoute<void>(
-                                                      builder: (_) =>
-                                                          DriverRouteScreen(
-                                                            token: widget.token,
-                                                            orderId: o['_id']
-                                                                .toString(),
-                                                          ),
-                                                    ),
-                                                  ),
-                                              icon: const Icon(
-                                                Icons.map_outlined,
-                                                size: 18,
-                                              ),
-                                              label: Text(
+                                        // Orders of one store together (up to 3,
+                                        // the owner 2026-12-20): the store wrote
+                                        // this on the bag.
+                                        if (o['storeOrderId'] != null &&
+                                            _storeOrderCount > 1) ...[
+                                          const SizedBox(height: 10),
+                                          StoreBatchNote(
+                                            key: Key(
+                                              'driverBagLabel:${o['_id']}',
+                                            ),
+                                            icon: Icons.sell_outlined,
+                                            text:
                                                 AppLocalization.get(
                                                   context,
-                                                  'driver_route_open',
+                                                  'store_batch_bag',
+                                                ).replaceFirst(
+                                                  '%s',
+                                                  storeBagLabel(
+                                                    '${o['_id'] ?? ''}',
+                                                    OrderPersonRow.customerNameOf(
+                                                      o,
+                                                    ),
+                                                  ),
+                                                ),
+                                          ),
+                                        ],
+                                        const SizedBox(height: 12),
+                                        // The customer's number once the delivery
+                                        // started; the way while it is theirs.
+                                        OrderRoute(
+                                          order: o,
+                                          storeActions: true,
+                                          deliveryExtras: [
+                                            if ((o['status'] == 'fulfilling' ||
+                                                    o['status'] ==
+                                                        'completed') &&
+                                                o['phone'] != null)
+                                              AppPhoneLink(
+                                                phone: o['phone'].toString(),
+                                              ),
+                                            if (o['status'] == 'accepted' ||
+                                                o['status'] ==
+                                                    'fulfilling') ...[
+                                              // The blue line on the app's map
+                                              // (the owner, 2026-12-20).
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 8,
+                                                ),
+                                                child: SizedBox(
+                                                  width: double.infinity,
+                                                  child: FilledButton.tonalIcon(
+                                                    key: Key(
+                                                      'driverRouteOpen:${o['_id']}',
+                                                    ),
+                                                    onPressed: () =>
+                                                        Navigator.of(
+                                                          context,
+                                                        ).push(
+                                                          MaterialPageRoute<
+                                                            void
+                                                          >(
+                                                            builder: (_) =>
+                                                                DriverRouteScreen(
+                                                                  token: widget
+                                                                      .token,
+                                                                  orderId: o['_id']
+                                                                      .toString(),
+                                                                ),
+                                                          ),
+                                                        ),
+                                                    icon: const Icon(
+                                                      Icons.map_outlined,
+                                                      size: 18,
+                                                    ),
+                                                    label: Text(
+                                                      AppLocalization.get(
+                                                        context,
+                                                        'driver_route_open',
+                                                      ),
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ),
+                                              DirectionsButton(order: o),
+                                            ],
+                                          ],
                                         ),
-                                        DirectionsButton(order: o),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  OrderItemsBox(order: o),
-                                  if (OrderCardParts.goodsPriceOf(o) !=
-                                      null) ...[
-                                    const SizedBox(height: 10),
-                                    GoodsPriceStrip(order: o, forDriver: true),
-                                  ],
-                                  if (OrderCardParts.forPlatformOf(o) > 0 ||
-                                      OrderCardParts.goodsPriceOf(o) !=
-                                          null) ...[
-                                    const SizedBox(height: 10),
-                                    InsuranceCollectStrip(order: o),
-                                  ],
-                                  const SizedBox(height: 10),
-                                  OrderPersonRow.customerOf(
-                                    context,
-                                    o,
-                                    trailing: o['price'] == null
-                                        ? null
-                                        : Text(
-                                            '${o['price']} ${AppLocalization.get(context, 'shekel')}',
-                                            key: Key('orderPrice:${o['_id']}'),
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                              color: appToneStyle(
-                                                context,
-                                                AppTone.success,
-                                              ).foreground,
-                                            ),
+                                        const SizedBox(height: 10),
+                                        OrderItemsBox(order: o),
+                                        if (OrderCardParts.goodsPriceOf(o) !=
+                                            null) ...[
+                                          const SizedBox(height: 10),
+                                          GoodsPriceStrip(
+                                            order: o,
+                                            forDriver: true,
                                           ),
-                                  ),
-                                  if (o['status'] == 'accepted' &&
-                                      o['priceChange'] is Map) ...[
-                                    const SizedBox(height: 12),
-                                    PendingPriceBox(
-                                      key: Key(
-                                        'driverPriceChangePending:${o['_id']}',
-                                      ),
-                                      price:
-                                          ((o['priceChange'] as Map)['price']
-                                                  as num?)
-                                              ?.toDouble() ??
-                                          0,
-                                      expiresAt: DateTime.tryParse(
-                                        '${(o['priceChange'] as Map)['expiresAt']}',
-                                      )?.toLocal(),
-                                      bodyKey:
-                                          'driver_price_change_waiting_body',
-                                    ),
-                                  ],
-                                  if (o['status'] == 'accepted') ...[
-                                    const SizedBox(height: 12),
-                                    OutlinedButton.icon(
-                                      key: Key('driverChangePrice:${o['_id']}'),
-                                      onPressed:
-                                          isActionBusy('price:${o['_id']}')
-                                          ? null
-                                          : () => _changePrice(o),
-                                      icon: const Icon(
-                                        Icons.edit_outlined,
-                                        size: 18,
-                                      ),
-                                      label: Text(
-                                        AppLocalization.get(
+                                        ],
+                                        if (OrderCardParts.forPlatformOf(o) >
+                                                0 ||
+                                            OrderCardParts.goodsPriceOf(o) !=
+                                                null) ...[
+                                          const SizedBox(height: 10),
+                                          InsuranceCollectStrip(order: o),
+                                        ],
+                                        const SizedBox(height: 10),
+                                        OrderPersonRow.customerOf(
                                           context,
-                                          'store_price_change_button',
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: ElevatedButton(
-                                        key: Key('startDelivery:${o['_id']}'),
-                                        // Not while the customer has a new
-                                        // price to answer.
-                                        onPressed:
-                                            isActionBusy('trip:${o['_id']}') ||
-                                                o['priceChange'] is Map
-                                            ? null
-                                            : () => _markFulfilling(
-                                                o['_id']?.toString() ?? '',
-                                                order: o,
-                                              ),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: appToneStyle(
-                                            context,
-                                            AppTone.info,
-                                          ).solid,
-                                          foregroundColor: appToneStyle(
-                                            context,
-                                            AppTone.info,
-                                          ).onSolid,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadiusDirectional.circular(
-                                                  AppRadius.xs,
-                                                ),
-                                          ),
-                                        ),
-                                        child: Text(
-                                          AppLocalization.get(
-                                            context,
-                                            'start_delivery',
-                                          ),
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  if (o['status'] == 'fulfilling') ...[
-                                    const SizedBox(height: 12),
-                                    // Optional, before «تم التوصيل» (the
-                                    // owner, 2026-12-18).
-                                    DeliveryPhotoButton(
-                                      key: ValueKey(
-                                        'deliveryPhoto-${o['_id']}',
-                                      ),
-                                      token: widget.token,
-                                      orderId: o['_id']?.toString() ?? '',
-                                      sentAt: o['deliveryPhotoAt'],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    if (completionRequested)
-                                      Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: appToneStyle(
-                                            context,
-                                            AppTone.warning,
-                                          ).background,
-                                          borderRadius:
-                                              BorderRadiusDirectional.circular(
-                                                AppRadius.xs,
-                                              ),
-                                          border: Border.all(
-                                            color: appToneStyle(
-                                              context,
-                                              AppTone.warning,
-                                            ).border,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          AppLocalization.get(
-                                            context,
-                                            'awaiting_delivery_confirmation',
-                                          ),
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: appToneStyle(
-                                              context,
-                                              AppTone.warning,
-                                            ).foreground,
-                                          ),
-                                        ),
-                                      )
-                                    else
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: ElevatedButton(
-                                          onPressed:
-                                              isActionBusy('trip:${o['_id']}')
+                                          o,
+                                          trailing: o['price'] == null
                                               ? null
-                                              : () => _markComplete(
-                                                  o['_id']?.toString() ?? '',
-                                                  order:
-                                                      Map<String, dynamic>.from(
-                                                        o as Map,
+                                              : Text(
+                                                  '${o['price']} ${AppLocalization.get(context, 'shekel')}',
+                                                  key: Key(
+                                                    'orderPrice:${o['_id']}',
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: appToneStyle(
+                                                      context,
+                                                      AppTone.success,
+                                                    ).foreground,
+                                                  ),
+                                                ),
+                                        ),
+                                        if (o['status'] == 'accepted' &&
+                                            o['priceChange'] is Map) ...[
+                                          const SizedBox(height: 12),
+                                          PendingPriceBox(
+                                            key: Key(
+                                              'driverPriceChangePending:${o['_id']}',
+                                            ),
+                                            price:
+                                                ((o['priceChange']
+                                                            as Map)['price']
+                                                        as num?)
+                                                    ?.toDouble() ??
+                                                0,
+                                            expiresAt: DateTime.tryParse(
+                                              '${(o['priceChange'] as Map)['expiresAt']}',
+                                            )?.toLocal(),
+                                            bodyKey:
+                                                'driver_price_change_waiting_body',
+                                          ),
+                                        ],
+                                        if (o['status'] == 'accepted') ...[
+                                          const SizedBox(height: 12),
+                                          OutlinedButton.icon(
+                                            key: Key(
+                                              'driverChangePrice:${o['_id']}',
+                                            ),
+                                            onPressed:
+                                                isActionBusy(
+                                                  'price:${o['_id']}',
+                                                )
+                                                ? null
+                                                : () => _changePrice(o),
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              AppLocalization.get(
+                                                context,
+                                                'store_price_change_button',
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: ElevatedButton(
+                                              key: Key(
+                                                'startDelivery:${o['_id']}',
+                                              ),
+                                              // Not while the customer has a new
+                                              // price to answer.
+                                              onPressed:
+                                                  isActionBusy(
+                                                        'trip:${o['_id']}',
+                                                      ) ||
+                                                      o['priceChange'] is Map
+                                                  ? null
+                                                  : () => _markFulfilling(
+                                                      o['_id']?.toString() ??
+                                                          '',
+                                                      order: o,
+                                                    ),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: appToneStyle(
+                                                  context,
+                                                  AppTone.info,
+                                                ).solid,
+                                                foregroundColor: appToneStyle(
+                                                  context,
+                                                  AppTone.info,
+                                                ).onSolid,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadiusDirectional.circular(
+                                                        AppRadius.xs,
                                                       ),
                                                 ),
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: appToneStyle(
-                                              context,
-                                              AppTone.success,
-                                            ).solid,
-                                            foregroundColor: appToneStyle(
-                                              context,
-                                              AppTone.success,
-                                            ).onSolid,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadiusDirectional.circular(
-                                                    AppRadius.xs,
+                                              ),
+                                              child: Text(
+                                                AppLocalization.get(
+                                                  context,
+                                                  'start_delivery',
+                                                ),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (o['status'] == 'fulfilling') ...[
+                                          const SizedBox(height: 12),
+                                          // Optional, before «تم التوصيل» (the
+                                          // owner, 2026-12-18).
+                                          DeliveryPhotoButton(
+                                            key: ValueKey(
+                                              'deliveryPhoto-${o['_id']}',
+                                            ),
+                                            token: widget.token,
+                                            orderId: o['_id']?.toString() ?? '',
+                                            sentAt: o['deliveryPhotoAt'],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          if (completionRequested)
+                                            Container(
+                                              width: double.infinity,
+                                              padding: const EdgeInsets.all(12),
+                                              decoration: BoxDecoration(
+                                                color: appToneStyle(
+                                                  context,
+                                                  AppTone.warning,
+                                                ).background,
+                                                borderRadius:
+                                                    BorderRadiusDirectional.circular(
+                                                      AppRadius.xs,
+                                                    ),
+                                                border: Border.all(
+                                                  color: appToneStyle(
+                                                    context,
+                                                    AppTone.warning,
+                                                  ).border,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                AppLocalization.get(
+                                                  context,
+                                                  'awaiting_delivery_confirmation',
+                                                ),
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: appToneStyle(
+                                                    context,
+                                                    AppTone.warning,
+                                                  ).foreground,
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            SizedBox(
+                                              width: double.infinity,
+                                              child: ElevatedButton(
+                                                onPressed:
+                                                    isActionBusy(
+                                                      'trip:${o['_id']}',
+                                                    )
+                                                    ? null
+                                                    : () => _markComplete(
+                                                        o['_id']?.toString() ??
+                                                            '',
+                                                        order:
+                                                            Map<
+                                                              String,
+                                                              dynamic
+                                                            >.from(o as Map),
+                                                      ),
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: appToneStyle(
+                                                    context,
+                                                    AppTone.success,
+                                                  ).solid,
+                                                  foregroundColor: appToneStyle(
+                                                    context,
+                                                    AppTone.success,
+                                                  ).onSolid,
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadiusDirectional.circular(
+                                                          AppRadius.xs,
+                                                        ),
                                                   ),
+                                                ),
+                                                child: Text(
+                                                  AppLocalization.get(
+                                                    context,
+                                                    'confirm_delivery',
+                                                  ),
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                          child: Text(
-                                            AppLocalization.get(
-                                              context,
-                                              'confirm_delivery',
-                                            ),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
+                                        ],
+                                        _buildChatButton(context, o),
+                                        // «بلّغ عن الزبون» and, on a store's
+                                        // delivery, «بلّغ عن المتجر» (the owner,
+                                        // 2026-12-18).
+                                        ReportOrderButtons(
+                                          token: widget.token,
+                                          about: {
+                                            'orderId':
+                                                o['_id']?.toString() ?? '',
+                                          },
+                                          types: [
+                                            'user',
+                                            if (o['storeOrderId'] != null)
+                                              'store',
+                                          ],
                                         ),
-                                      ),
-                                  ],
-                                  _buildChatButton(context, o),
-                                  // «بلّغ عن الزبون» and, on a store's
-                                  // delivery, «بلّغ عن المتجر» (the owner,
-                                  // 2026-12-18).
-                                  ReportOrderButtons(
-                                    token: widget.token,
-                                    about: {
-                                      'orderId': o['_id']?.toString() ?? '',
-                                    },
-                                    types: [
-                                      'user',
-                                      if (o['storeOrderId'] != null) 'store',
-                                    ],
-                                  ),
-                                  // A problem reported after the start: the
-                                  // wait, then the return or the team.
-                                  if (o['deliveryIssue'] is Map) ...[
-                                    DeliveryReturnPanel(
-                                      key: Key('deliveryReturn:${o['_id']}'),
-                                      orderId: o['_id']?.toString() ?? '',
-                                      issue: o['deliveryIssue'] as Map,
-                                      busy: isActionBusy('return:${o['_id']}'),
-                                      onStartReturn: () => _startReturn(
-                                        o['_id']?.toString() ?? '',
-                                      ),
-                                      onEnterCode: () => _enterReturnCode(
-                                        Map<String, dynamic>.from(o as Map),
-                                      ),
+                                        // A problem reported after the start: the
+                                        // wait, then the return or the team.
+                                        if (o['deliveryIssue'] is Map) ...[
+                                          DeliveryReturnPanel(
+                                            key: Key(
+                                              'deliveryReturn:${o['_id']}',
+                                            ),
+                                            orderId: o['_id']?.toString() ?? '',
+                                            issue: o['deliveryIssue'] as Map,
+                                            busy: isActionBusy(
+                                              'return:${o['_id']}',
+                                            ),
+                                            onStartReturn: () => _startReturn(
+                                              o['_id']?.toString() ?? '',
+                                            ),
+                                            onEnterCode: () => _enterReturnCode(
+                                              Map<String, dynamic>.from(
+                                                o as Map,
+                                              ),
+                                            ),
+                                          ),
+                                          // Until the goods head back to the store
+                                          // the driver may report again, e.g. the
+                                          // customer answered, then refused (the
+                                          // owner, 2026-12-17; it counts toward
+                                          // the 3 a week).
+                                          if ((o['deliveryIssue']
+                                                      as Map)['returnStarted'] !=
+                                                  true &&
+                                              !completionRequested)
+                                            _buildCannotDeliver(context, o),
+                                        ]
+                                        // Before the start the order can be given
+                                        // back; after it, a problem reported. Not
+                                        // once the customer is asked to confirm.
+                                        else if (o['status'] == 'accepted' ||
+                                            (o['status'] == 'fulfilling' &&
+                                                !completionRequested))
+                                          _buildCannotDeliver(context, o),
+                                      ],
                                     ),
-                                    // Until the goods head back to the store
-                                    // the driver may report again, e.g. the
-                                    // customer answered, then refused (the
-                                    // owner, 2026-12-17; it counts toward
-                                    // the 3 a week).
-                                    if ((o['deliveryIssue']
-                                                as Map)['returnStarted'] !=
-                                            true &&
-                                        !completionRequested)
-                                      _buildCannotDeliver(context, o),
-                                  ]
-                                  // Before the start the order can be given
-                                  // back; after it, a problem reported. Not
-                                  // once the customer is asked to confirm.
-                                  else if (o['status'] == 'accepted' ||
-                                      (o['status'] == 'fulfilling' &&
-                                          !completionRequested))
-                                    _buildCannotDeliver(context, o),
-                                ],
-                              ),
+                                  ),
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
-                    ),
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

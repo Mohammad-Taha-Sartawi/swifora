@@ -1551,10 +1551,7 @@ class AppLocalization {
       'ar': 'كيف بدك تستلم طلبك؟',
       'en': 'How do you want to get your order?',
     },
-    'store_pickup_option_delivery': {
-      'ar': 'توصيل',
-      'en': 'Delivery',
-    },
+    'store_pickup_option_delivery': {'ar': 'توصيل', 'en': 'Delivery'},
     'store_pickup_option_pickup': {
       'ar': 'استلام من المحل',
       'en': 'Pick up at the store',
@@ -1616,10 +1613,7 @@ class AppLocalization {
       'ar': 'المبلغ الذي تدفعه للمتجر',
       'en': 'What you pay the store',
     },
-    'store_pickup_pay_total': {
-      'ar': 'المجموع',
-      'en': 'Total',
-    },
+    'store_pickup_pay_total': {'ar': 'المجموع', 'en': 'Total'},
     'store_pickup_debt_note': {
       'ar': 'وافقت تدفعه لما طلبت. بتدفعه للمتجر مع ثمن البضاعة.',
       'en':
@@ -2659,10 +2653,7 @@ class AppLocalization {
       'ar': 'الزبون جاي يستلم',
       'en': 'The customer collects it',
     },
-    'store_pickup_tab': {
-      'ar': 'استلام من المحل',
-      'en': 'Pick-up',
-    },
+    'store_pickup_tab': {'ar': 'استلام من المحل', 'en': 'Pick-up'},
     'store_pickup_tab_empty': {
       'ar':
           'لا توجد طلبات بانتظار الزبون. هنا تظهر الطلبات الجاهزة التي اختار الزبون استلامها من محلك.',
@@ -2717,10 +2708,7 @@ class AppLocalization {
       'ar': 'الزبون ما إجا',
       'en': 'The customer did not come',
     },
-    'store_pickup_done_button': {
-      'ar': 'تم التسليم',
-      'en': 'Handed over',
-    },
+    'store_pickup_done_button': {'ar': 'تم التسليم', 'en': 'Handed over'},
     'store_pickup_done_title': {
       'ar': 'سلّمت الطلب للزبون؟',
       'en': 'Did you hand the order to the customer?',
@@ -5728,5 +5716,14 @@ class AppLocalization {
       'en': '{n} orders • {amount} ₪',
     },
     'store_month_top': {'ar': 'الأكثر طلباً', 'en': 'Ordered most'},
+    'stale_note': {
+      'ar': 'ما قدرنا نحدّث، وهذا آخر ما وصلنا. اضغط للمحاولة من جديد.',
+      'en':
+          'Couldn\'t refresh. This is the last update we have. Tap to try again.',
+    },
+    'orders_refresh_failed': {
+      'ar': 'ما قدرنا نحدّث الطلبات. جرّب مرة ثانية.',
+      'en': 'Couldn\'t refresh the orders. Try again.',
+    },
   };
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/store_batch_parts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import '../bloc/offer/offer_bloc.dart';
 import '../bloc/offer/offer_event.dart';
 import '../bloc/offer/offer_state.dart';
@@ -17,10 +18,12 @@ import '../bloc/app/app_bloc.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cancel_order_reason_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/app_stale_note.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/live_refresh.dart';
 import '../widgets/order_card_parts.dart';
 import 'order_edit_screen.dart';
 import '../widgets/ui/copyable_id.dart';
@@ -39,7 +42,7 @@ class OrderOffersScreen extends StatefulWidget {
 }
 
 class _OrderOffersScreenState extends State<OrderOffersScreen>
-    with ListScreenNavigation {
+    with ListScreenNavigation, LiveRefresh {
   final Set<String> _expiredOfferIds = {};
   final OrderService _orderService = OrderService();
   Timer? _offerTimer;
@@ -183,9 +186,10 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
           }
         }
 
-        setState(() {});
-
+        // The time left counts down by itself ([_OfferCountdown]); the
+        // screen is drawn again only when an offer ran out.
         if (shouldReload) {
+          setState(() {});
           _loadOrderWindowState();
           context.read<OfferBloc>().add(
             LoadOffersEvent(token: widget.token, orderId: widget.orderId),
@@ -203,6 +207,27 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     _offerWithdrawnSub?.cancel();
     _statusSub?.cancel();
     super.dispose();
+  }
+
+  void _reload({bool silent = false}) => context.read<OfferBloc>().add(
+    LoadOffersEvent(
+      token: widget.token,
+      orderId: widget.orderId,
+      silent: silent,
+    ),
+  );
+
+  @override
+  Future<void> refreshLive() async {
+    _reload(silent: true);
+    await _loadOrderWindowState();
+  }
+
+  Future<void> _pullToRefresh() async {
+    final bloc = context.read<OfferBloc>();
+    _reload();
+    unawaited(_loadOrderWindowState());
+    await bloc.stream.firstWhere((s) => s is! OfferLoading);
   }
 
   Future<void> _loadOrderWindowState() async {
@@ -362,623 +387,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (state is OffersLoaded) {
-                    if (state.offers.isEmpty) {
-                      final order = _order;
-                      return Align(
-                        // With the order shown it sits at the top, the
-                        // waiting line under it.
-                        alignment: order == null
-                            ? Alignment.center
-                            : Alignment.topCenter,
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: Responsive.paddingHorizontal(context),
-                            vertical: Responsive.paddingVertical(context),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (order != null) ...[
-                                _orderSummary(context, order),
-                                if (_canEdit) ...[
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: OutlinedButton.icon(
-                                      key: const Key('offersEditOrder'),
-                                      onPressed: _openEdit,
-                                      icon: const Icon(Icons.edit_outlined),
-                                      label: Text(
-                                        AppLocalization.get(
-                                          context,
-                                          'order_edit',
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 24),
-                              ],
-                              Text(
-                                _rejectedByDriversCount > 0
-                                    ? AppLocalization.get(
-                                        context,
-                                        'order_rejected_by_drivers_count',
-                                      ).replaceAll(
-                                        '%d',
-                                        '$_rejectedByDriversCount',
-                                      )
-                                    : AppLocalization.get(
-                                        context,
-                                        // Ended with no offer: say so rather
-                                        // than "waiting for offers".
-                                        _orderWindowExpired
-                                            ? 'no_offers_in_time'
-                                            : 'awaiting_driver_offers',
-                                      ),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: _rejectedByDriversCount > 0
-                                      ? Theme.of(context).colorScheme.error
-                                      : Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                  fontSize: 16,
-                                  fontWeight: _rejectedByDriversCount > 0
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                              if (_orderWindowExpired ||
-                                  _driverUnavailable) ...[
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _resendOrder,
-                                    icon: const Icon(Icons.refresh),
-                                    label: Text(
-                                      AppLocalization.get(
-                                        context,
-                                        'resend_order',
-                                      ),
-                                    ),
-                                    style: ElevatedButton.styleFrom(),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                              ],
-                              if (_canCancel) _cancelOrderButton(context),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
-                    final hasDriverTakenOffer =
-                        state.offers.any(
-                          (offer) =>
-                              offer.rejectionReason == 'provider_unavailable',
-                        ) &&
-                        !state.offers.any(
-                          (offer) => offer.status == 'accepted',
-                        );
-                    final showDriverTakenNotice =
-                        _driverUnavailable || hasDriverTakenOffer;
+                    final body = _offersBody(context, state);
+                    if (!state.stale) return body;
                     return Column(
                       children: [
-                        if (showDriverTakenNotice)
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              Responsive.paddingHorizontal(context),
-                              Responsive.paddingVertical(context),
-                              Responsive.paddingHorizontal(context),
-                              0,
-                            ),
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: appToneStyle(
-                                  context,
-                                  AppTone.warning,
-                                ).background,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: appToneStyle(
-                                    context,
-                                    AppTone.warning,
-                                  ).border,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    AppLocalization.get(
-                                      context,
-                                      'driver_taken_notification_title',
-                                    ),
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: appToneStyle(
-                                        context,
-                                        AppTone.warning,
-                                      ).foreground,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    AppLocalization.get(
-                                      context,
-                                      'driver_taken_notification_body',
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: appToneStyle(
-                                        context,
-                                        AppTone.warning,
-                                      ).foreground,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  TextButton.icon(
-                                    onPressed: _resendOrder,
-                                    icon: const Icon(Icons.refresh, size: 18),
-                                    label: Text(
-                                      AppLocalization.get(
-                                        context,
-                                        'resend_order',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        Expanded(
-                          child: RefreshIndicator(
-                            onRefresh: () async {
-                              final bloc = context.read<OfferBloc>();
-                              bloc.add(
-                                LoadOffersEvent(
-                                  token: widget.token,
-                                  orderId: widget.orderId,
-                                ),
-                              );
-                              await bloc.stream.firstWhere(
-                                (s) => s is! OfferLoading,
-                              );
-                            },
-                            child: ListView.builder(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: Responsive.paddingHorizontal(
-                                  context,
-                                ),
-                                vertical: Responsive.paddingVertical(context),
-                              ),
-                              // The order first, then its offers.
-                              itemCount:
-                                  state.offers.length +
-                                  (_order == null ? 0 : 1),
-                              itemBuilder: (_, index) {
-                                final order = _order;
-                                if (order != null && index == 0) {
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: _orderSummary(
-                                      context,
-                                      order,
-                                      compact: true,
-                                    ),
-                                  );
-                                }
-                                final i = order == null ? index : index - 1;
-                                final o = state.offers[i];
-                                final expiresAt = o.expiresAt;
-                                final remainingSeconds = expiresAt == null
-                                    ? 0
-                                    : expiresAt
-                                          .difference(DateTime.now())
-                                          .inSeconds;
-                                final expired =
-                                    o.status == 'pending' &&
-                                    expiresAt != null &&
-                                    remainingSeconds <= 0;
-                                return Card(
-                                  margin: const EdgeInsets.only(bottom: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            // The driver's photo once the
-                                            // customer accepted this offer.
-                                            DriverPhotoAvatar(
-                                              key: ValueKey(
-                                                'offerDriverPhoto:${o.id}',
-                                              ),
-                                              hasPhoto:
-                                                  o.status == 'accepted' &&
-                                                  o.providerHasPhoto,
-                                              loadPhoto: () =>
-                                                  _orderService.getDriverPhoto(
-                                                    widget.token,
-                                                    widget.orderId,
-                                                  ),
-                                              placeholder: Icon(
-                                                Icons.person,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.primary,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Row(
-                                                    children: [
-                                                      Flexible(
-                                                        child: Text(
-                                                          o.providerName,
-                                                          style:
-                                                              const TextStyle(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
-                                                                fontSize: 16,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                      if (o
-                                                          .providerAccountVerified) ...[
-                                                        const SizedBox(
-                                                          width: 4,
-                                                        ),
-                                                        VerifiedBadge(
-                                                          key: Key(
-                                                            'offerVerifiedBadge:${o.id}',
-                                                          ),
-                                                          size: 18,
-                                                        ),
-                                                      ],
-                                                      if (o.outsideArea) ...[
-                                                        const SizedBox(
-                                                          width: 8,
-                                                        ),
-                                                        Container(
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 8,
-                                                                vertical: 2,
-                                                              ),
-                                                          decoration: BoxDecoration(
-                                                            color: appToneStyle(
-                                                              context,
-                                                              AppTone.warning,
-                                                            ).background,
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  999,
-                                                                ),
-                                                            border: Border.all(
-                                                              color:
-                                                                  appToneStyle(
-                                                                    context,
-                                                                    AppTone
-                                                                        .warning,
-                                                                  ).border,
-                                                            ),
-                                                          ),
-                                                          child: Text(
-                                                            AppLocalization.get(
-                                                              context,
-                                                              'provider_outside_area_badge',
-                                                            ),
-                                                            style: TextStyle(
-                                                              fontSize: 11,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold,
-                                                              color:
-                                                                  appToneStyle(
-                                                                    context,
-                                                                    AppTone
-                                                                        .warning,
-                                                                  ).foreground,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ],
-                                                  ),
-                                                  if (o
-                                                      .providerPublicId
-                                                      .isNotEmpty)
-                                                    CopyableId(
-                                                      id: o.providerPublicId,
-                                                      child: Text(
-                                                        'ID ${o.providerPublicId}',
-                                                        style: TextStyle(
-                                                          fontSize: 12,
-                                                          color: Theme.of(context)
-                                                              .colorScheme
-                                                              .onSurfaceVariant,
-                                                          fontWeight:
-                                                              FontWeight.w500,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.end,
-                                              children: [
-                                                Text(
-                                                  '${insuranceMoney(o.customerPrice)} ${AppLocalization.get(context, 'shekel')}',
-                                                  key: Key(
-                                                    'offerPrice_${o.id}',
-                                                  ),
-                                                  // Prices in gold, large.
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .headlineSmall
-                                                      ?.copyWith(
-                                                        color: appToneStyle(
-                                                          context,
-                                                          AppTone.warning,
-                                                        ).foreground,
-                                                      ),
-                                                ),
-                                                if (o.insuranceFee > 0)
-                                                  Text(
-                                                    AppLocalization.get(
-                                                          context,
-                                                          'insurance_offer_breakdown',
-                                                        )
-                                                        .replaceFirst(
-                                                          '%s',
-                                                          insuranceMoney(
-                                                            o.price,
-                                                          ),
-                                                        )
-                                                        .replaceFirst(
-                                                          '%s',
-                                                          insuranceMoney(
-                                                            o.insuranceFee,
-                                                          ),
-                                                        ),
-                                                    key: Key(
-                                                      'offerInsurance_${o.id}',
-                                                    ),
-                                                    style: TextStyle(
-                                                      color: Theme.of(context)
-                                                          .colorScheme
-                                                          .onSurfaceVariant,
-                                                      fontSize: 12,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 8),
-                                        _buildProviderRating(context, o),
-                                        if (o.outsideArea) ...[
-                                          const SizedBox(height: 10),
-                                          _buildOutsideAreaNotice(context, o),
-                                        ],
-                                        // Other orders of the same store
-                                        // with this driver (the owner,
-                                        // 2026-12-20).
-                                        if (o.status == 'pending' &&
-                                            o.sameStoreOrders > 0) ...[
-                                          const SizedBox(height: 10),
-                                          StoreBatchNote(
-                                            key: Key('offerSameStore:${o.id}'),
-                                            tone: AppTone.warning,
-                                            text: o.sameStoreOrders == 1
-                                                ? AppLocalization.get(
-                                                    context,
-                                                    'offer_same_store_one',
-                                                  )
-                                                : AppLocalization.get(
-                                                    context,
-                                                    'offer_same_store_many',
-                                                  ).replaceFirst(
-                                                    '%d',
-                                                    '${o.sameStoreOrders}',
-                                                  ),
-                                          ),
-                                        ],
-                                        const SizedBox(height: 12),
-                                        if (o.providerPhone.isNotEmpty) ...[
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                Icons.phone,
-                                                size: 14,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurfaceVariant,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                o.status == 'accepted'
-                                                    ? o.providerPhone
-                                                    : _maskPhone(
-                                                        o.providerPhone,
-                                                      ),
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                        if (o.status == 'accepted' &&
-                                            o
-                                                .providerVehiclePlate
-                                                .isNotEmpty) ...[
-                                          const SizedBox(height: 4),
-                                          VehiclePlateLine(
-                                            plate: o.providerVehiclePlate,
-                                          ),
-                                        ],
-                                        const SizedBox(height: 8),
-                                        // Once «طلبك» is at the top, the
-                                        // order is not repeated on each offer.
-                                        if (o.orderDescription.isNotEmpty &&
-                                            _order == null)
-                                          Text(
-                                            o.orderDescription,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.onSurfaceVariant,
-                                            ),
-                                          ),
-                                        if (o.estimatedTime > 0) ...[
-                                          const SizedBox(height: 4),
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                Icons.timer_outlined,
-                                                size: 14,
-                                                color: appToneStyle(
-                                                  context,
-                                                  AppTone.info,
-                                                ).solid,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                AppLocalization.get(
-                                                  context,
-                                                  'est_time',
-                                                ).replaceAll(
-                                                  '%d',
-                                                  '${o.estimatedTime}',
-                                                ),
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                        if (o.status == 'pending' &&
-                                            expiresAt != null) ...[
-                                          const SizedBox(height: 4),
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                expired
-                                                    ? Icons.timer_off_outlined
-                                                    : Icons.timer_outlined,
-                                                size: 14,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.error,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                expired
-                                                    ? AppLocalization.get(
-                                                        context,
-                                                        'offer_expired',
-                                                      )
-                                                    : AppLocalization.get(
-                                                        context,
-                                                        'offer_expires_in',
-                                                      ).replaceAll(
-                                                        '%s',
-                                                        _formatRemaining(
-                                                          remainingSeconds,
-                                                        ),
-                                                      ),
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Theme.of(
-                                                    context,
-                                                  ).colorScheme.error,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                        if (o.orderArea.isNotEmpty) ...[
-                                          const SizedBox(height: 4),
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                Icons.location_on,
-                                                size: 14,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurfaceVariant,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                o.orderArea,
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                        const SizedBox(height: 12),
-                                        _buildOfferAction(context, o),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                        // The customer may cancel while offers are open, and
-                        // after accepting one until the driver starts.
-                        if (_canCancel)
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              Responsive.paddingHorizontal(context),
-                              8,
-                              Responsive.paddingHorizontal(context),
-                              Responsive.paddingVertical(context),
-                            ),
-                            child: _cancelOrderButton(
-                              context,
-                              driverAssigned: state.offers.any(
-                                (offer) => offer.status == 'accepted',
-                              ),
-                            ),
-                          ),
+                        AppStaleNote(onRetry: _reload),
+                        Expanded(child: body),
                       ],
                     );
                   }
@@ -1000,6 +414,496 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// The offers, or the order waiting for its first one.
+  Widget _offersBody(BuildContext context, OffersLoaded state) {
+    if (state.offers.isEmpty) {
+      final order = _order;
+      return RefreshIndicator(
+        onRefresh: _pullToRefresh,
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.symmetric(
+              horizontal: Responsive.paddingHorizontal(context),
+              vertical: Responsive.paddingVertical(context),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(
+                  0,
+                  box.maxHeight - 2 * Responsive.paddingVertical(context),
+                ),
+              ),
+              child: Align(
+                // With the order shown it sits at the top, the
+                // waiting line under it.
+                alignment: order == null
+                    ? Alignment.center
+                    : Alignment.topCenter,
+                heightFactor: 1,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (order != null) ...[
+                      _orderSummary(context, order),
+                      if (_canEdit) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            key: const Key('offersEditOrder'),
+                            onPressed: _openEdit,
+                            icon: const Icon(Icons.edit_outlined),
+                            label: Text(
+                              AppLocalization.get(context, 'order_edit'),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                    ],
+                    Text(
+                      _rejectedByDriversCount > 0
+                          ? AppLocalization.get(
+                              context,
+                              'order_rejected_by_drivers_count',
+                            ).replaceAll('%d', '$_rejectedByDriversCount')
+                          : AppLocalization.get(
+                              context,
+                              // Ended with no offer: say so rather
+                              // than "waiting for offers".
+                              _orderWindowExpired
+                                  ? 'no_offers_in_time'
+                                  : 'awaiting_driver_offers',
+                            ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _rejectedByDriversCount > 0
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 16,
+                        fontWeight: _rejectedByDriversCount > 0
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    if (_orderWindowExpired || _driverUnavailable) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: _resendOrder,
+                          icon: const Icon(Icons.refresh),
+                          label: Text(
+                            AppLocalization.get(context, 'resend_order'),
+                          ),
+                          style: ElevatedButton.styleFrom(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (_canCancel) _cancelOrderButton(context),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final hasDriverTakenOffer =
+        state.offers.any(
+          (offer) => offer.rejectionReason == 'provider_unavailable',
+        ) &&
+        !state.offers.any((offer) => offer.status == 'accepted');
+    final showDriverTakenNotice = _driverUnavailable || hasDriverTakenOffer;
+    return Column(
+      children: [
+        if (showDriverTakenNotice)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Responsive.paddingHorizontal(context),
+              Responsive.paddingVertical(context),
+              Responsive.paddingHorizontal(context),
+              0,
+            ),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: appToneStyle(context, AppTone.warning).background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: appToneStyle(context, AppTone.warning).border,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppLocalization.get(
+                      context,
+                      'driver_taken_notification_title',
+                    ),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: appToneStyle(context, AppTone.warning).foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    AppLocalization.get(
+                      context,
+                      'driver_taken_notification_body',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: appToneStyle(context, AppTone.warning).foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _resendOrder,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: Text(AppLocalization.get(context, 'resend_order')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _pullToRefresh,
+            child: ListView.builder(
+              padding: EdgeInsets.symmetric(
+                horizontal: Responsive.paddingHorizontal(context),
+                vertical: Responsive.paddingVertical(context),
+              ),
+              // The order first, then its offers.
+              itemCount: state.offers.length + (_order == null ? 0 : 1),
+              itemBuilder: (_, index) {
+                final order = _order;
+                if (order != null && index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _orderSummary(context, order, compact: true),
+                  );
+                }
+                final i = order == null ? index : index - 1;
+                final o = state.offers[i];
+                final expiresAt = o.expiresAt;
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            // The driver's photo once the
+                            // customer accepted this offer.
+                            DriverPhotoAvatar(
+                              key: ValueKey('offerDriverPhoto:${o.id}'),
+                              hasPhoto:
+                                  o.status == 'accepted' && o.providerHasPhoto,
+                              loadPhoto: () => _orderService.getDriverPhoto(
+                                widget.token,
+                                widget.orderId,
+                              ),
+                              placeholder: Icon(
+                                Icons.person,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          o.providerName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                      ),
+                                      if (o.providerAccountVerified) ...[
+                                        const SizedBox(width: 4),
+                                        VerifiedBadge(
+                                          key: Key(
+                                            'offerVerifiedBadge:${o.id}',
+                                          ),
+                                          size: 18,
+                                        ),
+                                      ],
+                                      if (o.outsideArea) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: appToneStyle(
+                                              context,
+                                              AppTone.warning,
+                                            ).background,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            border: Border.all(
+                                              color: appToneStyle(
+                                                context,
+                                                AppTone.warning,
+                                              ).border,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            AppLocalization.get(
+                                              context,
+                                              'provider_outside_area_badge',
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: appToneStyle(
+                                                context,
+                                                AppTone.warning,
+                                              ).foreground,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  if (o.providerPublicId.isNotEmpty)
+                                    CopyableId(
+                                      id: o.providerPublicId,
+                                      child: Text(
+                                        'ID ${o.providerPublicId}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '${insuranceMoney(o.customerPrice)} ${AppLocalization.get(context, 'shekel')}',
+                                  key: Key('offerPrice_${o.id}'),
+                                  // Prices in gold, large.
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(
+                                        color: appToneStyle(
+                                          context,
+                                          AppTone.warning,
+                                        ).foreground,
+                                      ),
+                                ),
+                                if (o.insuranceFee > 0)
+                                  Text(
+                                    AppLocalization.get(
+                                          context,
+                                          'insurance_offer_breakdown',
+                                        )
+                                        .replaceFirst(
+                                          '%s',
+                                          insuranceMoney(o.price),
+                                        )
+                                        .replaceFirst(
+                                          '%s',
+                                          insuranceMoney(o.insuranceFee),
+                                        ),
+                                    key: Key('offerInsurance_${o.id}'),
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        _buildProviderRating(context, o),
+                        if (o.outsideArea) ...[
+                          const SizedBox(height: 10),
+                          _buildOutsideAreaNotice(context, o),
+                        ],
+                        // Other orders of the same store
+                        // with this driver (the owner,
+                        // 2026-12-20).
+                        if (o.status == 'pending' && o.sameStoreOrders > 0) ...[
+                          const SizedBox(height: 10),
+                          StoreBatchNote(
+                            key: Key('offerSameStore:${o.id}'),
+                            tone: AppTone.warning,
+                            text: o.sameStoreOrders == 1
+                                ? AppLocalization.get(
+                                    context,
+                                    'offer_same_store_one',
+                                  )
+                                : AppLocalization.get(
+                                    context,
+                                    'offer_same_store_many',
+                                  ).replaceFirst('%d', '${o.sameStoreOrders}'),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        if (o.providerPhone.isNotEmpty) ...[
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.phone,
+                                size: 14,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                o.status == 'accepted'
+                                    ? o.providerPhone
+                                    : _maskPhone(o.providerPhone),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (o.status == 'accepted' &&
+                            o.providerVehiclePlate.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          VehiclePlateLine(plate: o.providerVehiclePlate),
+                        ],
+                        const SizedBox(height: 8),
+                        // Once «طلبك» is at the top, the
+                        // order is not repeated on each offer.
+                        if (o.orderDescription.isNotEmpty && _order == null)
+                          Text(
+                            o.orderDescription,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (o.estimatedTime > 0) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.timer_outlined,
+                                size: 14,
+                                color: appToneStyle(
+                                  context,
+                                  AppTone.info,
+                                ).solid,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                AppLocalization.get(
+                                  context,
+                                  'est_time',
+                                ).replaceAll('%d', '${o.estimatedTime}'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (o.status == 'pending' && expiresAt != null) ...[
+                          const SizedBox(height: 4),
+                          _OfferCountdown(expiresAt: expiresAt),
+                        ],
+                        if (o.orderArea.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.location_on,
+                                size: 14,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                o.orderArea,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        _buildOfferAction(context, o),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        // The customer may cancel while offers are open, and
+        // after accepting one until the driver starts.
+        if (_canCancel)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Responsive.paddingHorizontal(context),
+              8,
+              Responsive.paddingHorizontal(context),
+              Responsive.paddingVertical(context),
+            ),
+            child: _cancelOrderButton(
+              context,
+              driverAssigned: state.offers.any(
+                (offer) => offer.status == 'accepted',
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -1281,12 +1185,6 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     );
   }
 
-  /// Time left on an offer as m:ss, e.g. 2:05.
-  static String _formatRemaining(int seconds) {
-    final safe = seconds > 0 ? seconds : 0;
-    return '${safe ~/ 60}:${(safe % 60).toString().padLeft(2, '0')}';
-  }
-
   Future<void> _confirmAcceptOffer(OfferModel offer) async {
     if (offer.outsideArea) {
       final place = _providerPlace(offer);
@@ -1426,6 +1324,65 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         icon: const Icon(Icons.check_circle, size: 20),
         label: Text(AppLocalization.get(context, 'accept')),
       ),
+    );
+  }
+}
+
+/// How long an offer is still open, counting down each second by itself:
+/// only this line is drawn again, not the list around it.
+class _OfferCountdown extends StatefulWidget {
+  final DateTime expiresAt;
+
+  const _OfferCountdown({required this.expiresAt});
+
+  @override
+  State<_OfferCountdown> createState() => _OfferCountdownState();
+}
+
+class _OfferCountdownState extends State<_OfferCountdown> {
+  late final Timer _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.expiresAt.difference(DateTime.now()).inSeconds;
+    final expired = left <= 0;
+    final color = Theme.of(context).colorScheme.error;
+    return Row(
+      children: [
+        Icon(
+          expired ? Icons.timer_off_outlined : Icons.timer_outlined,
+          size: 14,
+          color: color,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          expired
+              ? AppLocalization.get(context, 'offer_expired')
+              : AppLocalization.get(context, 'offer_expires_in').replaceAll(
+                  '%s',
+                  '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+                ),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ],
     );
   }
 }

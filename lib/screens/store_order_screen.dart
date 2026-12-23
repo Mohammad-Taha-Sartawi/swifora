@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/offer/offer_bloc.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/date_format.dart';
+import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
 import '../services/order_chat_service.dart';
 import '../services/socket_service.dart';
@@ -432,7 +433,7 @@ class StoreOrderScreen extends StatefulWidget {
 }
 
 class _StoreOrderScreenState extends State<StoreOrderScreen>
-    with StoreChatUnread, ListScreenNavigation {
+    with StoreChatUnread, ListScreenNavigation, LiveRefresh {
   @override
   String get listScreenTag => 'store_order:${widget.orderId}';
 
@@ -477,6 +478,9 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     _live.dispose();
     super.dispose();
   }
+
+  @override
+  Future<void> refreshLive() => Future.wait([_load(), loadChatSummary()]);
 
   Future<void> _load() async {
     try {
@@ -1419,7 +1423,7 @@ class CustomerStoreOrdersScreen extends StatefulWidget {
 }
 
 class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
-    with ListScreenNavigation {
+    with ListScreenNavigation, LiveRefresh {
   @override
   String get listScreenTag => 'store_orders';
 
@@ -1442,6 +1446,9 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
     _changedSub?.cancel();
     super.dispose();
   }
+
+  @override
+  Future<void> refreshLive() => _load();
 
   Future<void> _load() async {
     try {

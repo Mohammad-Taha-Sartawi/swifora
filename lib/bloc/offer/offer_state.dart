@@ -43,9 +43,22 @@ class OffersLoaded extends OfferState {
   /// is the last list shown, and the screen should try again.
   final bool reloadFailed;
 
-  OffersLoaded({required this.offers, this.after, this.reloadFailed = false});
+  /// A plain reload failed: [offers] is the last list, kept on screen.
+  final bool stale;
+
+  /// Which load this is: the same list loaded again is a new state, so
+  /// whoever waits for the reload (pull to refresh) hears it ended.
+  final int round;
+
+  OffersLoaded({
+    required this.offers,
+    this.after,
+    this.reloadFailed = false,
+    this.stale = false,
+    this.round = 0,
+  });
   @override
-  List<Object?> get props => [offers, after, reloadFailed];
+  List<Object?> get props => [offers, after, reloadFailed, stale, round];
 }
 
 class OfferError extends OfferState {

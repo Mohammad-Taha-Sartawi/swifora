@@ -27,8 +27,20 @@ abstract final class AppFeedback {
     );
   }
 
-  static void warning(BuildContext context, String message) {
-    _show(context, message, AppTone.warning, Icons.warning_amber_outlined);
+  static void warning(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _show(
+      context,
+      message,
+      AppTone.warning,
+      Icons.warning_amber_outlined,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
   /// A note; [actionLabel]/[onAction] add a button (e.g. open what changed),

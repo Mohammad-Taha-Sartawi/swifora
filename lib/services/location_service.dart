@@ -164,9 +164,21 @@ class LocationService {
 
   /// Sends the location now. With [ask], the permission is asked for first
   /// when it was not decided yet (the customer's home).
-  static Future<void> syncToBackend(String token, {bool ask = false}) async {
+  ///
+  /// Asked again while one is still under way (the 10-second updates of a
+  /// delivery on a slow network), the caller waits for that one.
+  static Future<void> syncToBackend(String token, {bool ask = false}) {
     final override = debugSyncOverride;
     if (override != null) return override(token);
+    return _syncs[token] ??= _sync(token, ask: ask).whenComplete(() {
+      // A block: returning the removed future would wait for itself.
+      _syncs.remove(token);
+    });
+  }
+
+  static final Map<String, Future<void>> _syncs = {};
+
+  static Future<void> _sync(String token, {required bool ask}) async {
     if (ask && await needsAsking()) await ensureAccess();
     final pos = await _safeGetCurrentPosition();
     if (pos == null) return;
@@ -176,7 +188,22 @@ class LocationService {
   /// Sends [pos] as the user's location (`PUT /users/location`), with the
   /// area it lies in. Used for a fresh GPS fix and for the positions of a
   /// delivery's location stream (see DeliveryLocationSharing).
+  ///
+  /// One at a time, given up after [sendTimeout]: with no network the
+  /// updates do not pile up; the next one, a few seconds later, is fresher.
   static Future<void> sendPosition(String token, Position pos) async {
+    if (!_sending.add(token)) return;
+    try {
+      await _send(token, pos);
+    } finally {
+      _sending.remove(token);
+    }
+  }
+
+  static const Duration sendTimeout = Duration(seconds: 10);
+  static final Set<String> _sending = {};
+
+  static Future<void> _send(String token, Position pos) async {
     final area = await _findNearestArea(pos.latitude, pos.longitude);
     if (area != null) {
       ApiConfig.detectedArea = area;
@@ -185,21 +212,26 @@ class LocationService {
     try {
       final dio = MobileApiClient.create(
         baseUrl: ApiConfig.apiUrl,
-        connectTimeout: null,
-        receiveTimeout: null,
+        connectTimeout: sendTimeout,
+        receiveTimeout: sendTimeout,
       );
 
-      await dio.put(
-        '/users/location',
-        data: {
-          'latitude': pos.latitude,
-          'longitude': pos.longitude,
-          'area': area,
-          'isMocked': pos.isMocked,
-          'accuracy': pos.accuracy,
-        },
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
+      await dio
+          .put(
+            '/users/location',
+            data: {
+              'latitude': pos.latitude,
+              'longitude': pos.longitude,
+              'area': area,
+              'isMocked': pos.isMocked,
+              'accuracy': pos.accuracy,
+            },
+            options: Options(
+              headers: {'Authorization': 'Bearer $token'},
+              sendTimeout: sendTimeout,
+            ),
+          )
+          .timeout(sendTimeout);
     } catch (_) {}
   }
 }

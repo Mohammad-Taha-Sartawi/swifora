@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../services/list_screen_navigation.dart';
 import '../services/date_format.dart';
+import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
 import '../services/notification_router.dart';
 import '../services/location_catalog.dart';
@@ -72,7 +73,11 @@ class StoreOrdersScreen extends StatefulWidget {
 }
 
 class _StoreOrdersScreenState extends State<StoreOrdersScreen>
-    with SingleTickerProviderStateMixin, StoreChatUnread, ListScreenNavigation {
+    with
+        SingleTickerProviderStateMixin,
+        StoreChatUnread,
+        ListScreenNavigation,
+        LiveRefresh {
   @override
   String get listScreenTag => 'store:orders';
 
@@ -141,6 +146,17 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     super.dispose();
   }
 
+  /// New orders and answers may have come while the app was away: again on
+  /// resume and on reconnect, and every 30 seconds while the screen is open
+  /// (the owner, 2026-12-23).
+  @override
+  Duration get liveRefreshEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> refreshLive() async {
+    await Future.wait([_loadAll(), _loadOpen(), loadChatSummary()]);
+  }
+
   Future<void> _loadAll() =>
       Future.wait(StoreOrderTab.values.map(_load)).then((_) {});
 
@@ -156,10 +172,15 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     _serverAhead = StorePickupNoShowGate.serverAheadOf(serverNow);
   }
 
+  /// The latest request of each tab: an older answer that arrives after a
+  /// newer one is dropped (a refresh crossing an accept or a refusal).
+  final Map<StoreOrderTab, int> _rounds = {};
+
   Future<void> _load(StoreOrderTab tab) async {
+    final round = _rounds[tab] = (_rounds[tab] ?? 0) + 1;
     try {
       final list = await _service.storeOrders(widget.token, tab);
-      if (mounted) {
+      if (mounted && round == _rounds[tab]) {
         setState(() {
           _lists[tab] = list;
           _errors.remove(tab);

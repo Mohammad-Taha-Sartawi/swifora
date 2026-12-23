@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 
 import '../services/date_format.dart';
+import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_invoice_pdf.dart';
@@ -32,7 +33,8 @@ class StoreBillingScreen extends StatefulWidget {
   State<StoreBillingScreen> createState() => _StoreBillingScreenState();
 }
 
-class _StoreBillingScreenState extends State<StoreBillingScreen> {
+class _StoreBillingScreenState extends State<StoreBillingScreen>
+    with LiveRefresh {
   late final StoreService _service = widget.service ?? StoreService();
   StoreBilling? _billing;
   String? _error;
@@ -52,6 +54,9 @@ class _StoreBillingScreenState extends State<StoreBillingScreen> {
     _changes?.cancel();
     super.dispose();
   }
+
+  @override
+  Future<void> refreshLive() => _load();
 
   Future<void> _load() async {
     try {

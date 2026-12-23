@@ -11,6 +11,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
   // The last list shown, kept for an action whose reload fails.
   String? _lastOrderId;
   List<OfferModel> _lastOffers = const [];
+  int _round = 0;
 
   OfferBloc() : super(OfferInitial()) {
     // One event at a time, in order. A reload started by a new offer or an
@@ -40,7 +41,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
   }) {
     _lastOrderId = orderId;
     _lastOffers = offers;
-    emit(OffersLoaded(offers: offers, after: after));
+    emit(OffersLoaded(offers: offers, after: after, round: ++_round));
   }
 
   /// Reloads the list after [action] succeeded. When only the reload fails,
@@ -60,6 +61,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
           offers: _lastOrderId == orderId ? _lastOffers : const [],
           after: action,
           reloadFailed: true,
+          round: ++_round,
         ),
       );
     }
@@ -97,13 +99,20 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
     }
   }
 
+  /// A list already on screen stays there while it is loaded again, and
+  /// also when that fails (marked [OffersLoaded.stale]).
   Future<void> _onLoad(LoadOffersEvent e, Emitter<OfferState> emit) async {
-    emit(OfferLoading());
+    final shown = state is OffersLoaded && _lastOrderId == e.orderId;
+    if (!shown && !e.silent) emit(OfferLoading());
     try {
       final o = await _s.getOffers(e.token, e.orderId);
       _emitOffers(emit, e.orderId, o);
     } catch (ex) {
-      emit(OfferError(message: ErrorText.of(ex)));
+      emit(
+        shown
+            ? OffersLoaded(offers: _lastOffers, stale: true, round: ++_round)
+            : OfferError(message: ErrorText.of(ex)),
+      );
     }
   }
 
@@ -111,7 +120,12 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
     emit(OfferLoading());
     final Map<String, dynamic> result;
     try {
-      result = await _s.acceptOffer(e.token, e.offerId, seenPrice: e.price, seenInsuranceFee: e.insuranceFee);
+      result = await _s.acceptOffer(
+        e.token,
+        e.offerId,
+        seenPrice: e.price,
+        seenInsuranceFee: e.insuranceFee,
+      );
     } catch (ex) {
       emit(OfferError(message: ErrorText.of(ex), action: OfferAction.accept));
       return;
