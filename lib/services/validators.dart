@@ -1,4 +1,11 @@
+import 'error_text.dart';
+import 'localization_service.dart';
+
 class Validators {
+  /// A reason in the app's own language only.
+  static String _say(String key) =>
+      AppLocalization.getForLanguage(ErrorText.languageCode, key);
+
   static const int minPasswordLength = 12;
   static const int maxPasswordLength = 128;
 
@@ -15,29 +22,29 @@ class Validators {
   );
 
   static String? email(String? value) {
-    if (value == null || value.trim().isEmpty) return 'مطلوب / Required';
+    if (value == null || value.trim().isEmpty) return _say('required');
     final emailRegex = RegExp(
       r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
     );
     if (!emailRegex.hasMatch(value.trim())) {
-      return 'بريد إلكتروني غير صالح / Invalid email';
+      return _say('invalid_email');
     }
     return null;
   }
 
   static String? password(String? value) {
-    if (value == null || value.isEmpty) return 'مطلوب / Required';
+    if (value == null || value.isEmpty) return _say('required');
 
     final normalized = value.trim().toLowerCase();
 
     if (value.trim().length < minPasswordLength ||
         value.length > maxPasswordLength) {
-      return 'بين 12 و128 حرفاً / 12-128 characters';
+      return _say('min_password');
     }
 
     if (_insecurePasswords.contains(normalized) ||
         _obviousPlaceholderPattern.hasMatch(normalized)) {
-      return 'اختر كلمة مرور غير افتراضية / Avoid obvious placeholder passwords';
+      return _say('password_too_obvious');
     }
 
     return null;
@@ -188,14 +195,5 @@ class Validators {
     if (at <= 0) return null;
     final fix = _domainTypos[email.substring(at + 1)];
     return fix == null ? null : '${email.substring(0, at)}@$fix';
-  }
-
-  static String? price(String? value) {
-    if (value == null || value.trim().isEmpty) return 'مطلوب / Required';
-    final price = double.tryParse(value.trim());
-    if (price == null || price <= 0) {
-      return 'يجب أن يكون السعر أكبر من 0 / Price must be > 0';
-    }
-    return null;
   }
 }

@@ -112,7 +112,7 @@ class _NewOrderRingCardState extends State<NewOrderRingCard> {
                     shape: const StadiumBorder(),
                   ),
                   child: Text(
-                    '$left ث',
+                    t('seconds_short').replaceAll('{n}', '$left'),
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: Colors.black,
                       fontWeight: FontWeight.w800,

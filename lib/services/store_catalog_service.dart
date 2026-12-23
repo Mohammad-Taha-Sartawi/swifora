@@ -569,7 +569,7 @@ class StoreCatalogService {
     final res = await _dio.get('/stores/me/mirror', options: _bearer(token));
     final data = res.data is Map ? res.data as Map : const {};
     final store = data['store'];
-    if (store is! Map) throw const StoreRequestException('Store not found');
+    if (store is! Map) throw StoreRequestException(ErrorText.text('not_found'));
     return StoreMirror(
       store: ShopStore.fromJson(Map<String, dynamic>.from(store)),
       menu: _menuOf(data),

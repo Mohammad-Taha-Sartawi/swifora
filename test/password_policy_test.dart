@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/services/validators.dart';
+import 'package:swifora/services/error_text.dart';
 
 void main() {
   group('mobile password policy', () {
@@ -26,5 +27,26 @@ void main() {
     test('rejects obvious placeholder password', () {
       expect(Validators.password('placeholder-password'), isNotNull);
     });
+  });
+
+  test('reasons are in the app\'s language only', () {
+    addTearDown(() => ErrorText.languageCode = 'ar');
+    final arabic = RegExp('[ء-ي]');
+    final latin = RegExp('[A-Za-z]');
+    final reasons = [
+      () => Validators.password(''),
+      () => Validators.password('short'),
+      () => Validators.password('placeholder-password'),
+      () => Validators.email(''),
+      () => Validators.email('name@'),
+    ];
+    for (final reason in reasons) {
+      ErrorText.languageCode = 'ar';
+      expect(reason(), matches(arabic));
+      expect(reason(), isNot(matches(latin)));
+      ErrorText.languageCode = 'en';
+      expect(reason(), matches(latin));
+      expect(reason(), isNot(matches(arabic)));
+    }
   });
 }

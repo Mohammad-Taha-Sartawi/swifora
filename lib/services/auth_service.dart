@@ -206,7 +206,7 @@ class AuthService implements AuthGateway {
         }
         throw SessionRejectedException(
           statusCode: status,
-          message: _serverMessage(e) ?? 'Session is no longer valid.',
+          message: _serverMessage(e) ?? ErrorText.text('session'),
         );
       }
 

@@ -627,7 +627,7 @@ class StoreService {
       final data = res.data;
       final store = data is Map ? data['store'] : null;
       if (store is! Map) {
-        throw const StoreRequestException('Store not found');
+        throw StoreRequestException(ErrorText.text('not_found'));
       }
       return StoreProfile.fromJson(Map<String, dynamic>.from(store));
     } on DioException catch (e) {
@@ -767,7 +767,7 @@ class StoreService {
       final data = res.data;
       final store = data is Map ? data['store'] : null;
       if (store is! Map) {
-        throw const StoreRequestException('Store not found');
+        throw StoreRequestException(ErrorText.text('not_found'));
       }
       return ShopStore.fromJson(Map<String, dynamic>.from(store));
     } on DioException catch (e) {
@@ -872,7 +872,7 @@ class StoreService {
       final data = res.data is Map ? res.data as Map : const {};
       final request = StoreChangeRequest.fromJson(data['request']);
       if (request == null) {
-        throw const StoreRequestException('Invalid server response');
+        throw StoreRequestException(ErrorText.text('generic'));
       }
       return request;
     } on DioException catch (e) {
@@ -934,7 +934,7 @@ class StoreService {
       final data = res.data;
       final invoice = data is Map ? data['invoice'] : null;
       if (invoice is! Map) {
-        throw const StoreRequestException('Invoice not found');
+        throw StoreRequestException(ErrorText.text('invoice_not_found'));
       }
       return StoreInvoice.fromJson(Map<String, dynamic>.from(invoice));
     } on DioException catch (e) {
