@@ -112,11 +112,16 @@ const POINT = { lat: 31.9038412, lng: 35.2034199 };
 const ROUNDED = { lat: 31.90384, lng: 35.20342 };
 const hasDropoff = (body) => JSON.stringify(body).includes('"dropoff"');
 
-/** The drivers are told just after the answer: the ones left out are read first. */
-async function announced() {
-  for (let i = 0; i < 50 && !emitted.some((e) => e.event === 'new_order'); i += 1) {
+/**
+ * What the drivers were told of [orderId]. It goes just after the answer (the
+ * drivers left out are read first), so one of an earlier test may come late.
+ */
+async function announced(orderId) {
+  const told = () => emitted.filter((e) => e.event === 'new_order' && String(e.payload._id) === String(orderId));
+  for (let i = 0; i < 100 && told().length === 0; i += 1) {
     await new Promise((resolve) => { setTimeout(resolve, 20); });
   }
+  return told();
 }
 
 test('only the customer and the accepted driver see the exact place', async () => {
@@ -129,8 +134,7 @@ test('only the customer and the accepted driver see the exact place', async () =
   }).expect(201);
   const orderId = created.body._id;
   assert.deepEqual(created.body.dropoff, ROUNDED);
-  await announced();
-  const told = emitted.filter((e) => e.event === 'new_order');
+  const told = await announced(orderId);
   assert.ok(told.length > 0, 'the drivers were told');
   for (const e of told) assert.equal(hasDropoff(e.payload), false, 'the new-order event carries no point');
 
@@ -210,8 +214,7 @@ test('a ride and goods: where from, how many, how big; the start point stays pri
 
   // Told to drivers with where from and how many, without the point (a
   // ride's announcement first looks up the cars left out: vehicleMatch.js).
-  await announced();
-  const told = emitted.filter((e) => e.event === 'new_order');
+  const told = await announced(orderId);
   assert.ok(told.length > 0);
   for (const e of told) {
     assert.equal(e.payload.pickup, 'البيرة، شارع القدس');
