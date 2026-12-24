@@ -3,6 +3,7 @@
 // routes, in-memory MongoDB (orderWindowHarness.js).
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
 
 const h = require('./orderWindowHarness');
 const User = require('../src/models/User');
@@ -16,6 +17,7 @@ const AccountActivity = require('../src/models/AccountActivity');
 const StaffActivity = require('../src/models/StaffActivity');
 const { buildStatement } = require('../src/services/accountStatement');
 const lifecycle = require('../src/services/orderLifecycle');
+const { resetOwnerSettingsCacheForTesting, saveOwnerValue } = require('../src/services/ownerSettings');
 
 before(() => h.start('swifora_order_drivers'));
 beforeEach(() => h.reset());
@@ -255,6 +257,14 @@ test('who cannot take the order is refused; who is only away is a warning to go 
   // The price follows the drivers' own rule.
   assert.match((await assign(admin, _id, away, { price: 8, force: true })).body.message, /9/);
   assert.equal((await assign(admin, _id, away, { price: 'abc', force: true })).status, 400);
+  // ... and moves with the lowest price the owner sets.
+  await saveOwnerValue('offerPricing', { minPrice: 14, quickPrices: [14] }, { version: 0 });
+  try {
+    assert.match((await assign(admin, _id, away, { price: 13, force: true })).body.message, /14 ₪/);
+  } finally {
+    resetOwnerSettingsCacheForTesting();
+    await mongoose.connection.collection('ownersettings').deleteMany({});
+  }
   assert.equal((await assign(admin, _id, away, { force: true })).status, 200);
   assert.equal(String((await read(_id)).providerId), String(away.id));
 

@@ -27,7 +27,7 @@ const { storeDeliveryEvent } = require('./storeHandover');
 const { notifyLeftOut } = require('./acceptanceNotices');
 const { getCommissionConfig, getPlanSettings } = require('./commissionSettings');
 const { currentFee } = require('./insurance');
-const { MIN_OFFER_PRICE, MAX_OFFER_PRICE } = require('./offerPricing');
+const { MAX_OFFER_PRICE, offerPricing } = require('./offerPricing');
 const { canProviderSeeOrder, orderResponderFilter, sameKit } = require('./orderVisibility');
 const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const { recentlySeenFilter, SEEN_WINDOW_MS } = require('./driverPresence');
@@ -168,7 +168,7 @@ async function driversForOrder({ orderId, q = '' }) {
     drivers,
     more,
     currentDriverId: current,
-    price: { suggested: await lastAcceptedPrice(order), min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE },
+    price: { suggested: await lastAcceptedPrice(order), min: (await offerPricing()).minPrice, max: MAX_OFFER_PRICE },
   };
 }
 
@@ -273,13 +273,15 @@ async function removeDriver({ io, orderId, expectedDriverId, reason, showReason 
   announceOrderToDrivers(io, released.order).catch(() => {});
 }
 
-function checkedPrice(value) {
+/** The owner's lowest delivery price holds for the team too. */
+async function checkedPrice(value) {
+  const { minPrice } = await offerPricing();
   const price = typeof value === 'string' && value.trim() ? Number(value) : value;
   if (typeof price !== 'number' || !Number.isFinite(price) || price > MAX_OFFER_PRICE) {
-    throw new OrderActionError(400, 'INVALID_PRICE', `اكتب سعر توصيل صحيح بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} ₪.`);
+    throw new OrderActionError(400, 'INVALID_PRICE', `اكتب سعر توصيل صحيح بين ${minPrice} و ${MAX_OFFER_PRICE} ₪.`);
   }
-  if (price < MIN_OFFER_PRICE) {
-    throw new OrderActionError(400, 'PRICE_TOO_LOW', `أقل سعر مسموح للتوصيل هو ${MIN_OFFER_PRICE} ₪.`);
+  if (price < minPrice) {
+    throw new OrderActionError(400, 'PRICE_TOO_LOW', `أقل سعر مسموح للتوصيل هو ${minPrice} ₪.`);
   }
   return Math.round(price * 100) / 100;
 }
@@ -301,7 +303,7 @@ async function assignDriver({
   io, orderId, driverId, price: askedPrice, estimatedTime: askedMinutes, expectedDriverId, reason = '', force = false, actor,
 }) {
   if (!mongoose.isValidObjectId(driverId)) throw new OrderActionError(400, 'DRIVER_REQUIRED', 'اختار السائق أول.');
-  const price = checkedPrice(askedPrice);
+  const price = await checkedPrice(askedPrice);
   const estimatedTime = checkedMinutes(askedMinutes);
   // Read before the transaction: the same figures an acceptance uses.
   const [commissionConfig, { vatPercent }, insuranceFee] = await Promise.all([
