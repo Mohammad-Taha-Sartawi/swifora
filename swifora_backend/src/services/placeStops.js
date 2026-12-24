@@ -77,8 +77,9 @@ async function stoppedPlaceMessage({ places = [], points = [] }) {
 async function wantedPlace({ governorate: chosen, place }) {
   const governorate = wantedGovernorate(chosen);
   if (place === undefined || place === null || place === '') return { governorate, area: '', name: await placeName(governorate, '') };
+  // By any name the town has: the main city has two.
   const known = typeof place === 'string'
-    && (await stoppablePlaces(governorate)).find((item) => item.name === place);
+    && (await stoppablePlaces(governorate)).find((item) => townKey(governorate, item.name) === townKey(governorate, place));
   if (!known) throw new PlaceError('القرية أو المدينة غير موجودة بهالمحافظة. حدّث الصفحة.');
   return { governorate, area: townKey(governorate, place), name: `«${known.native}»` };
 }

@@ -143,7 +143,9 @@ test('with "كل المحافظة" on, a new area keeps the governorate room', a
   const socket = connect(driver.id, ['area:Al-Bireh', `governorate:${RAMALLAH}`]);
 
   await driver.as(request(app).put('/api/users/area')).send({ governorate: RAMALLAH, area: 'Ramallah' }).expect(200);
-  assert.deepEqual(orderRooms(socket), ['area:Ramallah', `governorate:${RAMALLAH}`]);
+  // The main city's room has one name for both of its stored values
+  // (services/samePlace.js, 2026-12-24).
+  assert.deepEqual(orderRooms(socket), [`area:${RAMALLAH}`, `governorate:${RAMALLAH}`]);
 });
 
 test('a driver without an area gets one from the first location and hears it at once', async () => {

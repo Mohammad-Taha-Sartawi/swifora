@@ -50,7 +50,7 @@ test('an order of «نابلس» and a driver of «Nablus», and the other way r
 
     const offer = await driver.post('/api/offers', { orderId: String(stored._id), price: 20, estimatedTime: 15 });
     assert.equal(offer.status, 201, JSON.stringify(offer.body));
-    const offers = (await customer.get(`/api/offers/${stored._id}`).expect(200)).body;
+    const offers = (await customer.get(`/api/offers/order/${stored._id}`).expect(200)).body;
     assert.equal(offers[0].outsideArea, false);
 
     const admin = await h.dashboard();
