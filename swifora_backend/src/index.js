@@ -821,6 +821,7 @@ app.use('/api/store-order-chat', storeOrderChatRoutes);
 app.use('/api/app', appUpdateRoutes);
 // Privacy policy and terms of use (public, read-only).
 app.use('/api/legal', legalRoutes);
+app.use('/api/contact-links', require('./routes/contactLinks'));
 app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
 // The link in the sign-up email: confirms the address (public, one use).

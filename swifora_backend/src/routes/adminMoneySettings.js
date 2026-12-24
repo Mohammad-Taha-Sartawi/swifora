@@ -1,6 +1,7 @@
-// The owner's settings about money and refusals (services/ownerSettings.js),
-// each its own option in the dashboard. Mounted at /admin/money-settings
-// behind the admin session, CSRF and permission checks: the owner only.
+// The owner's settings about money and refusals, and the addresses of the
+// app's «تواصل معنا» (services/ownerSettings.js), each its own option in the
+// dashboard. Mounted at /admin/money-settings behind the admin session, CSRF
+// and permission checks: the owner only.
 //   GET /:setting  { value, defaultValue, version }
 //   PUT /:setting  the value's fields and { version }, as the form had it
 const express = require('express');
@@ -13,6 +14,7 @@ const SETTINGS = Object.freeze({
   'offer-pricing': { rules: require('../services/offerPricing'), name: 'أسعار التوصيل' },
   'free-days': { rules: require('../services/newAccountFreeDays'), name: 'الأيام المجانية للجداد' },
   'refusal-limit': { rules: require('../services/customerRefusals'), name: 'رفض الطلبيات' },
+  'contact-links': { rules: require('../services/contactLinks'), name: 'تواصل معنا' },
 });
 
 const router = express.Router();

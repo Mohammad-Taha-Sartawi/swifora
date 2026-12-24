@@ -4333,6 +4333,32 @@ class AppLocalization {
       'en': 'Contact support',
     },
     'contact_support': {'ar': 'التواصل مع الدعم', 'en': 'Contact support'},
+    // «تواصل معنا»: Swifora's numbers and pages (the owner, 2026-12-24).
+    'contact_us_title': {'ar': 'تواصل معنا', 'en': 'Contact us'},
+    'contact_us_hint': {
+      'ar': 'اكبس على الطريقة اللي بتناسبك.',
+      'en': 'Tap the way that suits you.',
+    },
+    'contact_us_empty': {
+      'ar': 'ما في طرق تواصل هلأ. راسلنا من محادثة الدعم.',
+      'en': 'Nothing here right now. Write to us in the support chat.',
+    },
+    'contact_us_copied': {
+      'ar': 'ما قدرنا نفتحه، فنسخناه إلك.',
+      'en': 'We could not open it, so we copied it for you.',
+    },
+    'contact_us_whatsapp': {'ar': 'واتساب', 'en': 'WhatsApp'},
+    'contact_us_phone': {'ar': 'اتصال', 'en': 'Call us'},
+    'contact_us_facebook': {'ar': 'فيسبوك', 'en': 'Facebook'},
+    'contact_us_instagram': {'ar': 'إنستغرام', 'en': 'Instagram'},
+    'contact_us_tiktok': {'ar': 'تيك توك', 'en': 'TikTok'},
+    'contact_us_threads': {'ar': 'ثريدز', 'en': 'Threads'},
+    'contact_us_whatsappChannel': {
+      'ar': 'قناة الواتساب',
+      'en': 'WhatsApp channel',
+    },
+    'contact_us_email': {'ar': 'البريد الإلكتروني', 'en': 'Email'},
+    'contact_us_website': {'ar': 'الموقع', 'en': 'Website'},
     'agree': {'ar': 'أوافق', 'en': 'Agree'},
     'decline': {'ar': 'أرفض', 'en': 'Decline'},
 

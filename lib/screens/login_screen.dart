@@ -43,6 +43,7 @@ import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
 import 'offline_start_screen.dart';
 import 'force_change_password_screen.dart';
+import 'contact_us_screen.dart';
 import 'guest_support_screen.dart';
 import '../widgets/ui/area_picker_field.dart';
 
@@ -1197,7 +1198,7 @@ class _LoginScreenState extends State<LoginScreen> {
       SignupCard(key: const Key('loginFormCard'), child: child);
 
   /// Privacy policy and terms of use, readable before signing in (creating
-  /// an account still asks to agree to each one).
+  /// an account still asks to agree to each one), and how to reach Swifora.
   Widget _buildLegalLinks(BuildContext context) {
     final theme = Theme.of(context);
     final linkStyle = TextButton.styleFrom(
@@ -1233,6 +1234,18 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: () =>
                   LegalDocumentScreen.open(context, LegalService.terms),
               child: Text(AppLocalization.get(context, 'terms_of_use')),
+            ),
+            Text(
+              '·',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            TextButton(
+              key: const Key('loginContactUs'),
+              style: linkStyle,
+              onPressed: () => ContactUsScreen.show(context),
+              child: Text(AppLocalization.get(context, 'contact_us_title')),
             ),
           ],
         ),

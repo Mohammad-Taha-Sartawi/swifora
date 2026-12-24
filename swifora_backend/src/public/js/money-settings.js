@@ -1,12 +1,26 @@
 // The owner's money settings, each a page of its own (2026-12-24): how to pay
 // the platform, the lowest delivery price and its buttons, the free days of
-// new accounts, and the refusals before a freeze. The server
+// new accounts, and the refusals before a freeze; and the addresses of the
+// app's «تواصل معنا», saved the same way. The server
 // (routes/adminMoneySettings.js) checks what is typed and says what is wrong.
 // Uses main.js: adminFetch, adminConfirm, escapeHtml.
 (function moneySettings() {
   const field = (id) => document.getElementById(id);
   const typed = (id) => String(field(id)?.value || '').trim();
   const EMPTY = 'فاضي';
+
+  // «تواصل معنا», in the app's order: field -> its box and its name.
+  const CONTACT_LINKS = Object.freeze({
+    whatsapp: ['contactWhatsapp', 'واتساب'],
+    phone: ['contactPhone', 'الهاتف'],
+    facebook: ['contactFacebook', 'فيسبوك'],
+    instagram: ['contactInstagram', 'إنستغرام'],
+    tiktok: ['contactTiktok', 'تيك توك'],
+    threads: ['contactThreads', 'ثريدز'],
+    whatsappChannel: ['contactWhatsappChannel', 'قناة الواتساب'],
+    email: ['contactEmail', 'البريد'],
+    website: ['contactWebsite', 'الموقع'],
+  });
 
   // Each: how its form is filled and read, and its values with their names
   // for the «من … إلى …» question.
@@ -67,6 +81,14 @@
       fill(value) { field('refusalFreezeAt').value = value.freezeAt; },
       read: () => ({ freezeAt: typed('refusalFreezeAt') }),
       parts: (value) => [['الحساب بيتجمّد عند الرفض رقم', String(value.freezeAt)]],
+    },
+    'contact-links': {
+      form: 'contactLinksForm',
+      fill(value) {
+        Object.entries(CONTACT_LINKS).forEach(([key, [id]]) => { field(id).value = value[key] || ''; });
+      },
+      read: () => Object.fromEntries(Object.entries(CONTACT_LINKS).map(([key, [id]]) => [key, typed(id)])),
+      parts: (value) => Object.entries(CONTACT_LINKS).map(([key, [, label]]) => [label, value[key] || EMPTY]),
     },
   };
   const loaded = {}; // setting -> { value, version }

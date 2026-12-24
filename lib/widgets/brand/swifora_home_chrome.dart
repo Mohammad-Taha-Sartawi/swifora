@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../bloc/notification/notification_bloc.dart';
 import '../../bloc/notification/notification_state.dart';
+import '../../screens/contact_us_screen.dart';
 import '../../screens/notifications_screen.dart';
 import '../../screens/legal_document_screen.dart';
 import '../../screens/settings_screen.dart';
@@ -205,6 +206,15 @@ Future<void> showSwiforaAccountSheet(
                       onFeedback();
                     },
                   ),
+                tile(
+                  key: const Key('accountContactUs'),
+                  icon: Icons.contact_phone_outlined,
+                  label: AppLocalization.get(sheetContext, 'contact_us_title'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    ContactUsScreen.show(context);
+                  },
+                ),
                 // Language and appearance are changed in Settings only.
                 tile(
                   key: const Key('accountSettings'),

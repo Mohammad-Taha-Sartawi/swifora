@@ -580,6 +580,7 @@ const pages = {
   'offer-pricing': document.getElementById('page-offer-pricing'),
   'free-days': document.getElementById('page-free-days'),
   'refusal-limit': document.getElementById('page-refusal-limit'),
+  'contact-links': document.getElementById('page-contact-links'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -876,6 +877,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'offer-pricing': ['owner'],
   'free-days': ['owner'],
   'refusal-limit': ['owner'],
+  'contact-links': ['owner'],
 });
 
 function adminCanOpenPage(page) {

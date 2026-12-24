@@ -65,6 +65,7 @@ const PAGES = Object.freeze({
   'offer-pricing': ['أقل سعر توصيل', ['owner']],
   'free-days': ['الأيام المجانية للجداد', ['owner']],
   'refusal-limit': ['رفض طلبيات المتاجر', ['owner']],
+  'contact-links': ['تواصل معنا', ['owner']],
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);
