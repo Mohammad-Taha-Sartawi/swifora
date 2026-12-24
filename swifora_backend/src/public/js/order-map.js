@@ -202,14 +202,14 @@
       }, view.zoom);
       draw();
     });
-    box.addEventListener('pointerup', (event) => {
+    ['pointerup', 'pointercancel'].forEach((name) => box.addEventListener(name, (event) => {
       const press = from;
       from = null;
       if (!press || !onPick) return;
+      // A pin whose drag the phone cut short stays where it is seen.
       if (press.pin && press.moved) onPick({ lat: markers[0].lat, lng: markers[0].lng });
-      else if (!press.moved) onPick(placeAt(pressedAt(event)));
-    });
-    box.addEventListener('pointercancel', () => { from = null; });
+      else if (!press.moved && name === 'pointerup') onPick(placeAt(pressedAt(event)));
+    }));
     if (onPick) {
       // Without a mouse: the arrows move the pin, + and − the closeness.
       const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -235,7 +235,7 @@
     return {
       show(next, start = null) {
         markers = next;
-        if (!view) view = markers.length > 0 ? fitView(markers, box.clientWidth, box.clientHeight) : start;
+        if (!view) view = markers.length > 0 ? fitView(markers, box.clientWidth, box.clientHeight) : start && { ...start };
         draw();
       },
     };

@@ -20,7 +20,10 @@ function page(answer = { success: true, message: 'قسم «مخابز» صار �
       await new Promise((resolve) => { state.release = resolve; });
       return { ok: answer.success, json: async () => answer };
     },
-    loadStoreSections: () => { state.loads += 1; },
+    loadStoreSections: async () => {
+      state.loads += 1;
+      await new Promise((resolve) => { state.drawn = resolve; if (!state.slowList) resolve(); });
+    },
     document: {
       activeElement: null,
       getElementById: () => state.status,
@@ -61,6 +64,24 @@ test('at the ends nothing is sent, and a refusal is said and the list read again
   state.release();
   await saving;
   assert.deepEqual([state.alerts, state.status.textContent, state.loads], [['ترتيب الأقسام تغيّر قبل شوي.'], '', 1]);
+});
+
+test('a second press before the new list is drawn is not sent with the old places', async () => {
+  const { context, state } = page();
+  state.slowList = true;
+  const saving = context.saveStoreSectionMove('a', 'down');
+  await settle();
+  state.release();
+  await settle();
+  assert.equal(state.loads, 1);
+  context.saveStoreSectionMove('a', 'down');
+  await settle();
+  assert.equal(state.sent.length, 1);
+  state.drawn();
+  await saving;
+  context.saveStoreSectionMove('b', 'down');
+  await settle();
+  assert.equal(state.sent.length, 2, 'the next press goes');
 });
 
 test('its arrows: named, off at the ends, and the keyboard follows the section', () => {

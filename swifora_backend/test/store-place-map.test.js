@@ -87,6 +87,39 @@ test('a new store: the map starts at its town; pressing puts the pin, dragging t
   assert.equal(byId.addStoreLocationNote.hidden, false);
 });
 
+test('nothing chosen in the form yet: the map still moves and zooms before the pin', async () => {
+  const { byId, map, press, text, use } = page();
+  const middle = async () => { await press([200, 150]); return point(text.textContent); };
+  await byId.addStorePlaceMap.fire('click');
+  await press([200, 150], [300, 150]);
+  const moved = await middle();
+  assert.ok(moved.lng < 35.1, `dragged to the right shows the west: ${moved.lng}`);
+  // Closer: the same finger movement covers less.
+  await map.fire('keydown', { key: '+' });
+  await press([260, 150]);
+  assert.ok(point(text.textContent).lng - moved.lng < 0.1);
+  assert.equal(use.disabled, false);
+  // Opened again, it starts where it always does.
+  const again = page();
+  await again.byId.addStorePlaceMap.fire('click');
+  await again.press([200, 150]);
+  assert.ok(near(point(again.text.textContent), { lat: 31.95, lng: 35.2 }));
+});
+
+test('the phone takes the finger off a pin being dragged: what is saved is where it is seen', async () => {
+  const { byId, map, text } = page({ now: '32.22000, 35.25000' });
+  await byId.storeEditPlaceMap.fire('click');
+  await map.fire('pointerdown', { clientX: 200, clientY: 150 });
+  await map.fire('pointermove', { clientX: 260, clientY: 150 });
+  await map.fire('pointercancel');
+  assert.ok(point(text.textContent).lng > 35.2508);
+  // One that only moved the map, or did nothing, puts no pin.
+  const kept = text.textContent;
+  await map.fire('pointerdown', { clientX: 20, clientY: 20 });
+  await map.fire('pointercancel');
+  assert.equal(text.textContent, kept);
+});
+
 test('an existing store: the pin starts on its place, and is moved by dragging it, pressing again or the arrows', async () => {
   const { byId, map, press, text, use } = page({ now: '32.22000, 35.25000' });
   await byId.storeEditPlaceMap.fire('click');

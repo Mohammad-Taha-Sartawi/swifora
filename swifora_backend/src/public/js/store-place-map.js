@@ -33,7 +33,7 @@
     return lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
   }
 
-  function openMap(form) {
+  function openMap(button, form) {
     const box = field(form.place);
     let place = pointIn(box.value) || pointIn(box.dataset.now);
     const popup = openActionPopup('مكان المتجر على الخريطة', `
@@ -68,7 +68,8 @@
       note.classList.remove('field-note-error');
       note.hidden = false;
       popup.close();
-      box.focus();
+      // Not the box: on a phone that opens the keyboard over the form.
+      field(button).focus();
     });
     show();
   }
@@ -76,7 +77,7 @@
   for (const [id, form] of Object.entries(FORMS)) {
     field(id)?.addEventListener('click', async () => {
       await ensureAdminAreasLoaded();
-      openMap(form);
+      openMap(id, form);
     });
     field(form.place)?.addEventListener('input', () => { field(form.note).hidden = true; });
   }

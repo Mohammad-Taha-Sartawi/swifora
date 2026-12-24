@@ -55,6 +55,18 @@ async function directOrderRefusalFor(userId) {
   return directOrderRefusal(await Store.findOne({ userId }).select('directOrdersBlock').lean());
 }
 
+/**
+ * What the team reads when it sends such an order of a blocked store again,
+ * or null: that too asks for a driver anew, so the store is allowed first.
+ */
+async function teamResendProblem(order) {
+  if (!order.byStore?.storeId) return null;
+  const store = await Store.findById(order.byStore.storeId).select('name directOrdersBlock').lean();
+  return blockOf(store)
+    ? `متجر «${store.name}» ممنوع يطلب سائق مباشرة. لتبعت طلبه من جديد اسمحله أول من ملفه، من «إدارة الحساب».`
+    : null;
+}
+
 /** Blocks a store that is not blocked; null when it is already (or is gone). */
 function blockDirectOrders(storeId, { reason, actor, now = new Date() }) {
   return Store.findOneAndUpdate(
@@ -77,6 +89,9 @@ function allowDirectOrders(storeId) {
 /** One notice to the store: blocked (with the reason), or allowed again. */
 function tellStore(io, store) {
   const block = blockOf(store);
+  // Its open app reads its store again: allowed, but still marked as stopped,
+  // it would not let the store order.
+  io?.to(`user:${store.userId}`).emit('account_changed', {});
   return createUserNotification({
     io,
     userId: store.userId,
@@ -89,5 +104,5 @@ function tellStore(io, store) {
 
 module.exports = {
   allowDirectOrders, blockDirectOrders, blockReason, directOrderRefusal,
-  directOrderRefusalFor, directOrdersBlockView, ownStoreBlock, tellStore,
+  directOrderRefusalFor, directOrdersBlockView, ownStoreBlock, teamResendProblem, tellStore,
 };

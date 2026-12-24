@@ -2792,6 +2792,7 @@ input::placeholder { line-height: 2; overflow: visible; }
 .order-map.store-place-map { height: min(420px, 52vh); cursor: crosshair; }
 .order-map.store-place-map:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .store-place-map .order-map-pin { width: 40px; height: 40px; font-size: 16px; }
+.action-btn[data-place-use]:disabled { opacity: 0.5; cursor: default; }
 .store-place-button { align-self: start; min-height: 44px; margin-top: 8px; }
 .order-map-links { margin: 6px 0 0; font-size: 13px; line-height: 2; overflow-wrap: anywhere; }
 .order-action-body { margin-top: 14px; }

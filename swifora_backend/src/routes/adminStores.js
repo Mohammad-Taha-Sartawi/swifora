@@ -1265,7 +1265,7 @@ router.get('/:id', async (req, res) => {
     const [names, counts, sections, lastOrder, ratings, changeRequest, favoriteCount, salesMonth, pickupSwitch] = await Promise.all([
       sectionNames([store.sectionId]),
       storeOrderCounts([store._id]),
-      StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).select('name').lean(),
+      StoreSection.find().sort(SECTION_ORDER).select('name').lean(),
       StoreOrder.findOne({ storeId: store._id }).sort({ createdAt: -1 }).select('createdAt').lean(),
       storeRatings(store._id, { limit: 20, forTeam: true }),
       changeRequests.pendingRequest(store._id),

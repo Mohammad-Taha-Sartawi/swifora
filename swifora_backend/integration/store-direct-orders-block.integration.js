@@ -66,6 +66,11 @@ test('blocked: new orders and sending again are refused with the reason; the res
   assert.ok(offer, 'the refused resend left the offers alone');
   await shop.post(`/api/offers/${offer._id}/accept`).expect(200);
   assert.equal((await Order.findById(taken._id).lean()).status, 'accepted');
+  // Nor does the dashboard ask for a driver anew: the store is allowed first.
+  const unanswered = (await Order.findOneAndUpdate({ _id: waiting._id }, { $set: { status: 'expired', providerId: null } }).lean())._id;
+  const byTeam = await owner.post(`/admin/orders/${unanswered}/resend`).expect(409);
+  assert.match(byTeam.body.message, /ممنوع يطلب سائق مباشرة.*اسمحله/);
+  assert.equal((await Order.findById(unanswered).lean()).status, 'expired');
 
   // Its customers and other stores are not touched.
   const fromCustomer = await customer.post('/api/store-orders', {
@@ -77,8 +82,14 @@ test('blocked: new orders and sending again are refused with the reason; the res
   await askDriver(other).expect(201);
   await askDriver(customer).expect(201);
 
+  // The team sends a customer's order from that store again, as always.
+  const { orderId } = await harness.readyStoreOrder(customer, shop);
+  await owner.post(`/admin/orders/${orderId}/resend`).expect(200);
+
   await allow(owner, shop).expect(200);
   await askDriver(shop).expect(201);
+  await Order.updateOne({ _id: unanswered }, { $set: { status: 'pending' } });
+  await owner.post(`/admin/orders/${unanswered}/resend`).expect(200);
 });
 
 test('pressed twice: once done, one notice each way', async () => {
@@ -89,6 +100,7 @@ test('pressed twice: once done, one notice each way', async () => {
   assert.match((await Notification.findOne({ userId: shop.id }).lean()).body, /السبب: طلبات وهمية كثيرة/);
   assert.deepEqual((await Promise.all([allow(owner, shop), allow(owner, shop)])).map((res) => res.status).sort(), [200, 409]);
   assert.deepEqual(await notices(shop), ['طلب السائق مباشرة موقوف', 'رجع طلب السائق مباشرة']);
+  assert.equal(harness.eventsTo(shop).filter((item) => item.event === 'account_changed').length, 2, 'its open app reads it again, each way');
 });
 
 test('a reason is a must, only who may, the rest may ask the owner, and the log says it', async () => {

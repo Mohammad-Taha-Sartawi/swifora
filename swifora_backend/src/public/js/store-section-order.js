@@ -48,8 +48,12 @@ async function saveStoreSectionMove(id, way) {
   } catch (_) {
     if (status) status.textContent = '';
     adminAlert('ما قدرنا نغيّر الترتيب. حاول مرة ثانية.');
+  }
+  // The next press counts from the new list: with the old places the server
+  // would say that someone else changed the order.
+  try {
+    await loadStoreSections();
   } finally {
     storeSectionMoving = false;
   }
-  loadStoreSections();
 }
