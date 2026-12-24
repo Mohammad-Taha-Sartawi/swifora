@@ -74,7 +74,8 @@ before(async () => {
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/order-chat', require('../src/routes/orderChat'));
   // The dashboard's order routes, without the admin session in front.
-  app.use('/admin/orders', require('../src/routes/adminOrders'));
+  // The owner: reading a chat is a permission of its own (orders.chat).
+  app.use('/admin/orders', (req, res, next) => { req.adminUser = { id: 'owner', isOwner: true, permissions: [] }; next(); }, require('../src/routes/adminOrders'));
 });
 
 afterEach(async () => {
