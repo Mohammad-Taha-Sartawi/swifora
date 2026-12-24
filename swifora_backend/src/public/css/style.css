@@ -1516,6 +1516,8 @@ tr.search-empty td { text-align: center; color: var(--text-muted); padding: 18px
 .acct-section[data-section="money"] h5 i { color: var(--gold-text); }
 .acct-note { margin-inline-start: auto; font-size: 11px; font-weight: 400; color: var(--text-faint); }
 .acct-fields { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: 14px; }
+/* تطبيقه وإشعاراته، ومنع من إشي واحد: js/account-access.js */
+[data-access-part] { display: flex; flex-direction: column; gap: 12px; }
 .acct-fields dt { color: var(--text-muted); }
 .acct-fields dd { margin: 0; color: var(--text-strong); font-weight: 600; text-align: end; overflow-wrap: anywhere; }
 .acct-money { color: var(--gold-text); }

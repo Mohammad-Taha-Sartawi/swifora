@@ -64,6 +64,7 @@ const {
   periodPrice,
 } = require('./billingMonth');
 const { clearPostponement, deadlineFields, postponementAfterPayment, postponementView } = require('./postponement');
+const { remainingStops } = require('./remainingStops');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = WARNING_DAYS;
@@ -1306,16 +1307,23 @@ async function recordStorePaymentClaimed({
   const invoice = await issueStoreInvoice({
     store, payment, totalDue: owed, remaining, partial, method, payVia, adminId, now,
   });
+  // Only the freeze for the dues is lifted: one by the team stays, and is said.
+  const unfrozen = stage === 'frozen' && (settles || !untimed);
+  const owner = unfrozen ? await User.findById(store.userId).select('status').lean() : null;
+  const stillStopped = owner ? remainingStops({ status: owner.status }, now) : [];
   await notifyStore(io, store, {
     type: 'store_billing_confirmed',
     title: 'تم تأكيد الدفع',
-    body: partial
-      ? `استلمنا دفعة ${paid} ₪ من مستحقات المنصة. الباقي ${remaining} ₪.`
-      : `استلمنا مستحقات المنصة (${paid} ₪). ${remaining > 0 ? `بقي ${remaining.toFixed(2)} ₪ للمرة الجاية. ` : ''}شكراً لك.`,
+    body: [
+      partial
+        ? `استلمنا دفعة ${paid} ₪ من مستحقات المنصة. الباقي ${remaining} ₪.`
+        : `استلمنا مستحقات المنصة (${paid} ₪). ${remaining > 0 ? `بقي ${remaining.toFixed(2)} ₪ للمرة الجاية. ` : ''}شكراً لك.`,
+      ...stillStopped,
+    ].join(' '),
   }, { pinned: false });
   // Paid after the month ended: the next month starts, and is charged.
   if (!partial) await chargeStoreSubscription(store._id, { now });
-  return { amount: paid, remaining, invoice, unfrozen: stage === 'frozen' && (settles || !untimed), partial };
+  return { amount: paid, remaining, invoice, unfrozen: unfrozen && stillStopped.length === 0, partial };
 }
 
 function codeSecret() {

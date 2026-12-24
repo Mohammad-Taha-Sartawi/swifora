@@ -40,6 +40,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['drivers.add', 'إضافة سائق'],
       ['drivers.edit', 'تعديل بيانات السائق (الاسم، الهاتف، البريد، المنطقة، الخدمات، الرخصة، ID)'],
       ['drivers.status', 'تجميد وتفعيل السائقين'],
+      ['drivers.restrict', 'منع سائق من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
+      ['drivers.signOut', 'تخريج سائق من كل أجهزته'],
       ['drivers.availability', 'تغيير حالة توفر السائق (متاح / غير متاح)'],
       ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق'],
       ['drivers.password', 'تغيير كلمة مرور سائق'],
@@ -65,6 +67,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['users.view', 'عرض قائمة المستخدمين والبحث فيها'],
       ['users.edit', 'تعديل بيانات المستخدم'],
       ['users.status', 'تجميد وتفعيل المستخدمين'],
+      ['users.restrict', 'منع زبون من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
+      ['users.signOut', 'تخريج زبون من كل أجهزته'],
       ['users.verify', 'منح أو إزالة شارة الحساب الموثّق للمستخدم'],
       ['users.password', 'تغيير كلمة مرور مستخدم'],
       ['users.clearReports', 'مسح الإبلاغات من ملف المستخدم'],
@@ -156,6 +160,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.edit', 'تعديل بيانات متجر'],
       ['stores.items', 'إضافة وتعديل وحذف أصناف المتاجر وصورها'],
       ['stores.status', 'تجميد المتاجر وتفعيلها وإغلاق متجر مفتوح'],
+      ['stores.restrict', 'منع متجر من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
+      ['stores.signOut', 'تخريج متجر من كل أجهزته'],
       ['stores.pin', 'تثبيت متجر أول القائمة عند الزبائن'],
       ['stores.password', 'تغيير كلمة مرور متجر'],
       ['stores.verify', 'منح أو إزالة شارة الحساب الموثّق للمتجر'],
@@ -378,6 +384,24 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/users/:id/blocks/:blockId', 'users.status', 'رفع حظر جهاز أو رقم عن زبون', { target: ['user', 'id'] }),
   R('GET', '/admin/stores/:id/devices', 'stores.view', 'عرض أجهزة متجر'),
   R('DELETE', '/admin/stores/:id/blocks/:blockId', 'stores.status', 'رفع حظر جهاز أو رقم عن متجر', { target: ['store', 'id'] }),
+  // His app and notifications, one thing stopped for him, and signing him out
+  // of every phone (services/accountAccessRoutes.js).
+  R('GET', '/admin/drivers/:id/access', 'drivers.view', 'عرض تطبيق سائق وإشعاراته'),
+  R('POST', '/admin/drivers/:id/sign-out', 'drivers.signOut', 'تخريج سائق من كل أجهزته', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/stops/chat', 'drivers.restrict', 'منع سائق من المحادثة أو إرجاعها', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/stops/rating', 'drivers.restrict', 'منع سائق من التقييم أو إرجاعه', { target: ['driver', 'id'] }),
+  R('GET', '/admin/users/:id/access', 'users.view', 'عرض تطبيق زبون وإشعاراته'),
+  R('POST', '/admin/users/:id/sign-out', 'users.signOut', 'تخريج زبون من كل أجهزته', { target: ['user', 'id'] }),
+  R('PUT', '/admin/users/:id/stops/chat', 'users.restrict', 'منع زبون من المحادثة أو إرجاعها', { target: ['user', 'id'] }),
+  R('PUT', '/admin/users/:id/stops/rating', 'users.restrict', 'منع زبون من التقييم أو إرجاعه', { target: ['user', 'id'] }),
+  R('GET', '/admin/stores/:id/access', 'stores.view', 'عرض تطبيق متجر وإشعاراته'),
+  R('POST', '/admin/stores/:id/sign-out', 'stores.signOut', 'تخريج متجر من كل أجهزته', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/stops/chat', 'stores.restrict', 'منع متجر من المحادثة أو إرجاعها', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/stops/rating', 'stores.restrict', 'منع متجر من التقييم أو إرجاعه', { target: ['store', 'id'] }),
+  // Everybody who is stopped: the route shows the kinds of accounts this
+  // account may see, and names money only to who may see it
+  // (routes/adminStoppedAccounts.js).
+  R('GET', '/admin/stopped-accounts', 'self', 'عرض المجمّدين والمحظورين'),
 
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),

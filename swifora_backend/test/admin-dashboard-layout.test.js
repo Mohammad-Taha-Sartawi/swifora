@@ -48,7 +48,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.deepEqual(options('orders'), { pickup: ['store-pickup'] });
   assert.deepEqual(options('accounts'), {
     joining: ['pending-providers', 'store-requests'], 'store-changes': ['store-changes'], 'store-images': ['store-images'],
-    'driver-changes': ['driver-changes'], 'driver-licences': ['driver-licences'],
+    'driver-changes': ['driver-changes'], 'driver-licences': ['driver-licences'], stopped: ['stopped-accounts'],
     'store-deals': ['store-deals'], 'store-sections': ['store-sections'], deletion: ['deletion-requests', 'deleted-accounts'], areas: ['areas'],
     places: ['places'],
     'refusal-limit': ['refusal-limit'],

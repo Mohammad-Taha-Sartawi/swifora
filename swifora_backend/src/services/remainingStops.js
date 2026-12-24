@@ -14,4 +14,9 @@ function remainingStops({ status, duesFrozenAt = null, licenseExpiresOn = '' }, 
   ].filter(Boolean);
 }
 
-module.exports = { remainingStops };
+/** What still stops the driver himself once his dues' freeze is lifted. */
+function leftForDriver(driver, now = new Date()) {
+  return remainingStops({ status: driver.status, licenseExpiresOn: driver.licenseExpiresOn }, now);
+}
+
+module.exports = { leftForDriver, remainingStops };

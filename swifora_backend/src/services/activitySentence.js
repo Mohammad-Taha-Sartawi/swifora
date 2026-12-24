@@ -167,6 +167,12 @@ const EXACT = {
   'تغيير مدة تجميد مستخدم': asAnswered,
   'تغيير مدة تجميد متجر': asAnswered,
   'تغيير تاريخ انتهاء رخصة سائق': asAnswered,
+  'منع سائق من المحادثة أو إرجاعها': oneThing,
+  'منع سائق من التقييم أو إرجاعه': oneThing,
+  'منع زبون من المحادثة أو إرجاعها': oneThing,
+  'منع زبون من التقييم أو إرجاعه': oneThing,
+  'منع متجر من المحادثة أو إرجاعها': oneThing,
+  'منع متجر من التقييم أو إرجاعه': oneThing,
   'تصفير عمولة سائق': (entry, subject) => ({
     what: `تصفير عمولة ${subject.noun || 'سائق'}`,
     note: detailOf(entry, 'amount') ? `المبلغ: ${money(detailOf(entry, 'amount').value)}` : '',
@@ -305,6 +311,17 @@ function asAnswered(entry) {
   const message = String(entry.message || '');
   if (entry.success === false || entry.denied || !message) return null;
   return { what: message.replace(/\.$/, ''), icon: entry.action.startsWith('تأجيل') ? 'hourglass-half' : 'pen' };
+}
+
+/** «منع السائق أحمد (62014) من المحادثة», until when and why (services/accountAccessRoutes.js). */
+function oneThing(entry, subject) {
+  const change = (entry.changes || []).find((item) => String(item.field).startsWith('stop.'));
+  if (!change || !subject.noun) return null;
+  const who = subject.noun.replace(/^متجر: /, 'متجر ');
+  if (change.to === 'مسموح') {
+    return { what: `إرجاع ${change.label} ${withLam(who)}`, note: `كان ${change.from}`, icon: 'rotate-left' };
+  }
+  return { what: `منع ${who} من ${change.label}`, note: [change.to, reasonNote(entry)].filter(Boolean).join('، '), icon: 'ban' };
 }
 
 /** An item of a store (routes/adminStoreItems.js): «كعك» at «مخبز الأمل». */

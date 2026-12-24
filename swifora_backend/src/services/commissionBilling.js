@@ -64,6 +64,7 @@ const {
 } = require('./billingMonth');
 const { deadlineFields, postponementAfterPayment } = require('./postponement');
 const { MANUAL_PARTIAL, payText } = require('./paymentMethods');
+const { leftForDriver } = require('./remainingStops');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = WARNING_DAYS;
@@ -765,14 +766,19 @@ async function confirmCode({ driverId, code, io, now }) {
     },
   ]);
 
+  // Only the freeze for the dues is lifted: «إعادة تفعيل حسابك» when nothing
+  // else stops him, in the notice and in the app's own words (unfrozen).
+  const stillStopped = wasFrozen ? leftForDriver(driver, now) : [];
+  const reopened = wasFrozen && stillStopped.length === 0;
   await createUserNotification({
     io,
     userId: driver._id,
     type: 'commission_confirmed',
     title: 'تم تأكيد دفع المستحقات',
-    body: wasFrozen
-      ? 'تم تأكيد دفع عمولة المنصة وإعادة تفعيل حسابك. شكراً لك.'
-      : 'تم تأكيد دفع عمولة المنصة. شكراً لك.',
+    body: [
+      `تم تأكيد دفع عمولة المنصة${reopened ? ' وإعادة تفعيل حسابك' : ''}. شكراً لك.`,
+      ...stillStopped,
+    ].join(' '),
     push: false,
   }).catch(() => {});
 
@@ -782,7 +788,7 @@ async function confirmCode({ driverId, code, io, now }) {
     amount: paid,
     remaining,
     invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
-    unfrozen: wasFrozen,
+    unfrozen: reopened,
     billing: billingState(driver, now),
   };
 }
@@ -964,6 +970,8 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now, byHand 
     },
   ]);
 
+  const stillStopped = unfrozen ? leftForDriver(driver, now) : [];
+  const reopened = unfrozen && stillStopped.length === 0;
   const rest = remaining > 0
     ? ` المتبقي عليك ${round2(remaining).toFixed(2)} ₪${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
     : '';
@@ -972,7 +980,10 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now, byHand 
     userId: driver._id,
     type: 'commission_confirmed',
     title: 'تم تأكيد دفعة من المستحقات',
-    body: `تم تأكيد دفع ${round2(paid).toFixed(2)} ₪ من عمولة المنصة${unfrozen ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
+    body: [
+      `تم تأكيد دفع ${round2(paid).toFixed(2)} ₪ من عمولة المنصة${reopened ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
+      ...stillStopped,
+    ].join(' '),
     push: false,
   }).catch(() => {});
 
@@ -985,7 +996,7 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now, byHand 
     payBy: lastMoment(payBy),
     ...(byHand ? { action: actionSummary(action) } : {}),
     invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
-    unfrozen,
+    unfrozen: reopened,
     billing: billingState(driver, now),
   };
 }

@@ -31,7 +31,7 @@ const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, freezeView, notifyAccountStatus } = require('../services/accountFreeze');
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
-const { TimedFreezeError, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { TimedFreezeError, backMessage, freezeInput, freezeOpenly } = require('../services/timedFreeze');
 const { resumeWorkHours } = require('../services/workHours');
 const { ListFilterError, storeListConditions } = require('../services/accountListFilters');
 const { daysRefusal, freezeEndRoute } = require('../services/freezeEndRoute');
@@ -106,6 +106,8 @@ router.use('/orders', require('./adminOrderTeam').storeOrderRoutes);
 router.use('/orders', require('./adminStoreOrderSteps'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('store'));
+// How its owner reaches the account, what is stopped for it, signing it out.
+router.use(require('../services/accountAccessRoutes').accountAccessRoutes('store'));
 rejectInvalidObjectIdParams(router, ['id']);
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
@@ -1553,7 +1555,14 @@ router.put('/:id/status', async (req, res) => {
       if (status === 'blocked') await Store.updateOne({ _id: store._id }, { $set: { open: false } });
       else byHours = await resumeWorkHours(owner, { frozenAt: owner.frozenByStaffAt });
       try {
-        await notifyAccountStatus({ io, userId: owner._id, status, reason: freeze.reason, until: freeze.until });
+        await notifyAccountStatus({
+          io,
+          userId: owner._id,
+          status,
+          reason: freeze.reason,
+          until: freeze.until,
+          ...(status === 'active' ? { activated: await backMessage({ ...owner.toObject(), status }) } : {}),
+        });
       } finally {
         if (status === 'blocked') signOut(io, owner._id);
       }
@@ -1565,7 +1574,9 @@ router.put('/:id/status', async (req, res) => {
       status,
       blocks,
       message: status === 'blocked'
-        ? 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.'
+        ? `تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات ${freeze.until
+          ? `لحد ${displayTime.formatDateTime(freeze.until)}، وبعدها بيرجع حسابه لحاله.`
+          : 'حتى يُفعَّل.'}`
         : `تم تفعيل المتجر. ${byHours ? 'بيفتح لحاله حسب ساعات دوامه.' : 'يفتح نفسه من التطبيق عندما يريد.'}`,
     });
   } catch (err) {

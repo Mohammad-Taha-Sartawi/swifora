@@ -7,8 +7,10 @@ const router = express.Router();
 router.use(require('../services/accountNotes').accountNotesRoutes('user'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'));
+// How he reaches his account, what is stopped for him, signing him out.
+router.use(require('../services/accountAccessRoutes').accountAccessRoutes('user'));
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
-const { TimedFreezeError, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { TimedFreezeError, backMessage, freezeInput, freezeOpenly } = require('../services/timedFreeze');
 const { ListFilterError, customerListConditions } = require('../services/accountListFilters');
 const { daysRefusal, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
@@ -484,6 +486,7 @@ router.put('/:id/status', async (req, res) => {
           status: newStatus,
           reason: freeze.reason,
           until: freeze.until,
+          ...(newStatus === 'active' ? { activated: await backMessage({ ...user.toObject(), status: newStatus }) } : {}),
         });
       }
     } finally {

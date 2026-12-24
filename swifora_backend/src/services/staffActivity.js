@@ -56,6 +56,12 @@ const IGNORED_FIELDS = new Set([
   'lastLocationMocked',
   'currentGovernorate',
   'currentGovernorateAt',
+  // Told in their own words by their routes (services/accountAccessRoutes.js),
+  // and a note the server makes on its own (services/pushResults.js).
+  'partialStops',
+  'signedOutAt',
+  'signedOutByName',
+  'pushDroppedAt',
   // Which licence notice was sent, and whether the bell still shows it.
   'licenseNoticeStage',
   'licenseNoticeOpen',
@@ -178,6 +184,8 @@ const FIELD_LABELS = {
   enabled: 'مفعّل',
   // A stopped part of the app, and the places list.
   paused: 'موقوف',
+  // One thing stopped for one person (services/accountStops.js).
+  stopped: 'ممنوع',
   place: 'القرية أو المدينة',
   areas: 'القرى والمدن',
   seenName: 'الاسم قبل',

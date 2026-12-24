@@ -87,6 +87,7 @@ const {
 } = require('../services/phoneNumbers');
 const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const { forgetOtherPhones, pushDeviceOf } = require('../services/pushDevices');
+const { phoneRegistered } = require('../services/pushResults');
 const { customerDebt, debtBlocksDeletionMessage } = require('../services/insurance');
 const { isWorthAsking } = require('../services/wholeShekels');
 
@@ -154,6 +155,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
       },
       { upsert: true, returnDocument: 'after' },
     );
+    await phoneRegistered(req.userId);
 
     res.json({ success: true });
   } catch (err) {

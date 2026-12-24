@@ -1,5 +1,6 @@
 const fs = require('fs');
 const PushToken = require('../models/PushToken');
+const { noteDeadPhones, notePushResults } = require('./pushResults');
 
 // firebase-admin v14 only exposes the modular API (firebase-admin/app,
 // firebase-admin/messaging); the old `admin.credential` / `admin.messaging()`
@@ -129,6 +130,27 @@ function clip(text, max) {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
 }
 
+// An answer about the address itself: the phone is gone. A refused message
+// (invalid-argument) says nothing about the device.
+const DEAD_TOKEN = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+/** After a batch: the dead addresses go, and the rest is noted for the accounts' files. */
+async function settleBatch(tokens, { responses }) {
+  const codes = responses.map((response) => (response.success ? '' : response.error?.code || 'unknown'));
+  const dead = tokens.filter((_, index) => DEAD_TOKEN.has(codes[index]));
+  if (dead.length > 0) {
+    await noteDeadPhones(dead);
+    await PushToken.deleteMany({ token: { $in: dead } });
+  }
+  notePushResults({
+    sent: tokens.filter((_, index) => codes[index] === ''),
+    failed: tokens.filter((_, index) => codes[index] && !DEAD_TOKEN.has(codes[index])),
+  });
+}
+
 async function sendPushBatch(tokens, { title, body, data = {} }, sounds) {
   const sound = NEW_ORDER_TYPES.has(data.type) ? sounds.newOrder : sounds.other;
   const message = {
@@ -153,25 +175,7 @@ async function sendPushBatch(tokens, { title, body, data = {} }, sounds) {
   };
 
   try {
-    const result = await messagingClient.sendEachForMulticast(message);
-    const invalidTokens = [];
-
-    result.responses.forEach((response, index) => {
-      if (response.success) return;
-      const code = response.error?.code || '';
-      if (
-        code === 'messaging/registration-token-not-registered'
-        || code === 'messaging/invalid-registration-token'
-      ) {
-        // Only an answer about the token itself means it is dead; a
-        // refused message (invalid-argument) says nothing about the device.
-        invalidTokens.push(tokens[index]);
-      }
-    });
-
-    if (invalidTokens.length > 0) {
-      await PushToken.deleteMany({ token: { $in: invalidTokens } });
-    }
+    await settleBatch(tokens, await messagingClient.sendEachForMulticast(message));
   } catch (error) {
     console.error(
       'Push delivery failed:',
@@ -192,7 +196,7 @@ async function sendDataPushToUsers(userIds, data = {}) {
   for (let start = 0; start < tokens.length; start += MAX_TOKENS_PER_CALL) {
     const batch = tokens.slice(start, start + MAX_TOKENS_PER_CALL);
     try {
-      const result = await messagingClient.sendEachForMulticast({
+      await settleBatch(batch, await messagingClient.sendEachForMulticast({
         tokens: batch,
         data: stringData(data),
         android: { priority: 'high', ttl: 5 * 60 * 1000 },
@@ -200,18 +204,7 @@ async function sendDataPushToUsers(userIds, data = {}) {
           headers: { 'apns-push-type': 'background', 'apns-priority': '5' },
           payload: { aps: { 'content-available': 1 } },
         },
-      });
-      const invalid = [];
-      result.responses.forEach((response, index) => {
-        const code = response.success ? '' : response.error?.code || '';
-        if (
-          code === 'messaging/registration-token-not-registered'
-          || code === 'messaging/invalid-registration-token'
-        ) {
-          invalid.push(batch[index]);
-        }
-      });
-      if (invalid.length > 0) await PushToken.deleteMany({ token: { $in: invalid } });
+      }));
     } catch (error) {
       console.error('Silent push failed:', String(error?.message || error).split('\n')[0]);
     }
