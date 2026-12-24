@@ -162,9 +162,9 @@ async function purgeDeletedAccount(archive) {
     // Ratings about the person go; the ones they gave others keep the
     // number (it counts in the other person's average) without the comment.
     Rating.deleteMany({ providerId: userId }),
-    Rating.updateMany({ customerId: userId }, { $set: { comment: '' } }),
+    Rating.updateMany({ customerId: userId }, { $set: { comment: '', hiddenReason: '' } }),
     CustomerRating.deleteMany({ customerId: userId }),
-    CustomerRating.updateMany({ providerId: userId }, { $set: { comment: '' } }),
+    CustomerRating.updateMany({ providerId: userId }, { $set: { comment: '', hiddenReason: '' } }),
     Report.deleteMany({ reportedUserId: userId }),
     Report.updateMany({ reporterId: userId }, { $set: { reporter: DELETED_LABEL } }),
     Feedback.deleteMany({ userId }),

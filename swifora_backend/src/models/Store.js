@@ -47,6 +47,8 @@ const storeSchema = new mongoose.Schema({
   // the average is ratingSum / ratingCount (services/storeRatings.js).
   ratingSum: { type: Number, default: 0 },
   ratingCount: { type: Number, default: 0 },
+  // Goes up with every recount (services/ratingVisibility.js).
+  ratingChanges: { type: Number, default: 0 },
   // What the store pays the platform and its collection
   // (services/storeBilling.js): the plan chosen in the dashboard, then the
   // cycle, the grace after a notice and the freeze, as for drivers.
@@ -82,6 +84,13 @@ const storeSchema = new mongoose.Schema({
     // Leaving the subscription for the per-order plan waits for the end of
     // the paid cycle (services/storeBilling.js).
     pendingPlan: { type: String, enum: ['commission', null], default: null },
+  },
+  // On top of the customers' lists until this moment (services/storePin.js).
+  pin: {
+    until: { type: Date, default: null },
+    at: { type: Date, default: null },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    byName: { type: String, default: '' },
   },
   approvedAt: { type: Date, default: Date.now },
   // The free month (services/freeMonth.js): no commission or subscription

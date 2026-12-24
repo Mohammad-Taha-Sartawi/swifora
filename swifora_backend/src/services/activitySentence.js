@@ -182,6 +182,11 @@ const EXACT = {
     return { what: message.slice('تم '.length), icon: 'rotate-left' };
   },
   'تجميد أو تفعيل متجر': freezeOrActivate,
+  'تثبيت متجر أول القائمة': pinned,
+  'إلغاء تثبيت متجر أول القائمة': pinned,
+  'إخفاء أو إرجاع تقييم متجر': ratingHidden,
+  'إخفاء أو إرجاع تقييم سائق': ratingHidden,
+  'إخفاء أو إرجاع تقييم زبون': ratingHidden,
   'إضافة صنف لمتجر': storeItem('إضافة', 'plus', 'لأصناف'),
   'تعديل صنف لمتجر': storeItem('تعديل', 'pen'),
   'تغيير صنف لمتجر إلى «نفد» أو «متوفر»': storeItem('تغيير حالة', 'pen'),
@@ -195,6 +200,9 @@ const EXACT = {
     const ad = subject.noun || 'الإعلان';
     return isYes(on) ? { what: `تشغيل ${ad}`, icon: 'toggle-on' } : { what: `إيقاف ${ad}`, icon: 'toggle-off' };
   },
+  'قبول طلب متجر بدل المتجر': forStore('قبول', 'check'),
+  'رفض طلب متجر بدل المتجر': forStore('رفض', 'xmark'),
+  'تجهيز طلب متجر بدل المتجر': forStore('كبس «جاهز» على', 'box'),
   'تعيين سائق لطلب': (entry, subject) => {
     const driver = changeOf(entry, 'providerId');
     if (!driver || entry.success === false) return null;
@@ -248,6 +256,42 @@ function placeNamed(entry, done) {
 function reasonNote(entry) {
   const reason = detailOf(entry, 'reason')?.value;
   return reason ? `السبب: ${clip(reason)}` : '';
+}
+
+/** "تثبيت متجر الزيتون أول القائمة", with its last day, or its end. */
+function pinned(entry, subject) {
+  const until = changeOf(entry, 'pin');
+  if (!until || !subject.label) return null;
+  const store = subject.label.replace(/^متجر: /, 'متجر ');
+  const before = /\d/.test(until.from) ? `كان لحد ${until.from}` : '';
+  if (!/\d/.test(until.to)) return { what: `إلغاء تثبيت ${store} أول القائمة`, note: before, icon: 'rotate-left' };
+  return { what: `تثبيت ${store} أول القائمة`, note: `لحد ${until.to}${before && ` (${before})`}`, icon: 'thumbtack' };
+}
+
+/** "إخفاء تقييم 1 من 5 للسائق أحمد", with its order and why. */
+function ratingHidden(entry, subject) {
+  const change = changeOf(entry, 'ratingHidden');
+  if (!change || !subject.noun) return null;
+  const hides = change.to === 'مخفي';
+  return {
+    what: `${hides ? 'إخفاء' : 'إرجاع'} تقييم ${detailOf(entry, 'stars')?.value || ''} ${withLam(subject.noun.replace(/^متجر: /, 'متجر '))}`,
+    note: [`الطلب ${detailOf(entry, 'orderNumber')?.value || ''}`, reasonNote(entry)].filter(Boolean).join('، '),
+    icon: hides ? 'eye-slash' : 'rotate-left',
+  };
+}
+
+/** The store's step done for it (services/storeOrderByTeam.js), on which order. */
+function forStore(verb, icon) {
+  return (entry) => {
+    const store = detailOf(entry, 'storeName')?.value;
+    if (!store) return null;
+    const price = detailOf(entry, 'goodsPrice')?.value;
+    return {
+      what: `${verb} طلب ${entry.target?.label || ''} بدل متجر ${store}`,
+      note: price ? `ثمن البضاعة: ${money(price)}` : reasonNote(entry),
+      icon,
+    };
+  };
 }
 
 /** The line as the server answered it: «تأجّل تجميد السائق أحمد لحد …». */

@@ -13,6 +13,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const main = fs.readFileSync(path.join(root, 'src/public/js/main.js'), 'utf8');
+const ratingsJs = fs.readFileSync(path.join(root, 'src/public/js/ratings.js'), 'utf8');
 const accountPageJs = fs.readFileSync(path.join(root, 'src/public/js/account-page.js'), 'utf8');
 
 function fn(name) {
@@ -69,6 +70,7 @@ function draw(kind, data, { owner = true, can = () => true } = {}) {
     fn('storeOrderPrice'),
     block('const STORE_WEEKDAYS', 'function freezeStore'),
     fn('renderStoreFile'),
+    ratingsJs,
     accountPageJs,
     { driver: 'renderDriverResultFromDB(data);', user: 'renderUserResultFromDB(data);', store: 'renderStoreFile(data);' }[kind],
   ].join('\n'), { ...context, data });
@@ -253,7 +255,7 @@ test('the customer page follows the same layout, without money', () => {
   assert.deepEqual(actions(quick), ['openEditUser']);
   assert.match(html, /<strong>3<\/strong>/);
   assert.match(html, /4\.6 <small>من 5 \(12 تقييم\)<\/small>/);
-  assert.deepEqual(sections(html), ['summary', 'support', 'orders', 'reports', 'insurance', 'direct',
+  assert.deepEqual(sections(html), ['summary', 'support', 'orders', 'driverRatings', 'reports', 'insurance', 'direct',
     'personal', 'manage', 'notes', 'devices', 'danger']);
   assert.deepEqual(sectionActions(html, 'orders'), ['viewUserOrdersViaDB', 'openAccountStatement']);
   assert.deepEqual(sectionActions(html, 'personal'), ['openEditUser']);
@@ -325,7 +327,7 @@ test('the store page follows the same layout; its hours say whether it opens by 
   assert.match(draw('store', { ...store, open: true, openWithoutPhone: true }), /data-tone="bad">.*?فاتح وما بتوصله إشعارات</);
   assert.match(html, /<a class="action-btn call acct-phone-only" href="tel:0599000111">/);
   assert.deepEqual(sectionActions(html, 'manage'),
-    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'openAccountActivity', 'freezeStore']);
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'openAccountActivity', 'freezeStore']);
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteStore']);
   // Support and the message reach the owner's account, not the store record.
   assert.match(html, /data-support-user="o1"/);
@@ -367,7 +369,7 @@ test('the store page says whether its app can do «استلام من المحل�
   // A phone on an old copy of the app: the field says so, the button is there.
   const oldPhones = draw('store', { ...store, pickupApp: { ready: false, capableAt: '2026-12-20', oldPhones: 2, lastOldAt: '2026-12-21' } });
   assert.deepEqual(sectionActions(oldPhones, 'manage'),
-    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'clearStoreOldPhones', 'openAccountActivity', 'freezeStore']);
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'clearStoreOldPhones', 'openAccountActivity', 'freezeStore']);
   assert.match(oldPhones, /غير متاح: 2 جوال على نسخة قديمة/);
   assert.match(manage(oldPhones), /<dt>المتجر الآن<\/dt><dd>مفتوح ويستقبل طلبات<\/dd><dt>استلام من المحل<\/dt><dd>غير متاح: 2 جوال على نسخة قديمة من التطبيق، آخر استعمال \[2026-12-21\]<\/dd>/);
   assert.match(oldPhones, /data-admin-action="clearStoreOldPhones" data-admin-arg-count="1" data-admin-arg-1="s1"><i class="fas fa-mobile-screen-button" aria-hidden="true"><\/i> مسح الجوالات القديمة<\/button>/);
@@ -379,7 +381,7 @@ test('the store page says whether its app can do «استلام من المحل�
   assert.match(manage(ready), /<dt>استلام من المحل<\/dt><dd>متاح: تطبيق المتجر محدَّث<\/dd>/);
   assert.equal(actions(ready).includes('clearStoreOldPhones'), false);
   assert.deepEqual(sectionActions(ready, 'manage'),
-    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'openAccountActivity', 'freezeStore']);
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'openAccountActivity', 'freezeStore']);
   assert.deepEqual(sections(ready), allSections);
   assert.doesNotMatch(ready, /undefined/);
 

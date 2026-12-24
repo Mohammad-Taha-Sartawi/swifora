@@ -107,6 +107,7 @@ const { webDeletionRouter } = require('./services/webDeletion');
 const adminAdRoutes = require('./routes/adminAds');
 const adminStoreRoutes = require('./routes/adminStores');
 const adminStoreItemRoutes = require('./routes/adminStoreItems');
+const adminRatingRoutes = require('./routes/adminRatings');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
 const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
@@ -843,6 +844,7 @@ app.use('/admin/orders', requireAdminSession, adminCsrfProtection, requireAdminP
 app.use('/admin/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes);
 app.use('/admin/stores', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStoreRoutes);
 app.use('/admin/store-items', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStoreItemRoutes);
+app.use('/admin/ratings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminRatingRoutes);
 app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletionRequestRoutes);
 app.use('/admin/deleted-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletedAccountRoutes);
 app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminFeedbackRoutes);

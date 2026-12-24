@@ -22,6 +22,7 @@ const {
 } = require('../services/accountDeletion');
 const Order = require('../models/Order');
 const { customerRatingSummaries } = require('../services/customerRatings');
+const { ratingsForTeam } = require('../services/ratingVisibility');
 const {
   freezeFields,
   normalizeFreezeReason,
@@ -159,6 +160,8 @@ router.get('/search', async (req, res) => {
       // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
       emailState: emailStateOf(user),
       rating: ratingSummary,
+      // The drivers' latest ratings of the customer, hidden ones too.
+      ratings: await ratingsForTeam('customer', user._id),
       // Store orders he left at the door, as they count now.
       refusalCount: countedRefusals(user).length,
       refusalsTotal: (user.storeRefusals || []).length,

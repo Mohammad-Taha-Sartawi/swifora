@@ -42,7 +42,7 @@ test('the page: the top card, then the figures, then the tabs and the sections',
 test('each section goes to its tab; anything else to «البيانات والحساب»', () => {
   const { accountTabOf, ACCOUNT_TAB_GROUPS } = load(['accountTabOf']);
   assert.deepEqual([...ACCOUNT_TAB_GROUPS].map((group) => group.label), ['الطلبات', 'المتجر', 'المال والتأمين', 'التواصل', 'البلاغات', 'البيانات والحساب', 'ملاحظات الفريق']);
-  const expect = { orders: 'orders', store: 'store', hours: 'store', ratings: 'store', owner: 'store', money: 'money', insurance: 'money', support: 'contact', direct: 'contact', reports: 'reports', personal: 'account', manage: 'account', devices: 'account', danger: 'account', notes: 'notes', other: 'account' };
+  const expect = { orders: 'orders', driverRatings: 'orders', store: 'store', hours: 'store', ratings: 'store', owner: 'store', money: 'money', insurance: 'money', support: 'contact', direct: 'contact', reports: 'reports', personal: 'account', manage: 'account', devices: 'account', danger: 'account', notes: 'notes', other: 'account' };
   for (const [key, tab] of Object.entries(expect)) assert.equal(accountTabOf(key), tab, key);
 });
 

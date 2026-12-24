@@ -33,6 +33,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   store: 'بيانات المتجر',
   hours: 'ساعات الدوام',
   ratings: 'التقييمات',
+  driverRatings: 'تقييمات السائقين له',
   owner: 'صاحب المتجر',
   manage: 'إدارة الحساب',
   notes: 'ملاحظات الفريق',
@@ -44,7 +45,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
 // group of sections, in this order; a section not listed goes to
 // «البيانات والحساب». A tab with none of its sections on the file is left out.
 const ACCOUNT_TAB_GROUPS = Object.freeze([
-  { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders'] },
+  { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders', 'driverRatings'] },
   { key: 'store', label: 'المتجر', icon: 'store', sections: ['store', 'hours', 'ratings', 'owner'] },
   { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance'] },
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },

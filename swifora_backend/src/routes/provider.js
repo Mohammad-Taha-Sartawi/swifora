@@ -10,6 +10,7 @@ const User = require('../models/User');
 const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const { attachCustomerRatings } = require('../services/customerRatings');
+const { VISIBLE } = require('../services/ratingVisibility');
 const { attachStoreContacts } = require('../services/storeContacts');
 const { attachStoreRequesters } = require('../services/storeRequester');
 const auth = require('../middleware/auth');
@@ -274,7 +275,7 @@ router.get('/stats', async (req, res) => {
         .lean(),
       User.findById(req.userId),
       Rating.aggregate([
-        { $match: { providerId: new mongoose.Types.ObjectId(req.userId) } },
+        { $match: { providerId: new mongoose.Types.ObjectId(req.userId), ...VISIBLE } },
         {
           $group: {
             _id: null,

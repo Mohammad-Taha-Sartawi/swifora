@@ -1,0 +1,154 @@
+// The team does a store's step for it (the owner, 2026-12-24): a store that
+// phones because its app will not open has its new order accepted or refused,
+// and «جاهز» pressed, from the dashboard's order window. Each step is the
+// store's own service function, so the states, the customer's notifications,
+// the commission, the insurance and the drivers' search are the same, and of
+// two presses at once (the store's or a colleague's) only one goes through.
+//
+// Only the steps the store does in its app before the goods leave it: giving
+// the driver the hand-over code, taking goods back and «تم التسليم» need
+// somebody standing in the store. The code itself is never answered here.
+const Store = require('../models/Store');
+const StoreOrder = require('../models/StoreOrder');
+const storeOrders = require('./storeOrders');
+const { CartError, confirmCartOrder } = require('./storeCart');
+const { isPickup } = require('./storePickup');
+const { createUserNotification } = require('./mobileNotifications');
+const { notificationExpiry } = require('./notificationWindow');
+const { OrderActionError, saveOrderEvent } = require('./orderEvents');
+
+const MOVED_ON = 'الطلب تغيّر قبل ما تكمّل (المتجر أو الزبون أو زميلك سبقك). حدّث النافذة وشوف وين وصل.';
+
+/** What the team can do on [storeOrder] now, for the order window; null: nothing. */
+function storeSteps(storeOrder) {
+  if (storeOrder?.status === 'pending') {
+    // An order from the store's list is accepted at its total; for one
+    // written freely the store types the price.
+    return storeOrder.kind === 'cart'
+      ? { accept: 'cart', total: storeOrder.listTotal, refuse: true, prepMinutes: storeOrders.PREP_MINUTES }
+      : { accept: 'price', text: storeOrder.description, refuse: true, prepMinutes: storeOrders.PREP_MINUTES };
+  }
+  if (storeOrder?.status === 'preparing') {
+    return { ready: true, pickup: isPickup(storeOrder), waitingPrice: Boolean(storeOrders.pendingPriceChange(storeOrder)) };
+  }
+  return null;
+}
+
+async function orderToDo(storeOrderId) {
+  const storeOrder = await StoreOrder.findById(storeOrderId).select('storeUserId storeId kind fulfillment').lean();
+  if (!storeOrder) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
+  return storeOrder;
+}
+
+/**
+ * The step is done: who did it is written on the order, and the store is
+ * told. A message type that opens no screen: its open app reloads the order
+ * by itself.
+ */
+async function recordStep({ io, updated, actor, type, at, price = null, reason = '', told }) {
+  await saveOrderEvent({
+    kind: 'storeOrder', subject: updated._id, customerId: updated.customerId, type, at, ...actor, price, reason,
+  }).catch((error) => console.error('Store order event failed:', error.message));
+  await createUserNotification({
+    io, userId: updated.storeUserId, orderId: updated._id, type: 'order_edited', ...told, expireAt: notificationExpiry(),
+  }).catch((error) => console.error('Store step notification failed:', error.message));
+  return updated;
+}
+
+const what = (updated) => updated.description.replace(/\s+/g, ' ').slice(0, 160);
+
+/**
+ * Accepts a new order: at [goodsPrice] (written freely), or at its list's
+ * total. [seenText], [seenTotal]: the order as it was on the screen; the
+ * customer may change it while the store is asked for its price. [prepMinutes]
+ * as the store would choose it.
+ */
+async function acceptForStore({ io, storeOrderId, goodsPrice, seenText, seenTotal, prepMinutes, actor }) {
+  const minutes = storeOrders.prepMinutesOf(prepMinutes);
+  if (minutes === undefined) throw new OrderActionError(400, 'INVALID_PREP_MINUTES', 'اختر وقت التحضير من القائمة.');
+  const { storeUserId, kind } = await orderToDo(storeOrderId);
+  const cart = kind === 'cart';
+  const price = storeOrders.goodsPriceOf(cart ? seenTotal : goodsPrice);
+  if (price === null) {
+    throw new OrderActionError(400, 'INVALID_GOODS_PRICE', cart
+      ? 'حدّث النافذة وجرّب كمان مرة.'
+      : `اكتب ثمن البضاعة بالشيكل (أكبر من 0 وحتى ${storeOrders.MAX_GOODS_PRICE}).`);
+  }
+  if (!cart && typeof seenText !== 'string') throw new OrderActionError(400, 'ORDER_TEXT_REQUIRED', 'حدّث النافذة وجرّب كمان مرة.');
+  const step = { io, storeUserId, storeOrderId, goodsPrice: price, prepMinutes: minutes };
+  let updated;
+  try {
+    updated = cart ? await confirmCartOrder({ ...step, seenTotal: price }) : await storeOrders.priceStoreOrder({ ...step, seenText });
+  } catch (error) {
+    if (error instanceof CartError) throw new OrderActionError(error.status, error.code, error.message);
+    throw error;
+  }
+  if (!updated) throw new OrderActionError(409, 'ORDER_MOVED_ON', MOVED_ON);
+  const waits = updated.status === 'priced';
+  await recordStep({
+    io,
+    updated,
+    actor,
+    type: 'store_accepted',
+    at: updated.pricedAt,
+    price,
+    told: {
+      title: 'فريق سويفورا قبل طلبية بدالك',
+      body: `بثمن بضاعة ${storeOrders.priceText(price)} ₪. ${waits ? 'بنستنى الزبون يوافق على السعر.' : 'بلّش التحضير.'} ${what(updated)}`,
+    },
+  });
+  return { updated, price, waits };
+}
+
+/** Refuses a new order; the customer reads [reason]. */
+async function refuseForStore({ io, storeOrderId, reason, actor }) {
+  if (reason.length > storeOrders.MAX_REFUSE_REASON) {
+    throw new OrderActionError(400, 'INVALID_REASON', `السبب ${storeOrders.MAX_REFUSE_REASON} حرف على الأكثر.`);
+  }
+  const { storeUserId } = await orderToDo(storeOrderId);
+  const updated = await storeOrders.refuseStoreOrder({ io, storeUserId, storeOrderId, reason });
+  if (!updated) throw new OrderActionError(409, 'ORDER_MOVED_ON', MOVED_ON);
+  return recordStep({
+    io,
+    updated,
+    actor,
+    type: 'store_refused',
+    at: updated.refusedAt,
+    reason,
+    told: { title: 'فريق سويفورا رفض طلبية بدالك', body: `السبب: ${reason}. ${what(updated)}` },
+  });
+}
+
+/** «جاهز»: the drivers' search starts, or the customer of a pickup is told to come. */
+async function readyForStore({ io, storeOrderId, actor }) {
+  const { storeUserId, storeId, ...current } = await orderToDo(storeOrderId);
+  if (isPickup(current)) {
+    // The store closes a pickup itself («تم التسليم»): not from an app that
+    // does not know pickups, as when it presses «جاهز» there.
+    const store = await Store.findById(storeId).select('pickupApp.capableAt').lean();
+    if (!store?.pickupApp?.capableAt) {
+      throw new OrderActionError(409, 'PICKUP_APP_UPDATE_REQUIRED', 'الطلب «استلام من المحل»، وتطبيق المتجر قديم وما بيقدر يسكّر هيك طلب بعد ما يستلمه الزبون. خلّي المتجر يحدّث التطبيق أول.');
+    }
+  }
+  const result = await storeOrders.markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp: true });
+  if (result?.priceChangePending) {
+    throw new OrderActionError(409, 'PRICE_CHANGE_PENDING', 'الزبون لسا ما جاوب على السعر الجديد. استنى جوابه (30 دقيقة على الأكثر).');
+  }
+  if (!result) throw new OrderActionError(409, 'ORDER_MOVED_ON', MOVED_ON);
+  const updated = result.storeOrder;
+  const pickup = isPickup(updated);
+  await recordStep({
+    io,
+    updated,
+    actor,
+    type: 'store_ready',
+    at: updated.readyAt,
+    told: {
+      title: 'فريق سويفورا كبس «جاهز» بدالك',
+      body: `${pickup ? 'انحكى للزبون ييجي يستلم الطلبية من عندك.' : 'انبعتت الطلبية للسائقين. رمز تسليمها للسائق بتلاقيه بتطبيقك.'} ${what(updated)}`,
+    },
+  });
+  return { updated, pickup };
+}
+
+module.exports = { acceptForStore, readyForStore, refuseForStore, storeSteps };

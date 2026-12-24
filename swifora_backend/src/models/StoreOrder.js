@@ -29,6 +29,9 @@ const cartLineSchema = new mongoose.Schema({
   unit: { type: String, default: '', maxlength: 20 },
   // The item's price with its chosen options, for one.
   unitPrice: { type: Number, required: true, min: 0 },
+  // The same without the offer it was on (services/storeDealPrice.js), for
+  // the dashboard's invoice; not kept when there was none.
+  priceBeforeDeal: { type: Number, min: 0 },
   // Pieces, or kilos (in quarters) for an item sold by weight; to the gram
   // for a weight ordered by [amount].
   quantity: { type: Number, required: true, min: 0.001 },

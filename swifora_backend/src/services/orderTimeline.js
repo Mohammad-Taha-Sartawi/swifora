@@ -89,14 +89,14 @@ function extraMoments(order) {
 /** The steps stored on a store's order (its own part, and the hand-over). */
 function storeOrderMoments(storeOrder, { customer = '', store = '', sentWiderByItself = false } = {}) {
   const moments = [];
-  const add = (at, text, kind = 'order') => { if (at) moments.push({ at, text, kind }); };
+  const add = (at, text, kind = 'order', type = undefined) => { if (at) moments.push({ at, text, kind, type }); };
   const from = CANCELLED_BY[storeOrder.cancelledBy];
   add(storeOrder.createdAt, `${withName('بعت الزبون', customer)} الطلب ${store ? `لمتجر ${store}` : 'للمتجر'}`);
   add(storeOrder.customerEditedAt, 'عدّل الزبون الطلبية قبل جواب المتجر');
   add(storeOrder.editedAt, 'عدّل المتجر الأصناف');
-  if (storeOrder.pricedAt) add(storeOrder.pricedAt, `سعّر المتجر الطلبية${storeOrder.goodsPrice != null ? ` (السعر هلأ ${shekels(storeOrder.goodsPrice)})` : ''}`);
+  if (storeOrder.pricedAt) add(storeOrder.pricedAt, `سعّر المتجر الطلبية${storeOrder.goodsPrice != null ? ` (السعر هلأ ${shekels(storeOrder.goodsPrice)})` : ''}`, 'order', 'store_accepted');
   add(storeOrder.agreedAt, 'صار الاتفاق على السعر وبلّش المتجر يجهّز');
-  add(storeOrder.readyAt, storeOrder.fulfillment === 'pickup' ? 'الطلبية جاهزة ليستلمها الزبون من المحل' : 'جهّز المتجر الطلبية وانبعتت للسائقين');
+  add(storeOrder.readyAt, storeOrder.fulfillment === 'pickup' ? 'الطلبية جاهزة ليستلمها الزبون من المحل' : 'جهّز المتجر الطلبية وانبعتت للسائقين', 'order', 'store_ready');
   if (sentWiderByItself) add(storeOrder.noDriverAlertAt, 'ما وصل عرض من سائق، فانبعتت لحالها لكل سائقين المحافظة');
   if (storeOrder.handoverLockedUntil) {
     add(
@@ -111,7 +111,7 @@ function storeOrderMoments(storeOrder, { customer = '', store = '', sentWiderByI
   add(storeOrder.returnStartedAt, 'السائق راجع بالبضاعة للمتجر', 'problem');
   add(storeOrder.returnedAt, 'رجعت البضاعة للمتجر');
   add(storeOrder.returnRefusedAt, 'رفض المتجر يرجّع البضاعة، وضلت مع السائق', 'problem');
-  add(storeOrder.refusedAt, `رفض المتجر الطلبية${storeOrder.refuseReason ? ` (السبب: ${storeOrder.refuseReason})` : ''}`);
+  add(storeOrder.refusedAt, `رفض المتجر الطلبية${storeOrder.refuseReason ? ` (السبب: ${storeOrder.refuseReason})` : ''}`, 'order', 'store_refused');
   if (!storeOrder.noShowAt) {
     add(storeOrder.cancelledAt, `انلغت الطلبية${from ? ` من ${from}` : ''}${storeOrder.cancelReason ? ` (السبب: ${storeOrder.cancelReason})` : ''}`);
   }
@@ -180,6 +180,9 @@ function eventMoment(event, nameOf) {
       : `عيّن ${who} ${driver} بسعر ${shekels(event.price)}${reason}`),
     edited: () => `عدّل ${who} الطلب. ${event.changes.map(changeText).join('، ')}`,
     widened: () => `بعت ${who} الطلب لكل سائقين المحافظة`,
+    store_accepted: () => `قبل ${who} الطلبية بدل المتجر بثمن بضاعة ${shekels(event.price)}`,
+    store_refused: () => `رفض ${who} الطلبية بدل المتجر${reason}`,
+    store_ready: () => `كبس ${who} «جاهز» بدل المتجر`,
   }[event.type];
   return { at: event.at, text: text(), kind: 'team', type: event.type };
 }
@@ -201,6 +204,8 @@ function withoutRepeats(moments, order, events) {
   const assigned = events.filter((event) => event.type === 'driver_assigned');
   const resent = moments.filter((moment) => ['order_resent', 'acceptance_revoked', 'driver_removed', 'driver_assigned'].includes(moment.type));
   return moments.filter((moment) => {
+    // The store's step the team did for it: told once, with who did it.
+    if (moment.kind !== 'team' && events.some((event) => event.type === moment.type && near(event.at, moment.at))) return false;
     const acceptance = moment.type === 'offer_accepted' || (moment.at === order?.acceptedAt && !moment.type);
     if (acceptance && assigned.some((event) => near(event.at, moment.at))) return false;
     // The acceptance still in force is told from the order itself.

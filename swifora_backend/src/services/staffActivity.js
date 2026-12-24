@@ -35,6 +35,9 @@ const SECRET_FIELDS = new Set([
   'adminTotpLastStep',
   'googleId',
   'appleId',
+  // A store order's codes: for the store and its driver only.
+  'handoverCode',
+  'returnCode',
 ]);
 
 // Bookkeeping that is not a change anyone made on purpose.

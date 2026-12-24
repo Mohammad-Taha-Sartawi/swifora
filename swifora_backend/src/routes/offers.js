@@ -8,6 +8,7 @@ const Rating = require('../models/Rating');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const { VISIBLE } = require('../services/ratingVisibility');
 const storeBatch = require('../services/storeBatch');
 const codeRequired = require('../services/codeRequired');
 const {
@@ -388,6 +389,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
           {
             $match: {
               providerId: { $in: providerIds },
+              ...VISIBLE,
             },
           },
           {

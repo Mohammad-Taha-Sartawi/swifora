@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const hiddenRatingFields = require('./hiddenRatingFields');
 
 // A customer's rating of a store for one store order
 // (docs/stores/requirements.md, item 7): 1-5 stars and an optional comment,
@@ -12,6 +13,7 @@ const storeRatingSchema = new mongoose.Schema({
   rating: { type: Number, min: 1, max: 5, required: true },
   comment: { type: String, default: '', maxlength: 500 },
   createdAt: { type: Date, default: Date.now },
+  ...hiddenRatingFields,
 });
 
 storeRatingSchema.index({ storeId: 1, createdAt: -1 });

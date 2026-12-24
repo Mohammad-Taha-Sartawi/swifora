@@ -901,10 +901,11 @@
       <div class="search-container compact-search">
         <div class="search-box">
           <input type="search" dir="auto" id="storeSearchInput" placeholder="ابحث باسم المتجر أو رقم حسابه أو هاتفه أو صاحبه" aria-label="بحث عن متجر" autocomplete="off">
-          <select id="storeOpenFilter" aria-label="المتاجر المفتوحة أو المغلقة">
+          <select id="storeOpenFilter" aria-label="المتاجر المفتوحة أو المغلقة أو المثبّتة">
             <option value="">كل المتاجر</option>
             <option value="open">المفتوحة الآن</option>
             <option value="closed">المغلقة</option>
+            <option value="pinned">المثبّتة أول القائمة</option>
           </select>
         </div>
       </div>
@@ -1591,6 +1592,7 @@
   <script src="/js/quick-access.js?v=<%= assetVersion %>"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-map.js?v=<%= assetVersion %>"></script>
+  <script src="/js/order-invoice.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-window.js?v=<%= assetVersion %>"></script>
   <script src="/js/table-cards.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
@@ -1600,6 +1602,8 @@
   <script src="/js/old-apps.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-items.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-pin.js?v=<%= assetVersion %>"></script>
+  <script src="/js/ratings.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
   <script src="/js/support-lock.js?v=<%= assetVersion %>"></script>

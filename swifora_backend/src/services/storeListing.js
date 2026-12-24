@@ -29,8 +29,12 @@ async function openWithoutPhone(stores, owners) {
   return new Set(open.map(String).filter((id) => !reached.has(id)));
 }
 
-/** «مفتوح» or «مغلق» (?open=): as the home page's cards count them. */
+/**
+ * «مفتوح» or «مغلق» (?open=): as the home page's cards count them; or the
+ * stores pinned now on top of the customers' lists (services/storePin.js).
+ */
 async function openStateFilter(value) {
+  if (value === 'pinned') return { 'pin.until': { $gt: new Date() } };
   if (value !== 'open' && value !== 'closed') return null;
   return { open: value === 'open' ? true : { $ne: true }, userId: { $nin: await demoStoreOwners() } };
 }

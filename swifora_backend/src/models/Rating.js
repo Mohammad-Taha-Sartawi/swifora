@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const hiddenRatingFields = require('./hiddenRatingFields');
 
 const ratingSchema = new mongoose.Schema({
   orderId: {
@@ -32,6 +33,7 @@ const ratingSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  ...hiddenRatingFields,
 });
 
 ratingSchema.index({ providerId: 1, createdAt: -1 });

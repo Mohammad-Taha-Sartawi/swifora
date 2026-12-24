@@ -941,6 +941,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   removeOrderDriver: 'orders.driver',
   editOrderDetails: 'orders.edit',
   widenOrder: 'orders.widen',
+  acceptOrderForStore: 'orders.store_act',
+  refuseOrderForStore: 'orders.store_act',
+  readyOrderForStore: 'orders.store_act',
   messageOrderPerson: 'chat.send',
   editFreeMonth: (kind) => (kind === 'store' ? 'stores.view' : 'drivers.view'),
   extendAllFreeMonths: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
@@ -974,6 +977,10 @@ const ACTION_PERMISSIONS = Object.freeze({
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
   closeStoreNow: 'stores.status',
+  pinStore: 'stores.pin',
+  unpinStore: 'stores.pin',
+  hideRating: 'ratings.hide',
+  restoreRating: 'ratings.hide',
   clearStoreOldPhones: 'stores.edit',
   cancelStoreOrderByAdmin: 'stores.cancelOrder',
   changeStorePassword: 'stores.password',
@@ -2665,6 +2672,9 @@ const adminActionHandlers = Object.freeze({
   removeOrderDriver,
   editOrderDetails,
   widenOrder,
+  acceptOrderForStore,
+  refuseOrderForStore,
+  readyOrderForStore,
   messageOrderPerson,
   activateDriver,
   activateUser,
@@ -2716,6 +2726,10 @@ const adminActionHandlers = Object.freeze({
   freezeStore,
   activateStore,
   closeStoreNow,
+  pinStore,
+  unpinStore,
+  hideRating,
+  restoreRating,
   clearStoreOldPhones,
   cancelStoreOrderByAdmin,
   changeStorePassword,
@@ -4733,6 +4747,13 @@ function renderUserResultFromDB(user) {
           accountActionButton('viewUserOrdersViaDB', [id], 'تقرير الطلبات', 'list-check'),
           accountActionButton('openAccountStatement', ['user', id], 'كشف الحساب', 'file-invoice-dollar', 'statement'),
         ],
+      }),
+      accountSection({
+        key: 'driverRatings',
+        icon: 'star',
+        title: 'تقييمات السائقين له',
+        note: 'آخر 20 تقييماً، وكل المخفي',
+        fields: ratingRows('customer', id, user.ratings, 'ما قيّمه أي سائق بعد.'),
       }),
       profileReportsSection(user.profileStatus, 'user', id),
       typeof storeRefusalsSection === 'function' ? storeRefusalsSection(user) : '',
@@ -9194,6 +9215,9 @@ function assignOrderDriver(kind, id) { orderWindowAction('assign', kind, id); }
 function removeOrderDriver(kind, id) { orderWindowAction('remove', kind, id); }
 function editOrderDetails(kind, id) { orderWindowAction('edit', kind, id); }
 function widenOrder(kind, id) { orderWindowAction('widen', kind, id); }
+function acceptOrderForStore(kind, id) { orderWindowAction('storeAccept', kind, id); }
+function refuseOrderForStore(kind, id) { orderWindowAction('storeRefuse', kind, id); }
+function readyOrderForStore(kind, id) { orderWindowAction('storeReady', kind, id); }
 function messageOrderPerson(kind, id, who) { orderWindowAction('message', kind, id, who); }
 
 async function adminCancelOrder(orderId) {
@@ -11297,7 +11321,7 @@ async function loadStoresList(page) {
         <td dir="ltr">${escapeHtml(store.phone)}</td>
         <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
         <td>${storeMapLink(store.location)}</td>
-        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}${storeUnreachedMark(store)}</td>
+        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}${storeUnreachedMark(store)}${store.pin ? `<br>${storePinnedChip(store.pin)}` : ''}</td>
         <td>${storeOrderCountsHtml(store.orders)}</td>
         ${freeMonthCell('store', store.id, store.freeMonth)}
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
@@ -11376,7 +11400,7 @@ function renderStoreFile(store) {
       name: store.name,
       badge: verifiedBadge(store),
       sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
+      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.pin ? storePinnedChip(store.pin) : '', store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
       phone: store.phone,
       email: store.email,
     }),
@@ -11475,8 +11499,8 @@ function renderStoreFile(store) {
         key: 'ratings',
         icon: 'star',
         title: 'تقييمات الزبائن',
-        note: 'آخر 20 تقييماً',
-        fields: storeRatingsHtml(store.ratings),
+        note: 'آخر 20 تقييماً، وكل المخفي',
+        fields: storeRatingsHtml(store.ratings, id),
       }),
       accountSection({
         key: 'owner',
@@ -11496,6 +11520,7 @@ function renderStoreFile(store) {
         fields: accountFields([
           ['حالة الحساب', getStatusBadge(store.status)],
           ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+          store.pin && ['مثبّت أول القائمة', storePinText(store.pin)],
           store.openWithoutPhone && ['الإشعارات', 'ما في جوال مسجّل على حسابه: الطلب بييجي وهو ما بيعرف. اتصل فيه يفتح التطبيق ويسمح بالإشعارات.'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
           ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
@@ -11506,6 +11531,8 @@ function renderStoreFile(store) {
           accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified }),
           accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
           store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
+          accountActionButton('pinStore', [id, store.name, store.pin?.until || ''], store.pin ? 'غيّر يوم التثبيت' : 'ثبّته أول القائمة', 'thumbtack'),
+          store.pin ? accountActionButton('unpinStore', [id, store.name], 'إلغاء التثبيت', 'rotate-left') : '',
           store.pickupApp?.oldPhones > 0
             ? accountActionButton('clearStoreOldPhones', [id], 'مسح الجوالات القديمة', 'mobile-screen-button')
             : '',
@@ -11555,16 +11582,12 @@ function storeRatingText(ratings) {
 }
 
 /** The store's latest ratings in its file: stars per value, then each one. */
-function storeRatingsHtml(ratings) {
+function storeRatingsHtml(ratings, storeId) {
   const list = Array.isArray(ratings?.ratings) ? ratings.ratings : [];
   if (!list.length) return '<p class="muted">لم يقيّم أي زبون هذا المتجر بعد.</p>';
   const stars = ratings.stars || {};
   const spread = [5, 4, 3, 2, 1].map((n) => `${n}★: ${escapeHtml(stars[n] || 0)}`).join(' · ');
-  const rows = list.map((item) => `<div class="order-offer-row">
-      <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
-      <div class="line"><span>${item.customerPublicId ? quickAccountLink('user', item.customerPublicId, item.customerName || 'زبون') : escapeHtml(item.customerName || 'زبون')}${item.customerPublicId ? ` <small dir="ltr">(ID ${escapeHtml(item.customerPublicId)})</small>` : ''}</span></div>
-      ${item.comment ? `<div class="line"><span>${escapeHtml(item.comment)}</span></div>` : ''}
-    </div>`).join('');
+  const rows = ratingRows('store', storeId, list.map((item) => ({ ...item, raterName: item.customerName, raterPublicId: item.customerPublicId })));
   return `<p><strong>${storeRatingText(ratings)}</strong><br><small>${spread}</small></p>${rows}`;
 }
 
@@ -11617,6 +11640,14 @@ async function closeStoreNow(id) {
   if (!await adminConfirm('إغلاق المتجر الآن؟ لا يستقبل طلبات جديدة حتى يفتح نفسه من التطبيق.')) return;
   storeRequest(id, '/close', { method: 'PUT' });
 }
+
+// «ثبّته أول القائمة»: js/store-pin.js.
+function pinStore(id, name, until) { openStorePin(id, name, until); }
+function unpinStore(id, name) { removeStorePin(id, name); }
+
+// «اخفِ التقييم» and «رجّعه» on a rating's row: js/ratings.js.
+function hideRating(kind, accountId, id) { openHideRating(kind, accountId, id); }
+function restoreRating(kind, accountId, id) { putRatingBack(kind, accountId, id); }
 
 // «مسح الجوالات القديمة» (services/storePickup.js): the store's phone on an
 // old app is gone, so «استلام من المحل» is not held back by it any more.

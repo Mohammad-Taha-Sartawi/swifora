@@ -256,14 +256,20 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
   return ended;
 }
 
-/** The store presses "accept" and writes the goods price. */
-async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice, prepMinutes = null }) {
+/**
+ * The store presses "accept" and writes the goods price. [seenText]: the
+ * order as it was read when the price was asked for (the dashboard sends it,
+ * services/storeOrderByTeam.js): the customer may have changed it since.
+ */
+async function priceStoreOrder({
+  io, storeUserId, storeOrderId, goodsPrice, prepMinutes = null, seenText = null,
+}) {
   // Too late (the sweep has not run yet): it ends now, and the price is not taken.
   await expireStoreOrders({ io, match: { _id: storeOrderId } });
   // The insurance on top of it (services/insurance.js), fixed now.
   const insuranceFee = await currentFee();
   const updated = await StoreOrder.findOneAndUpdate(
-    { _id: storeOrderId, storeUserId, status: 'pending' },
+    { _id: storeOrderId, storeUserId, status: 'pending', ...(seenText === null ? {} : { description: seenText }) },
     { $set: { status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date(), prepMinutes } },
     { returnDocument: 'after' },
   ).lean();

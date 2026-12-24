@@ -206,7 +206,8 @@ function quickOrderLink(id, label) {
 
   function quickStoreOrderHtml(order) {
     const label = (map, key) => (typeof map === 'object' && map && map[key]) || key || '—';
-    const row = (name, value) => (value ? `<div class="row"><span class="label">${escapeHtml(name)}</span><span class="value">${value}</span></div>` : '');
+    // [inInvoice]: said by the invoice too, when the order has one.
+    const row = (name, value, inInvoice = false) => (value ? `<div class="row"${inInvoice ? ' data-in-invoice' : ''}><span class="label">${escapeHtml(name)}</span><span class="value">${value}</span></div>` : '');
     const money = (value) => (value === null || value === undefined ? '—' : `${shekels(value)}`);
     const statusText = typeof storeOrderStatusBadge === 'function' ? storeOrderStatusBadge(order) : escapeHtml(order.status);
     // «استلام من المحل»: no delivery order; the store takes the money itself.
@@ -233,13 +234,13 @@ function quickOrderLink(id, label) {
       <p class="sub">طلب ${escapeHtml(String(order.id).slice(-8))} · ${statusText}</p>
       ${row('الزبون', order.customerPublicId ? quickAccountLink('user', order.customerPublicId, order.customerName || 'زبون') : escapeHtml(order.customerName || '—'))}
       ${row('جوال الزبون', order.phone ? `<a href="tel:${escapeHtml(String(order.phone).replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}
-      ${row('الطلب', escapeHtml(order.description || ''))}
+      ${row('الطلب', escapeHtml(order.description || ''), true)}
       ${row('العنوان', escapeHtml(order.location || ''))}
       ${row('طريقة الاستلام', pickup ? 'استلام من المحل' : '')}
-      ${row('ثمن البضاعة', money(order.goodsPrice))}
-      ${row('تأمين الطلب', pickup && Number(order.insuranceFee) > 0 ? money(order.insuranceFee) : '')}
-      ${row('دين تأمين على الزبون', pickup && Number(order.debtCharge) > 0 ? money(order.debtCharge) : '')}
-      ${row('يقبض المتجر من الزبون', pickup && order.collectTotal !== null && order.collectTotal !== undefined ? money(order.collectTotal) : '')}
+      ${row('ثمن البضاعة', money(order.goodsPrice), true)}
+      ${row('تأمين الطلب', pickup && Number(order.insuranceFee) > 0 ? money(order.insuranceFee) : '', true)}
+      ${row('دين تأمين على الزبون', pickup && Number(order.debtCharge) > 0 ? money(order.debtCharge) : '', true)}
+      ${row('يقبض المتجر من الزبون', pickup && order.collectTotal !== null && order.collectTotal !== undefined ? money(order.collectTotal) : '', true)}
       ${row('وقت التحضير', order.prepMinutes ? `${escapeHtml(order.prepMinutes)} دقيقة${order.agreedAt && order.readyAt ? ` · جهز فعلياً بـ${escapeHtml(Math.max(1, Math.round((new Date(order.readyAt) - new Date(order.agreedAt)) / 60000)))} دقيقة` : ''}` : '')}
       ${row('سبب الرفض', order.status === 'refused' ? escapeHtml(order.refuseReason || '') : '')}
       ${row('الإلغاء', cancelled)}
