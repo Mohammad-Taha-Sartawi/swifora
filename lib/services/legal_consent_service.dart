@@ -89,8 +89,8 @@ class LegalConsentService {
     try {
       final data = await _fetch(token);
       if (mine == _asked) _show(PendingLegalText.listFrom(data));
-    } on DioException {
-      // Offline or an older server: nothing changes.
+    } catch (_) {
+      // Offline, an older server or a strange answer: nothing changes.
     }
   }
 

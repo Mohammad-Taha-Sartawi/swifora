@@ -48,8 +48,8 @@ class AppFeatures {
   Future<void> _ask() async {
     try {
       apply(await _fetch());
-    } on DioException {
-      // Offline or an older server: nothing changes.
+    } catch (_) {
+      // Offline, an older server or a strange answer: nothing changes.
     }
   }
 

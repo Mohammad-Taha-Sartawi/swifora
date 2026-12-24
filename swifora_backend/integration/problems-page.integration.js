@@ -18,6 +18,7 @@ const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server-core');
 
 const ContactRequest = require('../src/models/ContactRequest');
+const EmailVerification = require('../src/models/EmailVerification');
 const FailedMail = require('../src/models/FailedMail');
 const PasswordRecoveryChallenge = require('../src/models/PasswordRecoveryChallenge');
 const RejectedSignup = require('../src/models/RejectedSignup');
@@ -70,14 +71,14 @@ after(async () => {
 beforeEach(async () => {
   resetProblemsForTesting();
   await mongoose.connection.db.dropDatabase();
-  await Promise.all([FailedMail.createIndexes(), ServerProblem.createIndexes()]);
+  await Promise.all([FailedMail, ServerProblem, EmailVerification].map((Model) => Model.createIndexes()));
   adminUser = { id: String(new mongoose.Types.ObjectId()), isOwner: true, permissions: [] };
   sent = [];
   mailError = Object.assign(new Error('down'), { code: 'ETIMEDOUT' });
   setMailerForTests(new Proxy({}, {
     get: (_target, kind) => async (message) => {
       if (mailError) throw mailError;
-      sent.push({ kind, ...message });
+      sent.push({ ...message, kind });
     },
   }));
 });
