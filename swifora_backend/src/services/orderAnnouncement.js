@@ -6,7 +6,8 @@ const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { sendPushToUsers } = require('./pushNotifications');
 const { recordActivity } = require('./accountActivity');
-const { recentlySeenFilter } = require('./driverPresence');
+const { expiredDriverIds } = require('./driverLicence');
+const { reachableDriversFilter } = require('./driverReach');
 const { excludedDriverFilter } = require('./vehicleMatch');
 
 function maskedPhone(phone) {
@@ -91,6 +92,8 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       // An edit only makes the apps read their lists again, which leave the
       // order out for these drivers already.
       ...(edited ? [] : (await releasedDriverIds(value._id)).map((id) => `user:${id}`)),
+      // Nor for these: their licence ran out (services/driverLicence.js).
+      ...(edited ? [] : (await expiredDriverIds(value)).map((id) => `user:${id}`)),
     ];
     if (value.demoKitId) {
       const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();
@@ -145,30 +148,7 @@ async function vehicleExcludedRooms(value) {
 }
 
 async function pushOrderToDrivers(io, value) {
-
-  const pushAnd = [
-    {
-      $or: [
-        { blockedUntil: null },
-        { blockedUntil: { $exists: false } },
-        { blockedUntil: { $lte: new Date() } },
-      ],
-    },
-  ];
-  const responderVisibility = orderResponderFilter(value);
-  if (responderVisibility) {
-    pushAnd.push(responderVisibility);
-  }
-  const eligibleDrivers = await User.find({
-    role: 'provider',
-    status: 'active',
-    deleted: { $ne: true },
-    isAvailable: { $ne: false },
-    // Not drivers who have not used the app for 24 hours.
-    ...recentlySeenFilter(),
-    'commissionBilling.frozenAt': null,
-    $and: pushAnd,
-  })
+  const eligibleDrivers = await User.find(reachableDriversFilter(new Date(), [orderResponderFilter(value)]))
     .select('_id')
     .lean();
   const released = new Set(await releasedDriverIds(value._id));

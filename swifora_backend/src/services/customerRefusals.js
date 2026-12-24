@@ -20,6 +20,7 @@ const User = require('../models/User');
 const { createUserNotification } = require('./mobileNotifications');
 const { recordActivity, accountStatusLabel } = require('./accountActivity');
 const { notifyAccountStatus } = require('./accountFreeze');
+const { keepFrozen } = require('./timedFreeze');
 const { mobileSessionRotationFilter } = require('./mobileSession');
 const { alertAdmins } = require('./adminAlerts');
 const { ownerValue } = require('./ownerSettings');
@@ -130,7 +131,11 @@ async function recordStoreRefusal({ io = null, order, storeOrder, now = new Date
     meta: { count, reason: driverReturn.reason },
   });
 
-  if (count < limit || customer.status !== 'active') {
+  const reason = count > 1 ? FREEZE_REASON : FREEZE_REASON_ONCE;
+  // Frozen for some days already: now for this, and it does not end by itself.
+  const kept = count >= limit && customer.status === 'blocked'
+    && await keepFrozen(customer._id, { freezeReason: reason });
+  if (!kept && (count < limit || customer.status !== 'active')) {
     await createUserNotification({
       io,
       userId: customer._id,
@@ -142,16 +147,17 @@ async function recordStoreRefusal({ io = null, order, storeOrder, now = new Date
     return { count, frozen: false };
   }
 
-  const rotation = mobileSessionRotationFilter(customer);
-  const reason = count > 1 ? FREEZE_REASON : FREEZE_REASON_ONCE;
-  const frozen = rotation && await User.updateOne(
-    { _id: customer._id, status: 'active', ...rotation },
-    {
-      $set: { status: 'blocked', freezeReason: reason, frozenByStaffAt: null },
-      $inc: { sessionVersion: 1 },
-    },
-  );
-  if (!frozen || frozen.modifiedCount !== 1) return { count, frozen: false };
+  if (!kept) {
+    const rotation = mobileSessionRotationFilter(customer);
+    const frozen = rotation && await User.updateOne(
+      { _id: customer._id, status: 'active', ...rotation },
+      {
+        $set: { status: 'blocked', freezeReason: reason, frozenByStaffAt: null, frozenUntil: null, frozenByName: '' },
+        $inc: { sessionVersion: 1 },
+      },
+    );
+    if (!frozen || frozen.modifiedCount !== 1) return { count, frozen: false };
+  }
 
   await recordActivity({
     type: 'account_status_changed',
@@ -159,7 +165,7 @@ async function recordStoreRefusal({ io = null, order, storeOrder, now = new Date
     by: 'system',
     customerId: customer._id,
     meta: {
-      from: accountStatusLabel('active'),
+      from: accountStatusLabel(customer.status),
       to: accountStatusLabel('blocked'),
       reason,
     },

@@ -21,6 +21,7 @@ const {
 } = require('./registrationLocation');
 const { getGovernorates, nearestGovernorate } = require('./locationCatalog');
 const { sendDataPushToUsers } = require('./pushNotifications');
+const { licenceValidFilter } = require('./driverLicence');
 const { recentlySeenFilter } = require('./driverPresence');
 const { driverVehicleFilter } = require('./vehicleMatch');
 
@@ -52,8 +53,8 @@ const notBlocked = (now) => ({
 /**
  * Opted-in drivers of [homeGovernorate] who are working now, the only ones
  * whose phone is woken for a location (owner decision, 2026-12): "receiving
- * orders" on, account not frozen for commission nor blocked, and the app
- * used in the last 24 hours. A driver who is off duty is not located.
+ * orders" on, account not frozen for commission nor blocked, licence not run
+ * out, and the app used in the last 24 hours. A driver who is off duty is not located.
  */
 function workingOptedInDrivers(now, homeGovernorate) {
   return {
@@ -62,6 +63,7 @@ function workingOptedInDrivers(now, homeGovernorate) {
     deleted: { $ne: true },
     isAvailable: { $ne: false },
     'commissionBilling.frozenAt': null,
+    ...licenceValidFilter(now),
     crossGovernorateOptIn: true,
     // Never a «حساب عرض» driver (services/demoKits.js).
     demoKitId: null,
@@ -88,6 +90,7 @@ function awayDriversFilter(homeGovernorate, now = new Date()) {
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
+    ...licenceValidFilter(now),
     crossGovernorateOptIn: true,
     demoKitId: null,
     governorate: { $in: governorateAliases(homeGovernorate) },

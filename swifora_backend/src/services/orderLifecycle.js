@@ -17,6 +17,13 @@ const {
   orderResponderFilter,
 } = require('./orderVisibility');
 const { driverVehicleFilter } = require('./vehicleMatch');
+const {
+  LICENCE_EXPIRED,
+  licenceExpired,
+  licenceExpiredMessage,
+  licenceValidFilter,
+} = require('./driverLicence');
+const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
 
 const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
 // The driver asked the customer to confirm the delivery: with no answer
@@ -208,6 +215,7 @@ async function suspendIfUnanswered(order, now = new Date()) {
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
+    ...licenceValidFilter(now),
     $and: [
       {
         $or: [
@@ -524,17 +532,6 @@ async function logAcceptance(result, { by = 'customer', adminId = null } = {}) {
   ]);
 }
 
-// Whether a driver takes orders now: active, not deleted, switched on and
-// not frozen for unpaid commission. An open offer of a driver who does not
-// is hidden from the customer and cannot be accepted.
-function driverTakesOrders(driver) {
-  return Boolean(driver)
-    && driver.status === 'active'
-    && driver.deleted !== true
-    && driver.isAvailable !== false
-    && !driver.commissionBilling?.frozenAt;
-}
-
 /** What follows an acceptance once it is saved: the log, and the orders the driver left. */
 async function afterAcceptance(result, actor) {
   await logAcceptance(result, actor);
@@ -608,8 +605,8 @@ async function acceptOffer({
       const batch = offer.multiOrder === true
         ? await storeBatch().joinableBatch(offer.providerId, order, session)
         : null;
-      // Only a driver who still takes orders: active, switched on and not
-      // frozen for unpaid commission.
+      // Only a driver who still takes orders: active, switched on, not
+      // frozen for unpaid commission, and with a licence still good.
       const providerFilter = {
         _id: offer.providerId,
         role: 'provider',
@@ -617,6 +614,7 @@ async function acceptOffer({
         deleted: { $ne: true },
         ...(byTeam ? {} : { isAvailable: { $ne: false } }),
         'commissionBilling.frozenAt': null,
+        ...licenceValidFilter(),
         ...freeUnlessJoining(batch),
       };
       const provider = await User.findOneAndUpdate(
@@ -837,7 +835,7 @@ async function acceptOffer({
         // Switched off or frozen since the offer: it waits (hidden from the
         // customer) and counts again if the driver comes back.
         const driver = await User.findById(currentOffer.providerId)
-          .select('status deleted isAvailable commissionBilling.frozenAt')
+          .select(TAKES_ORDERS_FIELDS)
           .lean();
         if (driver && !driverTakesOrders(driver)) {
           throw new LifecycleConflict('PROVIDER_UNAVAILABLE', currentOffer.orderId);
@@ -884,6 +882,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
       isAvailable: { $ne: false },
       // Frozen for unpaid commission (services/commissionBilling.js).
       'commissionBilling.frozenAt': null,
+      ...licenceValidFilter(now),
       ...freeUnlessJoining(batch, now),
       $and: [{
         $or: [
@@ -899,12 +898,19 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
 
     if (!provider) {
       const current = await User.findById(providerId)
-        .select('offerCooldownUntil blockedUntil isAvailable commissionBilling.frozenAt')
+        .select('offerCooldownUntil blockedUntil isAvailable commissionBilling.frozenAt licenseExpiresOn')
         .session(session)
         .lean();
 
       if (current?.commissionBilling?.frozenAt) {
         throw new LifecycleConflict('COMMISSION_FROZEN', orderId);
+      }
+
+      if (licenceExpired(current, now)) {
+        const conflict = new LifecycleConflict(LICENCE_EXPIRED, orderId);
+        // Its day is in the words, which every app shows as they come.
+        conflict.message = licenceExpiredMessage(current.licenseExpiresOn);
+        throw conflict;
       }
 
       if (current?.blockedUntil && current.blockedUntil > now) {

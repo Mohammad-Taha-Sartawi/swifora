@@ -99,6 +99,11 @@ const userSchema = new mongoose.Schema({
   // and when. Cleared on activation (services/accountFreeze.js).
   freezeReason: { type: String, default: '', maxlength: 300 },
   frozenByStaffAt: { type: Date, default: null },
+  // A freeze for some days: when the account comes back by itself
+  // (services/timedFreeze.js). Null: frozen until the team activates it.
+  frozenUntil: { type: Date, default: null },
+  // Who froze it, for its file.
+  frozenByName: { type: String, default: '', maxlength: 120 },
   // A customer who signed up from a blocked phone or with a blocked number
   // (services/accountBans.js): the account waits as 'pending' until the team
   // approves it. Which blocks matched, and the frozen accounts they came from.
@@ -113,6 +118,12 @@ const userSchema = new mongoose.Schema({
   },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
+  // The last day a driver's licence is good, "2027-01-31" ('' until the team
+  // writes it: services/driverLicence.js), the last notice sent about it, and
+  // whether the team's bell still shows that notice.
+  licenseExpiresOn: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
+  licenseNoticeStage: { type: String, enum: ['', 'month', 'week', 'day', 'expired'], default: '' },
+  licenseNoticeOpen: { type: Boolean, default: false },
   // The driver's vehicle plate, entered by the team in the dashboard; the
   // customer sees it with the driver's photo (services/driverIdentity.js).
   vehiclePlate: { type: String, default: '', trim: true, maxlength: 20 },
@@ -267,6 +278,10 @@ const userSchema = new mongoose.Schema({
   messages: [messageSchema]
 });
 
+// The accounts frozen for some days (services/timedFreeze.js) and the drivers
+// whose licence day is written (services/driverLicence.js): few of them each.
+userSchema.index({ frozenUntil: 1 }, { partialFilterExpression: { frozenUntil: { $type: 'date' } } });
+userSchema.index({ licenseExpiresOn: 1 }, { partialFilterExpression: { licenseExpiresOn: { $gt: '' } } });
 // The free month notices (services/freeMonth.js).
 userSchema.index({ freeUntil: 1 }, { partialFilterExpression: { freeUntil: { $type: 'date' } } });
 // One account per Google account (only accounts that have one).

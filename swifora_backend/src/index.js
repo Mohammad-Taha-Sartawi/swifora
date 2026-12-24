@@ -55,6 +55,7 @@ const {
   isActiveMobileAccount,
   mobileSessionVersionMatches,
 } = require('./services/mobileSession');
+const { settleTimedFreeze } = require('./services/timedFreeze');
 const { governorateKey } = require('./services/registrationLocation');
 const { createOriginGuard, corsOptionsForRequest, socketOriginAllowed } = require('./security/originPolicy');
 const {
@@ -308,6 +309,8 @@ const PlaceChange = require('./models/PlaceChange');
 const PlaceStop = require('./models/PlaceStop');
 const OrderEvent = require('./models/OrderEvent');
 const OrderPriceChange = require('./models/OrderPriceChange');
+const AccountChange = require('./models/AccountChange');
+const DriverNameRequest = require('./models/DriverNameRequest');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
@@ -364,6 +367,8 @@ async function ensureMongoIndexes() {
     PlaceStop.createIndexes(),
     OrderEvent.createIndexes(),
     OrderPriceChange.createIndexes(),
+    AccountChange.createIndexes(),
+    DriverNameRequest.createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -422,6 +427,10 @@ function startOfferCleanup() {
     ['store billing', () => runStoreBillingSweep({ io })],
     // The free month: told 3 days before it ends and on the day (services/freeMonth.js).
     ['free month notices', () => require('./services/freeMonth').runFreeMonthNotices({ io })],
+    // Accounts frozen for some days that are over (services/timedFreeze.js).
+    ['end timed freezes', () => require('./services/timedFreeze').endTimedFreezes({ io })],
+    // Drivers whose licence runs out: a month, a week, the day (services/driverLicence.js).
+    ['licence reminders', () => require('./services/driverLicence').runLicenceReminders({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
     // The owner's places: read again, and what was being saved while a name changed.
@@ -585,8 +594,9 @@ async function mobileSocketSessionValid(identity) {
   const user =
     await User.findById(
       identity.id,
-      'role status deleted sessionVersion mustChangePassword',
+      'role status deleted sessionVersion mustChangePassword frozenUntil',
     );
+  await settleTimedFreeze(user);
 
   return mobileSessionVersionMatches(
     user,

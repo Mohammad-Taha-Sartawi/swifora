@@ -30,7 +30,9 @@ const { currentFee } = require('./insurance');
 const { MAX_OFFER_PRICE, offerPricing } = require('./offerPricing');
 const { canProviderSeeOrder, orderResponderFilter, sameKit } = require('./orderVisibility');
 const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
-const { recentlySeenFilter, SEEN_WINDOW_MS } = require('./driverPresence');
+const { SEEN_WINDOW_MS } = require('./driverPresence');
+const { dayText, licenceExpired } = require('./driverLicence');
+const { reachableDriversFilter } = require('./driverReach');
 const { findAccounts } = require('./accountSearch');
 const { arabicAreaName } = require('./locationCatalog');
 const { primaryPhoneOf } = require('./phoneNumbers');
@@ -78,6 +80,7 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
 
   if (driver.deleted === true || driver.status !== 'active') block('NOT_ACTIVE', 'حسابه مجمّد أو مش مفعّل');
   if (driver.commissionBilling?.frozenAt) block('FROZEN', 'خدمته مجمّدة لأنه ما دفع المستحق عليه');
+  if (licenceExpired(driver, now)) block('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}. سجّل تاريخ الرخصة الجديدة بملفه أول`);
   if (!sameKit(driver, order)) block('OTHER_KIT', 'حساب العرض إله طلباته وسائقه بس');
   if (!vehicleAllows(driver.vehicleType, order)) block('WRONG_VEHICLE', 'مركبته مش من النوع اللي طلبه الزبون');
 
@@ -135,15 +138,8 @@ async function driversForOrder({ orderId, q = '' }) {
     ({ accounts: found, more } = await findAccounts(User, scope, q, { limit: DRIVERS_SHOWN }));
   } else {
     found = await User.find({
+      ...reachableDriversFilter(new Date(), [orderResponderFilter({ ...order, sentWider: true })]),
       ...scope,
-      status: 'active',
-      isAvailable: { $ne: false },
-      'commissionBilling.frozenAt': null,
-      ...recentlySeenFilter(),
-      $and: [
-        { $or: [{ blockedUntil: null }, { blockedUntil: { $lte: new Date() } }] },
-        orderResponderFilter({ ...order, sentWider: true }),
-      ],
     }).sort({ lastSeenAt: -1 }).limit(DRIVERS_SHOWN).lean();
   }
   const current = order.status === 'accepted' ? String(order.providerId || '') : '';

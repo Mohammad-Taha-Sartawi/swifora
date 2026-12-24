@@ -40,6 +40,10 @@ const {
 } = require('../security/passwordPolicy');
 
 const {
+  settleTimedFreeze,
+} = require('../services/timedFreeze');
+
+const {
   executeTransaction,
 } = require('../services/transaction');
 
@@ -246,8 +250,9 @@ router.post(
             email,
           })
           .select(
-            '_id email role status deleted sessionVersion',
+            '_id email role status deleted sessionVersion frozenUntil',
           );
+      await settleTimedFreeze(user);
 
       if (
         !isActiveMobileAccount(user)
@@ -485,8 +490,9 @@ router.post(
             challenge._id,
           )
           .select(
-            '_id email role status deleted sessionVersion',
+            '_id email role status deleted sessionVersion frozenUntil',
           );
+      await settleTimedFreeze(user);
 
       const currentSessionVersion =
         mobileSessionVersion(user);

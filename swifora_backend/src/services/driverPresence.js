@@ -8,6 +8,7 @@
 // The app's requests mark the driver as seen (middleware/auth.js), written
 // at most every 10 minutes per driver.
 const User = require('../models/User');
+const { licenceValidFilter } = require('./driverLicence');
 
 const SEEN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SEEN_WRITE_EVERY_MS = 10 * 60 * 1000;
@@ -63,6 +64,8 @@ function reminderDueFilter(now = new Date()) {
     deleted: { $ne: true },
     isAvailable: { $ne: false },
     'commissionBilling.frozenAt': null,
+    // Opening the app would not bring his orders back.
+    ...licenceValidFilter(now),
     seenReminderAt: null,
     lastSeenAt: {
       $gt: new Date(now.getTime() - SEEN_WINDOW_MS),

@@ -1,0 +1,195 @@
+// The parts of a driver's file added on 2026-12-24, and the two pages that
+// gather them for all drivers. Mounted inside routes/adminDrivers.js, behind
+// the admin session, CSRF and permission checks (services/adminPermissions.js).
+//   GET  /licences                       whose licence ran out or soon will
+//   POST /licences/seen                  the bell's licence notices were read
+//   PUT  /:id/licence                    the day a licence runs out
+//   GET  /:id/ratings                    what customers said of a driver
+//   GET  /changes                        new names waiting, numbers changed
+//   POST /changes/seen                   the changed numbers were read
+//   GET  /waiting                        the numbers beside the two pages
+//   POST /:id/name-requests/:requestId/approve | reject
+const express = require('express');
+const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
+const User = require('../models/User');
+const { sendInternalServerFailure } = require('../security/errorResponse');
+const { driverPhoneChanges, markPhoneChangesSeen } = require('../services/accountChanges');
+const { adminCan } = require('../services/adminPermissions');
+const {
+  dayText, licenceExpired, licenceFields, licenceSoonFilter, expiredLicenceFilter, licenceView, parseLicenceDay,
+} = require('../services/driverLicence');
+const { NameRequestError, approveName, rejectName, waitingNames } = require('../services/driverNameRequests');
+const { driverRatings } = require('../services/driverRatings');
+const { driverChangesWaiting, driverLicencesWaiting } = require('../services/driverWaiting');
+const { pageRequest } = require('../services/listPage');
+const { createUserNotification } = require('../services/mobileNotifications');
+const { primaryPhoneOf } = require('../services/phoneNumbers');
+
+const RATINGS_PAGE = 10;
+const LICENCES_SHOWN = 500;
+const DRIVER_NOT_FOUND = 'السائق غير موجود';
+
+const router = express.Router();
+rejectInvalidObjectIdParams(router, ['id']);
+
+const fail = (res, status, message) => res.status(status).json({ success: false, message });
+const realDrivers = { role: 'provider', deleted: { $ne: true }, demoKitId: null };
+
+/** The drivers matching [filter], the soonest to run out first. */
+async function licenceRows(filter, now) {
+  const drivers = await User.find({ ...realDrivers, ...filter })
+    .sort({ licenseExpiresOn: 1, _id: 1 }).limit(LICENCES_SHOWN)
+    .select('fullName publicId phoneNumbers phone status licenseExpiresOn licenseNoticeOpen').lean();
+  return drivers.map((driver) => ({
+    id: String(driver._id),
+    name: driver.fullName || '',
+    publicId: driver.publicId || '',
+    phone: primaryPhoneOf(driver),
+    status: driver.status,
+    isNew: driver.licenseNoticeOpen === true,
+    ...licenceView(driver, now),
+  }));
+}
+
+router.get('/licences', async (req, res) => {
+  try {
+    const now = new Date();
+    const [expired, soon, unwritten] = await Promise.all([
+      licenceRows(expiredLicenceFilter(now), now),
+      licenceRows(licenceSoonFilter(now), now),
+      User.countDocuments({ ...realDrivers, licenseExpiresOn: { $in: ['', null] } }),
+    ]);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, expired, soon, unwritten });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.post('/licences/seen', async (req, res) => {
+  try {
+    await User.updateMany({ licenseNoticeOpen: true }, { $set: { licenseNoticeOpen: false } });
+    return res.json({ success: true, message: 'تمام، انشالوا من التنبيهات. القائمة بتضل مثل ما هي.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// { day: "2027-01-31" ('' clears it), seen: the day on the screen }.
+router.put('/:id/licence', async (req, res) => {
+  try {
+    const now = new Date();
+    const { day, error } = parseLicenceDay(req.body?.day, now);
+    if (error) return fail(res, 400, error);
+    const seen = req.body?.seen ?? '';
+    if (typeof seen !== 'string') return fail(res, 400, 'حدّث الصفحة وجرّب مرة ثانية.');
+    const before = await User.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        role: 'provider',
+        deleted: { $ne: true },
+        licenseExpiresOn: seen || { $in: ['', null] },
+      },
+      { $set: licenceFields(day) },
+      { returnDocument: 'before', runValidators: true },
+    ).select('fullName licenseExpiresOn').lean();
+    if (!before) {
+      const exists = await User.exists({ _id: req.params.id, role: 'provider', deleted: { $ne: true } });
+      return exists
+        ? fail(res, 409, 'تغيّر تاريخ الرخصة قبل شوي. حدّث الصفحة.')
+        : fail(res, 404, DRIVER_NOT_FOUND);
+    }
+    const wasStopped = licenceExpired(before, now);
+    const stopped = licenceExpired({ licenseExpiresOn: day }, now);
+    const io = req.app.get('io');
+    if (wasStopped && !stopped) {
+      // His home reads the open orders again.
+      if (io) io.to(`user:${before._id}`).emit('provider_profile_updated', {});
+      await createUserNotification({
+        io,
+        userId: before._id,
+        type: 'account_status',
+        title: 'رجعت تستقبل الطلبات',
+        body: 'سجّل فريق سويفورا رخصتك الجديدة، ورجعت توصلك الطلبات.',
+      }).catch(() => {});
+    }
+    let message = `انحفظ: رخصة ${before.fullName} لحد ${dayText(day)}.`;
+    if (!day) message = `انشال تاريخ رخصة ${before.fullName}: ما بينحسب عليه إشي.`;
+    else if (stopped) message = `انحفظ: رخصة ${before.fullName} خلصت يوم ${dayText(day)}، فوقفت عنه الطلبات الجديدة لحد ما تكتبوا تاريخ جديد.`;
+    return res.json({ success: true, message, licence: licenceView({ licenseExpiresOn: day }, now) });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.get('/:id/ratings', async (req, res) => {
+  try {
+    if (!await User.exists({ _id: req.params.id, role: 'provider', deleted: { $ne: true } })) {
+      return fail(res, 404, DRIVER_NOT_FOUND);
+    }
+    const ratings = await driverRatings(req.params.id, pageRequest(req.query, { defaultSize: RATINGS_PAGE }), {
+      withCustomers: adminCan(req.adminUser, 'users.view'),
+    });
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, ...ratings });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.get('/changes', async (req, res) => {
+  try {
+    const readAt = new Date();
+    const [names, phones] = await Promise.all([waitingNames(), driverPhoneChanges(readAt)]);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, names, phones, readAt });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.get('/waiting', async (req, res) => {
+  try {
+    const [changes, licences] = await Promise.all([driverChangesWaiting(), driverLicencesWaiting()]);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, changes: changes.count, licences: licences.count });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// { seen }: when the list on the screen was read, so a change that came
+// after it still rings.
+router.post('/changes/seen', async (req, res) => {
+  try {
+    const seen = typeof req.body?.seen === 'string' ? new Date(req.body.seen) : null;
+    if (!seen || Number.isNaN(seen.getTime())) return fail(res, 400, 'حدّث الصفحة وجرّب مرة ثانية.');
+    await markPhoneChangesSeen(seen);
+    return res.json({ success: true, message: 'تمام، انشالوا من التنبيهات. القائمة بتضل مثل ما هي.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+function nameAnswer(answer, words) {
+  return async (req, res) => {
+    try {
+      const { name } = await answer({
+        io: req.app.get('io'),
+        driverId: req.params.id,
+        requestId: req.params.requestId,
+        reason: req.body?.reason,
+        admin: req.adminUser,
+      });
+      return res.json({ success: true, message: words(name) });
+    } catch (err) {
+      if (err instanceof NameRequestError) return fail(res, err.status, err.message);
+      return sendInternalServerFailure(res, err);
+    }
+  };
+}
+
+router.post('/:id/name-requests/:requestId/approve', nameAnswer(approveName, (name) => `صار اسمه «${name}» عند الزبائن، ووصله إشعار.`));
+router.post('/:id/name-requests/:requestId/reject', nameAnswer(rejectName, () => 'انرفض الاسم الجديد، ووصله السبب.'));
+
+module.exports = router;

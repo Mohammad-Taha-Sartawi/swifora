@@ -10,7 +10,7 @@ const RejectedOrder = require('../models/RejectedOrder');
 const AccountActivity = require('../models/AccountActivity');
 const { orderResponderFilter } = require('./orderVisibility');
 const { governorateKey } = require('./registrationLocation');
-const { recentlySeenFilter } = require('./driverPresence');
+const { reachableDriversFilter } = require('./driverReach');
 const { announceOrderTo } = require('./orderAnnouncement');
 const { OrderActionError, saveOrderEvent } = require('./orderEvents');
 
@@ -24,20 +24,11 @@ function canWiden(order) {
 
 /** The drivers of the order's governorate who take orders now, as ids. */
 async function driversOfGovernorate(order) {
-  const drivers = await User.find({
-    role: 'provider',
-    status: 'active',
-    deleted: { $ne: true },
-    isAvailable: { $ne: false },
-    'commissionBilling.frozenAt': null,
-    ...recentlySeenFilter(),
-    $and: [
-      { $or: [{ blockedUntil: null }, { blockedUntil: { $lte: new Date() } }] },
-      // An order from another governorate goes to chosen drivers only: here
-      // it is matched as an ordinary order of its pick-up governorate.
-      orderResponderFilter({ ...order, crossGovernorate: false, sentWider: true }),
-    ],
-  }).select('_id').lean();
+  // An order from another governorate goes to chosen drivers only: here it is
+  // matched as an ordinary order of its pick-up governorate.
+  const drivers = await User.find(reachableDriversFilter(new Date(), [
+    orderResponderFilter({ ...order, crossGovernorate: false, sentWider: true }),
+  ])).select('_id').lean();
   return drivers.map((driver) => String(driver._id));
 }
 

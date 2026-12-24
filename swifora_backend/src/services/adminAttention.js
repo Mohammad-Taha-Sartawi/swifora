@@ -20,6 +20,10 @@
 //                     (services/overdueOrders.js; the orders list, "طوّلت")
 //   store-requests    stores' sign-ups not approved or rejected yet
 //   store-changes     stores' «اطلب تغيير بيانات المتجر» not answered yet
+//   driver-changes    new names of drivers to approve, and numbers they
+//                     changed that nobody looked at yet
+//   driver-licences   licences that ran out, or will within a month
+//                     (services/driverWaiting.js, both)
 //   store-reports     reports about stores still in review or in progress
 //   insurance-cases   orders a customer did not take, waiting for the team's
 //                     decision (services/insurance.js; «التأمين ← القضايا»)
@@ -29,6 +33,7 @@
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const { pendingRequests: storeChangeRequests } = require('./storeChangeRequests');
+const { driverChangesWaiting, driverLicencesWaiting } = require('./driverWaiting');
 const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
@@ -329,6 +334,8 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'overdue-orders', permission: 'orders.view', load: overdueOrders },
   { key: 'store-requests', permission: 'stores.view', load: storeRequests },
   { key: 'store-changes', permission: 'stores.view', load: storeChanges },
+  { key: 'driver-changes', permission: 'drivers.view', load: driverChangesWaiting },
+  { key: 'driver-licences', permission: 'drivers.view', load: driverLicencesWaiting },
   { key: 'store-reports', permission: 'reports.view', load: reports('store') },
   { key: 'insurance-cases', permission: 'insurance.view', load: insuranceCases },
 ].map((group) => Object.freeze(group)));

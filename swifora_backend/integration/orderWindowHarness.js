@@ -31,6 +31,8 @@ const Store = require('../src/models/Store');
 const StoreSection = require('../src/models/StoreSection');
 const StoreOrder = require('../src/models/StoreOrder');
 const StaffActivity = require('../src/models/StaffActivity');
+const AccountChange = require('../src/models/AccountChange');
+const DriverNameRequest = require('../src/models/DriverNameRequest');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
@@ -76,6 +78,7 @@ async function start(name) {
   await Promise.all([
     Admin, User, Order, Offer, RejectedOrder, OrderEvent, OrderPriceChange, AccountActivity,
     Notification, Store, StoreSection, StoreOrder, StaffActivity,
+    AccountChange, DriverNameRequest,
   ].map((Model) => Model.createIndexes()));
 
   const app = express();
@@ -90,6 +93,7 @@ async function start(name) {
   app.use('/api/orders', require('../src/routes/orders'));
   app.use('/api/offers', require('../src/routes/offers'));
   app.use('/api/provider', require('../src/routes/provider'));
+  app.use('/api/users', require('../src/routes/users'));
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
   app.use('/api/notifications', require('../src/routes/notifications'));
   app.use(cookieParser());
@@ -98,6 +102,8 @@ async function start(name) {
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/orders', ...gate, require('../src/routes/adminOrders'));
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.use('/admin/drivers', ...gate, require('../src/routes/adminDrivers'));
+  app.use('/admin/users', ...gate, require('../src/routes/adminUsers'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {

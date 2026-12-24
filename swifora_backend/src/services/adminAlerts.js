@@ -22,6 +22,11 @@ const KINDS = Object.freeze({
   'pending-store': { title: 'متجر جديد ينتظر الموافقة', body: 'وصل طلب تسجيل متجر جديد.', page: 'store-requests' },
   // «اطلب تغيير بيانات المتجر» (services/storeChangeRequests.js).
   'store-change': { title: 'طلب تغيير بيانات متجر', body: 'طلب متجر تغيير بياناته (الاسم أو العنوان أو غيرها).', page: 'store-changes' },
+  // A driver's new name or number, and his licence (services/driverNameRequests.js,
+  // accountChanges.js, driverLicence.js).
+  'driver-name-change': { title: 'سائق بدّه يغيّر اسمه', body: 'كتب سائق اسم جديد بالتطبيق. بيضل اسمه القديم لحد ما توافق أو ترفض.', page: 'driver-changes' },
+  'driver-phone-change': { title: 'سائق غيّر رقم تلفونه', body: 'غيّر سائق رقم تلفونه من التطبيق. شوف الرقم القديم والجديد.', page: 'driver-changes' },
+  'driver-licence': { title: 'رخصة سائق خلصت أو قرّبت', body: 'في سائق رخصته خلصت أو بتخلص خلال شهر. افتح «رخص السائقين».', page: 'driver-licences' },
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   // «استلام من المحل» (services/storePickupFlow.js): a ready order nobody
   // closed for 24 hours, and one stuck at a store on an old app.
@@ -65,6 +70,9 @@ const KIND_PERMISSIONS = Object.freeze({
   'pending-driver': 'registrations.view',
   'pending-store': 'stores.view',
   'store-change': 'stores.view',
+  'driver-name-change': 'drivers.view',
+  'driver-phone-change': 'drivers.view',
+  'driver-licence': 'drivers.view',
   'store-no-driver': 'stores.view',
   'store-pickup-unconfirmed': 'stores.view',
   'store-pickup-old-app': 'stores.view',

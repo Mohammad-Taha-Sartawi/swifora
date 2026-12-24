@@ -161,6 +161,10 @@ const EXACT = {
   'تغيير عدد مرات الرفض قبل التجميد': asAnswered,
   'تأجيل تجميد سائق أو إلغاء التأجيل': asAnswered,
   'تأجيل تجميد متجر أو إلغاء التأجيل': asAnswered,
+  'تغيير مدة تجميد سائق': asAnswered,
+  'تغيير مدة تجميد مستخدم': asAnswered,
+  'تغيير مدة تجميد متجر': asAnswered,
+  'تغيير تاريخ انتهاء رخصة سائق': asAnswered,
   'تصفير عمولة سائق': (entry, subject) => ({
     what: `تصفير عمولة ${subject.noun || 'سائق'}`,
     note: detailOf(entry, 'amount') ? `المبلغ: ${money(detailOf(entry, 'amount').value)}` : '',
@@ -293,9 +297,13 @@ function freezeOrActivate(entry, subject) {
     };
   }
   const reason = valueOf(entry, 'freezeReason', 'reason');
+  const until = changeOf(entry, 'frozenUntil')?.to;
   return {
     what: `تجميد ${account}`,
-    note: reason && reason !== '—' ? `السبب: ${reason}` : '',
+    note: [
+      reason && reason !== '—' ? `السبب: ${reason}` : '',
+      until && until !== '—' ? `لحد ${until}` : '',
+    ].filter(Boolean).join('، '),
     icon: 'lock',
   };
 }
@@ -338,7 +346,7 @@ function changesNote(changes) {
 // What was sent, kept next to what changed: the rest is either in the
 // changes or was sent unchanged.
 const KEPT_WITH_CHANGES = new Set(['amount', 'reply', 'text', 'message', 'content', 'body']);
-const DETAIL_FIELDS = { reason: 'freezeReason', available: 'isAvailable', verified: 'accountVerified' };
+const DETAIL_FIELDS = { reason: 'freezeReason', day: 'licenseExpiresOn', available: 'isAvailable', verified: 'accountVerified' };
 
 /** The details worth showing under the changes (keys kept). */
 function detailsBesideChanges(entry) {

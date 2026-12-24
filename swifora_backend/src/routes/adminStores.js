@@ -27,7 +27,11 @@ const { normalizePlan, DEFAULT_PLAN } = require('../services/commissionSettings'
 const bcrypt = require('bcryptjs');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
-const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
+const { freezeFields, freezeView, notifyAccountStatus } = require('../services/accountFreeze');
+const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
+const { freezeInput } = require('../services/timedFreeze');
+const { ListFilterError, storeListConditions } = require('../services/accountListFilters');
+const { ALREADY_FROZEN, freezeEndRoute } = require('../services/freezeEndRoute');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
@@ -496,7 +500,9 @@ router.get('/', async (req, res) => {
     if (String(req.query.free || '') === 'on') filter.freeUntil = { $gt: new Date() };
     // «مفتوحة» or «مغلقة»: the home page's two cards.
     const openState = await openStateFilter(req.query.open);
-    if (openState) filter.$and = [openState];
+    const conditions = await storeListConditions(req.query);
+    if (openState) conditions.push(openState);
+    if (conditions.length > 0) filter.$and = conditions;
     const [stores, total] = await Promise.all([
       Store.find(filter).sort({ approvedAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
       Store.countDocuments(filter),
@@ -548,6 +554,7 @@ router.get('/', async (req, res) => {
       ...pageInfo(total, paging),
     });
   } catch (err) {
+    if (err instanceof ListFilterError) return res.status(400).json({ success: false, message: err.message });
     return sendInternalServerFailure(res, err);
   }
 });
@@ -1295,6 +1302,8 @@ router.get('/:id', async (req, res) => {
         emailState: emailStateOf(owner),
         status: owner.status,
         freezeReason: owner.freezeReason || '',
+        // Since when, until when and by whom, or null.
+        freeze: freezeView(owner),
         orders: {
           total: orders.total || 0,
           active: orders.active || 0,
@@ -1444,6 +1453,11 @@ router.put('/:id/profile', async (req, res) => {
     if (!saved) return fail(res, 409, 'تغيّر حساب المتجر للتو. حدّث الصفحة وأعد المحاولة.');
     await hold.release();
     if (emailChanged) await afterEmailChange(req, owner, email);
+    await recordAccountChanges({
+      user: { ...owner.toObject(), fullName: ownerName, phoneNumbers: replacePrimaryPhone(owner.phoneNumbers, phone) },
+      before: snapshotOf(owner),
+      admin: req.adminUser,
+    });
     // New hours with auto open on: open or close it by them now.
     if (hours) {
       const fresh = await Store.findById(store._id).select('userId hours open autoOpen billing.frozenAt').lean();
@@ -1496,7 +1510,14 @@ router.delete('/:id/images/:kind', async (req, res) => {
   }
 });
 
-// Freeze ({ status: 'blocked', reason? }) or activate ({ status: 'active' }).
+// The names and phones its owner had before.
+router.get('/:id/changes', require('../services/accountChangeRoutes')
+  .accountChangesRoute(async (id) => (await storeWithOwner(id))?.owner?._id));
+
+// Another end for a freeze (services/timedFreeze.js).
+router.put('/:id/freeze-end', freezeEndRoute('store', async (id) => (await storeWithOwner(id))?.owner?._id));
+
+// Freeze ({ status: 'blocked', reason?, days? }) or activate ({ status: 'active' }).
 // A frozen store is signed out, closed, hidden from customers and gets no
 // orders (its owner is not active: routes/stores.js, routes/storeOrders.js).
 router.put('/:id/status', async (req, res) => {
@@ -1505,15 +1526,16 @@ router.put('/:id/status', async (req, res) => {
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const { store, owner } = found;
     const status = req.body?.status === 'active' ? 'active' : 'blocked';
-    const freeze = status === 'blocked' ? normalizeFreezeReason(req.body?.reason) : { reason: '' };
+    const freeze = status === 'blocked' ? freezeInput(req.body) : { reason: '', until: null };
     if (freeze.error) return fail(res, 400, freeze.error);
+    if (owner.status === status && freeze.until) return fail(res, 409, ALREADY_FROZEN);
 
     const io = req.app.get('io');
     if (owner.status !== status) {
-      await rotateOwner(owner, { status, ...freezeFields(status, freeze.reason) });
+      await rotateOwner(owner, { status, ...freezeFields(status, freeze.reason, { until: freeze.until, admin: req.adminUser }) });
       if (status === 'blocked') await Store.updateOne({ _id: store._id }, { $set: { open: false } });
       try {
-        await notifyAccountStatus({ io, userId: owner._id, status, reason: freeze.reason });
+        await notifyAccountStatus({ io, userId: owner._id, status, reason: freeze.reason, until: freeze.until });
       } finally {
         if (status === 'blocked') signOut(io, owner._id);
       }
