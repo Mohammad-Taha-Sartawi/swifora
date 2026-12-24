@@ -13,22 +13,26 @@
   const LIVE_EVERY_MS = 3 * 1000;
   const PATHS = { order: '/admin/orders', storeOrder: '/admin/stores/orders' };
   const PEOPLE = { customer: ['الزبون', 'للزبون'], driver: ['السائق', 'للسائق'], store: ['المتجر', 'للمتجر'] };
+  // A map link is long, and the exact point stands at its end: as much of it
+  // as the server reads (services/storeFields.js storeLocationFromText).
+  const POINT_MAX = 2000;
   const EDIT_FIELDS = [
     ['phone', 'رقم التواصل', 'tel', 20],
     ['pickup', 'مكان الاستلام', 'text', 500],
-    ['pickupPoint', 'مكان الاستلام على الخريطة', 'point', 300],
+    ['pickupPoint', 'مكان الاستلام على الخريطة', 'point', POINT_MAX],
     ['location', 'مكان التسليم', 'text', 500],
-    ['dropoff', 'مكان التسليم على الخريطة', 'point', 300],
+    ['dropoff', 'مكان التسليم على الخريطة', 'point', POINT_MAX],
     ['shopName', 'من محل', 'text', 100],
     ['text', 'تفاصيل الطلب', 'long', 2000],
   ];
 
-  // The order each open window shows: host element -> { file, map }.
+  // The order each open window shows: host element -> { file, map, stale }.
   const shown = new Map();
 
   const pathOf = (kind, id) => `${PATHS[kind]}/${encodeURIComponent(id)}`;
   const section = (title, body, extra = '') => `<div class="order-section-title">${title}</div><div class="order-window-block${extra}">${body}</div>`;
   const overlayOf = (host) => host.closest('.modal-overlay');
+  const isOpen = (host) => host.isConnected && overlayOf(host).classList.contains('show');
 
   async function readJson(url, init) {
     const res = await adminFetch(url, init);
@@ -222,7 +226,7 @@
       <div class="order-map-text"><p class="order-window-note">جاري تحميل مكان السائق...</p></div>`);
     const box = place.querySelector('.order-map-box');
     const text = place.querySelector('.order-map-text');
-    const alive = () => host.isConnected && state.map === mine && overlayOf(host).classList.contains('show');
+    const alive = () => state.map === mine && isOpen(host);
 
     async function tick() {
       if (!alive()) return;
@@ -259,24 +263,49 @@
 
   // ---- Live ----
 
+  /** The window as a whole again, unless it is closed before the answer. */
   function reopen(host) {
-    if (host.dataset.orderWindow === 'order') openOrderDetails(host.dataset.orderId);
+    if (host.dataset.orderWindow === 'order') openOrderDetails(host.dataset.orderId, () => isOpen(host));
     else openStoreOrderPopup(host.dataset.orderId);
   }
 
-  /** Reads the file again; a changed order is drawn again as a whole. */
+  /** A note is being written in it, or something is open over it. */
+  function inUse(host) {
+    const overlay = overlayOf(host);
+    const layer = (item) => Number(item.style.zIndex) || 0;
+    return [...overlay.querySelectorAll('textarea')].some((input) => input.value.trim())
+      || Boolean(document.querySelector('.admin-dialog-overlay'))
+      || [...document.querySelectorAll('.modal-overlay.show')].some((other) => other !== overlay && layer(other) > layer(overlay));
+  }
+
+  /**
+   * Draws a changed order again as a whole, once nobody is in the middle of
+   * something: a note is never lost, nor a small window covered.
+   */
+  function reopenWhenFree(host) {
+    const state = shown.get(host);
+    if (!state?.stale || !isOpen(host)) return;
+    if (inUse(host)) {
+      setTimeout(reopenWhenFree, LIVE_EVERY_MS, host);
+      return;
+    }
+    state.stale = false;
+    reopen(host);
+  }
+
+  /** Reads the file again: its own part is drawn now, the rest if it changed. */
   async function refresh(host) {
     const state = shown.get(host);
     const file = await read(host);
-    if (!file) return;
+    if (!file || !isOpen(host)) return;
     const before = state.file;
     const changed = before && (before.status !== file.status
       || before.people.driver?.id !== file.people.driver?.id
       || JSON.stringify(before.edit) !== JSON.stringify(file.edit));
-    // A note being written is never lost: only this part is drawn again.
-    const writing = [...overlayOf(host).querySelectorAll('textarea')].some((input) => input.value.trim());
-    if (changed && !writing) reopen(host);
-    else draw(host, file);
+    draw(host, file);
+    if (!changed || state.stale) return;
+    state.stale = true;
+    reopenWhenFree(host);
   }
 
   let liveTimer = null;
@@ -286,7 +315,7 @@
     liveTimer = setTimeout(() => {
       liveTimer = null;
       shown.forEach((state, host) => {
-        if (host.isConnected && overlayOf(host).classList.contains('show')) refresh(host);
+        if (isOpen(host)) refresh(host);
       });
     }, LIVE_EVERY_MS);
   }
@@ -323,8 +352,7 @@
     adminAlert(message);
     if (typeof loadOrders === 'function') loadOrders();
     shown.forEach((state, host) => {
-      if (host.isConnected && host.dataset.orderWindow === kind && host.dataset.orderId === id
-        && overlayOf(host).classList.contains('show')) reopen(host);
+      if (host.dataset.orderWindow === kind && host.dataset.orderId === id && isOpen(host)) reopen(host);
     });
   }
 
@@ -577,10 +605,16 @@
   const ACTIONS = { remove: removeDriver, assign: assignDriver, edit: editOrder, widen, message: writeMessage };
 
   /** A button of the window: main.js assignOrderDriver and its neighbours. */
-  function orderWindowAction(action, kind, id, who) {
+  async function orderWindowAction(action, kind, id, who) {
     const state = [...shown].find(([host]) => host.isConnected
       && host.dataset.orderWindow === kind && host.dataset.orderId === id)?.[1];
-    if (state?.file) ACTIONS[action]?.(state.file, who);
+    if (!state?.file) return;
+    try {
+      await ACTIONS[action](state.file, who);
+    } catch (_) {
+      // Sent or not, nobody knows: the order's window tells.
+      adminAlert('ما في اتصال. حدّث النافذة وشوف شو صار بالطلب قبل ما تعيد.');
+    }
   }
 
   Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction });

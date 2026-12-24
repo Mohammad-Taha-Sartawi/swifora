@@ -8993,10 +8993,12 @@ const REJECTION_REASONS = Object.freeze({
   released_by_team: 'شاله الفريق عن الطلب',
 });
 
-async function openOrderDetails(orderId) {
+/** [stillWanted]: a window drawn again by itself, unless it was closed meanwhile. */
+async function openOrderDetails(orderId, stillWanted = () => true) {
   try {
     const res = await adminFetch(`/admin/orders/${encodeURIComponent(orderId)}`);
     const data = await res.json();
+    if (!stillWanted()) return;
     if (data.error) { adminAlert(data.error); return; }
 
     const { order } = data;

@@ -68,6 +68,11 @@ async function widenOrder({ io, orderId, actor }) {
   const now = new Date();
   const [everyone, known] = await Promise.all([driversOfGovernorate(order), driversWhoKnow(order)]);
   const fresh = everyone.filter((id) => !known.has(id));
+  // Such an order shows to its chosen drivers only: with none to add it would
+  // be marked as sent and reach nobody. Left as it is, to be pressed later.
+  if (order.crossGovernorate === true && fresh.length === 0) {
+    throw new OrderActionError(409, 'NO_NEW_DRIVERS', 'ما في سائق جديد متاح هلأ بهالمحافظة، فما انبعت لحدا. جرّب كمان شوي.');
+  }
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, status: { $in: WAITING }, sentWider: { $ne: true } },
     {

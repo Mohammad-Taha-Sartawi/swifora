@@ -105,7 +105,9 @@ async function orderFile({ kind, id, adminUser }) {
       withGoods: order?.status === 'fulfilling',
     },
     widen: widenView(order, events),
-    map: RUNNING.includes(order?.status),
+    // The place itself is asked for under orders.view (GET /:id/location):
+    // whoever sees stores only is not offered a map that would be refused.
+    map: RUNNING.includes(order?.status) && adminCan(adminUser, 'orders.view'),
   };
 }
 

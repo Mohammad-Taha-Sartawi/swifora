@@ -85,6 +85,62 @@ test('taking a driver off before pick-up reopens the order, frees him and never 
   assert.doesNotMatch(statement, /رفض الطلب|ألغى الزبون قبول/);
 });
 
+test('a refusal from his old screen stays the team’s doing, and he is not sent it again', async () => {
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  await h.account('provider');
+  // He waits at the store with one of its orders, so he hears of its others.
+  const [held, second] = [await h.readyStoreOrder(customer, shop), await h.readyStoreOrder(customer, shop)];
+  await lifecycle.submitOffer({ orderId: held.orderId, providerId: driver.id, price: 20, estimatedTime: 5, multiOrder: true });
+  await lifecycle.submitOffer({ orderId: second.orderId, providerId: driver.id, price: 20, estimatedTime: 5, multiOrder: true });
+  for (const { orderId } of [held, second]) {
+    const offer = await Offer.findOne({ orderId }).lean();
+    await lifecycle.acceptOffer({ offerId: offer._id, customerId: customer.id, commissionConfig: h.COMMISSION, insuranceFee: 0 });
+  }
+  const admin = await h.dashboard();
+  h.world.emitted.length = 0;
+  await admin.post(`/admin/orders/${second.orderId}/driver/remove`, { currentDriverId: String(driver.id), reason: 'متأخر كثير' }).expect(200);
+  await h.settle();
+  assert.deepEqual(h.eventsTo(driver).filter((e) => e.event === 'new_order'), [], 'not even as one waiting at the store');
+
+  await driver.post(`/api/provider/orders/${second.orderId}/reject`).expect((res) => assert.ok(res.status < 500, res.text));
+  const kept = await RejectedOrder.find({ orderId: second.orderId, providerId: driver.id }).lean();
+  assert.deepEqual(kept.map((item) => item.reason), ['released_by_team']);
+  assert.equal(await AccountActivity.countDocuments({ orderId: second.orderId, type: 'order_rejected_by_driver' }), 0);
+});
+
+test('pressed at the same moment, one order has one driver and one driver one order', async () => {
+  const customer = await h.account('customer');
+  const [one, two, rival] = [await h.account('provider'), await h.account('provider'), await h.account('provider')];
+  const admin = await h.dashboard();
+
+  // Two of the team give one order to two drivers.
+  const first = await h.order(customer);
+  const both = await Promise.all([assign(admin, first._id, one), assign(admin, first._id, two)]);
+  assert.deepEqual(both.map((res) => res.status).sort(), [200, 409], both.map((res) => res.text).join());
+  const winner = String((await read(first._id)).providerId);
+  const loser = winner === String(one.id) ? two : one;
+  assert.equal((await User.findById(loser.id).lean()).blockedUntil ?? null, null, 'the other one is still free');
+  assert.equal(await Offer.countDocuments({ orderId: first._id, status: 'accepted' }), 1);
+
+  // One free driver is given two orders.
+  const [second, third] = [await h.order(customer), await h.order(customer)];
+  const twice = await Promise.all([assign(admin, second._id, loser), assign(admin, third._id, loser)]);
+  assert.deepEqual(twice.map((res) => res.status).sort(), [200, 409], twice.map((res) => res.text).join());
+  assert.equal(await Order.countDocuments({ status: 'accepted', providerId: loser.id }), 1);
+
+  // The customer accepts an offer as the team gives the order to another.
+  const fourth = await h.order(customer);
+  const { offer } = await lifecycle.submitOffer({ orderId: fourth._id, providerId: rival.id, price: 22, estimatedTime: 5 });
+  const free = await h.account('provider');
+  const [byCustomer, byTeam] = await Promise.all([customer.post(`/api/offers/${offer._id}/accept`), assign(admin, fourth._id, free)]);
+  assert.equal([byCustomer, byTeam].filter((res) => res.status === 200).length, 1, byCustomer.text + byTeam.text);
+  const order = await read(fourth._id);
+  const [has, not] = byTeam.status === 200 ? [free, rival] : [rival, free];
+  assert.equal(String(order.providerId), String(has.id));
+  assert.equal(order.price, byTeam.status === 200 ? 25 : 22);
+  assert.equal((await User.findById(not.id).lean()).blockedUntil ?? null, null);
+});
+
 test('once the goods are with the driver he is neither taken off nor replaced', async () => {
   const [customer, driver, other] = [await h.account('customer'), await h.account('provider'), await h.account('provider')];
   const { _id } = await h.order(customer);
@@ -287,6 +343,12 @@ test('an order from another governorate reaches the drivers of its pick-up gover
   });
   assert.deepEqual(await pendingOf(local), []);
   const admin = await h.dashboard();
+  // With nobody to send it to it is not marked as sent: it can be pressed later.
+  await User.updateOne({ _id: local.id }, { $set: { isAvailable: false } });
+  const nobody = await admin.post(`/admin/orders/${_id}/widen`);
+  assert.deepEqual([nobody.status, nobody.body.code], [409, 'NO_NEW_DRIVERS']);
+  assert.notEqual((await read(_id)).sentWider, true);
+  await User.updateOne({ _id: local.id }, { $set: { isAvailable: true } });
   assert.equal((await admin.post(`/admin/orders/${_id}/widen`)).body.reached, 1);
   assert.deepEqual(await pendingOf(local), [String(_id)]);
 });

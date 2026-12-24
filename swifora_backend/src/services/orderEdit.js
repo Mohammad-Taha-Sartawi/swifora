@@ -143,6 +143,15 @@ function checkedField(field, value, { order, storeOrder }) {
 
 const pointOf = (text) => (text ? storeLocationFromText(text) : null);
 
+/**
+ * A store delivery's description with its items' lines changed: they stand
+ * on lines of their own (services/storeOrders.js deliveryOrderFields), so
+ * the same words in the store's name above them stay.
+ */
+function withNewItems(description, from, to) {
+  return `\n${description}\n`.replace(`\n${from}\n`, () => `\n${to}\n`).slice(1, -1).slice(0, MAX_TEXT);
+}
+
 /** The delivery order's changes for [values] ({ field: new value }). */
 function orderUpdate(order, storeOrder, storeSet, values) {
   const set = {};
@@ -153,7 +162,7 @@ function orderUpdate(order, storeOrder, storeSet, values) {
   if (storeOrder) {
     if (storeSet.description) {
       set.storeItems = storeSet.description;
-      set.description = String(order.description).split(storeOrder.description).join(storeSet.description).slice(0, MAX_TEXT);
+      set.description = withNewItems(String(order.description), storeOrder.description, storeSet.description);
     }
     return set;
   }

@@ -17,6 +17,7 @@ const { describeActivity } = require('../src/services/activitySentence');
 const { orderMoney } = require('../src/services/orderMoney');
 const { composeDescription, editableFields } = require('../src/services/orderEdit');
 const { orderRoutes, storeOrderRoutes } = require('../src/routes/adminOrderTeam');
+const { storeLocationFromText } = require('../src/services/storeFields');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
 const windowJs = read('src/public/js/order-window.js');
@@ -122,8 +123,11 @@ function page(file, { ok = true } = {}) {
   const parts = { do: node(), money: node(), more: node(), customer: node(), driver: node(), store: node(), storeName: node() };
   const storeCard = { hidden: true, querySelector: () => parts.storeName };
   const overlay = {
-    classList: { contains: () => true },
-    querySelectorAll: () => [],
+    open: true,
+    note: '',
+    style: { zIndex: '1101' },
+    classList: { contains: () => overlay.open },
+    querySelectorAll: () => [{ value: overlay.note }],
     querySelector: (selector) => {
       if (selector === '.order-window-more') return parts.more;
       if (selector === '[data-order-store]') return storeCard;
@@ -138,14 +142,35 @@ function page(file, { ok = true } = {}) {
     querySelector: (selector) => ({ '.order-window-do': parts.do, '.order-window-money': parts.money }[selector] || null),
   };
   const asked = [];
+  // The small window of an action, and what is over the order's window.
+  const formParts = { listeners: {}, addEventListener(name, listener) { this.listeners[name] = listener; }, elements: {} };
+  const popupBody = { ...node(), querySelector: (selector) => (selector === 'form' ? formParts : node()) };
+  const popup = {
+    ...node(), setAttribute() {}, style: { zIndex: '1102' },
+    querySelector: (selector) => (selector === '.order-action-body' ? popupBody : node()),
+  };
+  const page = { file, over: [], timers: [], reopened: [], alerts: [], network: true };
+  const runTimers = async () => {
+    for (const timer of page.timers.splice(0)) timer();
+    await new Promise((resolve) => { setImmediate(resolve); });
+  };
   const context = vm.createContext({
     window: {},
-    document: { getElementById: () => null, hidden: false },
-    setTimeout: () => 0,
+    document: {
+      getElementById: (id) => (id === 'orderActionPopup' ? popup : null),
+      querySelector: () => null,
+      querySelectorAll: () => [overlay, ...page.over],
+      hidden: false,
+    },
+    setTimeout: (work, wait, ...args) => page.timers.push(() => work(...args)),
+    openOrderDetails: (id, stillWanted) => page.reopened.push({ id, stillWanted }),
+    adminAlert: (text) => page.alerts.push(text),
+    adminConfirm: async () => true,
     clearTimeout: () => {},
     adminFetch: async (url) => {
       asked.push(url);
-      return { ok, status: ok ? 200 : 403, json: async () => (ok ? { success: true, file } : { success: false, message: 'ممنوع' }) };
+      if (!page.network) throw new TypeError('Failed to fetch');
+      return { ok, status: ok ? 200 : 403, json: async () => (ok ? { success: true, file: page.file } : { success: false, message: 'ممنوع' }) };
     },
     escapeHtml: (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
     shekels: (value) => `${value} ₪`,
@@ -156,7 +181,7 @@ function page(file, { ok = true } = {}) {
     mapPointLink: () => '',
   });
   vm.runInContext(windowJs, context);
-  return { context, host, parts, asked, storeCard, open: () => context.window.openOrderWindow({ querySelector: () => host }) };
+  return { context, host, parts, asked, storeCard, page, overlay, popup, popupBody, runTimers, open: () => context.window.openOrderWindow({ querySelector: () => host }) };
 }
 
 const FILE = Object.freeze({
@@ -213,6 +238,69 @@ test('money, price changes and events are drawn as text, never as HTML', async (
   const refused = page(FILE, { ok: false });
   await refused.open();
   assert.match(refused.host.innerHTML, /ممنوع/);
+});
+
+test('a change drawn by itself never covers what is being done, nor opens a closed window', async () => {
+  const window = page(FILE);
+  await window.open();
+  const change = async (file) => {
+    window.page.file = file;
+    window.context.window.orderWindowLive(new Set(['orders']));
+    await window.runTimers();
+  };
+  // Nothing over it: the whole order is drawn again.
+  await change({ ...FILE, edit: { phone: '2' } });
+  assert.equal(window.page.reopened.length, 1);
+  assert.equal(window.page.reopened[0].stillWanted(), true);
+
+  // A small window is open over it: its own part only, the rest once free.
+  window.page.over = [window.popup];
+  const pending = { ...FILE, status: 'pending', driver: { currentId: '', canRemove: false, canAssign: true, withGoods: false } };
+  await change(pending);
+  assert.match(window.parts.do.innerHTML, /عيّن سائق/);
+  assert.equal(window.page.reopened.length, 1, 'the small window stays in front');
+  await window.runTimers();
+  assert.equal(window.page.reopened.length, 1);
+  window.page.over = [];
+  window.overlay.note = 'ملاحظة لسا بتنكتب';
+  await window.runTimers();
+  assert.equal(window.page.reopened.length, 1, 'a note being written is not lost');
+  window.overlay.note = '';
+  await window.runTimers();
+  assert.equal(window.page.reopened.length, 2, 'the change was not forgotten');
+
+  // Closed while the server was answering: it stays closed.
+  window.page.file = FILE;
+  window.context.window.orderWindowLive(new Set(['orders']));
+  window.page.timers.splice(0)[0]();
+  window.overlay.open = false;
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.equal(window.page.reopened.length, 2);
+  assert.equal(window.page.reopened[1].stillWanted(), false);
+});
+
+test('an action with no connection says so', async () => {
+  const window = page({ ...FILE, status: 'pending' });
+  await window.open();
+  window.page.network = false;
+  await window.context.window.orderWindowAction('widen', 'order', ID);
+  assert.equal(window.page.alerts.length, 1);
+  assert.match(window.page.alerts[0], /ما في اتصال/);
+});
+
+test('a long map link is taken whole: its exact point stands at the end', async () => {
+  const link = `https://www.google.com/maps/place/${encodeURIComponent('مطعم وحلويات في وسط البلد قريب من الدوار')}/@31.9000000,35.2000000,17z/data=!4m6!3m5!1s0x1:0x2!8m2!3d31.9038!4d35.2034`;
+  assert.ok(link.length > 300);
+  const place = storeLocationFromText(link);
+  assert.deepEqual([place.lat, place.lng], [31.9038, 35.2034]);
+  assert.notEqual(storeLocationFromText(link.slice(0, 300))?.lat, 31.9038, 'cut, it would be another place');
+  const window = page({ ...FILE, edit: { dropoff: '', pickupPoint: '' } });
+  await window.open();
+  await window.context.window.orderWindowAction('edit', 'order', ID);
+  for (const field of ['dropoff', 'pickupPoint']) {
+    const max = Number(window.popupBody.innerHTML.match(new RegExp(`name="${field}" maxlength="(\\d+)"`))[1]);
+    assert.equal(max, 2000, field);
+  }
 });
 
 test('both windows leave their place for it, and it is loaded after main.js', () => {

@@ -174,8 +174,12 @@ function quickOrderLink(id, label) {
     return overlay;
   }
 
+  // The order asked for last: an answer that comes after it is not drawn.
+  let storeOrderTurn = 0;
   async function openStoreOrderPopup(id) {
     if (!id) return;
+    storeOrderTurn += 1;
+    const turn = storeOrderTurn;
     const overlay = storeOrderPopup();
     const body = overlay.querySelector('.quick-store-order');
     body.innerHTML = '<p class="quick-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> جاري فتح الطلب…</p>';
@@ -185,6 +189,7 @@ function quickOrderLink(id, label) {
       const res = await adminFetch(`/admin/stores/orders?id=${encodeURIComponent(id)}`);
       const data = await res.json();
       const order = Array.isArray(data.orders) ? data.orders[0] : null;
+      if (turn !== storeOrderTurn) return;
       if (!res.ok || !order) {
         body.innerHTML = `<div class="not-found">${escapeHtml(data.message || data.error || 'الطلب غير موجود')}</div>`;
         return;
@@ -193,6 +198,7 @@ function quickOrderLink(id, label) {
       body.innerHTML = quickStoreOrderHtml(order) + parts.top + parts.more;
       openOrderWindow(body);
     } catch (_) {
+      if (turn !== storeOrderTurn) return;
       body.innerHTML = '<div class="not-found">ما قدرنا نفتح الطلب</div>';
     }
   }

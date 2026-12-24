@@ -171,6 +171,7 @@ async function pushOrderToDrivers(io, value) {
   })
     .select('_id')
     .lean();
+  const released = new Set(await releasedDriverIds(value._id));
   // A store order: drivers waiting at that store with fewer than 3 of its
   // orders, none picked up, are told too (services/storeBatch.js).
   if (value.storeOrderId && !value.demoKitId) {
@@ -179,14 +180,13 @@ async function pushOrderToDrivers(io, value) {
     const waiting = storeId ? await storeBatch.driversWaitingAtStore(storeId).catch(() => []) : [];
     const known = new Set(eligibleDrivers.map((driver) => String(driver._id)));
     for (const driverId of waiting) {
-      if (known.has(driverId)) continue;
+      if (known.has(driverId) || released.has(driverId)) continue;
       known.add(driverId);
       eligibleDrivers.push({ _id: driverId });
       if (io) io.to(`user:${driverId}`).emit('new_order', { _id: value._id, type: value.type, status: value.status });
     }
   }
 
-  const released = new Set(await releasedDriverIds(value._id));
   await pushToDrivers(value, eligibleDrivers.filter((driver) => !released.has(String(driver._id))));
 }
 

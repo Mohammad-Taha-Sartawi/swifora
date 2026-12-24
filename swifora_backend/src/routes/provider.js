@@ -586,6 +586,12 @@ router.post('/orders/:orderId/reject', async (req, res) => {
       return res.status(409).json({ error: 'You have already submitted an offer for this order' });
     }
 
+    // The team took him off it already (services/orderDrivers.js) and his
+    // screen is old: not his refusal, and it must not become one.
+    if (await RejectedOrder.exists({ providerId: req.userId, orderId: order._id, reason: 'released_by_team' })) {
+      return res.json({ success: true, message: 'تم رفض الطلب' });
+    }
+
     try {
       await RejectedOrder.updateOne(
         { providerId: req.userId, orderId: order._id },

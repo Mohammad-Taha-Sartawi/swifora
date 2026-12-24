@@ -109,6 +109,15 @@ test('a store order and its delivery change together; the items do not', async (
   assert.match(note.body, /رقم التواصل/);
   assert.doesNotMatch(note.body, /0590000044|عين منجد/, 'the store is not given the customer’s number or address');
 
+  // Its driver's place is asked for under the orders' permission: whoever
+  // sees stores only is not offered a map that would be refused.
+  await h.accept(orderId, customer, await h.account('provider'));
+  const mapFor = async (permissions) => {
+    const staff = await h.dashboard(permissions);
+    return (await staff.get(`/admin/stores/orders/${storeOrderId}/file`).expect(200)).body.file.map;
+  };
+  assert.deepEqual([await mapFor(['stores.view']), await mapFor(['stores.view', 'orders.view'])], [false, true]);
+
   // Before the store agreed there is no delivery order yet.
   const early = await StoreOrder.create({
     storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id, description: 'عصير',
@@ -119,6 +128,20 @@ test('a store order and its delivery change together; the items do not', async (
   assert.equal(file.edit.location, 'سردا');
   assert.deepEqual([file.orderId, file.money, file.map, file.driver.canAssign], [null, null, false, false]);
   assert.match(texts(file), /مكان التسليم: من «البيرة» إلى «سردا»/);
+});
+
+test('a new note on a cart changes its items’ lines, not the store’s name above them', async () => {
+  const [customer, shop] = [await h.account('customer'), await h.store()];
+  const { storeOrderId, orderId } = await h.readyStoreOrder(customer, shop, { kind: 'cart', cartNote: '', items: [] });
+  // The items' words stand in the store's name too.
+  await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { description: 'ورد' } });
+  await Order.updateOne({ _id: orderId }, { $set: { storeItems: 'ورد', description: 'طلبية من متجر «ورد الشام»:\nورد\nثمن البضاعة 40 ₪' } });
+  const admin = await h.dashboard();
+  await admin.put(`/admin/orders/${orderId}/details`, { text: 'مع كرت $& تهنئة' }).expect(200);
+  const [order, storeOrder] = [await read(orderId), await StoreOrder.findById(storeOrderId).lean()];
+  assert.equal(storeOrder.description, 'ملاحظة: مع كرت $& تهنئة');
+  assert.equal(order.description, 'طلبية من متجر «ورد الشام»:\nملاحظة: مع كرت $& تهنئة\nثمن البضاعة 40 ₪');
+  assert.equal(order.storeItems, storeOrder.description);
 });
 
 test('the money is what is stored, and only for who may see money', async () => {
