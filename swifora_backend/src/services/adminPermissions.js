@@ -343,6 +343,9 @@ const ROUTE_RULES = Object.freeze([
   // The owner's texts (routes/adminTexts.js).
   R('GET', '/admin/texts/notices', 'owner', 'عرض نصوص الإشعارات التلقائية'),
   R('PUT', '/admin/texts/notices/:key', 'owner', 'تغيير نص إشعار تلقائي أو رنّته'),
+  R('GET', '/admin/texts/emails', 'owner', 'عرض نصوص الإيميلات'),
+  R('PUT', '/admin/texts/emails/:key', 'owner', 'تغيير نص إيميل'),
+  R('POST', '/admin/texts/emails/:key/try', 'owner', 'تجربة إيميل على بريده'),
   // The ready reasons and messages (routes/adminReadyTexts.js).
   R('GET', '/admin/ready-texts', 'self', 'الأسباب والرسائل الجاهزة', { quiet: true }),
   R('GET', '/admin/ready-texts/manage', 'owner', 'عرض قوائم الأسباب والرسائل الجاهزة'),

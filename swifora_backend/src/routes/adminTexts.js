@@ -1,17 +1,21 @@
 'use strict';
 
 // The texts the owner writes in the dashboard, each kind a page of its own:
-// the automatic notices (services/noticeTexts.js). Mounted at /admin/texts
+// the automatic notices (services/noticeTexts.js) and the emails
+// (services/emailTexts.js). Mounted at /admin/texts
 // behind the admin session, CSRF and permission checks: the owner only.
 //   GET /:kind       { entries, groups, version, ... }
 //   PUT /:kind/:key  one text: its fields, or { reset: true }, and { version }
+//   POST /emails/:key/try  what is typed, sent to the owner's own address
 const express = require('express');
 const mongoose = require('mongoose');
 const { readFresh, saveOwnerValue } = require('../services/ownerSettings');
+const { getPasswordRecoveryMailer } = require('../services/passwordRecoveryMailer');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 
 const KINDS = Object.freeze({
   notices: require('../services/noticeTexts'),
+  emails: require('../services/emailTexts'),
 });
 
 const LOG_TEXT = 160;
@@ -66,6 +70,32 @@ for (const [kind, texts] of Object.entries(KINDS)) {
     }
   });
 }
+
+// One trial at a time, and not one after the other: a press held down must
+// not fill the owner's inbox or tire the mail server.
+const TRIAL_GAP_MS = 15 * 1000;
+let lastTrialAt = 0;
+
+router.post('/emails/:key/try', async (req, res) => {
+  const { key } = req.params;
+  if (!KINDS.emails.has(key)) return res.status(404).json({ success: false, message: 'هالنص مش موجود.' });
+  const { error, subject, text } = KINDS.emails.trialOf(key, req.body);
+  if (error) return res.status(400).json({ success: false, message: error });
+  // His own address, never one that came with the request.
+  const to = req.adminUser?.email;
+  if (!to) return res.status(409).json({ success: false, message: 'ما في إيميل على حسابك.' });
+  const now = Date.now();
+  if (now - lastTrialAt < TRIAL_GAP_MS) return res.status(429).json({ success: false, message: 'انبعتت تجربة قبل شوي. استنى ربع دقيقة.' });
+  lastTrialAt = now;
+  try {
+    await (req.app.get('trialMailer') || getPasswordRecoveryMailer()).sendOperatorAlert({ to, subject, text });
+    return res.json({ success: true, message: `انبعتت تجربة إلى ${to}. ما انحفظ إشي بعد.` });
+  } catch (err) {
+    console.error('Trial email failed:', err.message);
+    lastTrialAt = 0;
+    return res.status(502).json({ success: false, message: 'ما انبعت الإيميل. جرّب كمان شوي.' });
+  }
+});
 
 function stale(res) {
   return res.status(409).json({

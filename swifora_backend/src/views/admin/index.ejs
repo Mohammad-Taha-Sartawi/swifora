@@ -237,6 +237,9 @@
     subjects.push({ id: 'notice-texts', door: 'support', icon: 'fa-bell', name: 'الإشعارات التلقائية', desc: 'نص كل إشعار ورنّته', tabs: [
       { page: 'notice-texts', name: 'الإشعارات التلقائية', about: 'كل إشعار بيبعته السيرفر لحاله: لمين، ومتى، وشو مكتوب فيه. غيّر الكلام أو طفّي الرنّة، وبأي وقت بترجّعه للأصلي.' },
     ] });
+    subjects.push({ id: 'email-texts', door: 'support', icon: 'fa-envelope', name: 'نصوص الإيميلات', desc: 'رموز، روابط، قبول ورفض', tabs: [
+      { page: 'email-texts', name: 'نصوص الإيميلات', about: 'كل إيميل بيوصل للناس من السيرفر: عنوانه ونصه. غيّر الكلام، جرّبه على إيميلك، وبأي وقت بترجّعه للأصلي.' },
+    ] });
     // Every list of ready reasons and messages: js/ready-texts-page.js.
     subjects.push({ id: 'ready-texts', door: 'support', icon: 'fa-list-check', name: 'الأسباب والرسائل الجاهزة', desc: 'اللي بتختار منها بدل ما تكتب', tabs: [
       { page: 'ready-texts', name: 'الأسباب والرسائل الجاهزة', about: 'كل الأسباب الجاهزة (رفض تسجيل، تجميد، إلغاء، رفض صورة...) والرسائل اللي بتبعتها من جوالك. غيّر الكلام، ضيف، خبّي، ورتّب. الفريق بيستعملها، وإنت بس بتغيّرها.' },
@@ -1518,6 +1521,14 @@
           <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
         </form>
         <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+
+    <div id="page-email-texts" class="page-section" data-texts="emails">
+      <div class="settings-card text-settings">
+        <p>الإيميلات نص عادي بدون صور. اللي مكتوب جنبه «فيه رمز أو رابط» ما بينحط فيه رابط ثاني، حتى ما حدا ينغش بإيميل منكم.</p>
+        <p>إيميلات لوحة التحكم نفسها (كلمة مرورك وتنبيهات السيرفر) مش هون: بتوصلك إنت بس.</p>
+        <div class="text-settings-body"></div>
       </div>
     </div>
 

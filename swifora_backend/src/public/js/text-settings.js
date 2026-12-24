@@ -1,5 +1,5 @@
 // The owner's texts, each kind a page of its own: the automatic notices
-// («الإشعارات التلقائية»). A list by who gets them, searched and filtered;
+// («الإشعارات التلقائية») and the emails («نصوص الإيميلات»). A list by who gets them, searched and filtered;
 // each opens in a window with its parts as buttons and how it will look.
 // The server (routes/adminTexts.js) checks what is typed and says what is
 // wrong. Uses main.js: adminFetch, adminConfirm, showPopup, closeListModal.
@@ -47,6 +47,7 @@
     if (entry.locked) add('locked', 'fa-lock', 'مهم');
     if (entry.only === 'push') add('', 'fa-mobile-screen', 'رنّة بس');
     if (entry.only === 'app') add('', 'fa-list', 'بالتطبيق بس، بدون رنّة');
+    if (entry.secret) add('locked', 'fa-lock', 'فيه رمز أو رابط');
     if (entry.off) add('off', 'fa-bell-slash', 'رنّته مطفية');
     if (entry.changed) add('changed', 'fa-pen', 'معدّل');
     return row;
@@ -97,7 +98,7 @@
     const state = pages[kind];
     const search = el('input', 'text-search');
     search.type = 'search';
-    search.placeholder = 'ابحث: عرض سعر، تجميد، رمز...';
+    search.placeholder = 'ابحث بالكلام...';
     search.setAttribute('aria-label', 'ابحث بالنصوص');
     search.addEventListener('input', () => { state.query = search.value; renderList(kind); });
     state.list = el('div', 'text-list');
@@ -142,7 +143,7 @@
     title.value = entry.title;
     const body = el('textarea', 'admin-dialog-input');
     body.id = 'textEditorBody';
-    body.rows = 5;
+    body.rows = state.bodyMax > 1000 ? 12 : 5;
     body.maxLength = state.bodyMax;
     body.value = entry.body;
     const label = (text, input) => {
@@ -157,10 +158,13 @@
     preview.append(el('span', 'freeze-label', 'هيك بيوصل (أرقام وأسماء للمثال)'), previewTitle, previewBody);
     const error = el('p', 'form-error');
     error.setAttribute('role', 'alert');
+    const said = el('p', 'freeze-hint');
+    said.setAttribute('role', 'status');
     const sync = () => {
       previewTitle.textContent = example(title.value, entry.parts);
       previewBody.textContent = example(body.value, entry.parts);
       error.textContent = '';
+      said.textContent = '';
     };
 
     // A part goes where the writing stopped, in the box used last.
@@ -224,12 +228,37 @@
       }
     };
     actions.append(save);
+    if (state.canTry) {
+      const trial = button('action-btn', 'ابعت تجربة لإيميلي', async () => {
+        trial.disabled = true;
+        said.textContent = 'عم تنبعت...';
+        error.textContent = '';
+        try {
+          const res = await adminFetch(`/admin/texts/${kind}/${encodeURIComponent(key)}/try`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: title.value, body: body.value }),
+          });
+          const data = await res.json().catch(() => ({}));
+          said.textContent = data.success ? data.message : '';
+          error.textContent = data.success ? '' : data.message || 'ما انبعت الإيميل. جرّب كمان شوي.';
+        } catch (_) {
+          said.textContent = '';
+          error.textContent = 'ما في اتصال بالسيرفر. جرّب كمان مرة.';
+        } finally {
+          trial.disabled = false;
+        }
+      });
+      actions.append(trial);
+    }
     if (entry.changed || entry.off) {
       actions.append(button('action-btn', 'رجّع الأصلي', async () => {
         if (await adminConfirm(`بدك ترجّع الأصلي؟\n${example(entry.original.title, entry.parts)}\n${example(entry.original.body, entry.parts)}`)) send({ reset: true });
       }));
     }
-    form.append(label(state.titleName || 'العنوان', title), title, label('النص', body), body, parts, preview, offRow, error, actions);
+    form.append(label(state.titleName || 'العنوان', title), title, label('النص', body), body, parts);
+    if (entry.note) form.append(el('p', 'freeze-hint', entry.note));
+    form.append(preview, offRow, error, said, actions);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       send({ title: title.value, body: body.value, ...(off ? { off: off.checked } : {}) });

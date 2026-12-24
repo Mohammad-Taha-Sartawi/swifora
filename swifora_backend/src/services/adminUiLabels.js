@@ -73,6 +73,7 @@ const PAGES = Object.freeze({
   'support-hours': ['دوام الدعم', ['owner']],
   'support-names': ['أسماء الدعم', ['owner']],
   'notice-texts': ['الإشعارات التلقائية', ['owner']],
+  'email-texts': ['نصوص الإيميلات', ['owner']],
   'ready-texts': ['الأسباب والرسائل الجاهزة', ['owner']],
   'contact-links': ['تواصل معنا', ['owner']],
   'order-times': ['مهل الطلب', ['owner']],

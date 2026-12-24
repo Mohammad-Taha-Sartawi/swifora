@@ -906,7 +906,8 @@ app.use('/admin/code-deadline', requireAdminSession, adminCsrfProtection, requir
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 // The owner's money settings (services/ownerSettings.js).
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
-// The owner's texts: the automatic notices (services/noticeTexts.js).
+// The owner's texts: the automatic notices (services/noticeTexts.js) and the
+// emails (services/emailTexts.js).
 app.use('/admin/texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminTexts'));
 // The dashboard's ready reasons and messages (services/readyTexts.js).
 app.use('/admin/ready-texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminReadyTexts'));

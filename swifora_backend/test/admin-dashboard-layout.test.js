@@ -67,7 +67,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     reports: ['driver-reports', 'user-reports', 'store-reports'], feedback: ['feedback'],
     messages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
     'support-hours': ['support-hours'], 'support-names': ['support-names'], 'notice-texts': ['notice-texts'],
-    'ready-texts': ['ready-texts'],
+    'email-texts': ['email-texts'], 'ready-texts': ['ready-texts'],
   });
   assert.deepEqual(options('more'), {
     ads: ['ads'], 'app-update': ['app-update', 'old-apps'], 'code-deadline': ['code-deadline'], legal: ['legal'], 'contact-links': ['contact-links'], 'email-confirm': ['email-confirm'], maintenance: ['maintenance'],

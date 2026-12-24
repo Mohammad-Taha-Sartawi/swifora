@@ -597,6 +597,7 @@ const pages = {
   'late-orders': document.getElementById('page-late-orders'),
   'cannot-deliver-limit': document.getElementById('page-cannot-deliver-limit'),
   'notice-texts': document.getElementById('page-notice-texts'),
+  'email-texts': document.getElementById('page-email-texts'),
   'ready-texts': document.getElementById('page-ready-texts'),
 };
 
@@ -908,6 +909,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'late-orders': ['owner'],
   'cannot-deliver-limit': ['owner'],
   'notice-texts': ['owner'],
+  'email-texts': ['owner'],
   'ready-texts': ['owner'],
 });
 
