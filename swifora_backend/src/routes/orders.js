@@ -75,6 +75,7 @@ const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 const { normalizeVehicleKind } = require('../services/vehicleMatch');
 const { newOrderRefusal } = require('../services/orderGate');
+const { consentRefusal } = require('../services/legalConsent');
 const { refuseWhenOff } = require('../services/featureSwitches');
 const { refuseStopped } = require('../services/partialStops');
 const { directOrderRefusal } = require('../services/storeDirectOrders');
@@ -199,6 +200,10 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       const existing = await Order.findOne({ customerId: req.userId, clientRequestId }).lean();
       if (existing) return res.status(200).json(existing);
     }
+
+    // The owner asked for a new acceptance of the terms.
+    const notAccepted = await consentRefusal(req);
+    if (notAccepted) return res.status(notAccepted.status).json(notAccepted.body);
 
     // A store ordering a driver for itself (the owner, 2026-12-17): its
     // store's place sends the order, and drivers see the store.

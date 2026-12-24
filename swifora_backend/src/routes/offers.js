@@ -22,6 +22,7 @@ const {
 } = require('../security/actionRateLimit');
 const { ORDER_OWNER_ROLES } = require('../services/storeRequester');
 const { directOrderRefusalFor } = require('../services/storeDirectOrders');
+const { consentRefusal } = require('../services/legalConsent');
 const {
   boundedTrimmedString,
   boundedFiniteNumber,
@@ -61,6 +62,10 @@ rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
 router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateIpLimiter, async (req, res) => {
   try {
+    // The owner asked for a new acceptance of the terms: no new work before it.
+    const notAccepted = await consentRefusal(req);
+    if (notAccepted) return res.status(notAccepted.status).json(notAccepted.body);
+
     const orderId = boundedTrimmedString(req.body?.orderId, 50);
     const rawPrice = boundedFiniteNumber(req.body?.price, {
       min: 0.01,

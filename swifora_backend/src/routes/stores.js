@@ -63,6 +63,7 @@ const { openStoreOrderOf, typicalPrep } = require('../services/storeOrders');
 const { pickupAvailableFor } = require('../services/storePickup');
 const { feeFor } = require('../services/insurance');
 const { storesOpen, storesRefusal } = require('../services/orderGate');
+const { acceptedAtSignUp, storesWaiting } = require('../services/legalConsent');
 const { featureRefusal, refuseWhenOff, withDealsAsAllowed } = require('../services/featureSwitches');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
@@ -213,6 +214,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         commissionPlan: normalizePlan(body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
         signupPush: signupPushFrom(body),
+        legalAccepted: await acceptedAtSignUp(),
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
     } catch (error) {
@@ -254,7 +256,7 @@ function customerStore(store, sectionName = '') {
     open: store.open === true,
     // While it is closed, when its hours say it opens next («يفتح غداً
     // 9:00 ص»); null without hours. Display only (services/storeHours.js).
-    nextOpening: store.open === true || store.billing?.frozenAt ? null : nextOpening(store.hours),
+    nextOpening: store.open === true || store.billing?.frozenAt || store.waitsForTerms ? null : nextOpening(store.hours),
     // Shown under its name: stars and how many rated.
     rating: ratingSummary(store),
     // Its ID and the blue badge, as customers and drivers have them.
@@ -285,6 +287,20 @@ const activeOwner = (viewer) => [
   },
   { $match: { 'owner.0': { $exists: true } } },
 ];
+
+/**
+ * The same, with a store whose owner did not accept the new terms as a closed
+ * one: it receives no orders until then (services/legalConsent.js).
+ */
+async function shownTo(viewer) {
+  const waiting = [...await storesWaiting()].map((id) => new mongoose.Types.ObjectId(id));
+  if (waiting.length === 0) return activeOwner(viewer);
+  const waits = { $in: ['$userId', waiting] };
+  return [
+    ...activeOwner(viewer),
+    { $set: { open: { $cond: [waits, false, '$open'] }, waitsForTerms: waits } },
+  ];
+}
 
 /**
  * How many stores customers can find in each of [sectionIds] (the same
@@ -327,7 +343,7 @@ router.get('/list', auth, requireRole('customer'), storesOpen, async (req, res) 
 
     const [result] = await Store.aggregate([
       { $match: match },
-      ...activeOwner(req.authUser),
+      ...await shownTo(req.authUser),
       ...storeListOrder(),
       {
         $facet: {
@@ -357,7 +373,7 @@ router.get('/deals', auth, requireRole('customer'), storesOpen, async (req, res)
     if (governorate) {
       match.governorate = { $in: governorateAliases(canonicalGovernorate(governorate) || governorate) };
     }
-    const stores = await Store.aggregate([{ $match: match }, ...activeOwner(req.authUser)]);
+    const stores = await Store.aggregate([{ $match: match }, ...await shownTo(req.authUser)]);
     const sectionIds = [...new Set(stores.map((store) => String(store.sectionId)))];
     const sections = await StoreSection.find({ _id: { $in: sectionIds }, active: true })
       .select('name sortOrder').sort({ sortOrder: 1, name: 1 }).lean();
@@ -405,7 +421,7 @@ async function findItems(search, sectionIds, sectionNames, governorate, viewer) 
   if (items.length === 0) return { rows: [], total: 0 };
   const stores = await Store.aggregate([
     { $match: { _id: { $in: [...new Set(items.map((item) => String(item.storeId)))].map((id) => new mongoose.Types.ObjectId(id)) }, sectionId: { $in: sectionIds } } },
-    ...activeOwner(viewer),
+    ...await shownTo(viewer),
   ]);
   const byId = new Map(stores.map((store) => [String(store._id), store]));
   const home = governorate ? governorateAliases(canonicalGovernorate(governorate) || governorate) : [];
@@ -455,7 +471,7 @@ router.get('/search', auth, requireRole('customer'), storesOpen, async (req, res
           name: { $regex: storeNamePattern(search), $options: 'i' },
         },
       },
-      ...activeOwner(req.authUser),
+      ...await shownTo(req.authUser),
       ...storeListOrder(),
       {
         $facet: {
@@ -627,7 +643,7 @@ router.get('/me/mirror', auth, requireRole('store'), async (req, res) => {
     if (!own) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
     const [store] = await Store.aggregate([
       { $match: { _id: own._id } },
-      ...activeOwner(req.authUser),
+      ...await shownTo(req.authUser),
     ]);
     if (!store) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
     const section = await StoreSection.findById(store.sectionId).select('name active').lean();
@@ -770,7 +786,7 @@ router.get('/favorites', auth, requireRole('customer'), async (req, res) => {
     if (ids.length === 0) return res.json({ stores: [] });
     const rows = await Store.aggregate([
       { $match: { _id: { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) } } },
-      ...activeOwner(req.authUser),
+      ...await shownTo(req.authUser),
     ]);
     const sections = await StoreSection.find({ _id: { $in: rows.map((store) => store.sectionId) }, active: true })
       .select('name')
@@ -823,7 +839,7 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
   try {
     const [store] = await Store.aggregate([
       { $match: { _id: new mongoose.Types.ObjectId(req.params.id) } },
-      ...activeOwner(req.authUser),
+      ...await shownTo(req.authUser),
     ]);
     if (!store) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
     const section = await StoreSection.findById(store.sectionId).select('name active').lean();

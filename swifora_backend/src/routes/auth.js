@@ -55,6 +55,7 @@ const {
 } = require('../services/accountBans');
 const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
 const { signupPushFrom } = require('../services/signupPush');
+const { acceptedAtSignUp, recordSignUp } = require('../services/legalConsent');
 const {
   isGoogleSignInConfigured,
   verifyGoogleIdToken,
@@ -191,6 +192,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
         signupPush: signupPushFrom(req.body),
+        legalAccepted: privacyPolicy === true ? await acceptedAtSignUp() : null,
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
       await hold.release();
@@ -209,6 +211,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
     }
 
     // Customers register immediately
+    const accepted = privacyPolicy === true ? await acceptedAtSignUp() : null;
     const publicId = await generatePublicId();
     const user = await User.create({
       fullName: name,
@@ -225,6 +228,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
     });
     await hold.release();
+    await recordSignUp(user._id, accepted);
     await noteDevices(user, device).catch(() => {});
     // The link that confirms the email; the account browses until it is opened.
     const emailVerification = user.emailVerificationRequired === true
@@ -729,6 +733,7 @@ function socialComplete(provider) {
           commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
           banMatch: holdRecord(blocks),
           signupPush: signupPushFrom(req.body),
+          legalAccepted: await acceptedAtSignUp(),
           // Google or Apple proved the email.
           emailVerified: true,
           emailVerifiedAt: new Date(),
@@ -741,6 +746,7 @@ function socialComplete(provider) {
         });
       }
 
+      const accepted = await acceptedAtSignUp();
       const user = await User.create({
         fullName,
         email,
@@ -757,6 +763,7 @@ function socialComplete(provider) {
         ...newAccountVerificationFields({ proved: true }),
         ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
       });
+      await recordSignUp(user._id, accepted);
       await noteDevices(user, device).catch(() => {});
       if (blocks) {
         alertAdmins('account-review');

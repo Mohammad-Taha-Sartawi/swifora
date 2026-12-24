@@ -64,6 +64,7 @@ const PAGES = Object.freeze({
   'staff-requests': ['طلبات الموظفين', ['owner']],
   'demo-kits': ['حساب عرض', ['owner']],
   'server-health': ['السيرفر', ['owner']],
+  'legal-versions': ['نسخ الشروط والموافقات', ['owner']],
   'ad-display': ['سرعة وعدد الإعلانات', ['owner']],
   'app-features': ['ميزات التطبيق', ['owner']],
   'problems': ['الأعطال', ['owner']],

@@ -67,6 +67,13 @@ const pendingProviderSchema = new mongoose.Schema({
     default: null,
     select: false,
   },
+  // The versions of the terms and the privacy policy accepted at sign-up,
+  // kept for the account once it is approved (services/legalConsent.js).
+  legalAccepted: {
+    type: new mongoose.Schema({ terms: Number, privacy: Number, at: Date }, { _id: false }),
+    default: null,
+    select: false,
+  },
   // The sign-up came from a blocked phone or with a blocked number
   // (services/accountBans.js): shown to the team reviewing it. Null if not.
   banMatch: {

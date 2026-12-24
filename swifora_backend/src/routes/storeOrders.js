@@ -18,6 +18,7 @@ const { boundedTrimmedString, optionalBoundedTrimmedString } = require('../secur
 const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('../services/phoneNumbers');
 const { canonicalArea, canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { newOrderRefusal } = require('../services/orderGate');
+const { consentRefusal, storesWaiting } = require('../services/legalConsent');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
 const { customerMinutesOf, prepMinutesOf, storeMinutesOf, storeOrderTimes } = require('../services/storeOrderTimes');
@@ -715,6 +716,10 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       if (existing) return res.status(200).json({ order: (await withStores([existing]))[0] });
     }
 
+    // The owner asked for a new acceptance of the terms.
+    const notAccepted = await consentRefusal(req);
+    if (notAccepted) return res.status(notAccepted.status).json(notAccepted.body);
+
     const store = await Store.findById(storeId).lean();
     // «حساب عرض» (services/demoKits.js): a kit's customer orders only from
     // its kit's store, and a real customer never from a kit's store.
@@ -734,13 +739,16 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     });
     if (refused) return res.status(refused.status).json(refused.body);
 
+    // Closed too while its owner did not accept the new terms.
+    const waitsForTerms = Boolean(store) && (await storesWaiting()).has(String(store.userId));
+
     // Answers when the store cannot take the order; true when it did.
     const storeRefused = () => {
       if (!store || !owner) {
         res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
         return true;
       }
-      if (store.open !== true || store.billing?.frozenAt) {
+      if (store.open !== true || store.billing?.frozenAt || waitsForTerms) {
         res.status(409).json({ error: 'المتجر مغلق الآن ولا يستقبل طلبات.', code: 'STORE_CLOSED' });
         return true;
       }

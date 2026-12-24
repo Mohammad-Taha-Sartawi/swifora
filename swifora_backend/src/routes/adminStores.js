@@ -43,6 +43,7 @@ const { identityHold, identityProblem, newPhonesFor } = require('../services/acc
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
+const { recordSignUp } = require('../services/legalConsent');
 const { approvedAccountVerificationFields, messageLinkForAccount } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const { emailStateOf } = require('../services/oldAccountsEmail');
@@ -299,7 +300,7 @@ router.post('/requests/:id/approve', async (req, res) => {
     const result = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
-        const pending = await PendingStore.findById(req.params.id).select('+password +signupPush').session(session);
+        const pending = await PendingStore.findById(req.params.id).select('+password +signupPush +legalAccepted').session(session);
         if (!pending) return { outcome: 'not_found' };
         const [user] = await User.create([{
           fullName: pending.ownerName,
@@ -330,6 +331,7 @@ router.post('/requests/:id/approve', async (req, res) => {
           // The free days from today (services/freeMonth.js).
           ...freeMonth.newAccountFreeFields(new Date(), freeDays),
         }], { session });
+        await recordSignUp(user._id, pending.legalAccepted, session);
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
         return {

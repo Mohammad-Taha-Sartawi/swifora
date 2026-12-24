@@ -99,6 +99,10 @@ test('«تطبيقه وإشعاراته»: plain words, and what to tell him', a
     signIn: { password: true, google: false, apple: true, demo: false },
     push: { state: 'dropped', at: AT },
     signedOut: { at: AT, by: 'سعاد <i>' },
+    legal: [
+      { title: 'شروط الاستخدام', accepted: { number: 1, at: AT, via: 'signup' }, owes: 2 },
+      { title: 'سياسة الخصوصية', accepted: null, owes: null },
+    ],
   })));
   await context.loadAccountAccess(file);
   assert.deepEqual(calls[0].slice(0, 2), ['GET', '/admin/drivers/d1/access']);
@@ -110,6 +114,8 @@ test('«تطبيقه وإشعاراته»: plain words, and what to tell him', a
   assert.match(text, /خليه يحدّث التطبيق من App Store/);
   assert.match(text, /خليه يشغّل الإشعارات/);
   assert.match(text, /آخر مرة خرّجناه من كل أجهزته/);
+  assert.match(text, /لسا ما وافق على نسخة 2[\s\S]*وافق على نسخة 1 [\s\S]*لما فتح حسابه/);
+  assert.match(text, /ما في موافقة مسجّلة/);
   assert.doesNotMatch(text, /<i>/);
 
   // Every state the server may send has its words.

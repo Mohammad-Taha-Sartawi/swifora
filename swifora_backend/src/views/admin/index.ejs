@@ -201,6 +201,8 @@
     subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'ads'; }) + 1, 0, { id: 'ad-display', door: 'more', group: 'التطبيق', icon: 'fa-gauge-high', name: 'سرعة وعدد الإعلانات', desc: 'كم ثانية وكم إعلان بيظهر', tabs: [
       { page: 'ad-display', name: 'سرعة وعدد الإعلانات', about: 'كم ثانية بيضل كل إعلان بالشريط قبل ما ييجي اللي بعده، وكم إعلان بيظهر للواحد.' },
     ] });
+    // Beside the texts themselves: js/legal-versions.js.
+    subjects.find(function (subject) { return subject.id === 'legal'; }).tabs.push({ page: 'legal-versions', name: 'النسخ والموافقات', about: 'كل نص انحفظ قبل: إيمتى ومين غيّره. ومن هون بتطلب من الناس يوافقوا على النص الجديد، وبتشوف مين وافق ومين لسا.' });
     // The owner's money settings (2026-12-24): js/money-settings.js.
     subjects.push({ id: 'payment-contact', door: 'money', icon: 'fa-credit-card', name: 'رقم وطريقة الدفع', desc: 'وين بيدفع السائق والمتجر', tabs: [
       { page: 'payment-contact', name: 'رقم وطريقة الدفع', about: 'رقم الواتساب اللي بيبعتوا عليه الدفع، وحساب البنك والمحفظة إذا بدك يحوّلوا عليهم. بيظهروا بشاشة الدفع عند السائق والمتجر.' },
@@ -1680,6 +1682,21 @@
       </div>
     </div>
 
+    <!-- المزيد ← الشروط والخصوصية ← النسخ والموافقات (js/legal-versions.js) -->
+    <div id="page-legal-versions" class="page-section">
+      <div class="server-health">
+        <p id="legalVersionsStatus" class="staff-status" role="status" aria-live="polite"></p>
+        <p class="server-health-note">حفظ نص جديد ما بيطلب موافقة حدا لحاله. لما تطلبها: اللي ما وافق بيفتح التطبيق وبيكمّل طلباته، بس ما بيعمل طلب جديد، والسائق ما بيقدّم على طلب جديد، والمتجر ما بيستقبل طلبات جديدة (بيبيّن مغلق عند الزبائن). اللي نسخته قديمة وما بتعرض النص ما بيوقف عليه إشي.</p>
+        <div id="legalVersionsList"><p>جاري التحميل...</p></div>
+        <section id="legalPeople" hidden>
+          <h2 class="settings-title" id="legalPeopleTitle"></h2>
+          <div class="status-chips" id="legalPeopleRoles" role="group" aria-label="مين نعرض"></div>
+          <div class="status-chips" id="legalPeopleStates" role="group" aria-label="وافقوا أو لسا"></div>
+          <div id="legalPeopleList"></div>
+        </section>
+      </div>
+    </div>
+
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
     <div id="page-server-health" class="page-section">
       <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
@@ -1980,6 +1997,7 @@
   <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/backup-status.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/problems.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/legal-versions.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

@@ -29,6 +29,8 @@ const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
 const AccountChange = require('../models/AccountChange');
+const LegalAcceptance = require('../models/LegalAcceptance');
+const LegalAppSeen = require('../models/LegalAppSeen');
 const DriverNameRequest = require('../models/DriverNameRequest');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
@@ -184,6 +186,9 @@ async function purgeDeletedAccount(archive) {
     Feedback.deleteMany({ userId }),
     // The names and phones it had before (services/accountChanges.js).
     AccountChange.deleteMany({ userId }),
+    // Which terms it accepted, and when (services/legalConsent.js).
+    LegalAcceptance.deleteMany({ userId }),
+    LegalAppSeen.deleteMany({ userId }),
     DriverNameRequest.deleteMany({ userId }),
     AdEventUser.deleteMany({ userId }),
     DriverInvoice.updateMany(

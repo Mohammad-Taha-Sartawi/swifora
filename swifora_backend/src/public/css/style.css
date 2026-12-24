@@ -2281,6 +2281,11 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .backup-light[data-level="none"] { color: var(--text-muted); }
 /* المزيد ← الأعطال: a file, a route and an error's own words, never wider than the screen. */
 .problem-technical { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.legal-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+.legal-ask .server-health-note { flex-basis: 100%; margin: 0; }
+.legal-ask-role { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text-strong); cursor: pointer; }
+.legal-ask-role input { width: 20px; height: 20px; accent-color: var(--primary); }
+.legal-version-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; color: var(--text); }
 .server-health-refresh { min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-3); color: var(--text-strong); font: inherit; font-weight: 700; cursor: pointer; }
 .server-health-refresh:disabled { opacity: .6; cursor: default; }
 .server-health-refresh:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }

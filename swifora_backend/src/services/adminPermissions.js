@@ -341,6 +341,11 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/problems', 'owner', 'عرض الأعطال', { quiet: true }),
   R('POST', '/admin/problems/server/:id/solved', 'owner', 'تعليم عطل إنه انحلّ'),
   R('POST', '/admin/problems/mails/:id/resend', 'owner', 'إعادة إرسال بريد ما وصل'),
+  R('GET', '/admin/legal-versions', 'owner', 'عرض نسخ الشروط والخصوصية', { quiet: true }),
+  R('GET', '/admin/legal-versions/:key/people', 'owner', 'عرض مين وافق على الشروط', { quiet: true }),
+  R('GET', '/admin/legal-versions/:key/:number', 'owner', 'قراءة نسخة من الشروط', { quiet: true }),
+  R('POST', '/admin/legal-versions/:key/ask', 'owner', 'طلب موافقة الكل على الشروط'),
+  R('POST', '/admin/legal-versions/:key/stop-asking', 'owner', 'وقف طلب الموافقة على الشروط'),
 
   // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),
