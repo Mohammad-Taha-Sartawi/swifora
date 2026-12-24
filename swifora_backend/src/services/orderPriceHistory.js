@@ -126,7 +126,8 @@ async function priceChangesOf(kind, doc, { now = new Date() } = {}) {
         note: row.note || '',
         askedAt: row.askedAt,
         answer,
-        answerText: ANSWER_LABELS[answer],
+        // A store's own order: the store is the one who answers.
+        answerText: doc.byStore ? ANSWER_LABELS[answer].replaceAll('الزبون', 'المتجر') : ANSWER_LABELS[answer],
         answeredAt: row.answeredAt || (answer === 'expired' ? new Date(new Date(row.askedAt).getTime() + ANSWER_MS) : null),
       };
     });

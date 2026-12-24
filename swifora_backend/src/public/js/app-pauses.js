@@ -1,7 +1,9 @@
 // One part of the app stopped alone («المتاجر» and «الطلبات الجديدة»), under
-// maintenance in its window, and the banner that says on every page what is
-// stopped now: a part, a place («القرى والمدن»), or maintenance that waits
-// for its time. The server: routes/adminMaintenance.js, services/appPauses.js.
+// maintenance in its window, one kind of order («وقف نوع طلبات», the owner's
+// own window, with the governorates it is stopped in), and the banner that
+// says on every page what is stopped now: a part, a kind, a place («القرى
+// والمدن»), or maintenance that waits for its time. The server: routes/adminMaintenance.js,
+// services/appPauses.js, services/typeStops.js.
 // maintenance.js reads the state and hands it over (admin:stops-state); a
 // change here or in places.js asks it to read again (admin:stops-changed).
 // Uses main.js: adminFetch, adminDialog, formatDisplayDateTime,
@@ -22,6 +24,7 @@
     startsAt: panel.querySelector('[name="startsAt"]'),
     endsAt: panel.querySelector('[name="endsAt"]'),
     note: panel.querySelector('.settings-message'),
+    where: panel.dataset.pauseName ? panel.querySelector('[data-pause-where]') : null,
     state: null,
     saving: false,
   }));
@@ -49,8 +52,11 @@
       now.length ? `موقوف الآن: ${now.join('، ')}.` : '',
       later.length ? `بيوقف بموعده: ${later.join('، ')}.` : '',
     ].filter(Boolean).join(' ');
-    const partsStopped = Object.values(data.parts || {}).some((state) => state.enabled) || data.enabled;
-    banner.querySelector('[data-goto-page="maintenance"]').hidden = !partsStopped;
+    const stopped = Object.entries(data.parts || {}).filter(([, state]) => state.enabled).map(([part]) => part);
+    const isType = (part) => part.startsWith('types/');
+    banner.querySelector('[data-goto-page="maintenance"]').hidden = !(stopped.some((part) => !isType(part)) || data.enabled);
+    const types = banner.querySelector('[data-goto-page="order-types"]');
+    if (types) types.hidden = !stopped.some(isType);
     banner.querySelector('[data-goto-page="places"]').hidden = !(data.places || []).length;
   }
 
@@ -74,7 +80,25 @@
     item.status.textContent = state ? statusLine(state) : 'تعذر معرفة الحالة. حدّث الصفحة.';
   }
 
+  /** The governorates as boxes to tick, once. */
+  function drawWhere(item, governorates) {
+    if (!item.where || item.where.childElementCount > 0) return;
+    item.where.append(...governorates.map((name) => {
+      const label = document.createElement('label');
+      label.className = 'pick-option';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = name;
+      label.append(box, ` ${name}`);
+      return label;
+    }));
+  }
+
+  const whereBoxes = (item) => (item.where ? [...item.where.querySelectorAll('input')] : []);
+  const chosenWhere = (item) => whereBoxes(item).filter((box) => box.checked).map((box) => box.value);
+
   function fillForm(item) {
+    whereBoxes(item).forEach((box) => { box.checked = item.state.governorates.includes(box.value); });
     item.text.value = item.state.text;
     item.text.placeholder = item.state.defaultText;
     item.startsAt.value = palestineInputValue(item.state.startsAt);
@@ -88,6 +112,7 @@
       if (item.saving || !data.parts?.[item.part]) continue;
       const first = !item.state;
       item.state = data.parts[item.part];
+      drawWhere(item, data.governorates || []);
       showPanel(item);
       if (fill || first) fillForm(item);
     }
@@ -95,7 +120,10 @@
 
   async function save(item, paused) {
     if (item.saving || !item.state) return;
-    const { name } = item.state;
+    const where = chosenWhere(item);
+    const name = item.where
+      ? `${item.panel.dataset.pauseName} ${where.length ? `بـ: ${where.join('، ')}` : 'بكل البلد'}`
+      : item.state.name;
     if (!paused && !item.state.enabled && (item.startsAt.value || item.endsAt.value)) {
       setNote(item, 'الموعد بيشتغل لما تكبس الزر اللي فوق.', 'error');
       return;
@@ -115,7 +143,13 @@
       const response = await adminFetch(`/admin/maintenance/${item.part}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paused, text: item.text.value.trim(), startsAt: item.startsAt.value, endsAt: item.endsAt.value }),
+        body: JSON.stringify({
+          paused,
+          text: item.text.value.trim(),
+          startsAt: item.startsAt.value,
+          endsAt: item.endsAt.value,
+          ...(item.where ? { governorates: where } : {}),
+        }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.success !== true) {

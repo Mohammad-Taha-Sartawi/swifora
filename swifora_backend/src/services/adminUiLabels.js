@@ -69,6 +69,10 @@ const PAGES = Object.freeze({
   'refusal-limit': ['رفض طلبيات المتاجر', ['owner']],
   'support-hours': ['دوام الدعم', ['owner']],
   'contact-links': ['تواصل معنا', ['owner']],
+  'order-times': ['مهل الطلب', ['owner']],
+  'order-types': ['وقف نوع طلبات', ['owner']],
+  'late-orders': ['متى الطلب طوّل', ['owner']],
+  'cannot-deliver-limit': ['حد «لا أستطيع التوصيل»', ['owner']],
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);

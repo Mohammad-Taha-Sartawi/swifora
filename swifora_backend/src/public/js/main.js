@@ -584,6 +584,10 @@ const pages = {
   'refusal-limit': document.getElementById('page-refusal-limit'),
   'support-hours': document.getElementById('page-support-hours'),
   'contact-links': document.getElementById('page-contact-links'),
+  'order-times': document.getElementById('page-order-times'),
+  'order-types': document.getElementById('page-order-types'),
+  'late-orders': document.getElementById('page-late-orders'),
+  'cannot-deliver-limit': document.getElementById('page-cannot-deliver-limit'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -884,6 +888,10 @@ const PAGE_PERMISSIONS = Object.freeze({
   'refusal-limit': ['owner'],
   'support-hours': ['owner'],
   'contact-links': ['owner'],
+  'order-times': ['owner'],
+  'order-types': ['owner'],
+  'late-orders': ['owner'],
+  'cannot-deliver-limit': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -2063,7 +2071,7 @@ function globalSearchOptions(query) {
         const res = await adminFetch(`/admin/api/order-lookup?q=${encodeURIComponent(query)}`);
         const data = await res.json();
         const rows = [
-          ...(Array.isArray(data.orders) ? data.orders : []).map((order) => `<button type="button" class="global-search-item" data-open-order="${escapeHtml(order._id)}"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(adminOrderTypeLabel(order.type))}</strong><small>${escapeHtml([adminOrderStatusLabel(order.status), order.customerName, order.area].filter(Boolean).join(' · '))}</small></span></button>`),
+          ...(Array.isArray(data.orders) ? data.orders : []).map((order) => `<button type="button" class="global-search-item" data-open-order="${escapeHtml(order._id)}"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(adminOrderTypeLabel(order.type))}</strong><small>${escapeHtml([adminOrderStatusLabel(order.status), order.byStoreName ? `طلب متجر: ${order.byStoreName}` : order.customerName, order.area].filter(Boolean).join(' · '))}</small></span></button>`),
           ...(Array.isArray(data.storeOrders) ? data.storeOrders : []).map((order) => `<button type="button" class="global-search-item" data-open-store-order="${escapeHtml(order._id)}"><i class="fas fa-bag-shopping" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName].filter(Boolean).join(' · '))}</small></span></button>`),
         ];
         if (rows.length) orderHits = `<div class="global-search-group"><p class="global-search-title">طلبات</p>${rows.join('')}</div>`;
@@ -3788,6 +3796,7 @@ function accountPageLoaded(container) {
   loadAccountNotes(container);
   if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
   if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
+  if (typeof loadCannotDeliver === 'function') loadCannotDeliver(container);
   if (typeof accountPageReady === 'function') accountPageReady(container);
 }
 
@@ -4285,6 +4294,7 @@ function renderDriverResultFromDB(data) {
         ],
       }),
       profileReportsSection(driver.profileStatus, 'driver', id),
+      typeof cannotDeliverSection === 'function' ? cannotDeliverSection(id) : '',
       typeof driverRatingsSection === 'function' ? driverRatingsSection(id) : '',
       moneySection,
       accountInsuranceSection('driver', id),
@@ -5212,7 +5222,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
   'staff-requests': { title: 'طلبات الموظفين', hint: 'طلبات موظفين تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
-  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
+  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مع سائق وصار لهم أكثر من الوقت العادي، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'driver-changes': { title: 'أسماء وأرقام السائقين', hint: 'سائق بدّه يغيّر اسمه، أو غيّر رقم تلفونه', icon: 'fa-signature', tone: 'tone-warning', page: 'driver-changes' },
@@ -5278,7 +5288,7 @@ function followUpGroupHtml(group) {
     : '<p class="follow-up-empty">لا شيء بانتظارك هنا الآن.</p>';
   return `<section class="follow-up-group ${escapeHtml(config.tone)}" aria-labelledby="followUp-${escapeHtml(group.key)}">
     <header class="follow-up-head">
-      <h3 id="followUp-${escapeHtml(group.key)}" title="${escapeHtml(config.hint)}">${escapeHtml(config.title)} <span class="follow-up-count">${escapeHtml(String(count))}</span></h3>
+      <h3 id="followUp-${escapeHtml(group.key)}" title="${escapeHtml(group.hint || config.hint)}">${escapeHtml(config.title)} <span class="follow-up-count">${escapeHtml(String(count))}</span></h3>
       <button type="button" class="follow-up-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(group.key)}">${count > items.length ? `شوف كل الـ${escapeHtml(String(count))}` : 'القائمة'} <i class="fas fa-chevron-left" aria-hidden="true"></i></button>
     </header>
     ${list}
@@ -5911,6 +5921,8 @@ async function undoResetAll(batchId, drivers, amount) {
 // does that exact action once (the server checks it is the same action).
 // ================================================
 const OWNER_APPROVAL_KINDS = Object.freeze({
+  orderUndo: 'ترجيع طلب انلغى أو اكتمل بالغلط',
+  storeOrderUndo: 'ترجيع طلب متجر انلغى أو اكتمل بالغلط',
   commissionReset: 'تصفير عداد عمولة سائق',
   commissionPay: 'تسجيل دفع مستحقات سائق بدون رمز تأكيد',
   commissionUndo: 'التراجع عن دفع أو تصفير لسائق',
@@ -9054,7 +9066,7 @@ async function loadOrders(page) {
       return `<tr>
         <td>${quickOrderLink(id, id.slice(-8))}</td>
         <td>${escapeHtml(adminOrderTypeLabel(order.type))}${photo}</td>
-        <td>${quickAccountLink('user', customer.publicId || customer.id, customer.name)}${verifiedBadge(customer)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
+        <td>${storeRequestMark(order) || `${quickAccountLink('user', customer.publicId || customer.id, customer.name)}${verifiedBadge(customer)}`}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
         <td>${quickAccountLink('driver', provider.publicId || provider.id, provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
         <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? `<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام${order.customerMustConfirm && order.status === 'fulfilling' ? '، بانتظار تأكيد الزبون' : ''}</small>` : ''}</td>
@@ -9077,10 +9089,12 @@ async function loadOrders(page) {
 // without it (the driver said the customer had none).
 function adminDeliveryCodeRow(order) {
   let text = '';
-  if (order.deliveryCodeConfirmedAt) text = `برمز الاستلام من الزبون (${adminOrderDate(order.deliveryCodeConfirmedAt)})`;
-  else if (order.customerMustConfirm && order.status === 'fulfilling') text = 'بدون رمز الاستلام، وبانتظار تأكيد الزبون. الطلب لا يكتمل لحاله: تواصل مع الزبون، وإذا استلم اضغط «إكمال»';
-  else if (order.deliveredWithoutCode) text = 'بدون رمز الاستلام: قال السائق إن الزبون ما معه الرمز، فطُلب من الزبون التأكيد';
-  else if (order.deliveryCodeRequired) text = 'بانتظار رمز الاستلام من الزبون';
+  // A store that asked for the driver itself is the one who receives.
+  const who = order.byStore ? 'المتجر' : 'الزبون';
+  if (order.deliveryCodeConfirmedAt) text = `برمز الاستلام من ${who} (${adminOrderDate(order.deliveryCodeConfirmedAt)})`;
+  else if (order.customerMustConfirm && order.status === 'fulfilling') text = `بدون رمز الاستلام، وبانتظار تأكيد ${who}. الطلب لا يكتمل لحاله: تواصل مع ${who}، وإذا استلم اضغط «إكمال»`;
+  else if (order.deliveredWithoutCode) text = `بدون رمز الاستلام: قال السائق إن ${who} ما معه الرمز، فطُلب من ${who} التأكيد`;
+  else if (order.deliveryCodeRequired) text = `بانتظار رمز الاستلام من ${who}`;
   if (!text) return '';
   const cls = order.deliveredWithoutCode && !order.deliveryCodeConfirmedAt ? ' order-without-code' : '';
   return `<div class="row"><span class="label">تأكيد التسليم</span><span class="value${cls}">${escapeHtml(text)}</span></div>`;
@@ -9149,11 +9163,11 @@ function adminOrderOffersTable(order, offers) {
 // What ended the order (cancelled or completed by the team or the system).
 function adminOrderEnding(order) {
   if (order.cancelledAt) {
-    const who = order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر' : (order.cancelledByAdminId?.fullName || 'الإدارة'));
+    const who = order.cancelledBy === 'customer' ? (order.byStore ? 'المتجر صاحب الطلب' : 'الزبون') : (order.cancelledBy === 'store' ? 'المتجر' : (order.cancelledByAdminId?.fullName || 'الإدارة'));
     return `<div class="order-ending" data-tone="danger"><i class="fas fa-ban" aria-hidden="true"></i><div><strong>أُلغي ${escapeHtml(adminOrderDate(order.cancelledAt))} · ألغاه ${escapeHtml(who)}</strong><p>السبب: ${escapeHtml(order.cancelReason || 'غير مسجل')}</p></div></div>`;
   }
   if (order.completedBy) {
-    const who = order.completedBy === 'system' ? 'النظام تلقائياً (لم يردّ الزبون على تأكيد الاستلام)' : (order.completedByAdminId?.fullName || 'الإدارة');
+    const who = order.completedBy === 'system' ? `النظام تلقائياً (لم يردّ ${order.byStore ? 'المتجر' : 'الزبون'} على تأكيد الاستلام)` : (order.completedByAdminId?.fullName || 'الإدارة');
     const reason = order.completedBy === 'admin' ? `<p>سبب الإكمال: ${escapeHtml(order.completeReason || 'غير مسجل')}</p>` : '';
     return `<div class="order-ending" data-tone="success"><i class="fas fa-check-double" aria-hidden="true"></i><div><strong>أُنجز ${escapeHtml(adminOrderDate(order.completedAt))} · أكمله ${escapeHtml(who)}</strong>${reason}</div></div>`;
   }
@@ -9224,7 +9238,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
       ${order.description ? `<p class="order-description"><span>الوصف:</span> ${escapeHtml(order.description)}</p>` : ''}
       ${adminOrderFormHtml(order)}
       <div class="order-people">
-        <div class="order-person"><span class="order-person-role">الزبون</span>${adminOrderPerson(customer)}<span data-order-message="customer"></span></div>
+        <div class="order-person"><span class="order-person-role">${storeRequestMark(order) || 'الزبون'}</span>${adminOrderPerson(customer)}<span data-order-message="customer"></span></div>
         <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}<span data-order-message="driver"></span></div>
         <div class="order-person" data-order-store hidden><span class="order-person-role">المتجر</span><strong class="order-person-name" data-order-store-name></strong><span data-order-message="store"></span></div>
       </div>
@@ -9244,12 +9258,13 @@ async function openOrderDetails(orderId, stillWanted = null) {
         vehicle_breakdown: 'عطل في المركبة',
         other: 'سبب آخر',
       };
-      const answers = { received: 'الزبون: وصلني الطلب', not_received: 'الزبون: لم يصلني' };
+      const receiver = order.byStore ? 'المتجر' : 'الزبون';
+      const answers = { received: `${receiver}: وصلني الطلب`, not_received: `${receiver}: لم يصلني` };
       html += '<div class="order-section-title">أبلغ السائق أنه لا يستطيع التوصيل</div>';
       returns.forEach((item) => {
         const who = item.providerId && typeof item.providerId === 'object' ? item.providerId : {};
-        const stage = item.stage === 'after_start' ? 'بعد بدء التوصيل (بلاغ للإدارة)' : 'قبل بدء التوصيل (أُعيد الطلب للزبون)';
-        const answer = item.stage === 'after_start' ? '' : (answers[item.customerAnswer] || 'الزبون لم يجب بعد');
+        const stage = item.stage === 'after_start' ? 'بعد بدء التوصيل (بلاغ للإدارة)' : `قبل بدء التوصيل (أُعيد الطلب ${order.byStore ? 'للمتجر' : 'للزبون'})`;
+        const answer = item.stage === 'after_start' ? '' : (answers[item.customerAnswer] || `${receiver} لم يجب بعد`);
         html += `<div class="order-offer-row">
           <div class="line"><strong>${quickAccountLink('driver', who.publicId || who._id, who.fullName || 'غير محدد')}${who.publicId ? ` (ID ${escapeHtml(who.publicId)})` : ''}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
           <div class="line"><span>${escapeHtml(returnReasons[item.reason] || item.reason || '')}${item.reasonNote ? `: «${escapeHtml(item.reasonNote)}»` : ''}</span><span class="muted">${escapeHtml(stage)}</span></div>
@@ -9270,7 +9285,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
         const driver = message.providerId && typeof message.providerId === 'object' ? message.providerId : {};
         const who = fromDriver
           ? `السائق ${quickAccountLink('driver', driver.publicId || driver._id, driver.fullName || '')}${driver.publicId ? ` · ID ${adminCopyValue(driver.publicId, driver.publicId, 'ID')}` : ''}`
-          : `الزبون ${escapeHtml(customer.name || '')}`;
+          : (order.byStore ? `المتجر ${escapeHtml(order.byStore.name || '')}` : `الزبون ${escapeHtml(customer.name || '')}`);
         const image = message.imageId
           ? `<a href="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" target="_blank" rel="noopener"><img class="order-chat-image" src="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" alt="صورة من المحادثة" loading="lazy"></a>`
           : '';
@@ -9279,6 +9294,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
           ${message.text ? `<p class="order-chat-text">${escapeHtml(message.text)}</p>` : ''}
           ${image}
           <time class="order-chat-time">${escapeHtml(adminOrderDate(message.createdAt))}</time>
+          ${chatRemovalHtml('order', order._id, { ...message, id: message._id })}
         </div>`;
       });
       html += '</div>';
@@ -9424,7 +9440,7 @@ async function openDriverReports(driverId) {
             : 'السائق رفض الطلب';
         html += `<div class="order-offer-row">
           <div class="line"><strong>${escapeHtml(adminOrderTypeLabel(entry.type))}</strong><span>${escapeHtml(reason)}</span></div>
-          <div class="line"><span class="muted">الزبون: ${quickAccountLink('user', customer.publicId || customer._id, customer.fullName || 'غير محدد')}${customer.publicId ? ` (ID ${escapeHtml(customer.publicId)})` : ''}</span><span class="muted">${escapeHtml(entry.phone || '')}</span></div>
+          <div class="line"><span class="muted">${storeRequestMark(entry) || `الزبون: ${quickAccountLink('user', customer.publicId || customer._id, customer.fullName || 'غير محدد')}`}${customer.publicId ? ` (ID ${escapeHtml(customer.publicId)})` : ''}</span><span class="muted">${escapeHtml(entry.phone || '')}</span></div>
           <div class="line"><span class="muted">${escapeHtml(entry.description || '')}</span><span class="muted">${escapeHtml(adminOrderDate(entry.reportAt))}</span></div>
         </div>`;
       });
@@ -12964,6 +12980,7 @@ async function viewStoreOrderChat(id) {
           <div class="line"><strong>${escapeHtml(who)}</strong><span class="muted">${escapeHtml(adminOrderDate(message.createdAt))}</span></div>
           ${message.text ? `<div class="line"><span>${escapeHtml(message.text)}</span></div>` : ''}
           ${image}
+          ${chatRemovalHtml('storeOrder', id, message)}
         </div>`;
     }).join('');
   } catch (_) {

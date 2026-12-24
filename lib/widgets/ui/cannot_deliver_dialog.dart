@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/localization_service.dart';
+import '../../services/provider_service.dart' show CannotDeliverStatus;
 
 /// The reasons a driver can give for not delivering an order, as the codes
 /// the server accepts (`POST /orders/:id/cannot-deliver` with `{reason}`).
@@ -23,15 +24,37 @@ typedef CannotDeliverAnswer = ({String reason, String note});
 /// The most the driver may write for «سبب آخر» (the server's limit).
 const cannotDeliverNoteMax = 200;
 
+/// «استعملته 1 من 3 خلال آخر 7 أيام», with the numbers the server sent; null
+/// when it sent none.
+String? cannotDeliverUse(BuildContext context, CannotDeliverStatus? status) {
+  final (used, limit, days) = (status?.used, status?.limit, status?.days);
+  if (used == null || limit == null || days == null) return null;
+  final arabic = Localizations.localeOf(context).languageCode == 'ar';
+  final period = arabic
+      ? switch (days) {
+          1 => 'يوم',
+          2 => 'يومين',
+          <= 10 => '$days أيام',
+          _ => '$days يوماً',
+        }
+      : (days == 1 ? 'day' : '$days days');
+  return AppLocalization.get(context, 'cannot_deliver_use')
+      .replaceFirst('{used}', '$used')
+      .replaceFirst('{limit}', '$limit')
+      .replaceFirst('{days}', period);
+}
+
 /// Asks the driver why they cannot deliver, and to confirm it.
 ///
 /// Returns the chosen reason (with the driver's words for «سبب آخر», which
 /// must be written first: the owner, 2026-12-18), or `null` when the driver
 /// goes back. [started]: the delivery already started, so this reports a
-/// problem to the team instead of returning the order.
+/// problem to the team instead of returning the order. [status]: how many
+/// times are left, told with it.
 Future<CannotDeliverAnswer?> showCannotDeliverDialog(
   BuildContext context, {
   required bool started,
+  CannotDeliverStatus? status,
 }) {
   final note = TextEditingController();
   return showDialog<CannotDeliverAnswer>(
@@ -65,6 +88,11 @@ Future<CannotDeliverAnswer?> showCannotDeliverDialog(
                           : 'cannot_deliver_message',
                     ),
                   ),
+                  if (cannotDeliverUse(dialogContext, status) case final use?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(use, key: const Key('cannotDeliverUse')),
+                    ),
                   const SizedBox(height: 12),
                   Text(
                     AppLocalization.get(dialogContext, 'return_reason_title'),

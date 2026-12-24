@@ -8,7 +8,7 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const Report = require('../models/Report');
 const { eventsOf } = require('./orderEvents');
-const { eventMoment, orderMoments, reportsOf, returnMoments, shortText, withoutRepeats } = require('./orderTimeline');
+const { endedMoments, eventMoment, makerOf, orderMoments, reportsOf, returnMoments, shortText, withoutRepeats } = require('./orderTimeline');
 const { previewOf } = require('./supportImages');
 
 const PERSON_FIELDS = 'fullName publicId role email phoneNumbers area governorate vehiclePlate licenseType lastLatitude lastLongitude lastLocationUpdate';
@@ -130,7 +130,7 @@ async function incidentFile(report) {
       ...await returnMoments(order._id, nameOf),
       // An edit without the old and new number or address: whoever may not see
       // contacts reads these lines too (incidentForStaff).
-      ...events.map((event) => eventMoment(event, nameOf, { withValues: false })),
+      ...events.flatMap((event) => [...endedMoments(event, makerOf(order)), eventMoment(event, nameOf, { withValues: false })]),
     );
 
     // Every report on this order, this one too.

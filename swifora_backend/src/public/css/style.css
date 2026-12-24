@@ -1567,6 +1567,7 @@ tr.search-empty td { text-align: center; color: var(--text-muted); padding: 18px
 .acct-body > [data-section] { scroll-margin-top: 90px; }
 .acct-body > .acct-notes { margin-bottom: 0; }
 .acct-summary .acct-hint { margin: 0; }
+.acct-plain-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
 .acct-section h6 { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
 .acct-support-none { margin: 0; font-size: 14px; color: var(--text-muted); }
 .acct-thread { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 8px; max-height: 380px; overflow-y: auto; }
@@ -1840,6 +1841,8 @@ body.side-panel-open { overflow: hidden; }
 .pause-panel .feature-bar[data-state="paused"] .feature-switch-track { background: var(--warning); }
 .pause-panel .feature-bar[data-state="paused"] .feature-switch-label { color: var(--warning-text); }
 /* When a stop starts and ends (maintenance, one part of the app). */
+.pause-where { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pause-where legend { padding: 0 0 6px; }
 .pause-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
 .pause-times label { display: grid; gap: 6px; min-width: 0; }
 .pause-times input, .places-bar :is(select, input), .old-apps-form input { width: 100%; min-width: 0; min-height: 46px; padding: 8px 14px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 15px; }

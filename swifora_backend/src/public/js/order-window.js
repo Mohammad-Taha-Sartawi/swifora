@@ -7,7 +7,8 @@
 // routes/adminStoreOrderSteps.js. A store's lines: js/order-invoice.js.
 // Uses main.js: adminFetch, adminPrompt, adminConfirm, adminAlert, adminCan,
 // accountActionButton, accountNotesSection, loadAccountNotes, escapeHtml,
-// shekels, formatDisplayDateTime, mapPointLink, showPopup.
+// shekels, formatDisplayDateTime, mapPointLink, showPopup; order-fixes.js:
+// orderCodesHtml, orderUndoHtml.
 (function orderWindow() {
   const LOCATION_EVERY_MS = 20 * 1000;
   // Many orders change together: the open one is read again at most so often.
@@ -104,7 +105,7 @@
       money.commissionWaived && 'انشالت عمولة هالطلب عن السائق.',
     ].filter(Boolean);
     return section('الفلوس', `<div class="order-money">
-      <div class="order-money-side"><small>الزبون بيدفع</small>
+      <div class="order-money-side"><small>${file.byStore ? 'المتجر بيدفع' : 'الزبون بيدفع'}</small>
         ${row('سعر التوصيل', money.delivery)}${optional('ثمن البضاعة', money.goods)}${optional('تأمين الطلب', money.insurance)}${optional('تأمين طلب المتجر', money.storeInsurance)}${optional('دين قديم على الزبون', money.oldDebt)}
         ${row('المجموع على الزبون', money.customerPays, true)}</div>
       <div class="order-money-side"><small>من سعر التوصيل</small>
@@ -129,15 +130,18 @@
     return rows ? section('شو صار ووقتيش', `<ol class="incident-timeline">${rows}</ol>`) : '';
   }
 
+  /** «للزبون»…: a store that asked for the driver itself is the order's customer. */
+  const messageTo = (file, who) => PEOPLE[who === 'customer' && file.byStore ? 'store' : who][1];
+
   /** «ابعت رسالة» beside each one on the order. */
   function drawMessageButtons(host, file) {
     const overlay = overlayOf(host);
-    Object.entries(PEOPLE).forEach(([who, [, to]]) => {
+    Object.keys(PEOPLE).forEach((who) => {
       const slot = overlay.querySelector(`[data-order-message="${who}"]`);
       if (!slot) return;
       const person = file.people[who];
       slot.innerHTML = person
-        ? accountActionButton('messageOrderPerson', [file.kind, file.id, who], `رسالة ${to}`, 'paper-plane', 'order-message-btn')
+        ? accountActionButton('messageOrderPerson', [file.kind, file.id, who], `رسالة ${messageTo(file, who)}`, 'paper-plane', 'order-message-btn')
         : '';
     });
     // A delivery of a store's order names its store too.
@@ -156,7 +160,7 @@
       host.innerHTML = `<div class="order-window-do"></div>${file.map ? '<div class="order-window-map"></div>' : ''}<div class="order-window-money"></div>`;
       state.map = null;
     }
-    host.querySelector('.order-window-do').innerHTML = actionsHtml(file);
+    host.querySelector('.order-window-do').innerHTML = actionsHtml(file) + orderCodesHtml(file) + orderUndoHtml(file);
     host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + moneyHtml(file);
     // The order's text and prices above say the same: once is enough.
     overlayOf(host).querySelectorAll('[data-in-invoice]').forEach((row) => { row.hidden = Boolean(file.invoice); });
@@ -366,6 +370,15 @@
     if (typeof loadOrders === 'function') loadOrders();
     shown.forEach((state, host) => {
       if (host.dataset.orderWindow === kind && host.dataset.orderId === id && isOpen(host)) reopen(host);
+    });
+  }
+
+  /** The same after a button of js/order-fixes.js, in whichever window shows the delivery [orderId]. */
+  function orderWindowDone(orderId, message) {
+    adminAlert(message);
+    if (typeof loadOrders === 'function') loadOrders();
+    shown.forEach((state, host) => {
+      if ((state.file?.orderId === orderId || host.dataset.orderId === orderId) && isOpen(host)) reopen(host);
     });
   }
 
@@ -630,7 +643,7 @@
     const person = file.people[who];
     if (!person) return;
     const owner = adminAccount?.isOwner === true;
-    const popup = actionPopup(`رسالة ${PEOPLE[who][1]}`, `
+    const popup = actionPopup(`رسالة ${messageTo(file, who)}`, `
       <p class="order-window-note">بتوصل ${escapeHtml(person.name)} بمحادثة الدعم بتطبيقه، وجوابه بيرجعلك بمحادثات الدعم.</p>
       <div class="chat-lock" data-lock-of="${escapeHtml(person.id)}" role="status" hidden></div>
       ${owner ? '<div class="chat-voice"></div>' : ''}
@@ -657,7 +670,7 @@
         const res = await send(`/api/chat/admin/reply/${encodeURIComponent(person.id)}`, 'POST', { text });
         if (!res.ok) { setMessage(message, supportReplyRefused(person.id, res.status, res.data), 'error'); return; }
         popup.close();
-        adminAlert(`انبعتت الرسالة ${PEOPLE[who][1]}.`);
+        adminAlert(`انبعتت الرسالة ${messageTo(file, who)}.`);
         if (typeof loadConversations === 'function') loadConversations();
       } catch (_) {
         setMessage(message, 'ما انبعتت: ما في اتصال. جرّب مرة ثانية.', 'error');
@@ -685,5 +698,5 @@
     }
   }
 
-  Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction, openActionPopup: actionPopup });
+  Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction, orderWindowDone, openActionPopup: actionPopup });
 }());

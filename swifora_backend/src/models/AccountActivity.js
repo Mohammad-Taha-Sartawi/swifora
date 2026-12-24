@@ -31,6 +31,7 @@ const ACTIVITY_TYPES = [
   'delivery_confirmed',
   'delivery_rejected',
   'order_completed',
+  'order_undone', // a cancellation or a completion the team took back
   // Driver money and account.
   'commission_paid',
   'commission_reset',
@@ -68,6 +69,9 @@ const accountActivitySchema = new mongoose.Schema({
   // Ids of related records: payment, commission action, invoice, code.
   refId: { type: mongoose.Schema.Types.ObjectId, default: null },
   meta: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  // An order's end the team took back since (services/orderUndo.js): still
+  // told in the statements, no longer counted in them.
+  undoneAt: { type: Date, default: undefined },
 });
 
 accountActivitySchema.index({ providerId: 1, at: 1 });

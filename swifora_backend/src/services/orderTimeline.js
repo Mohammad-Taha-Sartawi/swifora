@@ -26,6 +26,8 @@ const shortText = (text, max = 120) => {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
   return value.length > max ? `${value.slice(0, max)}…` : value;
 };
+/** Who made a delivery order: a customer, or a store for itself (services/storeRequester.js). */
+const makerOf = (order) => (order?.byStore ? 'المتجر' : 'الزبون');
 const shekels = (value) => `${Math.round(Number(value) * 100) / 100} ₪`;
 const withName = (label, name) => (name ? `${label} ${name}` : label);
 const lockStart = (lockedUntil, lockMs) => (lockedUntil ? new Date(new Date(lockedUntil).getTime() - lockMs) : null);
@@ -34,18 +36,21 @@ const lockStart = (lockedUntil, lockMs) => (lockedUntil ? new Date(new Date(lock
 function orderMoments(order, { customer = '', driver = '' } = {}) {
   const moments = [];
   const add = (at, text, kind = 'order') => { if (at) moments.push({ at, text, kind }); };
-  add(order.createdAt, `أرسل الزبون${customer ? ` ${customer}` : ''} الطلب`);
+  const maker = makerOf(order);
+  const name = order.byStore ? `«${order.byStore.name}»` : customer;
+  const cancelledBy = order.cancelledBy === 'customer' ? maker : CANCELLED_BY[order.cancelledBy];
+  add(order.createdAt, `أرسل ${withName(maker, name)} الطلب`);
   if (order.sentToDriversAt && order.createdAt
     && new Date(order.sentToDriversAt) - new Date(order.createdAt) > 60 * 1000) {
     add(order.sentToDriversAt, 'انبعت الطلب للسائقين من جديد');
   }
   add(order.acceptedAt, `انقبل عرض السائق${driver ? ` ${driver}` : ''}${order.price ? ` بسعر ${order.price} ₪` : ''}`);
   add(order.fulfillingAt, 'استلم السائق الطلب وبلّش التوصيل');
-  add(order.completionRequestedAt, 'طلب السائق من الزبون تأكيد الاستلام');
-  add(order.deliveryConfirmedAt, 'أكّد الزبون الاستلام');
-  add(order.deliveryRejectedAt, 'رفض الزبون تأكيد الاستلام');
+  add(order.completionRequestedAt, `طلب السائق من ${maker} تأكيد الاستلام`);
+  add(order.deliveryConfirmedAt, `أكّد ${maker} الاستلام`);
+  add(order.deliveryRejectedAt, `رفض ${maker} تأكيد الاستلام`);
   add(order.completedAt, 'اكتمل الطلب');
-  add(order.cancelledAt, `انلغى الطلب${CANCELLED_BY[order.cancelledBy] ? ` من ${CANCELLED_BY[order.cancelledBy]}` : ''}${order.cancelReason ? ` (السبب: ${order.cancelReason})` : ''}`);
+  add(order.cancelledAt, `انلغى الطلب${cancelledBy ? ` من ${cancelledBy}` : ''}${order.cancelReason ? ` (السبب: ${order.cancelReason})` : ''}`);
   return moments;
 }
 
@@ -69,7 +74,8 @@ function reportsOf(orderId) {
 function extraMoments(order) {
   const moments = [];
   const add = (at, text, kind = 'order') => { if (at) moments.push({ at, text, kind }); };
-  add(order.contentEditedAt, 'عدّل الزبون الطلب');
+  const maker = makerOf(order);
+  add(order.contentEditedAt, `عدّل ${maker} الطلب`);
   add(order.deliveryPhotoAt, 'حط السائق صورة التسليم');
   add(order.deliveryCodeConfirmedAt, 'كتب السائق رمز الاستلام الصحيح');
   if (order.deliveryCodeLockedUntil) {
@@ -80,9 +86,9 @@ function extraMoments(order) {
     );
   }
   if (order.deliveredWithoutCode === true) {
-    add(order.completionRequestedAt || order.completedAt, 'قال السائق إنه الزبون ما معه رمز الاستلام', 'problem');
+    add(order.completionRequestedAt || order.completedAt, `قال السائق إنه ${maker} ما معه رمز الاستلام`, 'problem');
   }
-  add(order.unconfirmedAlertAt, 'الزبون ما أكّد الاستلام، وانبعت تنبيه للفريق', 'problem');
+  add(order.unconfirmedAlertAt, `${maker} ما أكّد الاستلام، وانبعت تنبيه للفريق`, 'problem');
   return moments;
 }
 
@@ -124,6 +130,13 @@ function storeOrderMoments(storeOrder, { customer = '', store = '', sentWiderByI
   return moments;
 }
 
+/** The order's code an event is about: orderCodes.js loads the order flow, so late. */
+const codeName = (event) => require('./orderCodes').CODES[event.code]?.name || 'رمز';
+// Where an undone order went back to.
+const UNDONE_TO = Object.freeze({
+  pending: 'ينتظر سائق', accepted: 'مقبول', fulfilling: 'بالطريق', priced: 'ينتظر جواب الزبون على السعر', preparing: 'قيد التحضير', ready: 'جاهز للاستلام',
+});
+
 const LOGGED = Object.freeze([
   'order_received', 'order_resent', 'order_expired', 'offer_sent', 'offer_withdrawn', 'offer_expired',
   'offer_accepted', 'offer_cancelled', 'offer_rejected_by_admin', 'order_rejected_by_driver',
@@ -131,7 +144,7 @@ const LOGGED = Object.freeze([
 ]);
 
 /** The offers and what became of them, from the account activity log. */
-function loggedMoments(rows, nameOf) {
+function loggedMoments(rows, nameOf, maker) {
   const moments = [];
   const received = new Map();
   for (const row of rows) {
@@ -148,12 +161,12 @@ function loggedMoments(rows, nameOf) {
       if (row.by === 'driver') add(`وصل عرض من ${driver}${price}`);
     } else if (row.type === 'offer_withdrawn') add(`سحب ${driver} عرضه${price}`);
     else if (row.type === 'offer_expired') add(`خلص وقت عرض ${driver}${price}`);
-    else if (row.type === 'offer_accepted') add(`قبل الزبون عرض ${driver}${price}`);
+    else if (row.type === 'offer_accepted') add(`قبل ${maker} عرض ${driver}${price}`);
     else if (row.type === 'offer_cancelled') add(`انلغى عرض ${driver}${price}${row.reason === 'provider_unavailable' ? ' لأنه أخد طلب ثاني' : ''}`);
     else if (row.type === 'offer_rejected_by_admin') add(`رفض فريق سويفورا عرض ${driver}${price}`, 'team');
     else if (row.type === 'order_rejected_by_driver') add(`رفض ${driver} الطلب`);
-    else if (row.type === 'acceptance_revoked') add(`لغى الزبون قبول عرض ${driver}${price}`);
-    else if (row.type === 'order_resent') add(row.by === 'admin' ? 'بعت فريق سويفورا الطلب للسائقين من جديد' : 'بعت الزبون الطلب للسائقين من جديد', row.by === 'admin' ? 'team' : 'order');
+    else if (row.type === 'acceptance_revoked') add(`لغى ${maker} قبول عرض ${driver}${price}`);
+    else if (row.type === 'order_resent') add(row.by === 'admin' ? 'بعت فريق سويفورا الطلب للسائقين من جديد' : `بعت ${maker} الطلب للسائقين من جديد`, row.by === 'admin' ? 'team' : 'order');
     else if (row.type === 'order_expired') add(row.by === 'admin' ? 'أنهى فريق سويفورا انتظار الطلب' : 'انتهت مدة الطلب بدون سائق');
     else if (row.type === 'store_order_refused') add('انسجّلت على الزبون مخالفة رفض طلبية متجر', 'problem');
   }
@@ -187,8 +200,21 @@ function eventMoment(event, nameOf, { withValues = true } = {}) {
     store_accepted: () => `قبل ${who} الطلبية بدل المتجر بثمن بضاعة ${shekels(event.price)}`,
     store_refused: () => `رفض ${who} الطلبية بدل المتجر${reason}`,
     store_ready: () => `كبس ${who} «جاهز» بدل المتجر`,
+    code_unlocked: () => `انقفل ${codeName(event)} من كثر المحاولات الغلط، وفتحه ${who}`,
+    code_renewed: () => `بعت ${who} ${codeName(event)} جديد، والقديم ما عاد يزبط`,
+    message_removed: () => `حذف ${who} رسالة من محادثة الطلب${reason}`,
+    undone: () => `تراجع ${who} عن ${event.undone === 'completed' ? 'اكتمال' : 'إلغاء'} الطلب${event.undoneTo ? `، ورجع ${UNDONE_TO[event.undoneTo] || ''}${event.providerId ? ` مع ${driver}` : ''}` : ''}${reason}`,
   }[event.type];
   return { at: event.at, text: text(), kind: 'team', type: event.type };
+}
+
+/** The end an undo took back, where it happened: the order itself forgot it. */
+function endedMoments(event, maker = 'الزبون') {
+  if (event.type !== 'undone' || !event.ended?.at) return [];
+  const { at, by, reason } = event.ended;
+  if (event.undone === 'completed') return [{ at, text: 'اكتمل الطلب', kind: 'order' }];
+  const who = by === 'customer' ? maker : CANCELLED_BY[by];
+  return [{ at, text: `${event.kind === 'storeOrder' ? 'انلغت الطلبية' : 'انلغى الطلب'}${who ? ` من ${who}` : ''}${reason ? ` (السبب: ${reason})` : ''}`, kind: 'order' }];
 }
 
 function priceMoments(changes) {
@@ -261,8 +287,8 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     ...(order ? orderMoments(order, { customer, driver: nameOf(order.providerId) }).slice(storeOrder ? 1 : 0) : []),
     ...(order ? extraMoments(order) : []),
     ...(order ? await returnMoments(order._id, nameOf) : []),
-    ...loggedMoments(logged, nameOf),
-    ...events.map((event) => eventMoment(event, nameOf)),
+    ...loggedMoments(logged, nameOf, makerOf(order)),
+    ...events.flatMap((event) => [...endedMoments(event, makerOf(order)), eventMoment(event, nameOf)]),
     ...priceMoments(priceChanges),
     ...reports.map((report) => ({
       at: report.createdAt,
@@ -275,4 +301,4 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     .sort((a, b) => new Date(a.at) - new Date(b.at));
 }
 
-module.exports = { eventMoment, orderMoments, orderTimeline, reportsOf, returnMoments, shortText, withoutRepeats };
+module.exports = { endedMoments, eventMoment, makerOf, orderMoments, orderTimeline, reportsOf, returnMoments, shortText, withoutRepeats };

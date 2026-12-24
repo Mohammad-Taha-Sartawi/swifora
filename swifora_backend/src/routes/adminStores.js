@@ -102,6 +102,7 @@ router.use(require('./adminStorePin'));
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
 // A store order's file, details and notes (routes/adminOrderTeam.js).
 router.use('/orders', require('./adminOrderTeam').storeOrderRoutes);
+router.use('/orders', require('./adminOrderFixes').storeOrderFixRoutes);
 // The store's step on its order, done for it (services/storeOrderByTeam.js).
 router.use('/orders', require('./adminStoreOrderSteps'));
 // The file's phones and blocks (services/accountBans.js).
@@ -1006,6 +1007,10 @@ router.get('/orders/:id/chat', async (req, res) => {
         imageId: message.imageId ? String(message.imageId) : null,
         readAt: message.readAt || null,
         createdAt: message.createdAt,
+        // Taken out by the team: gone for both sides, still read here.
+        removedAt: message.removedAt || null,
+        removedByName: message.removedByName || '',
+        removedReason: message.removedReason || '',
       })),
     });
   } catch (err) {

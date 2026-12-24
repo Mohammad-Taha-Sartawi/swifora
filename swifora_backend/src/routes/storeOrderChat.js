@@ -83,7 +83,7 @@ router.get('/:storeOrderId/images/:imageId', async (req, res) => {
       userId: req.userId,
       role: roleOf(req),
     });
-    sendImage(res, image);
+    sendImage(res, image, { maxAge: 300 });
   } catch (err) {
     sendChatError(res, err);
   }

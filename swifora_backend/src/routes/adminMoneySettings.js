@@ -1,6 +1,6 @@
-// The owner's settings about money, refusals and support's hours, and the
-// addresses of the app's «تواصل معنا» (services/ownerSettings.js), each its
-// own option in the dashboard. Mounted at /admin/money-settings behind the
+// The owner's settings about money, refusals and support's hours, the
+// addresses of the app's «تواصل معنا», and an order's times and limits
+// (services/ownerSettings.js), each its own option in the dashboard. Mounted at /admin/money-settings behind the
 // admin session, CSRF and permission checks: the owner only.
 //   GET /:setting  { value, defaultValue, version }
 //   PUT /:setting  the value's fields and { version }, as the form had it
@@ -16,6 +16,9 @@ const SETTINGS = Object.freeze({
   'refusal-limit': { rules: require('../services/customerRefusals'), name: 'رفض الطلبيات' },
   'support-hours': { rules: require('../services/supportHours'), name: 'دوام الدعم' },
   'contact-links': { rules: require('../services/contactLinks'), name: 'تواصل معنا' },
+  'order-times': { rules: require('../services/orderTimes'), name: 'مهل الطلب' },
+  'late-orders': { rules: require('../services/overdueOrders'), name: 'الطلب اللي طوّل' },
+  'cannot-deliver-limit': { rules: require('../services/cannotDeliverLimit'), name: '«لا أستطيع التوصيل»' },
 });
 
 const router = express.Router();
@@ -45,11 +48,12 @@ for (const [path, { rules, name }] of Object.entries(SETTINGS)) {
       const changed = rules.changes(before.value, input.value);
       if (changed.length === 0) return res.json({ success: true, ...before, message: 'ما تغيّر إشي.' });
       const adminId = req.adminUser?.id;
-      const saved = await saveOwnerValue(rules.KEY, input.value, {
+      const saved = await saveOwnerValue(rules.KEY, rules.stored ? rules.stored(before.value, input.value) : input.value, {
         version: before.version,
         adminId: mongoose.isValidObjectId(adminId) ? adminId : null,
       });
       if (!saved) return stale(res);
+      if (rules.settingSaved) await rules.settingSaved();
       return res.json({
         success: true,
         ...payload(rules, saved),

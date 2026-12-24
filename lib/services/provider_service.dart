@@ -496,16 +496,32 @@ class ProviderService {
     }
   }
 
-  /// Whether the driver may still use "I cannot deliver" this week.
-  Future<bool> cannotDeliverAllowed(String token) async {
+  /// Whether the driver may still use "I cannot deliver", and how much of it
+  /// (the numbers are the owner's; null from an older server).
+  Future<CannotDeliverStatus> cannotDeliverStatus(String token) async {
     final response = await _dio.get(
       '/provider/cannot-deliver-status',
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
     final data = response.data;
-    return data is! Map || data['allowed'] != false;
+    int? number(String key) =>
+        data is Map && data[key] is num ? (data[key] as num).toInt() : null;
+    return (
+      allowed: data is! Map || data['allowed'] != false,
+      used: number('used'),
+      limit: number('limit'),
+      days: number('days'),
+    );
   }
 }
+
+/// "I cannot deliver": [used] of [limit] times in the last [days] days.
+typedef CannotDeliverStatus = ({
+  bool allowed,
+  int? used,
+  int? limit,
+  int? days,
+});
 
 /// The offer was already accepted, expired or withdrawn.
 class OfferNoLongerOpen implements Exception {

@@ -36,6 +36,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   ratings: 'التقييمات',
   driverRatings: 'تقييمات السائقين له',
   'driver-ratings': 'التقييمات',
+  'cannot-deliver': '«لا أستطيع التوصيل»',
   'name-request': 'اسم جديد',
   changes: 'أسماء وأرقام قديمة',
   owner: 'صاحب المتجر',
@@ -49,7 +50,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
 // group of sections, in this order; a section not listed goes to
 // «البيانات والحساب». A tab with none of its sections on the file is left out.
 const ACCOUNT_TAB_GROUPS = Object.freeze([
-  { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders', 'sales', 'driverRatings'] },
+  { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders', 'cannot-deliver', 'sales', 'driverRatings'] },
   { key: 'store', label: 'المتجر', icon: 'store', sections: ['store', 'hours', 'ratings', 'owner'] },
   { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance'] },
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },

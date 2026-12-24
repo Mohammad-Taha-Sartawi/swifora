@@ -23,6 +23,7 @@ const { recordActivity } = require('./accountActivity');
 const { executeTransaction } = require('./transaction');
 const { emitStoreDeliveryChanged, driversOfOrders } = require('./storeContacts');
 const { voidStoreCommission } = require('./storeBilling');
+const { waitedSince } = require('./storePickup');
 
 const HANDOVER_CODE_DIGITS = 4;
 // Wrong codes in a row before typing one is paused, and for how long.
@@ -458,7 +459,7 @@ async function confirmGoodsReturned({
 async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {}) {
   const due = await StoreOrder.find({
     status: 'ready',
-    readyAt: { $lte: new Date(now.getTime() - NO_DRIVER_MINUTES * MINUTE) },
+    ...waitedSince('readyAt', new Date(now.getTime() - NO_DRIVER_MINUTES * MINUTE)),
     noDriverAlertAt: null,
     pickedUpAt: null,
     deliveryClosedAt: null,

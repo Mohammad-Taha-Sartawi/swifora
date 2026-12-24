@@ -1184,6 +1184,7 @@ module.exports = {
   customerDebt,
   debtBlocksDeletionMessage,
   debtForNewOrder,
+  debtLeftForNewOrders,
   decideCase,
   insuranceSettings,
   listCases,

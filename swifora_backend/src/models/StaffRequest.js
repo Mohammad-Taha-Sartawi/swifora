@@ -38,6 +38,8 @@ const staffRequestSchema = new mongoose.Schema({
       'driverPostpone', 'storePostpone',
       // An account's email opens it (2026-12-23).
       'customerEmail', 'driverEmail', 'storeEmail',
+      // An order's end taken back, with its money (2026-12-24).
+      'orderUndo', 'storeOrderUndo',
       'action', 'view',
     ],
     required: true,

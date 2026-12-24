@@ -14,6 +14,7 @@ const { routeThrough } = require('../services/orderRoute');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const { minutesText, orderTimes } = require('../services/orderTimes');
 const storeBatch = require('../services/storeBatch');
 const { recordActivity } = require('../services/accountActivity');
 const {
@@ -206,8 +207,9 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       }
     }
 
-    // Stopped by the owner: new orders, or the place of this one.
+    // Stopped by the owner: new orders, this kind of them, or the place of this one.
     const refused = await newOrderRefusal({
+      type,
       places: [
         requester ? requester.store : {
           governorate: user.governorate || chosenGovernorate,
@@ -1102,7 +1104,7 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
       });
     }
 
-    const minutes = Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000);
+    const minutes = minutesText((await orderTimes()).confirmMinutes);
     await createUserNotification({
       io,
       userId: order.customerId,
@@ -1112,8 +1114,8 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
       body: mustConfirm
         ? 'قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. الطلب ما بيكتمل بدون تأكيدك.'
         : withoutCode
-        ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`
-        : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`,
+        ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} يكتمل الطلب تلقائياً.`
+        : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} يكتمل الطلب تلقائياً.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

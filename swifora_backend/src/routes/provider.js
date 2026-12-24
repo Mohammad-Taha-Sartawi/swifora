@@ -662,12 +662,8 @@ router.post('/orders/:orderId/withdraw-offer', async (req, res) => {
 // hides the button once the limit is used).
 router.get('/cannot-deliver-status', async (req, res) => {
   try {
-    const used = await deliveryReturns.returnsInWindow(req.userId);
-    res.json({
-      allowed: used < deliveryReturns.RETURN_LIMIT,
-      used,
-      limit: deliveryReturns.RETURN_LIMIT,
-    });
+    const { allowed, used, limit, days } = await deliveryReturns.returnAllowance(req.userId);
+    res.json({ allowed, used, limit, days });
   } catch (err) {
     sendInternalServerError(res, err);
   }

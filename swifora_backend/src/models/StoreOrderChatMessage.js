@@ -14,6 +14,12 @@ const storeOrderChatMessageSchema = new mongoose.Schema({
   // A picture sent with the message (StoreOrderChatImage), or null.
   imageId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrderChatImage', default: null },
   readAt: { type: Date, default: null },
+  // Taken out of the chat by the team (services/chatRemoval.js): who, when
+  // and why. Only the dashboard still reads the message.
+  removedAt: { type: Date, default: null },
+  removedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  removedByName: { type: String, default: '' },
+  removedReason: { type: String, default: '', maxlength: 300 },
   createdAt: { type: Date, default: Date.now },
   expiresAt: { type: Date, required: true },
 });

@@ -26,7 +26,7 @@ async function forgetTeamRecordsOf(userId) {
           { kind: 'storeOrder', subject: { $in: storeOrders } },
         ],
       },
-      { $set: { reason: '', 'changes.$[].from': '', 'changes.$[].to': '' } },
+      { $set: { reason: '', 'ended.reason': '', 'changes.$[].from': '', 'changes.$[].to': '' } },
     ),
     OrderPriceChange.updateMany(
       { $or: [{ customerId: userId }, { askedBy: userId }] },

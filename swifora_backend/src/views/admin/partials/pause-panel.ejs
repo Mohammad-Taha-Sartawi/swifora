@@ -1,0 +1,34 @@
+<%# One thing stopped alone (js/app-pauses.js): [pause] { part, icon, title, hint }, and who switches it; a kind of order has { name, where: true } too. %>
+<% const key = pause.part.replace('/', '-'); %>
+<section class="maintenance-panel pause-panel" data-pause-part="<%= pause.part %>" data-pause-name="<%= pause.name || '' %>" data-perm-any="<%= permission === 'owner' ? 'owner' : 'settings.view settings.maintenance' %>" aria-labelledby="pauseTitle-<%= key %>">
+  <div class="feature-bar" data-state="loading">
+    <span class="feature-bar-icon" aria-hidden="true"><i class="fas <%= pause.icon %>"></i></span>
+    <div class="feature-bar-text">
+      <strong id="pauseTitle-<%= key %>"><%= pause.title %></strong>
+      <p class="feature-bar-message" role="status">جاري التحميل...</p>
+    </div>
+    <button type="button" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="pauseTitle-<%= key %>" data-perm-disable="<%= permission %>" disabled>
+      <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+      <span class="feature-switch-label">...</span>
+    </button>
+  </div>
+  <form class="maintenance-form">
+    <div class="legal-meta"><span><%= pause.hint %></span></div>
+    <label for="pauseText-<%= key %>">الرسالة اللي بيشوفها الناس</label>
+    <textarea id="pauseText-<%= key %>" class="maintenance-text" rows="2" maxlength="300" dir="auto" data-perm-disable="<%= permission %>"></textarea>
+    <% if (pause.where) { %>
+    <fieldset class="pause-where">
+      <legend>وين بيوقف؟ بدون اختيار: كل البلد</legend>
+      <div class="pick-list" data-pause-where></div>
+    </fieldset>
+    <% } %>
+    <div class="pause-times">
+      <label for="pauseStart-<%= key %>">يبلّش (اختياري)<input type="datetime-local" id="pauseStart-<%= key %>" name="startsAt" data-perm-disable="<%= permission %>"></label>
+      <label for="pauseEnd-<%= key %>">يخلص (اختياري)<input type="datetime-local" id="pauseEnd-<%= key %>" name="endsAt" data-perm-disable="<%= permission %>"></label>
+    </div>
+    <div class="maintenance-actions">
+      <button type="submit" class="maintenance-save" data-perm-disable="<%= permission %>"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+    </div>
+    <p class="settings-message" role="status"></p>
+  </form>
+</section>

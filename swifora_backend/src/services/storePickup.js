@@ -83,6 +83,14 @@ function resetStorePickupCacheForTesting() {
 
 // ---- A pickup order -------------------------------------------------------------
 
+/**
+ * A store order waiting since [field], at [since] or before; one put back
+ * after it ended by mistake (services/orderUndo.js) counts from then.
+ */
+function waitedSince(field, since) {
+  return { [field]: { $lte: since }, waitsFrom: { $not: { $gt: since } } };
+}
+
 /** Orders from before the field, and 'delivery', are deliveries. */
 function isPickup(storeOrder) {
   return storeOrder?.fulfillment === 'pickup';
@@ -282,4 +290,5 @@ module.exports = {
   storeAppView,
   storePickupInput,
   storePickupSettings,
+  waitedSince,
 };

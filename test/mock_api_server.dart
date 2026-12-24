@@ -390,6 +390,7 @@ class _MockApiAdapter implements HttpClientAdapter {
           'allowed': _api.cannotDeliverAllowed,
           'used': _api.cannotDeliverAllowed ? 0 : 3,
           'limit': 3,
+          'days': 7,
         };
       case final p
           when p.startsWith('/api/orders/') && p.endsWith('/cannot-deliver'):

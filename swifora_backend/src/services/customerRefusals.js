@@ -78,6 +78,8 @@ const FREEZE_REASON = 'رفض استلام طلبيات المتاجر بعد ت
 // The owner may freeze at the first one.
 const FREEZE_REASON_ONCE = 'رفض استلام طلبية متجر بعد تجهيزها';
 
+const FREEZE_REASONS = Object.freeze([FREEZE_REASON, FREEZE_REASON_ONCE]);
+
 const REASON_LABELS = Object.freeze({
   customer_refused: 'رفض الاستلام',
   customer_unreachable: 'ما ردّ على السائق',
@@ -249,6 +251,7 @@ module.exports = {
   DEFAULT,
   FREEZE_AT,
   FREEZE_REASON,
+  FREEZE_REASONS,
   KEY,
   MAX_FREEZE_AT,
   changes,

@@ -113,7 +113,14 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
         final message = event['message'];
         if (message is! Map) return;
         final incoming = Map<String, dynamic>.from(message);
-        if (_messages.any((m) => m['_id'] == incoming['_id'])) return;
+        final shown = _messages.indexWhere((m) => m['_id'] == incoming['_id']);
+        if (shown != -1) {
+          // The team took it out of the chat: its neutral line, no picture.
+          if (incoming['removed'] == true) {
+            setState(() => _messages[shown] = incoming);
+          }
+          return;
+        }
         setState(() => _messages.add(incoming));
         _scrollToEnd();
         // Seen now: reading the chat marks it read on the server.

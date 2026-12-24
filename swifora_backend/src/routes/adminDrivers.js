@@ -235,7 +235,7 @@ router.put('/:id/account-verified', accountVerifiedRoute({
 // only for an account with "رؤية أرباح المنصة" (the driver's earning and
 // the price are not hidden).
 const DRIVER_REPORT_LIMIT = 200;
-const DRIVER_REPORT_ORDER_FIELDS = 'type description phone area governorate price providerEarning platformCommission customerId completedAt createdAt';
+const DRIVER_REPORT_ORDER_FIELDS = 'type description phone area governorate price providerEarning platformCommission customerId byStore completedAt createdAt';
 
 router.get('/:id/reports', async (req, res) => {
   try {
@@ -296,6 +296,8 @@ router.get('/:id/reports', async (req, res) => {
       customerId: order.customerId && typeof order.customerId === 'object'
         ? { fullName: order.customerId.fullName || '', publicId: order.customerId.publicId || '' }
         : null,
+      // An order the store asked for itself.
+      byStore: order.byStore ? { storeId: order.byStore.storeId, name: order.byStore.name } : null,
       ...extra,
     });
 

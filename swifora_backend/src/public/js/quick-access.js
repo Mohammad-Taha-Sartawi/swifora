@@ -20,6 +20,12 @@ function quickAccountLink(kind, id, label, extra = '') {
   return `<button type="button" class="qa-link${extra ? ` ${extra}` : ''}" data-open-account="${escapeHtml(`${kind}:${key}`)}" title="افتح الملف">${text}</button>`;
 }
 
+/** «طلب متجر» and the store's name, on an order the store asked for itself; else ''. */
+function storeRequestMark(order) {
+  if (!order?.byStore) return '';
+  return `<span class="order-chip" data-tone="info">طلب متجر</span> ${quickAccountLink('store', order.byStore.storeId, order.byStore.name || 'متجر')}`;
+}
+
 /** A store order's number that opens it in a popup. */
 function quickStoreOrderLink(id, label) {
   const key = String(id ?? '').trim();

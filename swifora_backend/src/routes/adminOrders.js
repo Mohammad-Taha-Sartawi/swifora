@@ -32,6 +32,8 @@ const { priceChangeDropped } = require('../services/orderPriceHistory');
 const router = express.Router();
 // The order window's team actions, file and notes (routes/adminOrderTeam.js).
 router.use(require('./adminOrderTeam').orderRoutes);
+// What the team puts right on it (routes/adminOrderFixes.js).
+router.use(require('./adminOrderFixes').orderFixRoutes);
 
 // A dashboard cancellation needs a short reason, kept for the team.
 const CANCEL_REASON_MIN = 3;
@@ -69,7 +71,7 @@ router.get('/', async (req, res) => {
 
     // "طوّلت": taken by a driver and waiting too long (services/overdueOrders.js).
     if (status === 'overdue') {
-      Object.assign(filter, overdueOrdersFilter(new Date()));
+      Object.assign(filter, await overdueOrdersFilter());
     } else if (status && status !== 'all') {
       filter.status = status;
     }
@@ -85,7 +87,8 @@ router.get('/', async (req, res) => {
     // Full or short order number, the customer's or driver's ID, a phone
     // number or text in the description (services/orderSearch.js).
     const search = await orderSearchFilter(q);
-    if (search) Object.assign(filter, search);
+    // Beside «طوّلت», whose own condition may be a choice ($or) too.
+    if (search) filter.$and = [...(filter.$and || []), search];
 
     // How many in each status for the same search, type and area: the chips
     // above the list (the owner, 2026-12-18), «طوّلت» among them.
@@ -93,10 +96,10 @@ router.get('/', async (req, res) => {
     if (type && type !== 'all') base.type = type;
     if (area) base.area = area;
     if (search) Object.assign(base, search);
-    const now = new Date();
+    const overdue = await overdueOrdersFilter();
     const countsPromise = Promise.all([
       ...ORDER_STATUSES.map((value) => Order.countDocuments({ ...base, status: value })),
-      Order.countDocuments({ $and: [base, overdueOrdersFilter(now)] }),
+      Order.countDocuments({ $and: [base, overdue] }),
     ]).then((numbers) => Object.fromEntries([...ORDER_STATUSES, 'overdue'].map((key, index) => [key, numbers[index]])));
 
     const paging = pageRequest(req.query);

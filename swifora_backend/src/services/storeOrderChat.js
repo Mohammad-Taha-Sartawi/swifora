@@ -19,6 +19,7 @@ const StoreOrder = require('../models/StoreOrder');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreOrderChatImage = require('../models/StoreOrderChatImage');
 const { retentionEnd } = require('./dataRetention');
+const { publicMessage } = require('./chatMessageView');
 const { sendPushToUser } = require('./pushNotifications');
 const { OrderChatError, imageType, MAX_TEXT_LENGTH, MAX_IMAGE_BYTES } = require('./orderChat');
 
@@ -46,17 +47,6 @@ async function conversationFor(storeOrderId, userId, role) {
       || (order.status === 'ready' && order.fulfillment === 'pickup' && !order.deliveryClosedAt),
     otherId: role === 'customer' ? order.storeUserId : order.customerId,
     filter: { storeOrderId: order._id },
-  };
-}
-
-function publicMessage(message) {
-  return {
-    _id: message._id,
-    sender: message.sender,
-    text: message.text || '',
-    imageId: message.imageId || null,
-    readAt: message.readAt || null,
-    createdAt: message.createdAt,
   };
 }
 
@@ -169,6 +159,8 @@ async function chatSummary({ userId, role }) {
 async function imageFor({ storeOrderId, imageId, userId, role }) {
   const { filter } = await conversationFor(storeOrderId, userId, role);
   if (!mongoose.isValidObjectId(imageId)) throw notFound();
+  // Taken out by the team (services/chatRemoval.js).
+  if (await StoreOrderChatMessage.exists({ ...filter, imageId, removedAt: { $ne: null } })) throw notFound();
   const image = await StoreOrderChatImage.findOne({ _id: imageId, ...filter }).select('+data contentType').lean();
   if (!image) throw notFound();
   return image;

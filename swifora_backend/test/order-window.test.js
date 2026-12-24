@@ -179,6 +179,8 @@ function page(file, { ok = true } = {}) {
     shekels: (value) => `${value} ₪`,
     formatDisplayDateTime: () => 'وقت',
     accountActionButton: (action, args, label) => `<button data-admin-action="${action}" data-args="${args.join('|')}">${label}</button>`,
+    orderCodesHtml: () => '',
+    orderUndoHtml: () => '',
     accountNotesSection: (kind, id) => `<section data-notes="${kind}-${id}"></section>`,
     loadAccountNotes: () => {},
     mapPointLink: () => '',

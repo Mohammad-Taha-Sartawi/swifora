@@ -168,6 +168,15 @@ void main() {
     expect(find.text('On my way'), findsOneWidget);
     expect(find.text('Not sent — tap to try again'), findsOneWidget);
 
+    // The team took it out: the open chat changes at once, in its place.
+    SocketService.instance.debugReceiveOrderChatMessage({
+      'orderId': 'a-1',
+      'message': {...incoming, 'text': 'Removed by the team', 'removed': true},
+    });
+    await settle(tester);
+    expect(find.text('Thanks'), findsNothing);
+    expect(find.text('Removed by the team'), findsOneWidget);
+
     harness.api.chatSendFails = false;
     await tapVisible(tester, find.text('Not sent — tap to try again'));
     expect(harness.api.chatSent.map((m) => m['text']), ['On my way']);

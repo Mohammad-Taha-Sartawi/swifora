@@ -5,8 +5,9 @@
 // "settings.maintenance" changes it, and every change is in the staff
 // activity log (middleware/requireAdminPermission.js).
 //
-// Beside it, one part of the app stopped alone (services/appPauses.js), and
-// what is stopped now, places too (services/placeStops.js), for the banner.
+// Beside it, one part of the app stopped alone (services/appPauses.js), one
+// kind of order (services/typeStops.js, the owner only), and what is stopped
+// now, places too (services/placeStops.js), for the banner.
 const express = require('express');
 const {
   DEFAULT_MESSAGE,
@@ -19,6 +20,8 @@ const { PARTS, pauseInput, pauseStates, setPause } = require('../services/appPau
 const { formatDateTime } = require('../services/displayTime');
 const { isOnNow, isSwitchedOn } = require('../services/pauseWindow');
 const { stoppedList } = require('../services/placeStops');
+const { TYPES, setTypeStop, stopName, typeStates, typeStopInput } = require('../services/typeStops');
+const { PRIMARY_GOVERNORATES } = require('../services/registrationLocation');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 
 const router = express.Router();
@@ -47,13 +50,19 @@ const partsPayload = (states) => Object.fromEntries(
   Object.entries(PARTS).map(([part, { name, defaultMessage }]) => [part, { name, ...stopPayload(states[part], defaultMessage) }]),
 );
 
+/** Each kind of order as a part is, named with where it is stopped; its address is its name here. */
+const typesPayload = (states) => Object.fromEntries(Object.entries(TYPES).map(([type, { defaultMessage }]) => [
+  `types/${type}`,
+  { name: stopName(type, states[type]), governorates: states[type].governorates, ...stopPayload(states[type], defaultMessage) },
+]));
+
 router.get('/', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    const [state, parts, places] = await Promise.all([
-      maintenanceState({ fresh: true }), pauseStates({ fresh: true }), stoppedList(),
+    const [state, parts, types, places] = await Promise.all([
+      maintenanceState({ fresh: true }), pauseStates({ fresh: true }), typeStates({ fresh: true }), stoppedList(),
     ]);
-    return res.json({ ...payload(state), parts: partsPayload(parts), places });
+    return res.json({ ...payload(state), parts: { ...partsPayload(parts), ...typesPayload(types) }, places, governorates: PRIMARY_GOVERNORATES });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -102,5 +111,25 @@ for (const [part, { name }] of Object.entries(PARTS)) {
     }
   });
 }
+
+// PUT /admin/maintenance/types/people { paused, text, governorates, startsAt, endsAt }
+router.put('/types/:type', async (req, res) => {
+  try {
+    const { type } = req.params;
+    if (!Object.hasOwn(TYPES, type)) return res.status(404).json({ success: false, message: 'هالنوع غير موجود.' });
+    const input = typeStopInput(req.body);
+    if (input.error) return res.status(400).json({ success: false, message: input.error });
+    const before = (await typeStates({ fresh: true }))[type];
+    const state = await setTypeStop(type, input);
+    const changed = isSwitchedOn(state) || isSwitchedOn(before);
+    return res.json({
+      success: true,
+      parts: typesPayload(await typeStates()),
+      message: changed ? partStopped(stopName(type, state), state) : 'تم حفظ الرسالة.',
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
 
 module.exports = router;

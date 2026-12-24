@@ -85,7 +85,8 @@ async function driverDues(driver, orders, now = new Date()) {
       : 0,
     subscription,
     insurance: insuranceHeld,
-    insuranceOrders: collected.length,
+    // One taken back with its order (services/orderUndo.js) is below zero.
+    insuranceOrders: Math.max(0, collected.reduce((count, entry) => count + (entry.amount < 0 ? -1 : 1), 0)),
     charged,
     compensation,
     partialPaid,

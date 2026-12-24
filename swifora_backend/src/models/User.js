@@ -216,6 +216,8 @@ const userSchema = new mongoose.Schema({
   // «ابدأ العدّ من صفر»: only the refusals after it count; the older ones
   // stay in the list. Null: all of them count.
   storeRefusalsCountFrom: { type: Date, default: null },
+  // The same for a driver's «لا أستطيع التوصيل» (services/deliveryReturns.js).
+  cannotDeliverCountFrom: { type: Date, default: null },
   offerCooldownUntil: { type: Date, default: null },
   offerSequence: { type: Number, default: 0 },
   deleted: { type: Boolean, default: false },
