@@ -346,7 +346,13 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     [
       'src/routes/adminUsers.js',
       // +1: clear reports from the customer's profile.
-      { error: 3, failure: 4 },
+      // +2: a customer's refused store orders, and their count from zero (2026-12-24).
+      { error: 3, failure: 6 },
+    ],
+    [
+      'src/routes/adminMoneySettings.js',
+      // The owner's money settings (get/put), 2026-12-24.
+      { error: 0, failure: 2 },
     ],
   ]);
 
@@ -410,10 +416,11 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +2 error: a governorate's names and the search (adminAreas.js, 2026-12-23).
   // +2 failure: «ابدأ العدّ من صفر» and its undo (adminCommissions.js, 2026-12-23).
   assert.equal(errorTotal, 41);
-  assert.equal(failureTotal, 45);
+  // +2 failure: a customer's refused store orders; +2: the money settings.
+  assert.equal(failureTotal, 49);
   assert.equal(
     errorTotal + failureTotal,
-    86,
+    90,
   );
 });
 

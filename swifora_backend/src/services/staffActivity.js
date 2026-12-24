@@ -6,6 +6,7 @@ const StaffActivity = require('../models/StaffActivity');
 const { formatDateTime } = require('./displayTime');
 const { PERMISSION_LABELS } = require('./adminPermissions');
 const { describeActivity, detailsBesideChanges } = require('./activitySentence');
+const { PAY_VIA_LABELS } = require('./paymentMethods');
 
 const MODELS = {
   driver: 'User',
@@ -169,6 +170,10 @@ const FIELD_LABELS = {
   tell: 'إشعار للسائقين',
   commissionType: 'نوع العمولة',
   commissionValue: 'قيمة العمولة',
+  // A payment recorded by hand (services/paymentMethods.js), and a put-off freeze.
+  payVia: 'كيف وصلت الدفعة',
+  days: 'عدد الأيام',
+  graceDays: 'أيام لدفع الباقي',
   // The company's tax details on invoices (services/companyDetails.js).
   companyName: 'اسم الشركة',
   companyDealerNumber: 'رقم المشتغل المرخص',
@@ -249,7 +254,9 @@ function display(value, field) {
     }
     return clip(JSON.stringify(value));
   }
-  if (typeof value === 'object') return clip(JSON.stringify(value));
+  // Without its empty parts, which read as «—» anyway: a longer one is cut,
+  // and then nobody can read which part changed.
+  if (typeof value === 'object') return clip(JSON.stringify(value, (key, part) => part ?? undefined));
   const text = String(value);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
     const date = new Date(text);
@@ -389,6 +396,9 @@ function targetLabel(kind, record, id) {
 // (meaningless to a person), and what the screen showed before a press.
 const HIDDEN_DETAIL = /^seen$|pass|token|secret|otp|csrf|twofactor|recovery|endpoint|keys|subscription|p256dh|^auth$/i;
 
+// «kind» of a payment, which is a document's kind elsewhere.
+const PAYMENT_KINDS = { full: 'كل اللي عليه', partial: 'جزء منه' };
+
 /** What the request sent, without passwords, codes or tokens. */
 function requestDetails(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return [];
@@ -397,6 +407,14 @@ function requestDetails(body) {
     if (HIDDEN_DETAIL.test(key) || key === 'code') continue;
     const value = body[key];
     if (value === undefined || value === null || value === '') continue;
+    if (key === 'kind' && Object.hasOwn(PAYMENT_KINDS, value)) {
+      details.push({ key, label: 'كم دفع', value: PAYMENT_KINDS[value] });
+      continue;
+    }
+    if (key === 'payVia' && Object.hasOwn(PAY_VIA_LABELS, value)) {
+      details.push({ key, label: FIELD_LABELS.payVia, value: PAY_VIA_LABELS[value] });
+      continue;
+    }
     let text;
     if (key === 'permissions' && Array.isArray(value)) text = display(value, 'permissions');
     else if (typeof value === 'object') text = clip(JSON.stringify(value));
@@ -715,6 +733,7 @@ const NESTED_LABELS = {
   cycleEndsAt: 'نهاية الشهر',
   clearedEndsAt: 'مدفوع لنهاية شهر',
   graceEndsAt: 'نهاية مهلة الدفع',
+  postponedUntil: 'التجميد مؤجّل حتى',
   frozenAt: 'وقت التجميد',
   lastReminderAt: 'آخر تذكير',
   codeFailures: 'محاولات رمز دفع خاطئة',

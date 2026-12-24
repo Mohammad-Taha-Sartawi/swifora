@@ -6,6 +6,9 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const displayTime = require('../services/displayTime');
+const { newAccountFreeDays } = require('../services/newAccountFreeDays');
+const { PAY_VIA_LABELS, paymentExtras } = require('../services/paymentMethods');
+const { postponementView } = require('../services/postponement');
 const User = require('../models/User');
 const storeCart = require('../services/storeCart');
 const { reportPeriod } = require('../services/commissionReport');
@@ -83,6 +86,8 @@ const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../
 const { forgetOtherPhones } = require('../services/pushDevices');
 
 const router = express.Router();
+// «أجّل التجميد» (services/freezePostponement.js).
+router.use(require('../services/freezePostponementRoutes')('stores'));
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
 // A store order's file, details and notes (routes/adminOrderTeam.js).
@@ -263,7 +268,8 @@ router.post('/requests/:id/approve', async (req, res) => {
     const publicId = await generatePublicId();
     const planOfRequest = (await PendingStore.findById(req.params.id).select('commissionPlan').lean())?.commissionPlan;
     // The plan picked at sign-up, collection on.
-    const billing = await storeBilling.approvedStoreBilling(planOfRequest);
+    const freeDays = await newAccountFreeDays('stores');
+    const billing = await storeBilling.approvedStoreBilling(planOfRequest, new Date(), freeDays);
     const result = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
@@ -294,9 +300,9 @@ router.post('/requests/:id/approve', async (req, res) => {
           location: { lat: pending.location.lat, lng: pending.location.lng },
           billing: pending.commissionPlan === planOfRequest
             ? billing
-            : await storeBilling.approvedStoreBilling(pending.commissionPlan),
-          // The free month from today (services/freeMonth.js).
-          ...freeMonth.newAccountFreeFields(),
+            : await storeBilling.approvedStoreBilling(pending.commissionPlan, new Date(), freeDays),
+          // The free days from today (services/freeMonth.js).
+          ...freeMonth.newAccountFreeFields(new Date(), freeDays),
         }], { session });
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
@@ -408,7 +414,8 @@ router.post('/', async (req, res) => {
     if (taken) return fail(res, 409, taken);
 
     const publicId = await generatePublicId();
-    const billing = await storeBilling.approvedStoreBilling(plan);
+    const freeDays = await newAccountFreeDays('stores');
+    const billing = await storeBilling.approvedStoreBilling(plan, new Date(), freeDays);
     const hashed = await bcrypt.hash(password, PASSWORD_HASH_ROUNDS);
     const created = await executeTransaction({
       startSession: () => mongoose.startSession(),
@@ -436,8 +443,8 @@ router.post('/', async (req, res) => {
           area,
           location,
           billing,
-          // The free month from today (services/freeMonth.js).
-          ...freeMonth.newAccountFreeFields(),
+          // The free days from today (services/freeMonth.js).
+          ...freeMonth.newAccountFreeFields(new Date(), freeDays),
         }], { session });
         return store;
       },
@@ -618,6 +625,8 @@ router.get('/billing', async (req, res) => {
       userId: String(store.userId),
       open: store.open === true,
       ...storeBilling.billingState(store),
+      // «أجّل التجميد»: { until, at, by }, or null.
+      postponed: postponementView(store.billing),
       owed: await storeBilling.balanceOf(store._id),
     })));
     rows.sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name, 'ar'));
@@ -811,7 +820,7 @@ router.get('/:id/billing', async (req, res) => {
   try {
     const store = await Store.findById(req.params.id).lean();
     if (!store) return fail(res, 404, 'المتجر غير موجود');
-    return res.json({ success: true, name: store.name, billing: await storeBilling.billingSummary(store) });
+    return res.json({ success: true, name: store.name, billing: await storeBilling.billingSummary(store, { team: true }) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -861,22 +870,27 @@ router.put('/:id/billing', async (req, res) => {
       title: 'تغيّر حساب متجرك',
       body: 'عدّل فريق Swifora طريقة حساب متجرك مع المنصة (الاشتراك أو العمولة). افتح «حساب المتجر» لترى التفاصيل.',
     });
-    return res.json({ success: true, billing: await storeBilling.billingSummary(store) });
+    return res.json({ success: true, billing: await storeBilling.billingSummary(store, { team: true }) });
   } catch (err) {
     return billingFailure(res, err);
   }
 });
 
-// A payment the store made (cash, transfer...): all it owes, or ?amount.
+// A payment the store made: all it owes, or a part, with { payVia, note }
+// and { due }, what the page showed is owed.
 router.post('/:id/billing/payments', async (req, res) => {
   try {
     const full = req.body?.kind !== 'partial';
+    const extras = paymentExtras(req.body);
+    if (extras.error) return fail(res, 400, extras.error);
     const result = await storeBilling.recordStorePayment({
       io: req.app.get('io'),
       storeId: req.params.id,
       amount: full ? null : req.body?.amount,
       graceDays: req.body?.graceDays,
+      due: req.body?.due === undefined || req.body?.due === null ? null : Number(req.body.due),
       method: 'manual_admin',
+      ...extras,
       adminId: adminIdOfRequest(req),
     });
     const store = await Store.findById(req.params.id).lean();
@@ -885,7 +899,7 @@ router.post('/:id/billing/payments', async (req, res) => {
       amount: result.amount,
       remaining: result.remaining,
       invoice: { id: String(result.invoice._id), code: result.invoice.code },
-      billing: await storeBilling.billingSummary(store),
+      billing: await storeBilling.billingSummary(store, { team: true }),
     });
   } catch (err) {
     return billingFailure(res, err);
@@ -900,7 +914,7 @@ router.post('/:id/billing/adjustments', async (req, res) => {
       adminId: adminIdOfRequest(req),
     });
     const store = await Store.findById(req.params.id).lean();
-    return res.json({ success: true, billing: await storeBilling.billingSummary(store) });
+    return res.json({ success: true, billing: await storeBilling.billingSummary(store, { team: true }) });
   } catch (err) {
     return billingFailure(res, err);
   }
@@ -946,7 +960,7 @@ router.get('/:id/billing/invoices/:invoiceId/print', async (req, res) => {
       methodLabel: {
         store_code: 'رمز تأكيد الدفع في التطبيق',
         store_code_partial: 'دفعة جزئية برمز تأكيد الدفع في التطبيق',
-      }[invoice.method] || 'تأكيد من لوحة التحكم',
+      }[invoice.method] || PAY_VIA_LABELS[invoice.payVia] || 'تأكيد من لوحة التحكم',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -1269,6 +1283,8 @@ router.get('/:id', async (req, res) => {
           const state = storeBilling.billingState(store);
           return { plan: state.plan, pendingPlan: state.pendingPlan };
         })(),
+        // «أجّل التجميد»: { until, at, by }, or null.
+        freezePostponed: postponementView(store.billing),
         ownerName: owner.fullName || '',
         email: owner.email || '',
         publicId: owner.publicId || '',

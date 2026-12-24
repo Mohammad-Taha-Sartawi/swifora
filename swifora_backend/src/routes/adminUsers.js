@@ -12,6 +12,7 @@ const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../
 const { forgetOtherPhones } = require('../services/pushDevices');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
+const { countedRefusals, freezeLimit, refusalFile, restartRefusalCount } = require('../services/customerRefusals');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -158,6 +159,10 @@ router.get('/search', async (req, res) => {
       // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
       emailState: emailStateOf(user),
       rating: ratingSummary,
+      // Store orders he left at the door, as they count now.
+      refusalCount: countedRefusals(user).length,
+      refusalsTotal: (user.storeRefusals || []).length,
+      refusalFreezeAt: await freezeLimit(),
       // Reports filed against the customer (profile status).
       profileStatus: await profileReportStatus(user),
       orderCount,
@@ -339,6 +344,35 @@ router.put('/:id/account-verified', accountVerifiedRoute({
   sendFailure: sendInternalServerFailure,
 }));
 
+// The store orders this customer left at the door (services/
+// customerRefusals.js): which, when, and how many count.
+router.get('/:id/store-refusals', async (req, res) => {
+  try {
+    const file = await refusalFile(req.params.id);
+    if (!file) return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, ...file });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// «ابدأ العدّ من صفر»: from now on; nothing is deleted.
+router.post('/:id/store-refusals/restart', async (req, res) => {
+  try {
+    const customer = await User.findOne({ _id: req.params.id, role: 'customer' }).select('fullName').lean();
+    if (!customer) return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+    const count = await restartRefusalCount(req.params.id);
+    if (count === null) return res.status(409).json({ success: false, message: 'العدّ أصلاً صفر.' });
+    return res.json({
+      success: true,
+      message: `انبدأ عدّ رفض الطلبيات من صفر للزبون ${customer.fullName || ''} (كان ${count}).`,
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 router.put('/:id/status', async (req, res) => {
   try {
     const user = await User.findById(req.params.id);
@@ -403,6 +437,9 @@ router.put('/:id/status', async (req, res) => {
         },
       });
     }
+
+    // Activated, and the team chose to forgive the refusals before.
+    if (newStatus === 'active' && req.body.restartRefusals === true) await restartRefusalCount(user._id);
 
     const blocks = await applyAccountBlocks(user, newStatus, req.body, freeze.reason, req.adminUser);
 

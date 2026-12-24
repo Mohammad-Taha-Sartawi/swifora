@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const POSTPONEMENT_FIELDS = require('./postponementFields');
 const { reviewedImageSchema } = require('./StoreItem');
 
 // An approved store. Its account (email, password, owner's name, status)
@@ -74,6 +75,8 @@ const storeSchema = new mongoose.Schema({
     // Whether it was open when frozen: it opens again once it pays.
     openAtFreeze: { type: Boolean, default: null },
     lastReminderAt: { type: Date, default: null },
+    // The freeze put off for this store (services/freezePostponement.js).
+    ...POSTPONEMENT_FIELDS,
     codeFailures: { type: Number, default: 0 },
     codeLockedUntil: { type: Date, default: null },
     // Leaving the subscription for the per-order plan waits for the end of

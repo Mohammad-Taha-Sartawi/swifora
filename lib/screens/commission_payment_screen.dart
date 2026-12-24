@@ -4,11 +4,13 @@ import '../models/provider_stats.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/money.dart';
+import '../services/money_settings_service.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../widgets/commission_billing_notice.dart';
 import '../widgets/pay_now_text.dart';
+import '../widgets/payment_contact.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import 'driver_invoices_screen.dart';
@@ -20,6 +22,8 @@ typedef PaymentCodeConfirmer = Future<PaymentCodeResult> Function(String code);
 /// where the driver enters the 8-digit code that confirms the payment.
 /// Pops with `true` once a code was accepted.
 class CommissionPaymentScreen extends StatelessWidget {
+  /// Shown until the owner sets another number in the dashboard, and when the
+  /// server cannot be reached.
   static const String salesWhatsApp = '+970569571995';
 
   final double dueAmount;
@@ -37,6 +41,9 @@ class CommissionPaymentScreen extends StatelessWidget {
   final DriverInvoiceListLoader? loadInvoices;
   final DriverInvoiceLoader? loadInvoice;
 
+  /// Replaces the server call for how to pay (tests).
+  final PaymentContactLoader? loadContact;
+
   const CommissionPaymentScreen({
     super.key,
     required this.dueAmount,
@@ -45,6 +52,7 @@ class CommissionPaymentScreen extends StatelessWidget {
     this.confirmCode,
     this.loadInvoices,
     this.loadInvoice,
+    this.loadContact,
   });
 
   bool get _hasInvoices =>
@@ -58,7 +66,16 @@ class CommissionPaymentScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PaymentContactBuilder(
+    token: token,
+    load: loadContact,
+    builder: _buildScreen,
+  );
+
+  Widget _buildScreen(BuildContext context, PaymentContact contact) {
+    final whatsapp = contact.whatsapp.isEmpty
+        ? salesWhatsApp
+        : contact.whatsapp;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final warningTone = appToneStyle(context, AppTone.warning);
@@ -176,7 +193,7 @@ class CommissionPaymentScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         SelectableText(
-                          salesWhatsApp,
+                          whatsapp,
                           textDirection: TextDirection.ltr,
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
@@ -189,7 +206,7 @@ class CommissionPaymentScreen extends StatelessWidget {
                           child: FilledButton.icon(
                             onPressed: () async {
                               await Clipboard.setData(
-                                const ClipboardData(text: salesWhatsApp),
+                                ClipboardData(text: whatsapp),
                               );
                               if (!context.mounted) return;
                               AppFeedback.success(
@@ -214,6 +231,7 @@ class CommissionPaymentScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                        PaymentAccounts(contact: contact),
                         const SizedBox(height: AppSpacing.md),
                         Text(
                           AppLocalization.get(

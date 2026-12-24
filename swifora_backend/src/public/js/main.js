@@ -574,6 +574,10 @@ const pages = {
   'demo-kits': document.getElementById('page-demo-kits'),
   'server-health': document.getElementById('page-server-health'),
   'code-deadline': document.getElementById('page-code-deadline'),
+  'payment-contact': document.getElementById('page-payment-contact'),
+  'offer-pricing': document.getElementById('page-offer-pricing'),
+  'free-days': document.getElementById('page-free-days'),
+  'refusal-limit': document.getElementById('page-refusal-limit'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -864,6 +868,10 @@ const PAGE_PERMISSIONS = Object.freeze({
   'demo-kits': ['owner'],
   'server-health': ['owner'],
   'code-deadline': ['owner'],
+  'payment-contact': ['owner'],
+  'offer-pricing': ['owner'],
+  'free-days': ['owner'],
+  'refusal-limit': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -2619,7 +2627,9 @@ function accountStatusButton(kind, account) {
   const action = active ? `freeze${Kind}` : `activate${Kind}`;
   const publicId = account.publicId || account.driverId || account.userId || '';
   const who = `${account.name || ''}${publicId ? ` · ID ${publicId}` : ''}`;
-  return `<button type="button" class="action-btn ${active ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="${active ? 2 : 1}" data-admin-arg-1="${escapeHtml(String(account._id))}"${active ? ` data-admin-arg-2="${escapeHtml(who)}"` : ''}><i class="fas fa-${active ? 'snowflake' : 'unlock'}" aria-hidden="true"></i> ${active ? 'تجميد' : 'تفعيل'}</button>`;
+  // Freezing names him; activating a customer says his counted refusals.
+  const second = active ? who : String(Number(account.refusalCount) || '');
+  return `<button type="button" class="action-btn ${active ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="${second ? 2 : 1}" data-admin-arg-1="${escapeHtml(String(account._id))}"${second ? ` data-admin-arg-2="${escapeHtml(second)}"` : ''}><i class="fas fa-${active ? 'snowflake' : 'unlock'}" aria-hidden="true"></i> ${active ? 'تجميد' : 'تفعيل'}</button>`;
 }
 
 /** The "سبب التجميد" row of a frozen account's card (none without one). */
@@ -3566,6 +3576,17 @@ function accountActionButton(action, args, label, icon, extraClass = '') {
   return `<button type="button" class="action-btn${extraClass ? ` ${extraClass}` : ''}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${attributes}><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(label)}</button>`;
 }
 
+/** « · كاش · ملاحظة» of a payment recorded by hand (record-payment.js) as plain text, or ''. */
+function payHowText(payment) {
+  const text = typeof payExtraText === 'function' ? payExtraText(payment) : '';
+  return text ? ` · ${text}` : '';
+}
+
+/** «أجّل التجميد» and its cancel (freeze-postponement.js). */
+function freezePostponeParts(kind, id, name, postponed, className) {
+  return typeof postponeButtons === 'function' ? postponeButtons(kind, id, name, postponed, className) : '';
+}
+
 // "سجل الحركات": everything the dashboard accounts did on this account, in
 // the activity log (the owner's page; staff.js shows it).
 function accountActivityButton(accountId, label) {
@@ -4126,12 +4147,12 @@ function renderDriverResultFromDB(data) {
         ? '<span class="paid-badge">تم دفع المستحقات</span>'
         : '<span class="paid-badge">لا توجد مستحقات</span>';
   const lastPayment = Array.isArray(financial.payments) && financial.payments.length > 0
-    ? `${shekels(financial.payments[0].amount)} — ${escapeHtml(formatDisplayDateTime(financial.payments[0].paidAt))}`
+    ? `${shekels(financial.payments[0].amount)}${financial.payments[0].method === 'manual_admin_partial' ? ' (جزء من اللي عليه)' : ''} — ${escapeHtml(formatDisplayDateTime(financial.payments[0].paidAt))}${escapeHtml(payHowText(financial.payments[0]))}`
     : '';
   const payButton = paymentStatus === 'paid'
     ? '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> تم دفع المستحقات</button>'
     : hasDue
-      ? accountActionButton('markPaid', [id, driver.fullName || driver.name || '', commission], 'سجّل إنه دفع المستحقات', 'check', 'pay-now')
+      ? accountActionButton('markPaid', [id, driver.fullName || driver.name || '', commission], 'سجّل دفعة منه', 'check', 'pay-now')
       : '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> لا توجد مستحقات</button>';
 
   const moneySection = moneyHidden ? '' : accountSection({
@@ -4146,6 +4167,7 @@ function renderDriverResultFromDB(data) {
       ['عمولة المنصة المستحقة', `<strong class="acct-money">${shekels(commission)}</strong>`],
       ['خطة العمولة', escapeHtml(commissionPlanLabel(driver.commissionBilling))],
       ['استحقاق العمولة', billingStatusHtml(driver.commissionBilling)],
+      driver.commissionBilling?.postponed && ['تأجيل التجميد', postponedText(driver.commissionBilling.postponed)],
       driver.lastCommissionAction && ['آخر عملية على العمولة', `${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}`],
     ]),
     actions: [
@@ -4153,6 +4175,7 @@ function renderDriverResultFromDB(data) {
       payButton,
       accountActionButton('resetDriverCommission', [id], 'تصفير عداد العمولة', 'rotate-left', 'reset-commissions'),
       accountActionButton('openDriverInvoices', [id], 'الفواتير', 'receipt'),
+      hasDue && driver.commissionBilling?.enabled ? freezePostponeParts('drivers', id, driver.name, driver.commissionBilling.postponed) : '',
     ],
   });
 
@@ -4712,6 +4735,7 @@ function renderUserResultFromDB(user) {
         ],
       }),
       profileReportsSection(user.profileStatus, 'user', id),
+      typeof storeRefusalsSection === 'function' ? storeRefusalsSection(user) : '',
       accountInsuranceSection('user', id),
       accountDirectPart('user', id),
       accountSection({
@@ -5725,7 +5749,7 @@ function commissionActionLabel(action) {
   const amount = shekels(action.amount);
   const when = escapeHtml(formatDisplayDateTime(action.at));
   return action.type === 'payment'
-    ? `تسجيل دفع ${amount} — ${when}`
+    ? `تسجيل دفع ${amount} — ${when}${escapeHtml(payHowText(action))}`
     : `تصفير العداد (${amount}) — ${when}`;
 }
 
@@ -5806,6 +5830,8 @@ const OWNER_APPROVAL_KINDS = Object.freeze({
   storePay: 'تسجيل دفعة من متجر',
   storeCode: 'توليد رمز تأكيد دفع لمتجر',
   driverCode: 'توليد رمز تأكيد دفع لسائق',
+  driverPostpone: 'تأجيل تجميد سائق',
+  storePostpone: 'تأجيل تجميد متجر',
   driverFreeMonth: 'تعديل الشهر المجاني لسائق',
   storeFreeMonth: 'تعديل الشهر المجاني لمتجر',
   driversFreeMonthAll: 'تمديد الشهر المجاني لكل السائقين',
@@ -5910,25 +5936,46 @@ function setPayButtonsBusy(driverId, busy) {
   });
 }
 
+// Opens the window where the payment is written: all of it or a part, how
+// it came and a note (record-payment.js); it calls recordDriverPayment.
 async function markPaid(driverId, driverName = '', amount = '') {
   if (payingDrivers.has(driverId)) return;
+  if (typeof openDriverPayment === 'function') return openDriverPayment(driverId);
+  return recordDriverPayment(driverId, driverName, amount === '' ? { kind: 'full' } : { kind: 'full', due: Number(amount) });
+}
+
+/** [payment]: { kind, amount, graceDays, payVia, note, due }, due as shown. */
+async function recordDriverPayment(driverId, driverName, payment) {
+  if (payingDrivers.has(driverId)) return;
   const who = driverName ? ` (${driverName})` : '';
-  // What is recorded is the server's to say (whole shekels, the rest stays
-  // on him): the question names what he owes.
-  const due = amount !== '' && Number.isFinite(Number(amount)) ? ` دفع مستحقاته (عليه ${shekels(amount)})` : ' دفع مستحقاته';
-  if (await askOwnerFirst('commissionPay', { targetId: driverId }, `تسجيل أن السائق${who}${due} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`)) return;
+  // What is recorded in full is the server's to say (whole shekels, the rest
+  // stays on him): the question names what he owes.
+  const owes = Number.isFinite(payment.due) ? ` (عليه ${shekels(payment.due)})` : '';
+  const due = `${payment.kind === 'partial'
+    ? ` دفع ${shekels(payment.amount)} من اللي عليه${owes}${payment.graceDays ? ` ومعه ${arabicDays(payment.graceDays)} للباقي` : ''}`
+    : ` دفع مستحقاته${owes}`}${payHowText(payment)}`;
+  const match = {
+    targetId: driverId, payKind: payment.kind, amount: payment.amount, graceDays: payment.graceDays, payVia: payment.payVia, note: payment.note,
+  };
+  if (await askOwnerFirst('commissionPay', match, `تسجيل أن السائق${who}${due} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`)) return;
   if (!await adminConfirm(`تأكيد أن السائق${who}${due}؟ ستصدر فاتورة بالمبلغ.`)) return;
   if (payingDrivers.has(driverId)) return;
   payingDrivers.add(driverId);
   setPayButtonsBusy(driverId, true);
   try {
-    const res = await adminFetch(`/admin/commissions/pay/${driverId}`, { method: 'PUT' });
+    const res = await adminFetch(`/admin/commissions/pay/${driverId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payment),
+    });
     const data = await res.json();
     if (data.success) {
       const invoiceNote = data.invoice?.code ? ` صدرت الفاتورة ${data.invoice.code}.` : '';
       adminAlert(data.action
         ? `${data.message}.${invoiceNote} يمكنك التراجع من بطاقة السائق أو صفحة العمولات.`
         : data.message);
+      if (document.getElementById('driverPaymentForm')) closeListModal();
+      if (document.getElementById('page-money-due')?.classList.contains('active-page')) loadMoneyDue();
       loadCommissions();
       loadDashboardStats();
 
@@ -5950,6 +5997,7 @@ async function markPaid(driverId, driverName = '', amount = '') {
       adminAlert(data.message);
       // Someone else changed the dues meanwhile: show what is true now.
       if (data.code === 'COMMISSION_CHANGED') {
+        if (document.getElementById('driverPaymentForm')) openDriverPayment(driverId);
         loadCommissions();
         loadDashboardStats();
       }
@@ -7839,9 +7887,9 @@ async function submitFreeze(kind, id, reasonText) {
   }
 }
 
-async function activateAccount(path, id, done, refresh) {
+async function activateAccount(path, id, done, refresh, extra = {}) {
   try {
-    const res = await adminFetch(`/admin/${path}/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }) });
+    const res = await adminFetch(`/admin/${path}/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active', ...extra }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
       adminAlert(data.message || data.error || 'تعذر تفعيل الحساب.');
@@ -7906,8 +7954,17 @@ function freezeUser(id, who) {
   openFreezeWindow('user', id, who);
 }
 
-function activateUser(id) {
-  return activateAccount('users', id, 'تم تفعيل حساب الزبون. وصلته رسالة بذلك.', searchUserById);
+// One who left store orders at the door would be frozen again by the next
+// one: the team may start his count from zero with it.
+async function activateUser(id, refusals = 0) {
+  const done = 'تم تفعيل حساب الزبون. وصلته رسالة بذلك.';
+  if (!(Number(refusals) > 0)) return activateAccount('users', id, done, searchUserById);
+  const choice = await adminSelect(`محسوب عليه ${refusals} من طلبيات المتاجر اللي ما استلمها. إذا ضلّ العدّ، ممكن يتجمّد من أول رفض جديد. شو بدك نعمل؟`, [
+    { value: 'restart', label: 'فعّله وابدأ العدّ من صفر' },
+    { value: 'keep', label: 'فعّله وخلّي العدّ زي ما هو' },
+  ], 'restart');
+  if (!choice) return undefined;
+  return activateAccount('users', id, done, searchUserById, choice === 'restart' ? { restartRefusals: true } : {});
 }
 
 async function deleteUser(id) {
@@ -10053,7 +10110,7 @@ async function loadDriverInvoicesPage(page) {
         <td>${escapeHtml(invoice.ordersCount)}</td>
         <td class="amount">${escapeHtml(Number(invoice.gross || 0).toFixed(2))}</td>
         <td class="amount">${escapeHtml(Number(invoice.paidAmount || 0).toFixed(2))}</td>
-        <td>${escapeHtml(INVOICE_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : ''))}</td>
+        <td>${escapeHtml(INVOICE_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : ''))}${escapeHtml(payHowText({ payVia: invoice.payVia }))}</td>
         <td>${invoice.voided ? 'ملغاة' : 'صالحة'}</td>
         <td><a class="order-action-btn details" href="/admin/account-reports/invoices/${encodeURIComponent(invoice.id)}" target="_blank" rel="noopener">عرض / طباعة</a></td>
       </tr>`).join('');
@@ -11376,9 +11433,10 @@ function renderStoreFile(store) {
         icon: 'coins',
         title: 'المال',
         note: 'حسابه مع المنصة: ما عليه وما دفعه وفواتيره',
-        fields: '',
+        fields: store.freezePostponed ? accountFields([['تأجيل التجميد', postponedText(store.freezePostponed)]]) : '',
         actions: [
           accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar'),
+          freezePostponeParts('stores', id, store.name, store.freezePostponed),
         ],
       }),
       accountInsuranceSection('store', store.userId),
@@ -12173,6 +12231,7 @@ const STORE_BILLING_METHOD_LABELS = Object.freeze({
   store_code_partial: 'دفعة جزئية برمز تأكيد',
 });
 let storeBillingOpenId = '';
+let storeBillingOwed;
 
 function storeMoney(value) {
   return shekels(value);
@@ -12308,12 +12367,12 @@ async function loadMoneyDue() {
     // Where his collection stands (an older server does not send it).
     const stage = ['grace', 'frozen'].includes(driver.billingStage) ? driver.billingStage : '';
     const deadline = stage ? storeBillingDeadline({ stage, graceEndsAt: driver.graceEndsAt }) : '';
-    rows.push({ kind: 'driver', id: String(driver._id), userId: String(driver._id), name: driver.name || '', publicId: driver.driverId || '', phone: driver.phone || '', owed: Number(driver.commission) || 0, stage, note: ['سائق', deadline].filter(Boolean).join(' · ') });
+    rows.push({ kind: 'driver', id: String(driver._id), userId: String(driver._id), name: driver.name || '', publicId: driver.driverId || '', phone: driver.phone || '', owed: Number(driver.commission) || 0, stage, canPostpone: driver.collecting !== false, postponed: driver.postponed || null, note: ['سائق', deadline].filter(Boolean).join(' · ') });
   }
   for (const store of stores?.stores || []) {
     if (!(Number(store.owed) > 0) && !['grace', 'frozen'].includes(store.stage)) continue;
     const deadline = typeof storeBillingDeadline === 'function' ? storeBillingDeadline(store) : '';
-    rows.push({ kind: 'store', id: String(store.id), userId: String(store.userId || ''), name: store.name || '', publicId: store.publicId || '', owed: Number(store.owed) || 0, stage: store.stage, note: ['متجر', deadline].filter(Boolean).join(' · ') });
+    rows.push({ kind: 'store', id: String(store.id), userId: String(store.userId || ''), name: store.name || '', publicId: store.publicId || '', owed: Number(store.owed) || 0, stage: store.stage, canPostpone: store.stage !== 'off', postponed: store.postponed || null, note: ['متجر', deadline].filter(Boolean).join(' · ') });
   }
   // The frozen first, then whose time runs out, then the biggest.
   const rank = (row) => (row.stage === 'frozen' ? 0 : row.stage === 'grace' ? 1 : 2);
@@ -12383,11 +12442,16 @@ function renderMoneyDue() {
     const remind = row.userId && row.owed > 0 && adminCan(row.kind === 'driver' ? 'broadcast.drivers' : 'broadcast.stores')
       ? `<button type="button" class="follow-up-quick no" data-money-remind="${escapeHtml(`${row.kind}:${row.id}`)}">تذكير</button>`
       : '';
+    const byHand = row.kind === 'driver' && adminCan('commissions.view') ? followUpQuickButton('markPaid', [row.id, row.name, row.owed], 'سجّل دفعة', 'ok') : '';
+    const postpone = row.owed > 0 && row.canPostpone !== false && typeof postponeButtons === 'function'
+      ? postponeButtons(row.kind === 'driver' ? 'drivers' : 'stores', row.id, row.name, row.postponed, 'follow-up-quick no')
+      : '';
+    const postponed = row.postponed && typeof postponedText === 'function' ? `<small>${postponedText(row.postponed)}</small>` : '';
     return `<div class="money-due-row${row.stage === 'frozen' ? ' is-frozen' : ''}">
       <span class="money-due-avatar ${row.kind}" aria-hidden="true">${initial}</span>
-      <span class="money-due-who"><strong>${quickAccountLink(row.kind === 'driver' ? 'driver' : 'store', row.kind === 'driver' ? (row.publicId || row.id) : row.id, row.name)}</strong><small>${escapeHtml(row.note)}${row.publicId ? ` · ID ${escapeHtml(row.publicId)}` : ''}</small></span>
+      <span class="money-due-who"><strong>${quickAccountLink(row.kind === 'driver' ? 'driver' : 'store', row.kind === 'driver' ? (row.publicId || row.id) : row.id, row.name)}</strong><small>${escapeHtml(row.note)}${row.publicId ? ` · ID ${escapeHtml(row.publicId)}` : ''}</small>${postponed}</span>
       <span class="money-due-amount">${moneyAmount(row.owed)}${state}</span>
-      <span class="follow-up-quick-row">${receive}${remind}</span>
+      <span class="follow-up-quick-row">${receive}${byHand}${remind}${postpone}</span>
     </div>`;
   }).join('');
 }
@@ -12466,7 +12530,7 @@ function storeBillingEntryRow(entry) {
   } else if (entry.kind === 'adjustment') {
     what = `${what}: ${escapeHtml(entry.note)}`;
   } else if (entry.kind === 'payment') {
-    what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || (entry.method ? OTHER_METHOD_LABEL : ''))})</small>`;
+    what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || (entry.method ? OTHER_METHOD_LABEL : ''))}${escapeHtml(payHowText(entry))})</small>`;
   }
   const state = entry.voided
     ? `<small>ملغاة: ${escapeHtml(entry.voidReason || 'أُلغي التوصيل')}</small>`
@@ -12480,6 +12544,7 @@ function storeBillingOption(value, label, current) {
 }
 
 function renderStoreBillingDetail(id, name, billing) {
+  storeBillingOwed = billing.owed;
   const box = document.getElementById('storeBillingDetail');
   const entries = Array.isArray(billing.entries) ? billing.entries : [];
   const invoices = Array.isArray(billing.invoices) ? billing.invoices : [];
@@ -12500,8 +12565,9 @@ function renderStoreBillingDetail(id, name, billing) {
       <div class="acct-kpis">
         ${accountKpi('عليه الآن', storeMoney(billing.owed), billing.owed > 0 ? 'warn' : '')}
         ${accountKpi('الاشتراك', storePlanText(billing))}
-        ${accountKpi('التحصيل', `${storeBillingStageBadge(billing)}${deadline ? `<br><small>${deadline}</small>` : ''}`)}
+        ${accountKpi('التحصيل', `${storeBillingStageBadge(billing)}${deadline ? `<br><small>${deadline}</small>` : ''}${billing.postponed && typeof postponedText === 'function' ? `<br><small>${postponedText(billing.postponed)}</small>` : ''}`)}
       </div>
+      ${billing.stage !== 'off' && Number(billing.owed) > 0 ? `<div class="acct-quick">${freezePostponeParts('stores', id, name, billing.postponed)}</div>` : ''}
       <div class="store-billing-grid">
         ${canPlan ? `<section class="store-billing-box">
           <h3><i class="fas fa-sliders" aria-hidden="true"></i> الاشتراك والتحصيل</h3>
@@ -12528,6 +12594,7 @@ function renderStoreBillingDetail(id, name, billing) {
           </select></label>
           <label>مبلغ الدفعة الجزئية (₪) <input id="storeBillingPayAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01"></label>
           <label>مهلة دفع الباقي (يوم)${due ? '' : ' <small>تلزم عند المهلة أو التجميد فقط</small>'} <input id="storeBillingGraceDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="30" step="1" value="${due ? 3 : ''}"></label>
+          ${canPay && typeof payExtraFields === 'function' ? payExtraFields('storePay') : ''}
           <div class="acct-quick">
             ${canPay ? accountActionButton('recordStoreBillingPayment', [id], 'تسجيل دفعة استلمناها', 'check', 'activate') : ''}
             ${canCode ? accountActionButton('makeStoreBillingCode', [id], 'توليد رمز تأكيد للتطبيق', 'key') : ''}
@@ -12554,6 +12621,7 @@ function renderStoreBillingDetail(id, name, billing) {
         <tbody>${entries.map(storeBillingEntryRow).join('')}</tbody></table>`}
     </article>`;
   box.classList.add('show');
+  if (canPay && !adminAccount.isOwner && typeof fillApprovedStorePayment === 'function') fillApprovedStorePayment(id, billing);
 }
 
 function storeBillingValue(id) {
@@ -12604,9 +12672,16 @@ function storeBillingPayBody() {
 }
 
 async function recordStoreBillingPayment(id) {
-  const body = storeBillingPayBody();
+  const body = {
+    ...storeBillingPayBody(),
+    ...(typeof payExtraValues === 'function' ? payExtraValues('storePay') : {}),
+    // What the page shows is owed: pressing twice never pays twice.
+    due: storeBillingOwed,
+  };
   const what = body.kind === 'partial' ? `دفعة ${body.amount ? shekels(body.amount) : '؟'}` : 'كل المستحق';
-  if (await askOwnerFirst('storePay', { targetId: id, payKind: body.kind, amount: body.amount, graceDays: body.graceDays }, `تسجيل أن المتجر دفع ${what}، وإصدار فاتورة.`)) return;
+  if (await askOwnerFirst('storePay', {
+    targetId: id, payKind: body.kind, amount: body.amount, graceDays: body.graceDays, payVia: body.payVia, note: body.note,
+  }, `تسجيل أن المتجر دفع ${what}، وإصدار فاتورة.`)) return;
   if (!await adminConfirm(`تسجيل أن المتجر دفع ${what}؟ تصدر فاتورة بها ويُبلَّغ المتجر.`)) return;
   storeBillingRequest(id, '/payments', body,
     (data) => `سُجّلت الدفعة (${shekels(data.amount)}). الباقي ${shekels(data.remaining)}. الفاتورة ${data.invoice?.code || ''}.`);
@@ -12696,7 +12771,7 @@ async function viewStoreInvoice(id, invoiceId) {
       ${companyBlock}
       <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
       <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
-      <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : '—'))}</p>
+      <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : '—'))}${escapeHtml(payHowText({ payVia: invoice.payVia }))}</p>
       ${summary}
       ${orders}
       <h4>بنود الحساب</h4>
@@ -13664,6 +13739,8 @@ const STAFF_REQUEST_TARGETS = Object.freeze({ driver: 'السائق', store: 'ا
 // newer kind of request) is still shown to the owner before he decides.
 const STAFF_REQUEST_DETAILS = Object.freeze({
   graceDays: ['مهلة الباقي', (value) => `${value} يوم`],
+  payKind: ['الدفعة', (value) => (value === 'partial' ? 'جزء من اللي عليه' : 'كل اللي عليه')],
+  payVia: ['كيف وصلت', (value) => (typeof PAY_VIA_LABELS === 'object' && PAY_VIA_LABELS[value]) || value],
   email: ['الإيميل', String],
   oldEmail: ['الإيميل الحالي', String],
   currentEmail: ['الإيميل الحالي', String],
@@ -13694,7 +13771,9 @@ function staffRequestFacts(request) {
     ['يطلب', request.kindLabel || request.kind],
   ];
   if (request.target?.label) rows.push([STAFF_REQUEST_TARGETS[request.target.kind] || 'لمين', request.target.label]);
-  if (details.mode) {
+  if (['driverPostpone', 'storePostpone'].includes(request.kind)) {
+    rows.push(['التأجيل', details.mode === 'cancel' ? 'إلغاء التأجيل' : `${details.days} يوم من يوم التنفيذ`]);
+  } else if (details.mode) {
     rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
   }
   if (details.from !== undefined) rows.push([words ? 'الآن' : 'المستحق عليه الآن', value(details.from)]);
@@ -13703,7 +13782,7 @@ function staffRequestFacts(request) {
   if (details.actionType) {
     rows.push(['العملية التي يريد التراجع عنها', `${details.actionType === 'payment' ? 'دفع' : 'تصفير'}${details.actionAt ? ` بتاريخ ${formatDisplayDateTime(details.actionAt)}` : ''}`]);
   }
-  if (details.note) rows.push(['ملاحظة التعديل', details.note]);
+  if (details.note) rows.push([request.kind === 'commissionPay' ? 'ملاحظة الدفعة' : 'ملاحظة التعديل', details.note]);
   staffRequestMoreFacts(details).forEach((fact) => rows.push(fact));
   if (request.summary) rows.push(['بالتفصيل', shekelSigns(request.summary)]);
   return rows;

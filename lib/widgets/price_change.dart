@@ -89,7 +89,12 @@ class _PriceChangeDialogState extends State<_PriceChangeDialog> {
 
   String? _validate(String? value) {
     final price = _parse(value ?? '');
-    if (price == null) return AppLocalization.get(context, widget.invalidKey);
+    if (price == null) {
+      return AppLocalization.get(
+        context,
+        widget.invalidKey,
+      ).replaceAll('{min}', moneyNumber(widget.min));
+    }
     if (price == widget.current) {
       return AppLocalization.get(context, 'store_price_change_same');
     }

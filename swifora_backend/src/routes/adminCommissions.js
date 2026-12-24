@@ -22,8 +22,12 @@ const {
   latestUndoableBatch,
   CommissionUndoError,
 } = require('../services/commissionActions');
-const { billingStage, chargeSubscription, settleBilling } = require('../services/commissionBilling');
-const { lastMoment } = require('../services/billingMonth');
+const {
+  billingStage, chargeSubscription, paymentRequest, recordPartialPayment, settleBilling,
+} = require('../services/commissionBilling');
+const { formatDeadline, lastMoment } = require('../services/billingMonth');
+const { payText, paymentExtras } = require('../services/paymentMethods');
+const { postponementView } = require('../services/postponement');
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
@@ -130,6 +134,10 @@ router.get('/', async (req, res) => {
         paymentStatus,
         billingStage: stage === 'grace' || stage === 'frozen' ? stage : '',
         graceEndsAt: lastMoment(driver.commissionBilling?.graceEndsAt),
+        // Without collection there is no freeze to put off.
+        collecting: stage !== 'off',
+        // «أجّل التجميد»: { until, at, by }, or null.
+        postponed: postponementView(driver.commissionBilling),
       });
     }
 
@@ -383,13 +391,42 @@ router.put('/reset/:id', async (req, res) => {
   }
 });
 
+/** Records a part payment and answers with what is left. */
+async function payPartly(req, res, driver, { amount, due, graceDays, payVia, note, now }) {
+  const result = await recordPartialPayment(driver._id, {
+    amount, due, graceDays, payVia, note, now, adminId: adminIdOf(req), io: req.app.get('io'),
+  });
+  if (!result.ok) {
+    return res.status(result.status).json({ success: false, code: result.code, message: result.error });
+  }
+  const how = payText({ payVia, note });
+  return res.json({
+    success: true,
+    partial: true,
+    amount: result.amount,
+    remaining: result.remaining,
+    payBy: result.payBy,
+    action: result.action,
+    invoice: result.invoice,
+    // For the staff log too.
+    message: `انسجّلت دفعة ${result.amount.toFixed(2)} ₪ من السائق (${driver.fullName})${how ? ` — ${how}` : ''}، وبقي عليه ${result.remaining.toFixed(2)} ₪`
+      + `${result.payBy ? ` يدفعها قبل ${formatDeadline(result.payBy)}` : ''}`,
+  });
+}
+
 // The driver paid what is due, without a code: its whole shekels (the
 // agorot stay owed: services/wholeShekels.js), or all of it to the agora
-// when { amount } says so (or when it is under one shekel).
+// when { amount } says so (or when it is under one shekel). With
+// { kind: 'partial', amount, due, graceDays }: a part of it, by the rules of
+// a part-payment code (services/commissionBilling.js). Both take
+// { payVia, note } and { due }, what the page showed is owed: when it is not
+// that any more nothing is recorded (a second press, another staff member).
 router.put('/pay/:id', async (req, res) => {
   try {
     const driver = await User.findById(req.params.id);
     if (!driver || driver.role !== 'provider') return res.json({ success: false, message: 'السائق غير موجود' });
+    const extras = paymentExtras(req.body);
+    if (extras.error) return res.status(400).json({ success: false, message: extras.error });
 
     // Taken before reading the orders: anything accepted later stays due.
     const now = new Date();
@@ -398,11 +435,30 @@ router.put('/pay/:id', async (req, res) => {
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     }).lean();
     const { unpaid } = splitCommission(orders, driver);
-    const asked = req.body?.amount;
+    const partial = req.body?.kind === 'partial';
+    const seen = req.body?.due;
+    if (partial && !(Number(seen) > 0)) {
+      return res.status(400).json({ success: false, message: 'حدّث الصفحة وافتح نافذة الدفع من جديد.' });
+    }
+    if (seen !== undefined && seen !== null && Math.round(Number(seen) * 100) !== Math.round(unpaid * 100)) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMISSION_CHANGED',
+        message: `المستحق على السائق صار ${unpaid.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`,
+      });
+    }
+    let asked = req.body?.amount;
+    if (partial) {
+      const wanted = paymentRequest(req.body, unpaid, billingStage(driver));
+      if (!wanted.ok) return res.status(wanted.status).json({ success: false, message: wanted.error });
+      if (wanted.kind === 'partial') return await payPartly(req, res, driver, { ...wanted, ...extras, due: unpaid, now });
+      // Under a shekel would be left: as good as all of it.
+      asked = wanted.amount;
+    }
     const paidAmount = asked === undefined || asked === null || asked === ''
       ? (payableOf(unpaid) || unpaid)
       : Math.round(Number(asked) * 100) / 100;
-    if (paidAmount !== unpaid && paidAmount !== payableOf(unpaid)) {
+    if (!partial && paidAmount !== unpaid && paidAmount !== payableOf(unpaid)) {
       return res.status(409).json({
         success: false,
         code: 'COMMISSION_CHANGED',
@@ -440,7 +496,8 @@ router.put('/pay/:id', async (req, res) => {
           driverId: driver._id,
           amount: paidAmount,
           method: 'manual_admin',
-          note: 'تم تأكيد الدفع من لوحة التحكم',
+          payVia: extras.payVia,
+          note: extras.note || 'تم تأكيد الدفع من لوحة التحكم',
           paidAt: now,
         }], { session });
         return created;
@@ -477,6 +534,7 @@ router.put('/pay/:id', async (req, res) => {
           insuranceDue,
         },
         paymentId: payment._id,
+        ...extras,
         createdBy: adminIdOf(req),
       })
       : null;
@@ -490,6 +548,7 @@ router.put('/pay/:id', async (req, res) => {
         paidAmount,
         remaining,
         method: 'manual_admin',
+        payVia: extras.payVia,
         paymentId: payment._id,
         actionId: action?._id,
         adminId: adminIdOf(req),
@@ -505,6 +564,7 @@ router.put('/pay/:id', async (req, res) => {
         providerId: driver._id,
         amount: paidAmount,
         reason: 'manual_admin',
+        note: payText(extras),
         refId: payment._id,
         meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null },
       });

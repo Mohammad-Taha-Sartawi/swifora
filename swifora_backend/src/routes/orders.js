@@ -28,7 +28,7 @@ const {
   boundedTrimmedString,
   optionalBoundedTrimmedString,
 } = require('../security/requestInput');
-const { MIN_OFFER_PRICE, MAX_OFFER_PRICE } = require('../services/offerPricing');
+const { MAX_OFFER_PRICE, offerPricing } = require('../services/offerPricing');
 const priceChange = require('../services/orderPriceChange');
 const {
   PRIMARY_GOVERNORATES,
@@ -907,10 +907,11 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
 // yes. [note] says why ("الطريق أبعد", "زاد الحمل").
 router.put('/:id/price-change', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
   try {
-    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    const { minPrice } = await offerPricing();
+    const price = boundedFiniteNumber(req.body?.price, { min: minPrice, max: MAX_OFFER_PRICE });
     if (price === null) {
       return res.status(400).json({
-        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} ₪.`,
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${minPrice} و ${MAX_OFFER_PRICE} ₪.`,
         code: 'INVALID_OFFER_INPUT',
       });
     }

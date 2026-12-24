@@ -33,6 +33,10 @@ const { requireApproval } = require('../services/staffRequests');
 const { denyOrAsk } = require('../services/permissionRequests');
 
 const router = express.Router();
+const { postponementView } = require('../services/postponement');
+const { newAccountFreeDays } = require('../services/newAccountFreeDays');
+// «أجّل التجميد» (services/freezePostponement.js).
+router.use(require('../services/freezePostponementRoutes')('drivers'));
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 // The file's phones and blocks (services/accountBans.js).
@@ -492,6 +496,8 @@ router.get('/search', async (req, res) => {
       // Periodic commission collection (cycle, grace, freeze).
       commissionBilling: {
         ...billingState(match),
+        // «أجّل التجميد»: { until, at, by }, or null.
+        postponed: postponementView(match.commissionBilling),
         // The plan picked by the driver (per order with VAT, or monthly).
         plan: planOf(match),
         pendingPlan: match.pendingCommissionPlan || null,
@@ -501,6 +507,7 @@ router.get('/search', async (req, res) => {
         payments: commissionPayments.map((payment) => ({
           amount: payment.amount || 0,
           method: payment.method || 'manual_admin',
+          payVia: payment.payVia || '',
           note: payment.note || '',
           paidAt: payment.paidAt || payment.createdAt,
         })),
@@ -692,6 +699,7 @@ router.post('/', async (req, res) => {
 
     const publicId =
       requestedPublicId || await generatePublicId();
+    const freeDays = await newAccountFreeDays('drivers');
 
     const user =
       new User({
@@ -713,8 +721,8 @@ router.post('/', async (req, res) => {
         licenseNotAvailable,
         status: 'active',
         publicId,
-        // The free month from today (services/freeMonth.js).
-        ...freeMonth.newAccountFreeFields(),
+        // The free days from today (services/freeMonth.js).
+        ...freeMonth.newAccountFreeFields(new Date(), freeDays),
       });
 
     await user.save();
@@ -1855,6 +1863,7 @@ router.post('/pending/:id/approve', async (req, res) => {
     // index remains the final concurrency boundary.
     const publicId =
       await generatePublicId();
+    const freeDays = await newAccountFreeDays('drivers');
 
     const approvalResult =
       await executeTransaction({
@@ -1908,9 +1917,9 @@ router.post('/pending/:id/approve', async (req, res) => {
                   pending.licenseNotAvailable === true,
                 publicId,
                 // The plan picked at sign-up, collection on.
-                ...approvedPlanFields(pending.commissionPlan),
-                // The free month from today (services/freeMonth.js).
-                ...freeMonth.newAccountFreeFields(),
+                ...approvedPlanFields(pending.commissionPlan, new Date(), freeDays),
+                // The free days from today (services/freeMonth.js).
+                ...freeMonth.newAccountFreeFields(new Date(), freeDays),
                 primaryPhone:
                   pending.phone,
                 status:

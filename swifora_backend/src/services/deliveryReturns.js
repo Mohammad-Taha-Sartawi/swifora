@@ -30,6 +30,7 @@ const { executeTransaction } = require('./transaction');
 const { recordActivity } = require('./accountActivity');
 const { alertAdmins } = require('./adminAlerts');
 const { createUserNotification } = require('./mobileNotifications');
+const { freezeLimit, refusalRule } = require('./customerRefusals');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { storeDeliveryEvent } = require('./storeHandover');
@@ -250,7 +251,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
       type: 'delivery_issue',
       title: 'مشكلة في توصيل طلبك',
       body: reason === 'customer_refused'
-        ? `أبلغ السائق أنك رفضت استلام طلبك${what}. إن كان ذلك خطأ تواصل مع الدعم فوراً. رفض استلام طلبية جهّزها متجر لك يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.`
+        ? `أبلغ السائق أنك رفضت استلام طلبك${what}. إن كان ذلك خطأ تواصل مع الدعم فوراً. ${refusalRule(await freezeLimit())}`
         : reason === 'customer_unreachable' && returnDoc.waitUntil
         ? (order.storeOrderId
           ? `السائق وصل لتوصيل طلبك${what} ولم يتمكن من الوصول إليك. ردّ على هاتفك أو راسله من محادثة الطلب خلال 10 دقائق، وإلا سيعيد الطلبية للمتجر ويُسجَّل ذلك على حسابك.`

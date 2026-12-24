@@ -19,6 +19,7 @@ const PaymentCode = require('../models/PaymentCode');
 const DriverInvoice = require('../models/DriverInvoice');
 const { splitCommission, commissionDueAt } = require('./commissionLedger');
 const { primaryPhoneOf } = require('./phoneNumbers');
+const { payText } = require('./paymentMethods');
 
 const ORDER_TYPE_LABELS = {
   product: 'توصيل منتجات',
@@ -63,6 +64,7 @@ const PAYMENT_METHOD_LABELS = {
   manual_admin: 'تأكيد من لوحة التحكم',
   driver_code: 'رمز تأكيد الدفع في التطبيق',
   driver_code_partial: 'دفعة جزئية برمز تأكيد الدفع في التطبيق',
+  manual_admin_partial: 'دفعة جزئية من لوحة التحكم',
 };
 
 // What each movement is called, from the point of view of the account the
@@ -97,6 +99,8 @@ const TYPE_LABELS = {
   payment_code_generated: { driver: 'توليد رمز تأكيد الدفع' },
   billing_frozen: { driver: 'تجميد الخدمة لعدم دفع العمولة' },
   billing_unfrozen: { driver: 'رفع تجميد الخدمة' },
+  billing_postponed: { driver: 'تأجيل تجميد الخدمة' },
+  billing_postpone_cancelled: { driver: 'إلغاء تأجيل التجميد' },
   account_status_changed: { customer: 'تغيير حالة الحساب', driver: 'تغيير حالة الحساب' },
   store_order_refused: { customer: 'مخالفة: رفض استلام طلبية متجر', driver: 'رفض الزبون استلام طلبية متجر' },
 };
@@ -110,6 +114,8 @@ const FINANCIAL_TYPES = new Set([
   'payment_code_generated',
   'billing_frozen',
   'billing_unfrozen',
+  'billing_postponed',
+  'billing_postpone_cancelled',
   'account_status_changed',
 ]);
 
@@ -284,6 +290,7 @@ async function driverMoneyRecords(driverId) {
       amount: payment.amount,
       refId: payment._id,
       reason: payment.method,
+      ...(payment.payVia ? { note: payText(payment) } : {}),
       source: 'record',
     });
   }

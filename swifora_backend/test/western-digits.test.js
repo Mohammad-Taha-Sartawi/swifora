@@ -29,7 +29,7 @@ test('no number or time is formatted with Arabic-Indic digits', () => {
 // Arabic browser), whatever lang says: the number boxes are text boxes.
 test('every number box in the dashboard shows 0-9', () => {
   let count = 0;
-  for (const file of ['src/views/admin/index.ejs', 'src/public/js/main.js']) {
+  for (const file of ['src/views/admin/index.ejs', 'src/public/js/main.js', 'src/public/js/record-payment.js']) {
     const text = read(file);
     assert.doesNotMatch(text, /type="number"/, file);
     const boxes = text.match(/<input[^>]*data-number[^>]*>/g) || [];
@@ -40,8 +40,9 @@ test('every number box in the dashboard shows 0-9', () => {
       assert.match(box, /dir="ltr"/, `${file}: ${box}`);
     }
   }
-  // 2026-12-24: two more, the builds to compare with in «مين على نسخة قديمة».
-  assert.equal(count, 19);
+  // 2026-12-24: +2 the builds to compare with in «مين على نسخة قديمة»,
+  // +8 the owner's money settings, +2 a payment by hand.
+  assert.equal(count, 29);
   // Typed: only digits and one dot stay.
   const main = read('src/public/js/main.js');
   assert.match(main, /if \(box\.dataset\.number !== undefined\) \{\r?\n\s+fixed = fixed\.replace\(\/\[٫,\]\/g, '\.'\)/);

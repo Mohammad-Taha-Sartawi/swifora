@@ -8,6 +8,7 @@ import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/localization_service.dart';
 import '../services/money.dart';
+import '../services/money_settings_service.dart';
 import '../services/offer_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
@@ -53,6 +54,7 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
   void initState() {
     super.initState();
     _order = widget.order;
+    unawaited(MoneySettingsService().refreshPricing(widget.token));
     _editSub = SocketService.instance.onNewOrder.listen((data) {
       if (!mounted || data['edited'] != true) return;
       if (data['_id']?.toString() != widget.orderId) return;
@@ -145,7 +147,12 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<OfferPricing>(
+    valueListenable: MoneySettingsService.pricing,
+    builder: (context, pricing, _) => _buildForm(context, pricing),
+  );
+
+  Widget _buildForm(BuildContext context, OfferPricing pricing) {
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
     final scheme = Theme.of(context).colorScheme;
     final dangerTone = appToneStyle(context, AppTone.danger);
@@ -235,7 +242,7 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                       Wrap(
                         spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.sm,
-                        children: OfferService.quickPrices
+                        children: pricing.quickPrices
                             .map(
                               (p) => ChoiceChip(
                                 label: Text(moneyText(p)),
@@ -270,7 +277,7 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                                 'min_offer_price_hint',
                               ).replaceAll(
                                 '{min}',
-                                moneyNumber(OfferService.minOfferPrice),
+                                moneyNumber(pricing.minPrice),
                               ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -292,13 +299,13 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                               'invalid_price',
                             );
                           }
-                          if (p < OfferService.minOfferPrice) {
+                          if (p < pricing.minPrice) {
                             return AppLocalization.get(
                               context,
                               'price_below_minimum',
                             ).replaceAll(
                               '{min}',
-                              moneyNumber(OfferService.minOfferPrice),
+                              moneyNumber(pricing.minPrice),
                             );
                           }
                           return null;

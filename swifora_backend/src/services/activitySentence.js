@@ -148,9 +148,19 @@ const EXACT = {
   'تغيير شارة توثيق مستخدم': verifiedBadge,
   'تسجيل دفع مستحقات سائق': (entry, subject) => ({
     what: `تسجيل دفع مستحقات ${subject.noun || 'سائق'}`,
-    note: detailOf(entry, 'amount') ? `المبلغ: ${money(detailOf(entry, 'amount').value)}` : '',
+    note: [
+      detailOf(entry, 'amount') && `المبلغ: ${money(detailOf(entry, 'amount').value)}`,
+      detailOf(entry, 'payVia')?.value,
+    ].filter(Boolean).join(' · '),
     icon: 'money-bill-wave',
   }),
+  // The server's answer says from what to what, or until when.
+  'تغيير رقم وطريقة الدفع': asAnswered,
+  'تغيير أقل سعر توصيل وأزرار الأسعار': asAnswered,
+  'تغيير الأيام المجانية للجداد': asAnswered,
+  'تغيير عدد مرات الرفض قبل التجميد': asAnswered,
+  'تأجيل تجميد سائق أو إلغاء التأجيل': asAnswered,
+  'تأجيل تجميد متجر أو إلغاء التأجيل': asAnswered,
   'تصفير عمولة سائق': (entry, subject) => ({
     what: `تصفير عمولة ${subject.noun || 'سائق'}`,
     note: detailOf(entry, 'amount') ? `المبلغ: ${money(detailOf(entry, 'amount').value)}` : '',
@@ -231,6 +241,13 @@ function placeNamed(entry, done) {
 function reasonNote(entry) {
   const reason = detailOf(entry, 'reason')?.value;
   return reason ? `السبب: ${clip(reason)}` : '';
+}
+
+/** The line as the server answered it: «تأجّل تجميد السائق أحمد لحد …». */
+function asAnswered(entry) {
+  const message = String(entry.message || '');
+  if (entry.success === false || entry.denied || !message) return null;
+  return { what: message.replace(/\.$/, ''), icon: entry.action.startsWith('تأجيل') ? 'hourglass-half' : 'pen' };
 }
 
 /** "تشغيل وضع الصيانة" or "إيقاف وضع الصيانة", from what was sent. */

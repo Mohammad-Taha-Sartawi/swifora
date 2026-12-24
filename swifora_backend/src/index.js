@@ -114,6 +114,7 @@ const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
 const adminPlaceRoutes = require('./routes/adminPlaces');
+const adminMoneySettingsRoutes = require('./routes/adminMoneySettings');
 const adminServerHealthRoutes = require('./routes/adminServerHealth');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
@@ -810,6 +811,8 @@ app.use('/api/stores', storeCatalogRoutes);
 // Orders from stores: the customer's and the store's sides.
 app.use('/api/store-orders', storeOrderRoutes);
 app.use('/api/insurance', insuranceRoutes);
+// How to pay the platform and the delivery prices, as the owner set them.
+app.use('/api/money-settings', require('./routes/moneySettings'));
 app.use('/api/store-order-chat', storeOrderChatRoutes);
 // Whether a newer version of the app is in the store (public).
 app.use('/api/app', appUpdateRoutes);
@@ -853,6 +856,8 @@ app.use('/admin/places', requireAdminSession, adminCsrfProtection, requireAdminP
 app.use('/admin/code-deadline', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCodeDeadlineRoutes);
 // Maintenance mode: the switch and the app's message (settings page).
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
+// The owner's money settings (services/ownerSettings.js).
+app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.

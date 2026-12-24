@@ -1,0 +1,153 @@
+// The owner's money settings, each a page of its own (2026-12-24): how to pay
+// the platform, the lowest delivery price and its buttons, the free days of
+// new accounts, and the refusals before a freeze. The server
+// (routes/adminMoneySettings.js) checks what is typed and says what is wrong.
+// Uses main.js: adminFetch, adminConfirm, escapeHtml.
+(function moneySettings() {
+  const field = (id) => document.getElementById(id);
+  const typed = (id) => String(field(id)?.value || '').trim();
+  const EMPTY = 'فاضي';
+
+  // Each: how its form is filled and read, and its values with their names
+  // for the «من … إلى …» question.
+  const SETTINGS = {
+    'payment-contact': {
+      form: 'paymentContactForm',
+      fill(value) {
+        field('payContactWhatsapp').value = value.whatsapp;
+        field('payContactBankName').value = value.bank.name;
+        field('payContactBankHolder').value = value.bank.holder;
+        field('payContactBankAccount').value = value.bank.account;
+        field('payContactWalletName').value = value.wallet.name;
+        field('payContactWalletNumber').value = value.wallet.number;
+      },
+      read: () => ({
+        whatsapp: typed('payContactWhatsapp'),
+        bank: { name: typed('payContactBankName'), holder: typed('payContactBankHolder'), account: typed('payContactBankAccount') },
+        wallet: { name: typed('payContactWalletName'), number: typed('payContactWalletNumber') },
+      }),
+      parts: (value) => [
+        ['واتساب الدفع', value.whatsapp || 'الرقم المكتوب بالتطبيق'],
+        ['اسم البنك', value.bank.name || EMPTY],
+        ['صاحب الحساب', value.bank.holder || EMPTY],
+        ['رقم الحساب أو IBAN', value.bank.account || EMPTY],
+        ['اسم المحفظة', value.wallet.name || EMPTY],
+        ['رقم المحفظة', value.wallet.number || EMPTY],
+      ],
+    },
+    'offer-pricing': {
+      form: 'offerPricingForm',
+      fill(value) {
+        field('offerMinPrice').value = value.minPrice;
+        [1, 2, 3, 4].forEach((n) => { field(`offerQuick${n}`).value = value.quickPrices[n - 1] ?? ''; });
+      },
+      read: () => ({
+        minPrice: typed('offerMinPrice'),
+        quickPrices: [1, 2, 3, 4].map((n) => typed(`offerQuick${n}`)).filter(Boolean),
+      }),
+      parts: (value) => [
+        ['أقل سعر توصيل', `${value.minPrice} ₪`],
+        ['أزرار الأسعار', value.quickPrices.join('، ')],
+      ],
+    },
+    'free-days': {
+      form: 'freeDaysForm',
+      fill(value) {
+        field('freeDaysDrivers').value = value.drivers;
+        field('freeDaysStores').value = value.stores;
+      },
+      read: () => ({ drivers: typed('freeDaysDrivers'), stores: typed('freeDaysStores') }),
+      parts: (value) => [
+        ['السائق الجديد', `${value.drivers} يوم مجاني`],
+        ['المتجر الجديد', `${value.stores} يوم مجاني`],
+      ],
+    },
+    'refusal-limit': {
+      form: 'refusalLimitForm',
+      fill(value) { field('refusalFreezeAt').value = value.freezeAt; },
+      read: () => ({ freezeAt: typed('refusalFreezeAt') }),
+      parts: (value) => [['الحساب بيتجمّد عند الرفض رقم', String(value.freezeAt)]],
+    },
+  };
+  const loaded = {}; // setting -> { value, version }
+  let saving = false;
+
+  function say(form, text, tone = '') {
+    const message = form.parentElement.querySelector('.settings-message');
+    message.textContent = text;
+    message.className = `settings-message${tone ? ` ${tone}` : ''}`;
+  }
+
+  function apply(name, data) {
+    loaded[name] = { value: data.value, version: data.version };
+    SETTINGS[name].fill(data.value);
+    field(SETTINGS[name].form).querySelector('button[type="submit"]').disabled = false;
+  }
+
+  async function load(name) {
+    const form = field(SETTINGS[name].form);
+    if (!form) return;
+    // Nothing is saved over a value that was not read.
+    form.querySelector('button[type="submit"]').disabled = true;
+    say(form, 'جاري التحميل...');
+    try {
+      const res = await adminFetch(`/admin/money-settings/${name}`);
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error('load');
+      apply(name, data);
+      say(form, '');
+    } catch (_) {
+      say(form, 'ما قدرنا نحمّل الإعداد. سكّر الشاشة وافتحها من جديد.', 'error');
+    }
+  }
+
+  /** «أقل سعر توصيل: من 9 ₪ إلى 10 ₪», a line for each thing that changes. */
+  function changeLines(name, next) {
+    const before = SETTINGS[name].parts(loaded[name].value);
+    return SETTINGS[name].parts(next)
+      .map(([label, to], index) => [label, before[index][1], to])
+      .filter(([, from, to]) => from !== to)
+      .map(([label, from, to]) => `${label}: من «${from}» إلى «${to}»`);
+  }
+
+  async function save(name, form) {
+    if (saving || !loaded[name]) return;
+    const next = SETTINGS[name].read();
+    const lines = changeLines(name, next);
+    if (lines.length === 0) { say(form, 'ما تغيّر إشي.'); return; }
+    if (!await adminConfirm(`بدك تحفظ هالتغيير؟\n${lines.join('\n')}`)) return;
+    saving = true;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    say(form, 'جاري الحفظ...');
+    try {
+      const res = await adminFetch(`/admin/money-settings/${name}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...next, version: loaded[name].version }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        say(form, data.message || 'ما انحفظ. جرّب كمان مرة.', 'error');
+        return;
+      }
+      apply(name, data);
+      say(form, `انحفظ. ${data.message}`, 'success');
+    } catch (_) {
+      say(form, 'ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
+    } finally {
+      saving = false;
+      button.disabled = false;
+    }
+  }
+
+  for (const [name, setting] of Object.entries(SETTINGS)) {
+    field(setting.form)?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      save(name, event.currentTarget);
+    });
+  }
+  document.addEventListener('admin:page-open', (event) => {
+    if (Object.hasOwn(SETTINGS, event.detail?.page)) load(event.detail.page);
+  });
+}());

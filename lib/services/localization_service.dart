@@ -1661,8 +1661,8 @@ class AppLocalization {
       'en': 'E.g. added 2 Pepsi, or the way is longer than expected',
     },
     'driver_price_change_invalid': {
-      'ar': 'اكتب سعراً بين 9.00 و 100000.00 ₪.',
-      'en': 'Write a price between 9.00 and 100000.00 ₪.',
+      'ar': 'اكتب سعراً بين {min} و 100000.00 ₪.',
+      'en': 'Write a price between {min} and 100000.00 ₪.',
     },
     'driver_price_change_info': {
       'ar':
@@ -3434,6 +3434,22 @@ class AppLocalization {
           'لترتيب دفع عمولة المنصة، تواصل مع فريق المبيعات عبر واتساب على الرقم التالي:',
       'en':
           'To arrange payment of the platform commission, contact our sales team on WhatsApp at:',
+    },
+    'pay_bank_holder': {
+      'ar': 'صاحب الحساب: {name}',
+      'en': 'Account holder: {name}',
+    },
+    'pay_bank_account': {
+      'ar': 'رقم الحساب أو IBAN',
+      'en': 'Account number or IBAN',
+    },
+    'pay_wallet_number': {'ar': 'رقم المحفظة', 'en': 'Wallet number'},
+    'pay_copy_number': {'ar': 'نسخ الرقم', 'en': 'Copy the number'},
+    'pay_copied': {'ar': 'تم نسخ الرقم.', 'en': 'Number copied.'},
+    'pay_send_receipt': {
+      'ar': 'بعد التحويل ابعت صورة الوصل على واتساب، وبنبعتلك رمز التأكيد.',
+      'en':
+          'After the transfer, send a picture of the receipt on WhatsApp and we send you the confirmation code.',
     },
     'payment_whatsapp_label': {
       'ar': 'رقم واتساب المبيعات',

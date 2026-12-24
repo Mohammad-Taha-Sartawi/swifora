@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const POSTPONEMENT_FIELDS = require('./postponementFields');
 
 // The driver's collection cycle (User.commissionBilling) before the
 // operation: a payment or reset starts a new cycle and lifts a freeze, so
@@ -11,6 +12,8 @@ const billingSnapshotSchema = new mongoose.Schema({
   frozenAt: { type: Date, default: null },
   lastReminderAt: { type: Date, default: null },
   availableAtFreeze: { type: Boolean, default: false },
+  // The freeze was put off then (services/freezePostponement.js).
+  ...POSTPONEMENT_FIELDS,
 }, { _id: false });
 
 // The commission state the operation left the driver in. Undo is refused
@@ -56,6 +59,9 @@ const commissionActionSchema = new mongoose.Schema({
   }],
   // Payment: the payment record it created (removed when undone).
   paymentId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  // How it was paid and the note with it, for the undo button.
+  payVia: { type: String, enum: ['', 'cash', 'transfer', 'wallet'], default: '' },
+  note: { type: String, default: '' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   undoneAt: { type: Date, default: null },
   undoneBy: { type: mongoose.Schema.Types.ObjectId, default: null },

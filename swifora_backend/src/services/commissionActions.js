@@ -17,8 +17,19 @@ const { voidInvoiceForAction } = require('./driverInvoices');
 const { splitCommission } = require('./commissionLedger');
 const { executeTransaction } = require('./transaction');
 const { createUserNotification } = require('./mobileNotifications');
+const { isPostponed } = require('./postponement');
 
 const STATE_CHANGED_MESSAGE = 'تغيّر مستحق هذا السائق بعد هذه العملية (مثلاً تعديل يدوي على المبلغ المستحق)، لذلك لا يمكن التراجع عنها. عدّل المبلغ المستحق يدوياً إن لزم.';
+
+function postponementOf(billing) {
+  return {
+    postponedUntil: billing.postponedUntil || null,
+    postponedFrom: billing.postponedFrom || null,
+    postponedAt: billing.postponedAt || null,
+    postponedBy: billing.postponedBy || null,
+    postponedByName: billing.postponedByName || '',
+  };
+}
 
 function billingSnapshot(driver) {
   const billing = driver?.commissionBilling || {};
@@ -30,6 +41,7 @@ function billingSnapshot(driver) {
     frozenAt: billing.frozenAt || null,
     lastReminderAt: billing.lastReminderAt || null,
     availableAtFreeze: billing.availableAtFreeze === true,
+    ...postponementOf(billing),
   };
 }
 
@@ -90,6 +102,8 @@ function actionSummary(action) {
     at: action.at,
     batchId: action.batchId || null,
     orders: Array.isArray(action.orders) ? action.orders.length : 0,
+    payVia: action.payVia || '',
+    note: action.note || '',
   };
 }
 
@@ -110,7 +124,8 @@ class StateChanged extends Error {}
  * started, collection is off now, or the driver is frozen again since. A
  * time to pay that has passed meanwhile is not put back: the next sweep
  * tells him again, with the full days. A month brought nearer since (his
- * free days ended early) stays where it is.
+ * free days ended early) stays where it is, and so does a freeze put off
+ * since: undoing a payment does not take back the days he was given.
  */
 function billingRestore(before, driver, now = new Date()) {
   const billing = driver?.commissionBilling || {};
@@ -120,12 +135,22 @@ function billingRestore(before, driver, now = new Date()) {
   const passed = Boolean(before.graceEndsAt) && !before.frozenAt && new Date(before.graceEndsAt) <= now;
   const nearer = Boolean(billing.cycleEndsAt) && new Date(billing.cycleEndsAt) > now
     && new Date(billing.cycleEndsAt) < new Date(before.cycleEndsAt);
-  const set = {
+  const cycle = {
     ...(nearer ? {} : {
       'commissionBilling.cycleStartedAt': before.cycleStartedAt || null,
       'commissionBilling.cycleEndsAt': before.cycleEndsAt,
       'commissionBilling.clearedEndsAt': before.clearedEndsAt || null,
     }),
+  };
+  if (isPostponed(billing, now)
+    && new Date(billing.postponedAt).getTime() !== new Date(before.postponedAt || 0).getTime()) {
+    return { set: cycle, refrozen: false };
+  }
+  const postponement = Object.entries(postponementOf(before))
+    .map(([field, value]) => [`commissionBilling.${field}`, value]);
+  const set = {
+    ...cycle,
+    ...Object.fromEntries(postponement),
     'commissionBilling.graceEndsAt': passed ? null : (before.graceEndsAt || null),
     'commissionBilling.frozenAt': before.frozenAt || null,
     'commissionBilling.lastReminderAt': passed ? null : (before.lastReminderAt || null),

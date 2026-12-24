@@ -12,6 +12,7 @@ const time = require('../services/displayTime');
 const { adminCan } = require('../services/adminPermissions');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { sendCsv } = require('../services/csvExport');
+const { PAY_VIA_LABELS } = require('../services/paymentMethods');
 
 const router = express.Router();
 
@@ -80,7 +81,7 @@ router.get('/invoices/:id', async (req, res) => {
       methodLabel: {
         driver_code: 'رمز تأكيد الدفع في التطبيق',
         driver_code_partial: 'دفعة جزئية برمز تأكيد الدفع في التطبيق',
-      }[invoice.method] || 'تأكيد من لوحة التحكم',
+      }[invoice.method] || PAY_VIA_LABELS[invoice.payVia] || 'تأكيد من لوحة التحكم',
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

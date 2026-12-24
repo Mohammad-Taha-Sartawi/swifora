@@ -111,6 +111,18 @@ function openPeriod(start, cycleDays) {
 }
 
 /**
+ * The first period of an account accepted now with [freeDays]: they run to
+ * the end of the calendar month they end in; a [subscription]'s first period
+ * is the free days alone, and its first paid month the days left of that
+ * month. With no free days the month it is in starts at once.
+ */
+function firstPeriod({ subscription, freeDays, now }) {
+  if (!(freeDays > 0)) return openPeriod(now, MONTH_DAYS);
+  const freeEnds = addDays(now, freeDays);
+  return { cycleStartedAt: now, cycleEndsAt: subscription ? freeEnds : monthEndFrom(freeEnds) };
+}
+
+/**
  * Whether what is owed at the period's end waits for the next one: nothing
  * was due when its warning started, or the period ends inside a calendar
  * month (the free days, a month sold before 2026-12-24): nobody is frozen
@@ -241,6 +253,7 @@ module.exports = {
   MONTH_DAYS,
   WARNING_DAYS,
   addDays,
+  firstPeriod,
   formatDeadline,
   inWarning,
   instalmentDeadline,

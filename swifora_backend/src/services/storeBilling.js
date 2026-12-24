@@ -49,6 +49,7 @@ const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
 const {
   WARNING_DAYS,
   addDays,
+  firstPeriod,
   formatDeadline,
   inWarning,
   instalmentDeadline,
@@ -62,6 +63,7 @@ const {
   payDeadline,
   periodPrice,
 } = require('./billingMonth');
+const { clearPostponement, deadlineFields, postponementAfterPayment, postponementView } = require('./postponement');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = WARNING_DAYS;
@@ -190,6 +192,7 @@ function freshCycleFields(store, now, { settled = true } = {}) {
     'billing.clearedEndsAt': settled ? period.clearedEndsAt : null,
     'billing.graceEndsAt': null,
     'billing.lastReminderAt': null,
+    ...postponementAfterPayment('billing', billingOf(store), settled, now),
   };
 }
 
@@ -246,6 +249,7 @@ function cycleAfterPaymentFields(store, now, { settled = true } = {}) {
     ...(settled && inWarning(cycleEndsAt, cycleDaysOf(store), now) ? { 'billing.clearedEndsAt': cycleEndsAt } : {}),
     'billing.graceEndsAt': null,
     'billing.lastReminderAt': null,
+    ...postponementAfterPayment('billing', billingOf(store), settled, now),
   };
 }
 
@@ -379,7 +383,8 @@ async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {})
       }
       const last = months[months.length - 1];
       const notice = isWorthAsking(owed) && !billing.graceEndsAt && !billing.frozenAt && !isCleared(billing);
-      const graceEndsAt = addDays(now, GRACE_DAYS);
+      const deadline = deadlineFields('billing', billing, addDays(now, GRACE_DAYS), now);
+      const graceEndsAt = deadline['billing.graceEndsAt'];
       const moved = await Store.updateOne(
         { _id: store._id, 'billing.cycleEndsAt': billing.cycleEndsAt },
         {
@@ -387,7 +392,7 @@ async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {})
             'billing.cycleStartedAt': last.cycleStartedAt,
             'billing.cycleEndsAt': last.cycleEndsAt,
             'billing.clearedEndsAt': last.clearedEndsAt,
-            ...(notice ? { 'billing.graceEndsAt': graceEndsAt, 'billing.lastReminderAt': now } : {}),
+            ...(notice ? { ...deadline, 'billing.lastReminderAt': now } : {}),
           },
         },
       );
@@ -622,12 +627,13 @@ async function rebookStoreCommission(storeOrder, { previousPrice = null, now = n
 }
 
 /** The latest lines of a store's ledger, newest first. */
-async function recentEntries(storeId, limit = 50) {
+async function recentEntries(storeId, { limit = 50, team = false } = {}) {
   const rows = await StoreBillingEntry.find({ storeId }).sort({ at: -1 }).limit(limit).lean();
-  return rows.map(entryView);
+  return rows.map((row) => entryView(row, { team }));
 }
 
-function entryView(row) {
+/** A line of the account. [team]: with the note a staff member wrote on a payment. */
+function entryView(row, { team = false } = {}) {
   return {
     id: String(row._id),
     kind: row.kind,
@@ -642,7 +648,8 @@ function entryView(row) {
     periodFrom: row.periodFrom || null,
     periodTo: row.periodTo || null,
     method: row.method || null,
-    note: row.note || '',
+    payVia: row.payVia || '',
+    note: (row.kind !== 'payment' || team) ? row.note || '' : '',
     voided: Boolean(row.voidedAt),
     voidReason: row.voidReason || '',
     invoiced: Boolean(row.invoiceId),
@@ -741,6 +748,7 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
       'billing.clearedEndsAt': null,
       'billing.graceEndsAt': null,
       'billing.lastReminderAt': null,
+      ...clearPostponement('billing'),
     }, unfreezeFields(store));
   }
   await Store.updateOne({ _id: store._id }, { $set: set });
@@ -835,10 +843,9 @@ function subscriptionPlanFields(settings) {
  * calendar month they end in; the subscription's ends with them, and its
  * first paid month is the days left of that month.
  */
-async function approvedStoreBilling(plan, now = new Date()) {
+async function approvedStoreBilling(plan, now = new Date(), freeDays = PLAN_CYCLE_DAYS) {
   const settings = await getPlanSettings();
   const subscription = normalizePlan(plan) === 'subscription';
-  const freeEnds = addDays(now, PLAN_CYCLE_DAYS);
   return {
     plan: subscription ? 'subscription' : 'commission',
     subscriptionAmount: subscription ? settings.subscriptionAmount : 0,
@@ -847,8 +854,7 @@ async function approvedStoreBilling(plan, now = new Date()) {
     ownRate: false,
     enabled: true,
     cycleDays: PLAN_CYCLE_DAYS,
-    cycleStartedAt: now,
-    cycleEndsAt: subscription ? freeEnds : monthEndFrom(freeEnds),
+    ...firstPeriod({ subscription, freeDays, now }),
   };
 }
 
@@ -1098,7 +1104,9 @@ async function invoiceActivity(store, from, to, lines) {
  * Issues the invoice of a payment: the lines not invoiced yet,
  * what was due, paid and left. The lines are marked with it.
  */
-async function issueStoreInvoice({ store, payment, totalDue, remaining, partial, method, adminId, now }) {
+async function issueStoreInvoice({
+  store, payment, totalDue, remaining, partial, method, payVia = '', adminId, now,
+}) {
   const lines = await StoreBillingEntry.find({
     storeId: store._id,
     invoiceId: null,
@@ -1140,6 +1148,7 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
     orders: activity.orders,
     goodsTotal: activity.goodsTotal,
     method,
+    payVia,
     paymentId: payment._id,
     lines: [
       ...(before === 0 ? [] : [{
@@ -1235,13 +1244,18 @@ async function bookedSince(storeId, from) {
 // after it waits for the month's end, as a driver's does.
 // [untimed]: a part-payment code made before any warning, so no days were
 // asked for: a time to pay (or a freeze) since then stays as it is.
+// [due]: what the page showed is owed; when it is not that any more nothing
+// is recorded, so a second press (or a second staff member) pays nothing.
 async function recordStorePaymentClaimed({
-  io = null, storeId, amount = null, method, adminId = null, graceDays = null, whole = false, untimed = false, now = new Date(),
+  io = null, storeId, amount = null, due = null, method, payVia = '', note = '', adminId = null, graceDays = null, whole = false, untimed = false, now = new Date(),
 }) {
   const store = await Store.findById(storeId).lean();
   if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
   const owed = await balanceOf(store._id);
   if (!(owed > 0)) throw new StoreBillingError('NOTHING_DUE', 409, 'لا توجد مستحقات على هذا المتجر.');
+  if (due !== null && cents(due) !== cents(owed)) {
+    throw new StoreBillingError('DUE_CHANGED', 409, `المستحق على المتجر صار ${owed.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`);
+  }
   const paid = amount === null ? (payableOf(owed) || owed) : amountOf(amount);
   if (paid === null || cents(paid) > cents(owed)) {
     throw new StoreBillingError('INVALID_AMOUNT', 400, `المبلغ أكبر من 0 وحتى المستحق (${owed} ₪).`);
@@ -1261,7 +1275,7 @@ async function recordStorePaymentClaimed({
   }
 
   const payment = await StoreBillingEntry.create({
-    storeId: store._id, kind: 'payment', amount: -paid, at: now, method, adminId,
+    storeId: store._id, kind: 'payment', amount: -paid, at: now, method, payVia, note, adminId,
   });
   const remaining = round2(owed - paid);
   let set = {};
@@ -1276,14 +1290,19 @@ async function recordStorePaymentClaimed({
       { $set: { cancelledAt: now } },
     );
   } else if (!untimed && ['grace', 'frozen'].includes(stage)) {
-    set = { 'billing.graceEndsAt': instalmentDeadline(billingOf(store), Number(graceDays), now), 'billing.lastReminderAt': now, ...unfreezeFields(store) };
+    // Never before a day the freeze was put off to.
+    set = {
+      ...deadlineFields('billing', billingOf(store), instalmentDeadline(billingOf(store), Number(graceDays), now), now),
+      'billing.lastReminderAt': now,
+      ...unfreezeFields(store),
+    };
   }
   if (Object.keys(set).length) await Store.updateOne({ _id: store._id }, { $set: set });
   // A new month started with it.
   if (set['billing.cycleStartedAt']) await takeGeneralRate({ _id: store._id });
 
   const invoice = await issueStoreInvoice({
-    store, payment, totalDue: owed, remaining, partial, method, adminId, now,
+    store, payment, totalDue: owed, remaining, partial, method, payVia, adminId, now,
   });
   await notifyStore(io, store, {
     type: 'store_billing_confirmed',
@@ -1497,6 +1516,7 @@ function invoiceView(invoice, { names = false } = {}) {
     periodFrom: invoice.periodFrom,
     periodTo: invoice.periodTo,
     method: invoice.method,
+    payVia: invoice.payVia || '',
     ...(company ? { company } : {}),
     store: invoice.store,
     // The period's activity (null on invoices from before it was kept) and
@@ -1546,14 +1566,22 @@ async function invoicesOf(storeId, limit = 50) {
 }
 
 /** Everything the store's billing screen (or the dashboard) shows. */
-async function billingSummary(store, { now = new Date() } = {}) {
+async function billingSummary(store, { now = new Date(), team = false } = {}) {
   const [owed, entries, invoices] = await Promise.all([
     balanceOf(store._id),
-    recentEntries(store._id),
+    recentEntries(store._id, { team }),
     invoicesOf(store._id),
   ]);
   // [payable]: what a payment of all of it takes now (whole shekels).
-  return { ...billingState(store, now), owed, payable: payableOf(owed), entries, invoices };
+  return {
+    ...billingState(store, now),
+    // «أجّل التجميد»: { until, at, by }, or null.
+    ...(team ? { postponed: postponementView(billingOf(store), now) } : {}),
+    owed,
+    payable: payableOf(owed),
+    entries,
+    invoices,
+  };
 }
 
 // ------------------------------------------------------------------
@@ -1624,6 +1652,7 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
         'billing.cycleEndsAt': billing.cycleEndsAt || null,
         // Not paid since it was read.
         'billing.clearedEndsAt': billing.clearedEndsAt || null,
+        'billing.postponedUntil': billing.postponedUntil || null,
       };
       const running = billing.enabled === true && !billing.graceEndsAt && !billing.frozenAt;
       const ended = Boolean(billing.cycleEndsAt) && new Date(billing.cycleEndsAt) <= now;
@@ -1682,10 +1711,12 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
         }
         continue;
       }
-      // The last days of the cycle with something owed: pay before it ends.
-      const graceEndsAt = payDeadline(billing.cycleEndsAt, cycleDaysOf(store), now);
+      // The last days of the cycle with something owed: pay before it ends,
+      // or by the day the freeze was put off to.
+      const deadline = deadlineFields('billing', billing, payDeadline(billing.cycleEndsAt, cycleDaysOf(store), now), now);
+      const graceEndsAt = deadline['billing.graceEndsAt'];
       const noticed = await Store.updateOne(guard, {
-        $set: { 'billing.graceEndsAt': graceEndsAt, 'billing.lastReminderAt': now },
+        $set: { ...deadline, 'billing.lastReminderAt': now },
       });
       if (noticed.modifiedCount) {
         result.notified += 1;
@@ -1725,6 +1756,8 @@ module.exports = {
   configureStoreBilling,
   confirmStorePaymentCode,
   entryView,
+  notifyStore,
+  unfreezeFields,
   generateStorePaymentCode,
   invoiceView,
   ordersWithOwedLines,
