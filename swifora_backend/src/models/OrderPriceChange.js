@@ -11,7 +11,7 @@ const PRICE_CHANGE_STAGES = Object.freeze(['offer', 'order', 'goods']);
 // replaced: a newer one came before the customer answered.
 // cancelled: the customer cancelled the order over it.
 // closed: the customer said yes, but the price could not change any more;
-// or the order was cancelled, or left its driver, before the answer.
+// or the order ended, or left its driver, before the answer.
 const PRICE_CHANGE_ANSWERS = Object.freeze(['waiting', 'direct', 'agreed', 'refused', 'replaced', 'cancelled', 'closed']);
 
 const orderPriceChangeSchema = new mongoose.Schema({

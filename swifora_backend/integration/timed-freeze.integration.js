@@ -245,6 +245,29 @@ test('activated by hand: a start missed while frozen counts again; who had stopp
   assert.deepEqual([(await read(missed)).isAvailable, (await read(stopped)).isAvailable], [true, false]);
 });
 
+test('made open after some days: since when stays the first day, so a start missed before that counts too', async () => {
+  const workHours = { hours: hoursAroundNow(), auto: true, lastAuto: true };
+  const [admin, driver] = [await h.dashboard(), await h.account('provider', { workHours, isAvailable: false })];
+  await freeze(admin, driver, { days: 2, reason: 'خفيف' }).expect(200);
+  const since = new Date(Date.now() - 5 * HOUR);
+  await User.updateOne({ _id: driver.id }, { $set: { frozenByStaffAt: since } });
+  await freeze(admin, driver, { reason: 'احتيال' }).expect(200);
+  const held = await read(driver);
+  assert.deepEqual([held.freezeReason, held.frozenUntil, held.frozenByStaffAt.getTime()], ['احتيال', null, since.getTime()]);
+  await admin.put(`/admin/drivers/${driver.id}/status`, { status: 'active' }).expect(200);
+  await runWorkHoursSweep({});
+  assert.equal((await read(driver)).isAvailable, true);
+});
+
+test('a store that is open again when its days are over is not told that it is closed', async () => {
+  const [admin, shop] = [await h.dashboard(), await h.store()];
+  await admin.put(`/admin/stores/${shop.storeId}/status`, { status: 'blocked', days: 1 }).expect(200);
+  // As «أجّل التجميد» of its dues does for one that was open before them.
+  await Store.updateOne({ _id: shop.storeId }, { $set: { open: true } });
+  await endTimedFreezes({ now: new Date(Date.now() + 2 * DAY) });
+  assert.doesNotMatch((await h.notesTo(shop)).at(-1).body, /مسكّر/);
+});
+
 test('the edit form around a freeze that ends by itself: no new freeze, and he is not switched off', async () => {
   const [admin, driver] = [await h.dashboard(), await h.account('provider')];
   const user = await read(driver);

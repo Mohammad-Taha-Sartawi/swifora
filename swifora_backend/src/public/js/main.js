@@ -9198,11 +9198,11 @@ const REJECTION_REASONS = Object.freeze({
 });
 
 /** [stillWanted]: a window drawn again by itself, unless it was closed meanwhile. */
-async function openOrderDetails(orderId, stillWanted = () => true) {
+async function openOrderDetails(orderId, stillWanted = null) {
   try {
     const res = await adminFetch(`/admin/orders/${encodeURIComponent(orderId)}`);
     const data = await res.json();
-    if (!stillWanted()) return;
+    if (stillWanted && !stillWanted()) return;
     if (data.error) { adminAlert(data.error); return; }
 
     const { order } = data;
@@ -9311,7 +9311,9 @@ async function openOrderDetails(orderId, stillWanted = () => true) {
     document.getElementById('orderDetailsSub').innerHTML = `طلب #${adminCopyValue(String(order._id).slice(-8), String(order._id), 'رقم الطلب')} · ${adminOrderStatusBadge(order.status)}`;
     const content = document.getElementById('orderDetailsContent');
     content.innerHTML = html;
-    document.getElementById('orderDetailsModal').classList.add('show');
+    // Pressed in a file opened over another order: on top of it. Drawn again
+    // by itself it stays where it is, never over what was opened meanwhile.
+    if (!stillWanted) showPopup(document.getElementById('orderDetailsModal'));
     openOrderWindow(content);
   } catch (err) {
     adminAlert('حدث خطأ في تحميل تفاصيل الطلب');

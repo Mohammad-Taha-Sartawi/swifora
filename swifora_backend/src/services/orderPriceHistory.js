@@ -52,7 +52,7 @@ function priceChangeAnswered({ kind, subject, askedAt, answer }) {
 }
 
 /**
- * The order left [askedBy] (a driver, or the store) or was cancelled: his
+ * The order left [askedBy] (a driver, or the store) or ended: his
  * change nobody answered yet fell with it. Written now, because half an hour
  * later it would read as a customer who did not answer.
  */

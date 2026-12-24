@@ -241,6 +241,7 @@ test('a price nobody answered because the order moved on never becomes the custo
     giveBack: (id, driver) => driver.post(`/api/orders/${id}/cannot-deliver`, { reason: 'vehicle_breakdown' }),
     cancel: (id) => customer.post(`/api/offers/${id}/cancel`),
     teamCancel: (id) => admin.post(`/admin/orders/${id}/cancel`, { reason }),
+    teamComplete: (id) => admin.post(`/admin/orders/${id}/complete`, { reason: 'أكّد الزبون بالتلفون' }),
   };
   for (const [name, move] of Object.entries(moves)) {
     const driver = await h.account('provider');

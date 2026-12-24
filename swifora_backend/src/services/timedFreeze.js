@@ -109,7 +109,7 @@ function recordStatus(user, entry) {
 /** What somebody reads when his days are over: what else still stops him, if anything. */
 async function backMessage(user, now) {
   const store = user.role === 'store'
-    ? await Store.findOne({ userId: user._id }).select('billing.frozenAt autoOpen.enabled').lean()
+    ? await Store.findOne({ userId: user._id }).select('open billing.frozenAt autoOpen.enabled').lean()
     : null;
   const left = remainingStops({
     status: user.status,
@@ -117,8 +117,9 @@ async function backMessage(user, now) {
     licenseExpiresOn: user.licenseExpiresOn,
   }, now);
   if (left.length > 0) return [REACTIVATED, ...left].join(' ');
-  // The freeze closed it, and without automatic hours nothing opens it.
-  return store && store.autoOpen?.enabled !== true
+  // The freeze closed it, and without automatic hours nothing opens it (but
+  // «أجّل التجميد» of its dues, pressed meanwhile).
+  return store && store.open !== true && store.autoOpen?.enabled !== true
     ? `${ACTIVATED_MESSAGE} متجرك لسا مسكّر: افتحه من التطبيق حتى ترجع توصلك الطلبات.`
     : ACTIVATED_MESSAGE;
 }
@@ -173,12 +174,15 @@ async function keepFrozen(userId, fields) {
 /**
  * «تجميد مفتوح» pressed on [user], frozen already for some days (an old
  * screen, or a request the owner approved later): it is open from now, with
- * the new reason. False when he is not so frozen, and the freeze is the
- * caller's to make; 409 when that one ended this moment.
+ * the new reason. Since when stays the first day, as when its end is changed:
+ * the starts of his hours missed from then on count (workHours.js). False when
+ * he is not so frozen, and the freeze is the caller's to make; 409 when that
+ * one ended this moment.
  */
 async function freezeOpenly({ io = null, user, reason = '', admin = null, now = new Date() }) {
   if (user.status !== 'blocked' || !user.frozenUntil) return false;
-  if (!await keepFrozen(user._id, freezeFields('blocked', reason, { admin, now }))) {
+  const fields = { ...freezeFields('blocked', reason, { admin, now }), frozenByStaffAt: user.frozenByStaffAt || now };
+  if (!await keepFrozen(user._id, fields)) {
     throw new TimedFreezeError(409, CHANGED);
   }
   await recordStatus(user, {

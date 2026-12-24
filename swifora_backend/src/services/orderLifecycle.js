@@ -1583,6 +1583,7 @@ async function adminCompleteOrder({ orderId, adminId = null, reason }) {
     await settleCompletedOrder(order, { session, now });
     return order;
   });
+  await priceChangeDropped({ kind: 'order', subject: updated._id, askedBy: updated.providerId });
   await recordActivity({
     type: 'order_completed',
     at: now,

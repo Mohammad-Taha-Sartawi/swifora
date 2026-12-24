@@ -125,6 +125,26 @@ for (const [name, setup, open] of OPENERS) {
   });
 }
 
+test('an order pressed in a file that was opened from another order opens over the file; drawn again by itself it does not', async () => {
+  const order = { _id: 'o2', status: 'pending', price: 0 };
+  const nothing = () => '';
+  const { context, popups } = dashboard({
+    functions: ['openOrderDetails'], overlays: ['orderDetailsModal', 'quickAccount-driver'],
+    adminFetch: async () => reply({ order }),
+    adminOrderCustomer: () => ({}), adminOrderProvider: () => ({}), orderWindowParts: () => ({ top: '', more: '' }), openOrderWindow() {},
+    adminOrderTypeLabel: nothing, adminOrderDate: nothing, adminOrderFormHtml: nothing, adminOrderPerson: nothing, adminOrderEnding: nothing,
+    adminDeliveryPhotoHtml: nothing, adminOrderOffersTable: nothing, adminCopyValue: nothing, adminDeliveryCodeRow: nothing, adminOrderStatusBadge: nothing,
+  });
+  const { orderDetailsModal: window, 'quickAccount-driver': file } = popups;
+  await context.openOrderDetails('o1');
+  assert.equal(window.classList.contains('show'), true);
+  file.classList.add('show');
+  await context.openOrderDetails('o1', () => true);
+  assert.ok(layer(file) > layer(window), 'live: under the file as it was');
+  await context.openOrderDetails('o2');
+  assert.ok(layer(window) > layer(file));
+});
+
 test('the small window of an action (a pin, a rating, a store\'s step) opens over a file opened after it', () => {
   const { context, popups } = dashboard({ files: ['order-window.js'], overlays: ['orderActionPopup', 'quickAccount-store'] });
   context.window.openActionPopup('أول', '');
