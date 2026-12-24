@@ -134,6 +134,14 @@ async function acceptedOrder(customer, driver, price = 20, extra = {}) {
   return { orderId: order._id, shownFee: listed.body[0].insuranceFee };
 }
 
+/** [driver] takes an order that is open again, at the fee of now. */
+async function driverTakes(orderId, customer, driver) {
+  const { offer } = await lifecycle.submitOffer({ orderId, providerId: driver.id, price: 20, estimatedTime: 15 });
+  await lifecycle.acceptOffer({
+    offerId: offer._id, customerId: customer.id, commissionConfig: { mode: 'fixed', value: 2 }, insuranceFee: await insurance.currentFee(),
+  });
+}
+
 async function deliver(orderId, driver) {
   await lifecycle.transitionOrder({ orderId, providerId: driver.id, from: 'accepted', to: 'fulfilling' });
   await lifecycle.completeWithDeliveryCode({ orderId, providerId: driver.id });
@@ -210,6 +218,38 @@ test('a cancelled order\'s waiting shekel is dropped', async () => {
   assert.equal(mine.pending, 0);
   assert.equal(mine.balance, 0);
   assert.equal((await InsuranceEntry.findOne({ orderId }).lean()).state, 'voided');
+});
+
+test('switched off before another driver takes the order: the first one\'s shekel is no credit', async () => {
+  await switchOn(1);
+  const customer = await account('customer');
+  const [first, second] = [await account('provider'), await account('provider')];
+  const { orderId } = await acceptedOrder(customer, first);
+  // The store's own fee on the same order is not the delivery's.
+  const goods = await InsuranceEntry.create({
+    accountId: customer.id, role: 'customer', kind: 'fee', source: 'store', amount: 1, state: 'pending', orderId,
+  });
+  await insurance.setInsuranceSettings({ enabled: false, fee: 1 });
+  await customer.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(200);
+  await driverTakes(orderId, customer, second);
+  assert.equal((await InsuranceEntry.findOne({ orderId, source: 'delivery' }).lean()).state, 'voided');
+  assert.equal((await InsuranceEntry.findById(goods._id).lean()).state, 'pending');
+  await deliver(orderId, second);
+  assert.equal(await insurance.settledBalance(customer.id), 0, 'nobody collected it');
+  assert.equal(await owed(second), 0);
+
+  // Switched on again in between: the last acceptance is what counts.
+  await switchOn(1);
+  const { orderId: again } = await acceptedOrder(customer, first);
+  await insurance.setInsuranceSettings({ enabled: false, fee: 1 });
+  await customer.as(request(app).post(`/api/offers/${again}/revoke-acceptance`)).expect(200);
+  await driverTakes(again, customer, second);
+  await customer.as(request(app).post(`/api/offers/${again}/revoke-acceptance`)).expect(200);
+  await switchOn(1);
+  await driverTakes(again, customer, second);
+  await deliver(again, second);
+  assert.equal(await insurance.settledBalance(customer.id), 1);
+  assert.equal(await owed(second), 1);
 });
 
 test('refused: a case for the team; the debt is paid from credit first, then in parts with new orders, each part to the driver', async () => {

@@ -18,6 +18,8 @@ const { orderMoney } = require('../src/services/orderMoney');
 const { composeDescription, editableFields } = require('../src/services/orderEdit');
 const { orderRoutes, storeOrderRoutes } = require('../src/routes/adminOrderTeam');
 const { storeLocationFromText } = require('../src/services/storeFields');
+const OrderPriceChange = require('../src/models/OrderPriceChange');
+const { priceChangesOf } = require('../src/services/orderPriceHistory');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
 const windowJs = read('src/public/js/order-window.js');
@@ -313,6 +315,37 @@ test('an action with no connection says so', async () => {
   await window.context.window.orderWindowAction('widen', 'order', ID);
   assert.equal(window.page.alerts.length, 1);
   assert.match(window.page.alerts[0], /ما في اتصال/);
+});
+
+test('giving a driver: the last price is filled in, the lowest allowed is said beside it', async () => {
+  const shown = page(FILE);
+  await shown.open();
+  const field = () => ({ value: '', textContent: '', innerHTML: '', hidden: false, isConnected: true, addEventListener() {}, focus() {} });
+  const lowest = field();
+  const form = { ...field(), elements: { price: field(), minutes: field() }, querySelector: () => lowest };
+  const input = field();
+  const parts = {
+    '.order-driver-search': { ...field(), querySelector: () => input },
+    '.order-driver-list': field(),
+    '.order-action-form': form,
+    '.settings-message': field(),
+  };
+  shown.popupBody.querySelector = (selector) => parts[selector];
+  shown.context.adminCan = () => true;
+  shown.context.adminFetch = async () => ({ ok: true, status: 200, json: async () => ({ success: true, drivers: [], more: false, price: { suggested: 15, min: 15, max: 1000 } }) });
+  shown.context.window.orderWindowAction('assign', 'order', ID);
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.match(shown.popupBody.innerHTML, /سعر التوصيل بالشيكل<input name="price"[^>]*><small data-min-price><\/small>/);
+  assert.equal(form.elements.price.value, 15);
+  assert.equal(lowest.textContent, 'أقل سعر 15 ₪');
+});
+
+test('an order open again has no price anything could have become', async (t) => {
+  const row = { stage: 'order', askedBy: ID, oldPrice: 20, newPrice: 25, askedAt: new Date(), answeredAt: new Date(), answer: 'agreed' };
+  t.mock.method(OrderPriceChange, 'find', () => ({ sort: () => ({ lean: async () => [row] }) }));
+  const changes = async (order) => (await priceChangesOf('order', { _id: ID, status: 'pending', ...order })).map((c) => [c.oldPrice, c.newPrice]);
+  assert.deepEqual(await changes({ price: 0, previousPrice: 20, providerId: null }), [[20, 25]]);
+  assert.deepEqual(await changes({ status: 'accepted', price: 30, previousPrice: 22, providerId: ID }), [[22, 30], [20, 25]], 'one from before the history is still shown');
 });
 
 test('a long map link is taken whole: its exact point stands at the end', async () => {

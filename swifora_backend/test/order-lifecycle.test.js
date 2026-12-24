@@ -6,6 +6,7 @@ const Order = require('../src/models/Order');
 const RejectedOrder = require('../src/models/RejectedOrder');
 const User = require('../src/models/User');
 const Notification = require('../src/models/Notification');
+const InsuranceEntry = require('../src/models/InsuranceEntry');
 const lifecycle = require('../src/services/orderLifecycle');
 const { executeTransaction } = require('../src/services/transaction');
 const {
@@ -301,6 +302,7 @@ test('acceptance passes the transaction session to every database mutation', asy
     userFindOneAndUpdate: User.findOneAndUpdate,
     userFindById: User.findById,
     notificationCreate: Notification.create,
+    insuranceUpdate: InsuranceEntry.updateOne,
   };
 
   try {
@@ -346,6 +348,12 @@ test('acceptance passes the transaction session to every database mutation', asy
       writes.push(options.session);
       return Promise.resolve({ modifiedCount: 1 });
     };
+    // No insurance on it: a fee left from an earlier acceptance is dropped.
+    InsuranceEntry.updateOne = (filter, update, options) => {
+      writes.push(options.session);
+      assert.equal(update.$set.state, 'voided');
+      return Promise.resolve({ modifiedCount: 0 });
+    };
     const rejectionReasons = [];
     const rejectionUpdates = [];
     Offer.updateMany = (filter, update, options) => {
@@ -364,7 +372,7 @@ test('acceptance passes the transaction session to every database mutation', asy
       offerId: 'offer-1',
       customerId: 'customer-1',
     });
-    assert.equal(writes.length, 8);
+    assert.equal(writes.length, 9);
     assert.ok(writes.every((activeSession) => activeSession === session));
     assert.deepEqual(result.competingProviderIds, ['provider-2']);
     assert.equal(result.unavailableOffers.length, 1);
@@ -386,6 +394,7 @@ test('acceptance passes the transaction session to every database mutation', asy
     User.findOneAndUpdate = original.userFindOneAndUpdate;
     User.findById = original.userFindById;
     Notification.create = original.notificationCreate;
+    InsuranceEntry.updateOne = original.insuranceUpdate;
   }
 });
 

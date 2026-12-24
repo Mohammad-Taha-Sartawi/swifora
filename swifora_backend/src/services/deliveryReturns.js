@@ -36,6 +36,8 @@ const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { storeDeliveryEvent } = require('./storeHandover');
 const { closeCaseOfCompleted, openCaseFromReturn, voidFeesOfOrder } = require('./insurance');
 const { waitUntilFor } = require('./storeReturns');
+const { FORGOTTEN: priceChangesForgotten } = require('./orderPriceChange');
+const { priceChangeDropped } = require('./orderPriceHistory');
 
 const RETURN_LIMIT = 3;
 const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -146,6 +148,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
             offerWindowExpiredAt: null,
             offerSuspendedUntil: null,
             sentToDriversAt: now,
+            ...priceChangesForgotten,
           },
         },
         { returnDocument: 'after', session },
@@ -216,6 +219,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
   });
 
   if (stage === 'before_start') {
+    await priceChangeDropped({ kind: 'order', subject: order._id, askedBy: providerId });
     const customerId = order.customerId.toString();
     if (io) {
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: 'pending' });

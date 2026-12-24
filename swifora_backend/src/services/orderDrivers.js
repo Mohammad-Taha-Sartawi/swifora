@@ -38,6 +38,7 @@ const { arabicAreaName } = require('./locationCatalog');
 const { governorateKey } = require('./registrationLocation');
 const { primaryPhoneOf } = require('./phoneNumbers');
 const { OrderActionError, saveOrderEvent } = require('./orderEvents');
+const { priceChangeDropped } = require('./orderPriceHistory');
 
 const DRIVERS_SHOWN = 15;
 const MAX_MINUTES = 1440;
@@ -160,12 +161,14 @@ async function driversForOrder({ orderId, q = '' }) {
         warnings: warnings.map((item) => item.text),
       };
     }));
+  const [last, { minPrice }] = await Promise.all([lastAcceptedPrice(order), offerPricing()]);
   drivers.sort((a, b) => a.blockers.length - b.blockers.length || a.warnings.length - b.warnings.length);
   return {
     drivers,
     more,
     currentDriverId: current,
-    price: { suggested: await lastAcceptedPrice(order), min: (await offerPricing()).minPrice, max: MAX_OFFER_PRICE },
+    // The owner may have raised the lowest price since the order was accepted.
+    price: { suggested: last === null ? null : Math.max(last, minPrice), min: minPrice, max: MAX_OFFER_PRICE },
   };
 }
 
@@ -190,6 +193,7 @@ async function releaseInSession(order, session) {
 
 /** The movement on both statements, and what the driver's phone hears. */
 async function afterRelease({ io, order, released, actor, reasonShown = '', replaced = false }) {
+  await priceChangeDropped({ kind: 'order', subject: order._id, askedBy: released.providerId });
   await recordActivity({
     type: 'driver_removed_by_team',
     by: 'admin',

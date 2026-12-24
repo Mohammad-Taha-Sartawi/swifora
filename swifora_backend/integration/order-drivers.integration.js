@@ -293,6 +293,17 @@ test('the drivers to choose from: found by name, number or ID, with what stands 
   const again = (await admin.get(`/admin/orders/${_id}/drivers`).query({ q: first.publicId }).expect(200)).body;
   assert.equal(again.price.suggested, 31);
   assert.match(again.drivers[0].warnings.join(), /شلتوه/);
+  // The lowest price went up since: never a price the server would refuse.
+  await saveOwnerValue('offerPricing', { minPrice: 40, quickPrices: [40] }, { version: 0 });
+  try {
+    const raised = (await admin.get(`/admin/orders/${_id}/drivers`).expect(200)).body.price;
+    assert.deepEqual([raised.suggested, raised.min], [40, 40]);
+    const fresh = await h.order(customer);
+    assert.equal((await admin.get(`/admin/orders/${fresh._id}/drivers`).expect(200)).body.price.suggested, null, 'no price before, none suggested');
+  } finally {
+    resetOwnerSettingsCacheForTesting();
+    await mongoose.connection.collection('ownersettings').deleteMany({});
+  }
 });
 
 test('a store order: the store follows its driver through both', async () => {

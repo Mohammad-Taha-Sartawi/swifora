@@ -17,6 +17,8 @@ const StaffActivity = require('../src/models/StaffActivity');
 const { forgetTeamRecordsOf } = require('../src/services/orderTeamPurge');
 const { removeOrphanReportNotes } = require('../src/services/accountNotes');
 const { incidentFile } = require('../src/services/reportIncident');
+const { priceChangesOf } = require('../src/services/orderPriceHistory');
+const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
 
 before(() => h.start('swifora_order_window'));
 beforeEach(() => h.reset());
@@ -196,6 +198,82 @@ test('every price change is kept with its answer', async () => {
   assert.deepEqual([change.oldPrice, change.newPrice, change.note, change.answer, change.askedAt], [20, 27, 'سبب قديم', 'applied', null]);
 });
 
+test('an order that lost its driver shows no change to a price of nothing', async () => {
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const admin = await h.dashboard();
+  const takenOff = {
+    team: (id) => admin.post(`/admin/orders/${id}/driver/remove`, { currentDriverId: String(driver.id), reason: 'متأخر كثير' }),
+    customer: (id) => customer.post(`/api/offers/${id}/revoke-acceptance`),
+    driver: (id) => driver.post(`/api/orders/${id}/cannot-deliver`, { reason: 'vehicle_breakdown' }),
+  };
+  for (const [by, leave] of Object.entries(takenOff)) {
+    const { _id } = await h.order(customer);
+    await h.accept(_id, customer, driver, 20);
+    await driver.put(`/api/orders/${_id}/price-change`, { price: 25, note: 'الطريق أطول' }).expect(200);
+    await customer.put(`/api/orders/${_id}/price-change/accept`, { price: 25 }).expect(200);
+    await driver.put(`/api/orders/${_id}/price-change`, { price: 30 }).expect(200);
+    const res = await leave(_id);
+    assert.equal(res.status, 200, `${by}: ${res.text}`);
+    const order = await read(_id);
+    assert.deepEqual(
+      [order.status, order.price, order.previousPrice, order.priceNote, order.pendingPrice, order.pendingPriceNote, order.pendingPriceAt],
+      ['pending', 0, null, '', null, '', null], by,
+    );
+    assert.deepEqual((await fileOf(admin, _id)).priceChanges.map((c) => [c.oldPrice, c.newPrice, c.answer]), [[20, 25, 'agreed'], [25, 30, 'closed']], by);
+  }
+  // One left with the old field, open again or cancelled since.
+  for (const status of ['pending', 'cancelled']) {
+    const stale = await h.order(customer, { status, price: 0, previousPrice: 20 });
+    assert.deepEqual((await fileOf(admin, stale._id)).priceChanges, [], status);
+  }
+});
+
+test('a price nobody answered because the order moved on never becomes the customer’s silence', async () => {
+  const [customer, shop] = [await h.account('customer'), await h.store()];
+  const admin = await h.dashboard();
+  const next = await h.account('provider');
+  const later = () => new Date(Date.now() + 31 * 60_000);
+  const reason = 'متأخر كثير';
+  const moves = {
+    remove: (id, driver) => admin.post(`/admin/orders/${id}/driver/remove`, { currentDriverId: String(driver.id), reason }),
+    replace: (id, driver) => admin.post(`/admin/orders/${id}/driver/assign`, { driverId: String(next.id), price: 15, estimatedTime: 20, currentDriverId: String(driver.id), reason }),
+    revoke: (id) => customer.post(`/api/offers/${id}/revoke-acceptance`),
+    giveBack: (id, driver) => driver.post(`/api/orders/${id}/cannot-deliver`, { reason: 'vehicle_breakdown' }),
+    cancel: (id) => customer.post(`/api/offers/${id}/cancel`),
+    teamCancel: (id) => admin.post(`/admin/orders/${id}/cancel`, { reason }),
+  };
+  for (const [name, move] of Object.entries(moves)) {
+    const driver = await h.account('provider');
+    const { _id } = await h.order(customer);
+    await h.accept(_id, customer, driver, 20);
+    await driver.put(`/api/orders/${_id}/price-change`, { price: 25 }).expect(200);
+    const res = await move(_id, driver);
+    assert.equal(res.status, 200, `${name}: ${res.text}`);
+    const [change] = await priceChangesOf('order', await read(_id), { now: later() });
+    assert.equal(change.answer, 'closed', name);
+    assert.ok(Date.now() - new Date(change.answeredAt) < 60_000, name);
+    if (name !== 'replace') continue;
+    // The next driver's own question is his, and really runs out.
+    await next.put(`/api/orders/${_id}/price-change`, { price: 18 }).expect(200);
+    assert.deepEqual((await priceChangesOf('order', await read(_id), { now: later() })).map((c) => c.answer), ['closed', 'expired']);
+  }
+
+  for (const cancel of [
+    (id) => shop.put(`/api/store-orders/store/${id}/cancel`, { reason: 'خلص الصنف' }),
+    (id) => admin.post(`/admin/stores/orders/${id}/cancel`, { reason }),
+  ]) {
+    const storeOrder = await StoreOrder.create({
+      storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id, description: 'عصير', phone: '0590000011',
+      location: 'البيرة', status: 'preparing', goodsPrice: 30, pricedAt: new Date(), agreedAt: new Date(),
+    });
+    await shop.put(`/api/store-orders/store/${storeOrder._id}/price-change`, { goodsPrice: 35 }).expect(200);
+    const res = await cancel(storeOrder._id);
+    assert.equal(res.status, 200, res.text);
+    const [change] = await priceChangesOf('storeOrder', await StoreOrder.findById(storeOrder._id).lean(), { now: later() });
+    assert.equal(change.answer, 'closed');
+  }
+});
+
 test("a store's price change is kept too", async () => {
   const [customer, shop] = [await h.account('customer'), await h.store()];
   const storeOrder = await StoreOrder.create({
@@ -239,8 +317,15 @@ test('what happened on the order, in order, with who did it', async () => {
   assert.deepEqual(times, [...times].sort((a, b) => a - b));
   // Without the reports permission the report is not mentioned.
   assert.doesNotMatch(texts(await fileOf(await h.dashboard(['orders.view']), _id)), /بلاغ/);
-  // The report's own file still tells the order's story.
-  assert.match((await incidentFile(report.toObject())).timeline.map((row) => row.text).join(), /انقبل عرض السائق.*هذا البلاغ/);
+  // The report's own file tells the same story, the driver taken off by
+  // name too, and nobody's old or new number.
+  await admin.put(`/admin/orders/${_id}/details`, { phone: '0590000066' }).expect(200);
+  const story = (await incidentFile(report.toObject())).timeline.map((row) => row.text).join('\n');
+  assert.match(story, new RegExp(`بدّل فريق سويفورا \\(صاحب المنصة\\) السائق ${driver.name} .* وعيّن السائق ${next.name} .* بسعر 25 ₪ \\(السبب: سيارته تعطلت\\)`));
+  assert.match(story, /هذا البلاغ/);
+  assert.doesNotMatch(story, /انقبل عرض السائق/, 'the customer accepted no offer of his');
+  assert.match(story, /عدّل فريق سويفورا \(صاحب المنصة\) الطلب\. رقم التواصل/);
+  assert.doesNotMatch(story, /0590000011|0590000066/);
 });
 
 test("the driver's place is given only while he has the order", async () => {
@@ -309,4 +394,38 @@ test('team notes on an order, a store order and a report stay with the team', as
   assert.equal(await AccountNote.countDocuments(), 0);
   const [event] = await OrderEvent.find().lean();
   assert.deepEqual(event.changes, [{ field: 'phone', from: '', to: '' }]);
+});
+
+test('deleting an account for good leaves nothing of its orders in the staff log', async () => {
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  const admin = await h.dashboard();
+  const { _id } = await h.order(customer);
+  await admin.put(`/admin/orders/${_id}/details`, { phone: '0590000077', location: 'خلف المدرسة' }).expect(200);
+  await admin.post(`/admin/orders/${_id}/notes`, { note: 'ساكن فوق الصيدلية' }).expect(201);
+  await admin.post(`/admin/orders/${_id}/driver/assign`, { driverId: String(driver.id), price: 25, estimatedTime: 20, currentDriverId: '' }).expect(200);
+  await admin.post(`/admin/orders/${_id}/driver/remove`, { currentDriverId: String(driver.id), reason: 'متأخر كثير' }).expect(200);
+  const { storeOrderId } = await h.readyStoreOrder(customer, shop, { dropoff: h.PLACE });
+  await admin.put(`/admin/stores/orders/${storeOrderId}/details`, { phone: '0590000088' }).expect(200);
+  // Somebody else's order, whose lines stay.
+  const other = await h.order(await h.account('customer'));
+  await admin.put(`/admin/orders/${other._id}/details`, { phone: '0590000099' }).expect(200);
+  await h.settle();
+  const log = async (id) => JSON.stringify(await StaffActivity.find(id ? { 'target.id': String(id) } : {}).lean());
+  for (const said of ['0590000077', 'خلف المدرسة', 'ساكن فوق الصيدلية', '0590000088', driver.name]) assert.ok((await log()).includes(said), said);
+
+  // The driver first: the order he was taken off no longer holds him.
+  const archive = (person, role) => ({ _id: person.id, userId: person.id, role, publicId: person.publicId, documents: [] });
+  await purgeDeletedAccount(archive(driver, 'provider'));
+  assert.ok(!(await log(_id)).includes(driver.name));
+  assert.ok((await log()).includes('0590000088'), 'an order he never had is left alone');
+  await purgeDeletedAccount(archive(customer, 'customer'));
+  const left = await log();
+  for (const said of ['0590000077', '0590000011', 'خلف المدرسة', 'ساكن فوق الصيدلية', '0590000088']) {
+    assert.ok(!(await log(_id)).includes(said) && !(await log(storeOrderId)).includes(said), said);
+  }
+  assert.ok(left.includes('0590000099'));
+  assert.ok(await StaffActivity.findOne({ 'target.id': String(_id), action: 'تعديل تفاصيل طلب' }).lean(), 'what was done stays');
+  // The store's order keeps its figures, not the number and the place.
+  const kept = await StoreOrder.findById(storeOrderId).lean();
+  assert.deepEqual([kept.phone, kept.location, kept.dropoff, kept.goodsPrice], ['', '', null, 40]);
 });

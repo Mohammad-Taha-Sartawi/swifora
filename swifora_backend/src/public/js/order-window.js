@@ -414,7 +414,7 @@
       <form class="order-action-form" novalidate hidden>
         <p class="order-window-note">الطلب رح يصير مع: <strong data-chosen></strong></p>
         <div class="order-action-grid">
-          <label>سعر التوصيل بالشيكل<input name="price" type="text" inputmode="decimal" maxlength="8" autocomplete="off"></label>
+          <label>سعر التوصيل بالشيكل<input name="price" type="text" inputmode="decimal" maxlength="8" autocomplete="off"><small data-min-price></small></label>
           <label>بيوصل خلال كم دقيقة<input name="minutes" type="text" inputmode="numeric" maxlength="4" autocomplete="off" value="20"></label>
         </div>
         ${replacing ? '<label>ليش بدك تبدّل السائق؟<input name="reason" type="text" maxlength="300"></label>' : ''}
@@ -452,7 +452,8 @@
       chosen = null;
       form.hidden = true;
       list.innerHTML = drivers.map(driverCard).join('');
-      const { suggested } = res.data.price;
+      const { suggested, min } = res.data.price;
+      form.querySelector('[data-min-price]').textContent = `أقل سعر ${shekels(min)}`;
       if (!form.elements.price.value && suggested) form.elements.price.value = suggested;
       setMessage(message, foundText(res.data.more));
     }
