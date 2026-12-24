@@ -53,7 +53,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     'refusal-limit': ['refusal-limit'],
   });
   assert.deepEqual(options('money'), {
-    commissions: ['commissions'], 'store-billing': ['store-billing'], payment: ['payment-confirmation'], report: ['commission-report'],
+    commissions: ['commissions'], 'store-billing': ['store-billing'], payment: ['payment-confirmation'], report: ['commission-report'], 'store-sales': ['store-sales'],
     insurance: ['insurance-cases', 'insurance-wallets', 'insurance-settings'], 'commission-amount': ['commission-amount'],
     subscription: ['subscription'], company: ['company-details'],
     'payment-contact': ['payment-contact'], 'offer-pricing': ['offer-pricing'], 'free-days': ['free-days'],
@@ -64,7 +64,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   });
   assert.deepEqual(options('more'), {
     ads: ['ads'], 'app-update': ['app-update', 'old-apps'], 'code-deadline': ['code-deadline'], legal: ['legal'], 'email-confirm': ['email-confirm'], maintenance: ['maintenance'],
-    figures: ['dashboard'], server: ['server-health'], demo: ['demo-kits'], staff: ['staff-requests', 'staff', 'staff-activity'],
+    figures: ['dashboard'], 'platform-report': ['platform-report'], server: ['server-health'], demo: ['demo-kits'], staff: ['staff-requests', 'staff', 'staff-activity'],
   });
 
   // Every page is in exactly one tab, and says what it is for.

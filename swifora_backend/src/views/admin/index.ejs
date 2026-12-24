@@ -113,6 +113,9 @@
     { id: 'report', door: 'money', icon: 'fa-chart-line', name: 'تقرير العمولة', desc: 'اليوم والشهر، وملف Excel', tabs: [
       { page: 'commission-report', name: 'تقرير العمولة', about: 'عمولة المنصة اليوم أو هذا الشهر لكل سائق، وتنزيل تقرير أي شهر بملف Excel للمحاسب (السائقون والمتاجر).' },
     ] },
+    { id: 'store-sales', door: 'money', icon: 'fa-basket-shopping', name: 'مبيعات المتاجر', desc: 'كم باعت بأي فترة', tabs: [
+      { page: 'store-sales', name: 'مبيعات المتاجر', about: 'كم طلب باعت المتاجر بالفترة اللي بتختارها، وكم ما تمّ وليش، وأكثر المتاجر وأكثر الأصناف. ونفس الأرقام لمتجر لحاله بملفه.' },
+    ] },
     // «التأمين» (the owner, 2026-12-18): every insurance action in one
     // place; each account page keeps its own insurance section too.
     { id: 'insurance', door: 'money', icon: 'fa-shield-alt', name: 'التأمين', desc: 'القضايا والمحافظ والإعداد', tabs: [
@@ -164,6 +167,9 @@
     ] },
     { id: 'figures', door: 'more', group: 'المنصة', icon: 'fa-chart-pie', name: 'أرقام المنصة', desc: 'الحسابات والطلبات والعمولة', tabs: [
       { page: 'dashboard', name: 'أرقام المنصة', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
+    ] },
+    { id: 'platform-report', door: 'more', group: 'المنصة', icon: 'fa-scale-balanced', name: 'تقرير المنصة', desc: 'أي فترة مقارنة مع اللي قبلها', tabs: [
+      { page: 'platform-report', name: 'تقرير المنصة', about: 'الطلبات والناس والإلغاءات والمحافظات بأي فترة لحد سنة، وجنبها نفس العدد من الأيام قبلها عشان تعرف زدنا ولا نقصنا.' },
     ] },
   ];
   if (isOwner) {
@@ -423,6 +429,12 @@
 
     </div>
 
+    <!-- المزيد ← تقرير المنصة: js/platform-report.js -->
+    <div id="page-platform-report" class="page-section">
+      <div class="top-header"><h1>تقرير المنصة <small>أي فترة، مقارنة مع اللي قبلها</small></h1></div>
+      <div data-report-page="platform-report"></div>
+    </div>
+
     <!-- الطلبات -->
     <div id="page-orders" class="page-section">
       <div class="top-header"><h1>الطلبات <small>جميع طلبات التوصيل والنقل</small></h1></div>
@@ -551,6 +563,12 @@
       </div>
       <p id="commissionReportSub" class="report-sub" role="status" aria-live="polite"></p>
       <div id="commissionReportContent"><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- الفلوس ← مبيعات المتاجر: js/store-sales.js -->
+    <div id="page-store-sales" class="page-section">
+      <div class="top-header"><h1>مبيعات المتاجر <small>كل المتاجر بأي فترة</small></h1></div>
+      <div data-report-page="store-sales"></div>
     </div>
 
     <!-- تأكيد الدفع: رمز من 8 أرقام لسائق واحد -->
@@ -1604,6 +1622,9 @@
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
   <script src="/js/support-lock.js?v=<%= assetVersion %>"></script>
   <script src="/js/support-pictures.js?v=<%= assetVersion %>"></script>
+  <script src="/js/report-period.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-sales.js?v=<%= assetVersion %>"></script>
+  <script src="/js/platform-report.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-page.js?v=<%= assetVersion %>"></script>
   <script src="/js/record-payment.js?v=<%= assetVersion %>"></script>
   <script src="/js/freeze-postponement.js?v=<%= assetVersion %>"></script>

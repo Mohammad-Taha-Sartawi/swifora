@@ -9,6 +9,7 @@
 const PAGES = Object.freeze({
   home: ['الرئيسية', []],
   dashboard: ['أرقام المنصة', []],
+  'platform-report': ['تقرير المنصة', ['dashboard.view']],
   more: ['المزيد', []],
   orders: ['طلبات التوصيل', ['orders.view']],
   commissions: ['عمولة السائقين', ['commissions.view']],
@@ -39,6 +40,7 @@ const PAGES = Object.freeze({
   'store-billing': ['حسابات المتاجر المالية', ['storeBilling.view']],
   'money-due': ['مين عليه فلوس للمنصة', ['commissions.view', 'storeBilling.view']],
   'commission-report': ['تقرير العمولة', ['dashboard.money']],
+  'store-sales': ['مبيعات المتاجر', ['stores.view']],
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
   places: ['القرى والمدن', ['areas.view']],
   'store-pickup': ['استلام من المحل', ['stores.view']],

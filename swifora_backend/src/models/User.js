@@ -267,6 +267,8 @@ const userSchema = new mongoose.Schema({
   messages: [messageSchema]
 });
 
+// Who signed up in a period (services/platformReport.js).
+userSchema.index({ role: 1, createdAt: 1 });
 // The free month notices (services/freeMonth.js).
 userSchema.index({ freeUntil: 1 }, { partialFilterExpression: { freeUntil: { $type: 'date' } } });
 // One account per Google account (only accounts that have one).

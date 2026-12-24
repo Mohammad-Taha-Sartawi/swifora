@@ -84,6 +84,9 @@ router.get('/attention', async (req, res) => {
   }
 });
 
+// «مبيعات المتاجر» and «تقرير المنصة», for any period.
+router.use(require('./adminNumbers'));
+
 // Which drivers today's / this month's platform commission came from.
 router.get('/commission-report', async (req, res) => {
   try {

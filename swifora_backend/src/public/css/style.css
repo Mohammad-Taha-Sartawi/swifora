@@ -1847,6 +1847,18 @@ body.side-panel-open { overflow: hidden; }
 .report-period-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
 .report-period-btn:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
 .report-sub { margin: 0 0 12px; color: var(--text-muted); font-size: 14px; }
+/* A report of any period: js/report-period.js */
+.report-period-many { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+.report-period-many .report-period-btn { flex: 1 1 auto; padding: 0 14px; }
+.report-days[hidden], .report-message:empty { display: none; }
+.report-out > .acct-kpis, .report-part { margin-bottom: 16px; }
+.report-out > .acct-kpis + .report-sub { margin-top: -4px; }
+.report-change { white-space: nowrap; }
+.report-change i { color: var(--text-muted); font-size: 12px; }
+.report-bar { display: block; width: 100%; max-width: 160px; height: 6px; margin-top: 6px; border: 0; border-radius: 999px; overflow: hidden; background: var(--surface-3); appearance: none; }
+.report-bar::-webkit-progress-bar { background: var(--surface-3); border-radius: 999px; }
+.report-bar::-webkit-progress-value { background: var(--primary); border-radius: 999px; }
+.report-bar::-moz-progress-bar { background: var(--primary); border-radius: 999px; }
 
 /* «طلبات الموظفين» (the owner): sensitive actions waiting for a decision. */
 .staff-requests-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }

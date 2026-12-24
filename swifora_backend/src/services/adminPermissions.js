@@ -272,6 +272,11 @@ const ROUTE_RULES = Object.freeze([
   // platform's money), logged as the statements' downloads are.
   R('GET', '/admin/api/commission-report/export.csv', 'dashboard.money', 'تنزيل تقرير العمولة الشهري Excel', { log: true }),
   R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
+  // The amounts in both only with dashboard.money; the second answers only
+  // who has dashboard.view, checked in the route as the figures above are
+  // (that permission is never asked for: services/permissionRequests.js).
+  R('GET', '/admin/api/store-sales', 'stores.view', 'عرض مبيعات المتاجر'),
+  R('GET', '/admin/api/platform-report', 'self', 'عرض تقرير المنصة'),
 
   // Maintenance mode: every account reads it (the banner at the top of the
   // dashboard); switching it and its message need settings.maintenance.

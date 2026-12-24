@@ -197,6 +197,11 @@ orderSchema.index({ providerId: 1, status: 1, createdAt: -1 });
 orderSchema.index({ area: 1, status: 1 });
 orderSchema.index({ governorate: 1, status: 1, governorateLevel: 1 });
 orderSchema.index({ customerId: 1, createdAt: -1 });
+// The orders of a period: made in it (services/platformReport.js), and
+// booked in it (services/commissionReport.js bookedInPeriodFilter).
+orderSchema.index({ createdAt: 1 });
+orderSchema.index({ acceptedAt: 1 });
+orderSchema.index({ commissionBookedAt: 1 });
 orderSchema.index(
   { customerId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },
