@@ -1092,6 +1092,11 @@ const FIELD_PERMISSIONS = Object.freeze({
   resolveChatButton: 'chat.resolve',
 });
 
+// Buttons that only change something, though what they need opens a list too:
+// they go on like every change, and the server's refusal offers to send that
+// exact change to the owner. Leave to look would not do it.
+const CHANGE_ACTIONS = new Set(['removeOrderDriver', 'messageOrderPerson']);
+
 function adminActionArgs(element) {
   const count = Number(element.getAttribute('data-admin-arg-count') || '0');
   const args = [];
@@ -2942,7 +2947,7 @@ document.addEventListener(
       const permission = adminActionPermission(action, args);
       // Opening something: ask the owner to see it. A change: the screen
       // goes on, and the server's refusal offers to send it to the owner.
-      if (adminCanAskToView(permission)) {
+      if (!CHANGE_ACTIONS.has(action) && adminCanAskToView(permission)) {
         askOwnerToView(permission, '', { kind: 'action', name: action, arg: args[0] });
         return;
       }
@@ -4511,7 +4516,7 @@ async function openPaymentCodeWindow(driverId) {
   document.getElementById('listModalTitle').textContent = 'تأكيد الدفع';
   document.getElementById('listModalSub').textContent = 'رمز يدخله السائق في التطبيق ليؤكد المبلغ الذي دفعه';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
-  modal.classList.add('show');
+  showPopup(modal);
   try {
     const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driverId)}`);
     const data = await res.json();
@@ -5848,10 +5853,7 @@ function commissionUndoButton(action, driverId) {
 function refreshAfterCommissionChange(driverId) {
   loadCommissions();
   loadDashboardStats();
-  const driversPage = document.getElementById('page-drivers');
-  if (driverId && driversPage && driversPage.classList.contains('active-page')) {
-    searchDriverById(driverId);
-  }
+  if (driverId && accountFileShown('driver')) searchDriverById(driverId);
   refreshPayoutsModal();
 }
 
@@ -6065,10 +6067,7 @@ async function recordDriverPayment(driverId, driverName, payment) {
       loadCommissions();
       loadDashboardStats();
 
-      const driversPage = document.getElementById('page-drivers');
-      if (driversPage && driversPage.classList.contains('active-page')) {
-        searchDriverById(driverId);
-      }
+      if (accountFileShown('driver')) searchDriverById(driverId);
 
       const listModal = document.getElementById('listModal');
       if (
@@ -6130,10 +6129,7 @@ async function resetDriverCommission(driverId) {
     loadCommissions();
     loadDashboardStats();
 
-    const driversPage = document.getElementById('page-drivers');
-    if (driversPage && driversPage.classList.contains('active-page')) {
-      searchDriverById(driverId);
-    }
+    if (accountFileShown('driver')) searchDriverById(driverId);
 
     refreshPayoutsModal();
   } catch (err) {
@@ -7931,7 +7927,7 @@ function openFreezeWindow(kind, id, who) {
         <button type="submit" class="action-btn freeze" id="freezeSubmit"><i class="fas fa-snowflake" aria-hidden="true"></i> تجميد الحساب</button>
       </div>
     </form>`;
-  modal.classList.add('show');
+  showPopup(modal);
 
   const form = document.getElementById('freezeForm');
   const input = document.getElementById('freezeReasonInput');
@@ -8216,6 +8212,17 @@ async function changeUserPassword(userId) {
     adminAlert(data.message || 'تم تغيير كلمة المرور بنجاح.');
     searchUserById(userId);
   } catch (err) { adminAlert('حدث خطأ'); }
+}
+
+/**
+ * Whether files of [kind] ('driver', 'store', or 'billing': a store's
+ * account) are on the screen: on their page, or in a popup over another one
+ * (js/quick-access.js).
+ */
+function accountFileShown(kind) {
+  const page = { driver: 'page-drivers', store: 'page-stores', billing: 'page-store-billing' }[kind];
+  const has = (id, name) => document.getElementById(id)?.classList.contains(name) === true;
+  return has(page, 'active-page') || has(`quickAccount-${kind}`, 'show');
 }
 
 function searchDriverById(id) {
@@ -10153,6 +10160,12 @@ async function loadUsersModalPage(page) {
   }
 }
 
+/** Shows a popup; one that is already open under another comes to the top. */
+function showPopup(overlay) {
+  if (overlay.classList.contains('show')) window.popupToTop?.(overlay);
+  else overlay.classList.add('show');
+}
+
 function closeListModal() { document.getElementById('listModal').classList.remove('show'); }
 
 // ================================================
@@ -10233,7 +10246,7 @@ async function openDriverInvoices(driverId) {
   document.getElementById('listModalTitle').textContent = 'فواتير السائق';
   document.getElementById('listModalSub').textContent = 'فاتورة لكل دفعة عمولة، تصدر تلقائياً عند تأكيد الدفع';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
-  modal.classList.add('show');
+  showPopup(modal);
   invoicesDriverId = driverId;
   await loadDriverInvoicesPage(1);
 }
@@ -12851,7 +12864,7 @@ async function viewStoreInvoice(id, invoiceId) {
   document.getElementById('listModalTitle').textContent = 'فاتورة متجر';
   document.getElementById('listModalSub').textContent = 'ما سدّده المتجر للمنصة بهذه الدفعة';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
-  modal.classList.add('show');
+  showPopup(modal);
   try {
     const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/billing/invoices/${encodeURIComponent(invoiceId)}`);
     const data = await res.json();
@@ -12916,7 +12929,7 @@ async function viewStoreOrderChat(id) {
   document.getElementById('listModalTitle').textContent = 'محادثة الزبون والمتجر';
   document.getElementById('listModalSub').textContent = 'للقراءة فقط: تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
-  modal.classList.add('show');
+  showPopup(modal);
   try {
     const res = await adminFetch(`/admin/stores/orders/${encodeURIComponent(String(id))}/chat`);
     const data = await res.json();

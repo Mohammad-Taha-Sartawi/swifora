@@ -158,6 +158,7 @@ function page(file, { ok = true } = {}) {
   };
   const context = vm.createContext({
     window: {},
+    showPopup() {},
     document: {
       getElementById: (id) => (id === 'orderActionPopup' ? popup : null),
       querySelector: () => null,

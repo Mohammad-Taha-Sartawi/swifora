@@ -385,6 +385,9 @@ test('each action needs its own permission', async () => {
     await viewer.post(`/admin/orders/${_id}/widen`),
     await viewer.put(`/admin/orders/${_id}/details`, { phone: '0590000033' }),
   ]) assert.equal(res.status, 403);
+  // The dashboard offers to send that exact removal to the owner by these.
+  const { body } = await viewer.post(`/admin/orders/${_id}/driver/remove`, { reason: 'سبب ما' });
+  assert.deepEqual([body.code, body.requestable, body.change], ['ADMIN_PERMISSION_DENIED', true, true]);
   assert.equal((await viewer.get(`/admin/orders/${_id}/file`)).status, 200);
   const staff = await h.dashboard(['orders.view', 'orders.driver']);
   assert.equal((await assign(staff, _id, driver)).status, 200);

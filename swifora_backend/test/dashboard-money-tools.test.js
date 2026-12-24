@@ -12,6 +12,8 @@ const contactLinks = require('../src/services/contactLinks');
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const js = (name) => fs.readFileSync(path.join(__dirname, '../src/public/js', name), 'utf8');
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** main.js's own helpers for popups and open files. */
+const popupHelpers = ['showPopup', 'accountFileShown'].map((name) => js('main.js').replace(/\r\n/g, '\n').match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`))[0]).join('');
 const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
 
 /** An element that keeps what is set on it and its listeners. */
@@ -41,7 +43,7 @@ function page(files, { elements = {}, ...globals } = {}) {
     PAYMENT_PARTIAL_MAX_DAYS: 30,
     ...globals,
   });
-  vm.runInContext(files.map(js).join('\n'), context);
+  vm.runInContext(popupHelpers + files.map(js).join('\n'), context);
   /** A click on a button with [dataset], through the page's listener. */
   const click = async (selector, dataset) => {
     const button = Object.assign(new Element(), { dataset, disabled: false });

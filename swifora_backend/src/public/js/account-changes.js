@@ -5,7 +5,8 @@
 // services/driverNameRequests.js.
 // Uses main.js: adminFetch, adminAlert, adminConfirm, adminPrompt, escapeHtml,
 // formatDisplayDateTime, accountSection, accountFields, accountActionButton,
-// quickAccountLink, searchDriverById, refreshDriverWaitingBadges.
+// quickAccountLink, accountFileShown, searchDriverById,
+// refreshDriverWaitingBadges.
 const ACCOUNT_CHANGE_PATHS = Object.freeze({ driver: 'drivers', user: 'users', store: 'stores' });
 
 /** «غيّر رقمه من … إلى …», as safe HTML. */
@@ -140,7 +141,7 @@ async function answerDriverName(driverId, requestId, answer, body) {
   } catch (_) {
     adminAlert('ما قدرنا نرد على الطلب. جرّب كمان مرة.');
   }
-  if (document.getElementById('page-drivers')?.classList.contains('active-page')) searchDriverById(driverId);
+  if (accountFileShown('driver')) searchDriverById(driverId);
   loadDriverChanges();
   refreshDriverWaitingBadges();
 }

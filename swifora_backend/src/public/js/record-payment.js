@@ -3,7 +3,7 @@
 // owner, 2026-12-24). It opens in the list window; the server is the judge
 // (routes/adminCommissions.js), and takes it only against the amount shown
 // here, so pressing twice never pays twice.
-// Uses main.js: adminFetch, escapeHtml, shekels, askOwnerFirst's
+// Uses main.js: adminFetch, escapeHtml, shekels, showPopup, askOwnerFirst's
 // myApprovalFor, recordDriverPayment, storeBillingOpenId,
 // PAYMENT_PARTIAL_MAX_DAYS.
 const PAY_VIA_LABELS = Object.freeze({ cash: 'كاش', transfer: 'تحويل', wallet: 'محفظة' });
@@ -65,7 +65,7 @@ async function openDriverPayment(driverId) {
   document.getElementById('listModalTitle').textContent = 'سجّل دفعة من سائق';
   document.getElementById('listModalSub').textContent = 'مبلغ استلمته منه بإيدك، بدون رمز';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
-  document.getElementById('listModal').classList.add('show');
+  showPopup(document.getElementById('listModal'));
   try {
     const [driver, approval] = await Promise.all([
       driverOwingNow(driverId),
