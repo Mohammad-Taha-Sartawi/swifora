@@ -160,7 +160,13 @@ async function exemptStore({ storeOrder, entry, amount, vat, paid }, base) {
       { $set: { creditedAt: base.at } },
       { session },
     );
-    if (taken.modifiedCount !== 1) throw refuse('ORDER_CHANGED', CHANGED);
+    // As it was read: delivered, and not put back since (orderUndo.js).
+    const marked = await StoreOrder.updateOne(
+      { _id: storeOrder._id, waitsFrom: storeOrder.waitsFrom || null },
+      { $set: { commissionExemptAt: base.at } },
+      { session },
+    );
+    if (taken.modifiedCount !== 1 || marked.modifiedCount !== 1) throw refuse('ORDER_CHANGED', CHANGED);
     const [credit] = await StoreBillingEntry.create([{
       storeId: entry.storeId,
       kind: 'adjustment',
@@ -201,6 +207,7 @@ async function undoStore(exemption, close) {
       { session },
     );
     if (credit.modifiedCount !== 1 || line.modifiedCount !== 1) throw refuse('ORDER_CHANGED', CHANGED);
+    await StoreOrder.updateOne({ _id: exemption.subject }, { $unset: { commissionExemptAt: 1 } }, { session });
     return close(session);
   });
 }

@@ -181,6 +181,10 @@ const storeOrderSchema = new mongoose.Schema({
   // Put back after it ended by mistake (services/orderUndo.js): the times
   // it may wait for an answer are counted from then.
   waitsFrom: { type: Date, default: null },
+  // Let off the store's commission (services/commissionExemptions.js); null
+  // again when that is undone. Written with it, so the order is not put back
+  // (services/orderUndo.js) at the same moment.
+  commissionExemptAt: { type: Date, default: undefined },
   // How long the store said it needs to prepare it, in minutes (the owner,
   // 2026-12-18): chosen when it confirms or prices it; counted from when
   // the customer agreed (agreedAt). Null: not said.

@@ -11,8 +11,11 @@ const CommissionExemption = require('../models/CommissionExemption');
 const CustomerRefund = require('../models/CustomerRefund');
 const StaffActivity = require('../models/StaffActivity');
 const StaffRequest = require('../models/StaffRequest');
-const { KINDS } = require('./moneyApprovals');
 const { removeNotesOf, removeOrphanReportNotes } = require('./accountNotes');
+const { KINDS } = require('./moneyApprovals');
+
+// What staff ask the owner about an order or its money, in words with names.
+const ASKED = Object.freeze([...Object.keys(KINDS), 'orderUndo', 'storeOrderUndo']);
 
 async function forgetTeamRecordsOf(userId) {
   const [orders, storeOrders, drivenOnce] = await Promise.all([
@@ -46,7 +49,7 @@ async function forgetTeamRecordsOf(userId) {
       { $set: { reason: '' } },
     ),
     StaffRequest.updateMany(
-      { kind: { $in: Object.keys(KINDS) }, 'target.id': { $in: [userId, ...orders, ...storeOrders] } },
+      { kind: { $in: ASKED }, 'target.id': { $in: [userId, ...orders, ...storeOrders, ...drivenOnce] } },
       { $set: { reason: '', summary: '', decisionNote: '', 'target.label': '', 'details.note': '' } },
     ),
     // The staff log writes these against the order, not the account.

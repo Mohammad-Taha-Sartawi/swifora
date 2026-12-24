@@ -25,7 +25,6 @@ const {
   licenceValidFilter,
 } = require('./driverLicence');
 const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
-
 const { minutesAt, minutesFrom, orderTimes, unansweredFilter, unconfirmedSince } = require('./orderTimes');
 
 const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
@@ -39,7 +38,6 @@ const ADMIN_COMPLETABLE_STATUSES = Object.freeze(['accepted', 'fulfilling']);
 // never-started order cannot lock a driver out for good.
 const PROVIDER_ACCEPTANCE_BLOCK_MS = 15 * 60 * 1000;
 const PROVIDER_ACCEPTED_HOLD_MS = 24 * 60 * 60 * 1000;
-
 // Rejections that keep a driver away from an order: their own "reject".
 // An offer that merely ran out (reason 'offer_expired') is kept for the
 // driver's report but does not stop them offering again.
@@ -1635,11 +1633,8 @@ module.exports = {
   PROVIDER_ACCEPTED_HOLD_MS,
   ADMIN_COMPLETABLE_STATUSES,
   providerHoldUntil,
-
   BLOCKING_REJECTION,
-
   RESPONDER_FIELDS,
-
   OFFER_COOLDOWN_MS,
   LifecycleConflict,
   conflictResponse,

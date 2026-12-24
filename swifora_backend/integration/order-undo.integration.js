@@ -8,12 +8,14 @@ const assert = require('node:assert/strict');
 const h = require('./orderWindowHarness');
 const AccountActivity = require('../src/models/AccountActivity');
 const Admin = require('../src/models/Admin');
+const CommissionExemption = require('../src/models/CommissionExemption');
 const DeliveryReturn = require('../src/models/DeliveryReturn');
 const InsuranceCase = require('../src/models/InsuranceCase');
 const InsuranceEntry = require('../src/models/InsuranceEntry');
 const Offer = require('../src/models/Offer');
 const Order = require('../src/models/Order');
 const OrderEvent = require('../src/models/OrderEvent');
+const StaffRequest = require('../src/models/StaffRequest');
 const Store = require('../src/models/Store');
 const StoreBillingEntry = require('../src/models/StoreBillingEntry');
 const StoreOrder = require('../src/models/StoreOrder');
@@ -25,7 +27,12 @@ const storeOrders = require('../src/services/storeOrders');
 const storePickupFlow = require('../src/services/storePickupFlow');
 const { repairStoreOrderMoney } = require('../src/services/storeMoneyRepair');
 const { bookAgreedOrder, balanceOf } = require('../src/services/storeBilling');
+const { commissionStateFilter, snapshot } = require('../src/services/commissionActions');
+const { exemptOrder, undoExemption } = require('../src/services/commissionExemptions');
 const { driverDues } = require('../src/services/driverDues');
+const { saveOwnerValue } = require('../src/services/ownerSettings');
+const { blockDirectOrders, allowDirectOrders } = require('../src/services/storeDirectOrders');
+const storeOrderTimes = require('../src/services/storeOrderTimes');
 const { answerReturn } = require('../src/services/deliveryReturns');
 const { undoOrder, undoPlan } = require('../src/services/orderUndo');
 const { forgetTeamRecordsOf } = require('../src/services/orderTeamPurge');
@@ -474,4 +481,113 @@ test('«وصلني» after the order had expired: the store owes its commission 
   assert.equal((await storeOrderOf(storeOrderId)).deliveryClosedAt, null);
   await repairStoreOrderMoney({ now: later(5) });
   assert.equal((await figures({ shop })).store, owed);
+});
+
+test('an order let off its commission: that is taken back first, for the driver’s side and the store’s', async () => {
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  const { orderId, storeOrderId } = await agreedStoreOrder(customer, shop);
+  await h.accept(orderId, customer, driver);
+  await start(orderId, driver);
+  await lifecycle.adminCompleteOrder({ orderId, reason: 'وصل' });
+  await h.settle();
+  const owed = await figures({ driver, shop });
+  for (const [kind, id] of [['order', orderId], ['storeOrder', storeOrderId]]) {
+    const { exemption } = await exemptOrder({ kind, id, reason: REASON });
+    await assert.rejects(undoPlan({ kind: 'order', id: orderId, now: later() }), refusedWith('ORDER_EXEMPT'));
+    await undoExemption({ subject: id, id: exemption.id });
+    assert.deepEqual(await figures({ driver, shop }), owed);
+  }
+  await undo('order', orderId);
+  assert.deepEqual(await figures({ driver, shop }), owed);
+
+  // Pressed together: one of them, never an order on its way that was let off.
+  for (const [kind, id] of [['order', orderId], ['storeOrder', storeOrderId]]) {
+    await lifecycle.adminCompleteOrder({ orderId, reason: 'وصل' });
+    await h.settle();
+    const { key } = await undoPlan({ kind: 'order', id: orderId, now: later() });
+    const results = await Promise.allSettled([
+      exemptOrder({ kind, id, reason: REASON }),
+      undoOrder({ kind: 'order', id: orderId, key, reason: REASON, actor: ACTOR, now: later() }),
+    ]);
+    assert.equal(results.filter((row) => row.status === 'fulfilled').length, 1, results.map((row) => row.reason?.message).join(' / '));
+    const left = await CommissionExemption.findOne({ active: true }).lean();
+    assert.equal((await orderOf(orderId)).status, left ? 'completed' : 'fulfilling');
+    if (left) {
+      await undoExemption({ subject: id, id: left._id });
+      await undo('order', orderId);
+    }
+    assert.deepEqual(await figures({ driver, shop }), owed);
+  }
+});
+
+test('a payment decided on the dues before the undo is not written', async () => {
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const { _id: id } = await h.order(customer);
+  await h.accept(id, customer, driver);
+  await lifecycle.cancelOrder({ orderId: id, customerId: customer.id });
+  const read = await User.findById(driver.id).lean();
+  const held = () => User.countDocuments({ _id: driver.id, ...commissionStateFilter(snapshot(read)) });
+  assert.equal(await held(), 1);
+  await undo('order', id);
+  assert.equal(await held(), 0);
+});
+
+test('a store stopped from ordering drivers: its own order is not sent out again by an undo', async () => {
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  const byStore = { storeId: shop.storeId, name: shop.storeName };
+  const { _id: waiting } = await h.order(shop, { byStore });
+  const { _id: taken } = await h.order(shop, { byStore });
+  await h.accept(taken, shop, driver);
+  for (const id of [waiting, taken]) await lifecycle.cancelOrder({ orderId: id, customerId: shop.id });
+  await blockDirectOrders(shop.storeId, { reason: REASON, actor: ACTOR });
+  await assert.rejects(undoPlan({ kind: 'order', id: waiting, now: later() }), refusedWith('STORE_DIRECT_ORDERS_BLOCKED'));
+  // With its driver again, nobody is asked anew; a customer's order is not touched.
+  assert.equal((await undo('order', taken)).plan.to, 'accepted');
+  const { _id: other } = await h.order(customer);
+  await lifecycle.cancelOrder({ orderId: other, customerId: customer.id });
+  assert.equal((await undo('order', other)).plan.to, 'pending');
+  await allowDirectOrders(shop.storeId);
+  assert.equal((await undo('order', waiting)).plan.to, 'pending');
+});
+
+test('put back with the owner’s own minutes: the whole of them from then', async () => {
+  const [customer, shop] = [await h.account('customer'), await h.store()];
+  await saveOwnerValue(storeOrderTimes.KEY, { ...storeOrderTimes.DEFAULT, storeMinutes: 25, customerMinutes: 45 }, { version: 0, adminId: null });
+  const { storeMinutes, customerMinutes } = await storeOrderTimes.storeOrderTimes();
+  assert.deepEqual([storeMinutes, customerMinutes], [25, 45]);
+  for (const [extra, minutes] of [
+    [{ createdAt: later(-20) }, 25],
+    [{ status: 'priced', goodsPrice: 40, createdAt: later(-90), pricedAt: later(-40) }, 45],
+  ]) {
+    const { _id: id } = await StoreOrder.create({
+      storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id, description: 'شاورما', phone: '0590000011', location: 'الشارع',
+      storeAnswerMinutes: storeMinutes, customerAnswerMinutes: customerMinutes, ...extra,
+    });
+    await storeOrders.adminCancelStoreOrder({ storeOrderId: id, reason: REASON });
+    const back = later(5);
+    await undo('storeOrder', id, back);
+    const doc = await storeOrderOf(id);
+    const until = new Date(back.getTime() + minutes * MINUTE);
+    assert.equal(storeOrders.answerDeadline(doc).getTime(), until.getTime());
+    await storeOrders.expireStoreOrders({ now: new Date(until.getTime() - MINUTE) });
+    assert.equal((await storeOrderOf(id)).status, doc.status);
+    await storeOrders.expireStoreOrders({ now: until });
+    assert.equal((await storeOrderOf(id)).status, 'expired');
+  }
+});
+
+test('what staff asked the owner about an undo is forgotten with the account', async () => {
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const { _id: id } = await h.order(customer);
+  await h.accept(id, customer, driver);
+  await lifecycle.cancelOrder({ orderId: id, customerId: customer.id });
+  await Order.updateOne({ _id: id }, { $set: { cancelledAt: later(-1) } });
+  const email = 'asks@example.test';
+  const staff = await Admin.create({ fullName: 'سامي', email, password: 'x', permissions: ['orders.view', 'orders.undo'], isOwner: false });
+  await createRequest({ ...staff.toObject(), id: staff._id }, { kind: 'orderUndo', targetId: String(id), reason: 'الزبون كبس إلغاء بالغلط' });
+  const asked = await StaffRequest.findOne({ kind: 'orderUndo' }).lean();
+  assert.match(asked.summary, new RegExp(driver.name));
+  await forgetTeamRecordsOf(driver.id);
+  const left = await StaffRequest.findById(asked._id).lean();
+  assert.deepEqual([left.summary, left.reason, left.target.label], ['', '', '']);
 });

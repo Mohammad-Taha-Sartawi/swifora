@@ -13,6 +13,7 @@
 // plan the staff member saw, in one transaction, or nothing.
 const mongoose = require('mongoose');
 const AccountActivity = require('../models/AccountActivity');
+const CommissionExemption = require('../models/CommissionExemption');
 const DeliveryReturn = require('../models/DeliveryReturn');
 const InsuranceCase = require('../models/InsuranceCase');
 const Offer = require('../models/Offer');
@@ -38,6 +39,7 @@ const { OrderActionError, requiredReason, saveOrderEvent } = require('./orderEve
 const { FORGOTTEN: priceChangesForgotten, CLEARED: priceChangeCleared } = require('./orderPriceChange');
 const money = require('./orderUndoMoney');
 const { emitStoreDeliveryChanged } = require('./storeContacts');
+const { teamResendProblem } = require('./storeDirectOrders');
 const { newHandoverCode } = require('./storeHandover');
 const { emitChanged, openStoreOrderOf } = require('./storeOrders');
 const { isPickup } = require('./storePickup');
@@ -115,6 +117,17 @@ async function assertPeople({ order, storeOrder, customer, store, storeUser }, {
   if (undone === 'cancelled') {
     const other = await openStoreOrderOf(customer._id, storeOrder.storeId);
     if (other) refuse('ANOTHER_OPEN_ORDER', 'الزبون عمل طلب جديد عند نفس المتجر ولسا مفتوح، وما بينفع يكونوا طلبين. خلّصوا الجديد أو الغوه أول.');
+  }
+}
+
+/**
+ * Let off its commission since it was delivered (commissionExemptions.js):
+ * that is for a delivered order only, so it is taken back first.
+ */
+async function assertNotExempt({ order, storeOrder }, session) {
+  const subject = { $in: [order?._id, storeOrder?._id].filter(Boolean) };
+  if (await CommissionExemption.exists({ subject, active: true }).session(session)) {
+    refuse('ORDER_EXEMPT', 'هالطلب معفي من العمولة. تراجع عن الإعفاء أول من نافذة الطلب، وبعدها رجّع الطلب.');
   }
 }
 
@@ -205,9 +218,13 @@ async function planOf({ kind, id, session = null, now = new Date(), adminUser = 
   const end = assertUndoable(found, now);
   const released = kind === 'order' && end.undone === 'cancelled' && await frozenByThis(found);
   await assertPeople(found, { ...end, released });
+  await assertNotExempt(found, session);
   const plan = kind === 'order'
     ? await deliveryPlan(found, end, { session, now, adminUser })
     : storePlan(found, end);
+  // A store stopped from ordering drivers: its own order is not sent out again.
+  const blocked = found.order && plan.to === 'pending' ? await teamResendProblem(found.order) : null;
+  if (blocked) refuse('STORE_DIRECT_ORDERS_BLOCKED', blocked);
   const doc = found.order || found.storeOrder;
   const notes = [...plan.notes];
   if (end.undone === 'completed') notes.push('الحسبة اللي صارت مع الاكتمال (التأمين والدين) بترجع زي ما كانت قبله، وبتنحسب مرة وحدة لما يكتمل.');
@@ -292,6 +309,8 @@ async function restoreDelivery(plan, { session, now }) {
   if (undone === 'cancelled' && order.debtCharge > 0) set.debtCharge = Math.min(order.debtCharge, await debtLeftForNewOrders(order.customerId));
   const { matchedCount } = await Order.updateOne({ _id: order._id, status: undone, [atField]: at }, { $set: set }, { session });
   if (matchedCount !== 1) throw movedOn();
+  // What he owes changes: a payment decided on the dues before is not written.
+  if (order.providerId) await User.updateOne({ _id: order.providerId }, { $inc: { commissionExemptions: 1 } }, { session });
   if (keeps) {
     await User.updateOne(
       { _id: order.providerId },

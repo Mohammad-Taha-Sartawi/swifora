@@ -109,8 +109,9 @@ const waitStart = (storeOrder, at) => Math.max(new Date(at).getTime(), new Date(
 
 /**
  * The filter of a question asked at [askedField] whose own minutes (or the
- * [usual] ones) are over at [now], counted as waitStart does. The plain comparison is for the index: no
- * question is over before the [shortest] time the owner may set.
+ * [usual] ones) are over at [now], counted as waitStart does. The plain
+ * comparison is for the index: no question is over before the [shortest]
+ * time the owner may set.
  */
 function timeOver(askedField, minutesField, { usual, shortest, now }) {
   return {

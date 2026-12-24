@@ -109,10 +109,8 @@ async function start(name) {
   app.use('/admin/money-settings', ...gate, require('../src/routes/adminMoneySettings'));
   app.use('/admin/drivers', ...gate, require('../src/routes/adminDrivers'));
   app.use('/admin/users', ...gate, require('../src/routes/adminUsers'));
-  app.use('/admin/money-settings', ...gate, require('../src/routes/adminMoneySettings'));
   app.use('/admin/maintenance', ...gate, require('../src/routes/adminMaintenance'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
-  app.use('/admin/users', ...gate, require('../src/routes/adminUsers'));
   app.use('/admin/ratings', ...gate, require('../src/routes/adminRatings'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {

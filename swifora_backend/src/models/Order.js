@@ -146,7 +146,7 @@ const orderSchema = new mongoose.Schema({
   sentToDriversAt: { type: Date, default: null },
   // When the order last went back to waiting for offers because its last
   // offer was gone (ran out, withdrawn, rejected by the team): it gets a
-  // fresh UNANSWERED_ORDER_MS from then (services/orderLifecycle.js).
+  // fresh wait from then (services/orderTimes.js).
   offersWaitFrom: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   completedAt: { type: Date, default: null },

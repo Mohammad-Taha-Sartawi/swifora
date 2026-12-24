@@ -180,8 +180,9 @@ const userSchema = new mongoose.Schema({
   commissionResetAt: { type: Date, default: null },
   commissionAdjustment: { type: Number, default: 0 },
   // Goes up each time one of his orders is let off its commission or put
-  // back (services/commissionExemptions.js), so a payment decided on the dues
-  // before that is not written.
+  // back (services/commissionExemptions.js), or its end is taken back
+  // (services/orderUndo.js), so a payment decided on the dues before that is
+  // not written.
   commissionExemptions: { type: Number, default: undefined },
   // His own per-order commission instead of the common one, in shekels before
   // the VAT; absent: the common one (services/ownCommission.js).
