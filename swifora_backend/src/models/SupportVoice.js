@@ -9,6 +9,16 @@ const supportVoiceSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
   mode: { type: String, enum: ['staff', 'manager', 'ai'], default: 'staff' },
   staffName: { type: String, required: true },
+  // The titles and the other two names as the conversation began with them
+  // (services/supportNames.js); none on one from before they could change.
+  titles: {
+    type: new mongoose.Schema({
+      staffTitle: String,
+      manager: { title: String, name: String },
+      ai: { title: String, name: String },
+    }, { _id: false }),
+    default: undefined,
+  },
   createdAt: { type: Date, default: Date.now },
 });
 

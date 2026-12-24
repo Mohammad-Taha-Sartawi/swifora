@@ -1,5 +1,5 @@
 // The owner's settings about money, refusals, the times of store orders and
-// support's hours, the addresses of the app's «تواصل معنا», and an order's
+// support's hours and names, the addresses of the app's «تواصل معنا», and an order's
 // times and limits (services/ownerSettings.js), each its own option in the
 // dashboard. Mounted at /admin/money-settings behind the
 // admin session, CSRF and permission checks: the owner only.
@@ -17,6 +17,7 @@ const SETTINGS = Object.freeze({
   'payment-code-hours': { rules: require('../services/paymentCodeHours'), name: 'مدة رمز الدفع' },
   'refusal-limit': { rules: require('../services/customerRefusals'), name: 'رفض الطلبيات' },
   'support-hours': { rules: require('../services/supportHours'), name: 'دوام الدعم' },
+  'support-names': { rules: require('../services/supportNames'), name: 'أسماء الدعم' },
   'store-times': { rules: require('../services/storeOrderTimes'), name: 'مهل طلبات المتاجر' },
   'contact-links': { rules: require('../services/contactLinks'), name: 'تواصل معنا' },
   'order-times': { rules: require('../services/orderTimes'), name: 'مهل الطلب' },

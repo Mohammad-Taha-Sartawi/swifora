@@ -14,6 +14,7 @@ const {
   answerOutsideHours,
   lastWrittenLine,
 } = require('../services/supportHours');
+const { supportNames } = require('../services/supportNames');
 const { endVoice, setVoiceMode, voiceFor, voiceView } = require('../services/supportVoice');
 const { retentionEnd } = require('../services/dataRetention');
 const { sendImage } = require('../services/orderChat');
@@ -56,8 +57,9 @@ function contactTokenMatches(contact, supplied) {
 /** The whole guest conversation, oldest first, as {sender, text, createdAt}. */
 // Sent at the bottom of the conversation when the dashboard closes it
 // («تم الحل», the owner, 2026-12-21): both sides see it ended. The app shows
-// it as a support line (no app update needed).
-const SUPPORT_END_TEXT = 'تم إنهاء المحادثة من فريق الدعم. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة.';
+// it as a support line (no app update needed). In the owner's words
+// (services/supportNames.js).
+const supportEndText = async () => (await supportNames()).endText;
 
 function contactThread(contact) {
   return [
@@ -783,6 +785,7 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
 // «تم الحل» for a guest's contact request: «تم إنهاء المحادثة» at the bottom,
 // then the archive for a year. False when it was not open.
 async function resolveContactConversation(req, contactId) {
+  const text = await supportEndText();
   const result = await ContactRequest.updateOne(
     {
       _id: contactId,
@@ -796,13 +799,13 @@ async function resolveContactConversation(req, contactId) {
         expiresAt: retentionEnd(),
         read: true,
       },
-      $push: { messages: { sender: 'admin', text: SUPPORT_END_TEXT, kind: 'end' } },
+      $push: { messages: { sender: 'admin', text, kind: 'end' } },
     },
   );
   if (result.matchedCount !== 1) return false;
   const io = req.app.get('io');
   const key = contactConversationId(contactId);
-  showToSupport(io, key, { text: SUPPORT_END_TEXT, kind: 'end', createdAt: new Date() });
+  showToSupport(io, key, { text, kind: 'end', createdAt: new Date() });
   await supportLock.endLock(io, key);
   return true;
 }
@@ -817,7 +820,7 @@ async function resolveUserConversation(req, userId) {
     await sendSupportMessage({
       io: req.app.get('io'),
       userId,
-      text: SUPPORT_END_TEXT,
+      text: await supportEndText(),
       adminUser: req.adminUser,
       kind: 'end',
     });

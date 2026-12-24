@@ -225,6 +225,10 @@
     subjects.push({ id: 'store-times', door: 'orders', icon: 'fa-clock', name: 'مهل طلبات المتاجر', desc: 'رد المتجر والزبون ووقت التحضير', tabs: [
       { page: 'store-times', name: 'مهل طلبات المتاجر', about: 'كم دقيقة مع المتجر ليرد على طلب جديد، وكم دقيقة مع الزبون ليوافق على السعر، وأوقات التحضير اللي بيختار منها المتجر.' },
     ] });
+    // The names in support chats: js/money-settings.js too.
+    subjects.push({ id: 'support-names', door: 'support', icon: 'fa-id-badge', name: 'أسماء الدعم', desc: 'أسماء الموظفات والمدير وميرنا', tabs: [
+      { page: 'support-names', name: 'أسماء الدعم', about: 'الأسماء والصفات اللي بتطلع على ردودك إنت بمحادثات الدعم، والجملة اللي بتوصل لما تكبس «تم الحل». حسابات الموظفين بتضل تطلع بأسمائها.' },
+    ] });
     // «تواصل معنا» of the app, beside its texts: js/money-settings.js too.
     subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'legal'; }) + 1, 0, { id: 'contact-links', door: 'more', group: 'التطبيق', icon: 'fa-address-book', name: 'تواصل معنا', desc: 'أرقامك وروابطك بالتطبيق', tabs: [
       { page: 'contact-links', name: 'تواصل معنا', about: 'أرقام الواتساب والهاتف وصفحاتكم على فيسبوك وإنستغرام وغيرها، زي ما بتظهر بصفحة «تواصل معنا» بالتطبيق. اللي بتتركه فاضي ما بيظهر.' },
@@ -1451,6 +1455,34 @@
           <input id="paymentCodeHours" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
           <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
           <button type="button" class="action-btn" data-setting-usual><i class="fas fa-rotate-left" aria-hidden="true"></i> رجّع للعادي (24 ساعة)</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+    <div id="page-support-names" class="page-section">
+      <div class="settings-card">
+        <p>المحادثة المفتوحة بتضل بأسمائها وصفاتها لحد «تم الحل». التغيير للمحادثات الجديدة، والردود القديمة بتضل زي ما انبعتت.</p>
+        <form id="supportNamesForm" novalidate>
+          <fieldset class="support-names">
+            <legend>الموظفات (بالدور، اسم لكل محادثة)</legend>
+            <div id="supportNamesList"></div>
+            <button type="button" class="action-btn" id="supportNamesAdd"><i class="fas fa-plus" aria-hidden="true"></i> ضيف اسم</button>
+          </fieldset>
+          <label for="supportStaffTitle">صفة الموظفات</label>
+          <input type="text" id="supportStaffTitle" maxlength="30" dir="auto">
+          <label for="supportManagerName">اسم المدير</label>
+          <input type="text" id="supportManagerName" maxlength="30" dir="auto">
+          <label for="supportManagerTitle">صفة المدير</label>
+          <input type="text" id="supportManagerTitle" maxlength="30" dir="auto">
+          <label for="supportAiName">اسم المساعدة</label>
+          <input type="text" id="supportAiName" maxlength="30" dir="auto">
+          <label for="supportAiMore">صفتها: <i class="fas fa-lock" aria-hidden="true"></i> «مساعدة ذكاء اصطناعي» ثابتة، وبتقدر تزيد بعدها (اختياري)</label>
+          <input type="text" id="supportAiMore" maxlength="30" dir="auto" placeholder="مثلاً: من سويفورا">
+          <label for="supportEndText">الجملة اللي بتنهي المحادثة</label>
+          <textarea id="supportEndText" rows="3" maxlength="300" dir="auto"></textarea>
+          <div class="freeze-preview"><span class="freeze-label">هيك بتطلع بالتطبيق</span><p id="supportNamesPreview"></p></div>
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="action-btn" data-setting-usual>رجّع للعادي</button>
         </form>
         <p class="settings-message" role="status"></p>
       </div>

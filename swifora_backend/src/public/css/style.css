@@ -2944,3 +2944,9 @@ button.report-person:focus-visible { outline: 2px solid var(--primary); outline-
 .ready-item small { color: var(--text-muted); line-height: 1.6; }
 .ready-item-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .ready-item-tools .action-btn { min-width: 44px; min-height: 40px; }
+
+/* «أسماء الدعم» (js/money-settings.js; 2026-12-24). */
+.support-names { margin: 0 0 14px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 14px; }
+.support-name { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.support-name input { flex: 1 1 auto; min-width: 0; margin: 0; }
+.support-name .action-btn, .support-names > .action-btn { flex: 0 0 auto; min-height: 44px; }

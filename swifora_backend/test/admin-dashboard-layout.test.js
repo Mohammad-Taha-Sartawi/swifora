@@ -66,7 +66,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.deepEqual(options('support'), {
     reports: ['driver-reports', 'user-reports', 'store-reports'], feedback: ['feedback'],
     messages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
-    'support-hours': ['support-hours'], 'notice-texts': ['notice-texts'],
+    'support-hours': ['support-hours'], 'support-names': ['support-names'], 'notice-texts': ['notice-texts'],
     'ready-texts': ['ready-texts'],
   });
   assert.deepEqual(options('more'), {

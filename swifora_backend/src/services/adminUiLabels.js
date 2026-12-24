@@ -71,6 +71,7 @@ const PAGES = Object.freeze({
   'refusal-limit': ['رفض طلبيات المتاجر', ['owner']],
   'store-times': ['مهل طلبات المتاجر', ['owner']],
   'support-hours': ['دوام الدعم', ['owner']],
+  'support-names': ['أسماء الدعم', ['owner']],
   'notice-texts': ['الإشعارات التلقائية', ['owner']],
   'ready-texts': ['الأسباب والرسائل الجاهزة', ['owner']],
   'contact-links': ['تواصل معنا', ['owner']],

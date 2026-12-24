@@ -330,6 +330,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/store-times', 'owner', 'تغيير مهل طلبات المتاجر'),
   R('GET', '/admin/money-settings/support-hours', 'owner', 'عرض دوام الدعم'),
   R('PUT', '/admin/money-settings/support-hours', 'owner', 'تغيير دوام الدعم'),
+  R('GET', '/admin/money-settings/support-names', 'owner', 'عرض أسماء الدعم'),
+  R('PUT', '/admin/money-settings/support-names', 'owner', 'تغيير أسماء الدعم وجملة النهاية'),
   R('GET', '/admin/money-settings/contact-links', 'owner', 'عرض روابط «تواصل معنا»'),
   R('PUT', '/admin/money-settings/contact-links', 'owner', 'تغيير روابط «تواصل معنا»'),
   R('GET', '/admin/money-settings/order-times', 'owner', 'عرض مهل الطلب'),
