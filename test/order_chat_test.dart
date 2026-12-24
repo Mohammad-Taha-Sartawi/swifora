@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/screens/my_orders_screen.dart';
 import 'package:swifora/screens/order_chat_screen.dart';
 import 'package:swifora/screens/provider_active_orders_screen.dart';
+import 'package:swifora/services/app_features.dart';
 import 'package:swifora/services/notification_router.dart';
 import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/widgets/ui/cannot_deliver_dialog.dart';
@@ -363,5 +364,38 @@ void main() {
     await settle(tester);
     expect(chosen?.reason, 'other');
     expect(chosen?.note, 'الطريق مسكّر');
+  });
+
+  testWidgets('the owner turned the chat off: it is read, his words are where '
+      'the box was, and it comes back; pictures alone off: only their button', (
+    tester,
+  ) async {
+    addTearDown(() => AppFeatures.instance.off.value = const {});
+    harness.api.activeOrders = [_order('a-1', 'accepted')];
+    harness.api.chats['a-1'] = _chat(
+      role: 'provider',
+      messages: [
+        {
+          '_id': 'm-1',
+          'sender': 'customer',
+          'text': 'Please bring brown bread',
+          'createdAt': '2026-11-19T18:10:00.000Z',
+        },
+      ],
+    );
+    await pump(tester, const ProviderActiveOrdersScreen(token: 'test-token'));
+    await tapVisible(tester, find.byKey(const Key('orderChat:a-1')));
+    expect(find.byKey(const Key('chatInput')), findsOneWidget);
+
+    AppFeatures.instance.off.value = {AppFeature.chat: 'المحادثة واقفة اليوم'};
+    await settle(tester);
+    expect(find.byKey(const Key('chatInput')), findsNothing);
+    expect(find.text('المحادثة واقفة اليوم'), findsOneWidget);
+    expect(find.text('Please bring brown bread'), findsOneWidget);
+
+    AppFeatures.instance.off.value = {AppFeature.pictures: 'بدون صور'};
+    await settle(tester);
+    expect(find.byKey(const Key('chatInput')), findsOneWidget);
+    expect(find.byKey(const Key('chatAttach')), findsNothing);
   });
 }

@@ -56,6 +56,7 @@ const { identityHold, identityProblem, newPhonesFor } = require('../services/acc
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
+const { recordSignUp } = require('../services/legalConsent');
 const { approvedAccountVerificationFields, messageLinkForAccount } = require('../services/emailVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
@@ -1971,7 +1972,7 @@ router.post('/pending/:id/approve', async (req, res) => {
               await PendingProvider
                 .findById(req.params.id)
                 .select(
-                  '+password +providerDocuments +signupPush',
+                  '+password +providerDocuments +signupPush +legalAccepted',
                 )
                 .session(session);
 
@@ -2033,6 +2034,7 @@ router.post('/pending/:id/approve', async (req, res) => {
                 session,
               },
             );
+            await recordSignUp(approved._id, pending.legalAccepted, session);
 
             const deletion =
               await PendingProvider

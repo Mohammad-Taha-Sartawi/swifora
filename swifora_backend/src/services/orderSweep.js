@@ -9,6 +9,8 @@
  * the next one is due is not started twice.
  */
 
+const { noteProblem } = require('./serverProblems');
+
 const LOG_REPEAT_MS = 10 * 60 * 1000;
 
 function createOrderSweep(steps, { log = console.error, now = () => Date.now() } = {}) {
@@ -16,6 +18,7 @@ function createOrderSweep(steps, { log = console.error, now = () => Date.now() }
   let running = false;
 
   function report(name, error) {
+    noteProblem(error, { source: `order sweep: ${name}` });
     const reason = String(error?.message || error || 'unknown error').split('\n')[0];
     const key = `${name}\u0000${reason}`;
     const at = now();

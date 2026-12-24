@@ -31,6 +31,35 @@ log() { echo "swifora-backup: $*"; }
 warn() { echo "swifora-backup: WARNING: $*" >&2; }
 die() { echo "swifora-backup: ERROR: $*" >&2; exit 1; }
 
+# What the owner sees in the dashboard («النسخ الاحتياطي», the backend's
+# services/backupStatus.js): when it ran, whether it worked, and the time and
+# size of the last good one. The backend runs as another user, so this file
+# alone is readable by all; nothing secret and no path is in it.
+STATUS=${SWIFORA_BACKUP_STATUS:-/var/lib/swifora-backup-status/status.json}
+write_status() { # ok <bytes> | failed
+  local now good=null bytes=0 dir
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  dir=$(dirname "$STATUS")
+  if [[ $1 == ok ]]; then
+    good="\"$now\"" bytes=$2
+  elif [[ -f $STATUS ]]; then
+    good=$(sed -n 's/.*"lastGoodAt":\("[0-9TZ:-]*"\).*/\1/p' "$STATUS")
+    bytes=$(sed -n 's/.*"lastGoodBytes":\([0-9]*\).*/\1/p' "$STATUS")
+  fi
+  mkdir -p "$dir" && chmod 755 "$dir" \
+    && printf '{"result":"%s","at":"%s","lastGoodAt":%s,"lastGoodBytes":%s}\n' "$1" "$now" "${good:-null}" "${bytes:-0}" > "$STATUS.new" \
+    && chmod 644 "$STATUS.new" && mv -f "$STATUS.new" "$STATUS"
+}
+
+# A backup run (no option) that did not reach its last line is written down
+# as failed, whatever stopped it; the copy being made is removed.
+finish() {
+  local code=$?
+  rm -rf "$STAGING"
+  [[ $code -eq 0 ]] || write_status failed || true
+}
+[[ $# -gt 0 ]] || trap finish EXIT
+
 # First existing file named one of "$@" in the configuration directories.
 find_config() {
   local dir name
@@ -123,7 +152,6 @@ repo_exists || die "repository $RESTIC_REPOSITORY not created yet (run: swifora-
 umask 077   # everything below is created readable by root only
 rm -rf "$STAGING"
 mkdir -p "$STAGING"
-trap 'rm -rf "$STAGING"' EXIT
 
 # 1. The database. The server's own MongoDB root account when it is local
 #    (deployment/mongodb), otherwise the backend's MONGODB_URI.
@@ -189,6 +217,9 @@ if [[ $(date +%u) == 7 ]]; then
 fi
 
 touch "$STAMP"
+# How much was copied, before restic packs it.
+BYTES=$(($(du -skc "${paths[@]}" | tail -n 1 | cut -f1) * 1024))
+write_status ok "$BYTES" || warn "the status for the dashboard was not written"
 command -v logger >/dev/null && logger -t swifora-backup "backup finished to $RESTIC_REPOSITORY"
 local_repository && warn "backups are on this server's disk only; set an off-server RESTIC_REPOSITORY in $BACKUP_ENV"
 log "backup finished"

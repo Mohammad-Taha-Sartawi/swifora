@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'api_config.dart';
 import 'device_identity.dart';
 import 'error_text.dart';
+import 'legal_consent_service.dart';
 import 'maintenance_service.dart';
 import 'mobile_session_failure.dart';
 import 'session_token.dart';
@@ -70,6 +71,8 @@ class MobileApiClient {
     );
     // Maintenance mode: the maintenance screen covers the app.
     dio.interceptors.add(MaintenanceInterceptor());
+    // New terms to accept: their window opens above the app.
+    dio.interceptors.add(LegalConsentInterceptor());
 
     // Last: the failure the user sees, in the app's language.
     dio.interceptors.add(FriendlyErrorInterceptor());

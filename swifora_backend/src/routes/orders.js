@@ -76,6 +76,8 @@ const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 const { normalizeVehicleKind } = require('../services/vehicleMatch');
 const { newOrderRefusal } = require('../services/orderGate');
+const { consentRefusal } = require('../services/legalConsent');
+const { refuseWhenOff } = require('../services/featureSwitches');
 const { refuseStopped } = require('../services/partialStops');
 const { directOrderRefusal } = require('../services/storeDirectOrders');
 
@@ -199,6 +201,10 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       const existing = await Order.findOne({ customerId: req.userId, clientRequestId }).lean();
       if (existing) return res.status(200).json(existing);
     }
+
+    // The owner asked for a new acceptance of the terms.
+    const notAccepted = await consentRefusal(req);
+    if (notAccepted) return res.status(notAccepted.status).json(notAccepted.body);
 
     // A store ordering a driver for itself (the owner, 2026-12-17): its
     // store's place sends the order, and drivers see the store.
@@ -345,7 +351,7 @@ const NOT_EDITABLE = {
   code: 'ORDER_NOT_EDITABLE',
 };
 
-router.put('/:id/content', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
+router.put('/:id/content', auth, requireRole(...ORDER_OWNER_ROLES), refuseWhenOff('orderEdit'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Order not found' });
     const current = await Order.findOne({ _id: req.params.id, customerId: req.userId }).lean();
@@ -750,7 +756,7 @@ router.get('/:id/driver-photo', auth, requireRole(...ORDER_OWNER_ROLES), async (
   }
 });
 
-router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStopped('rating'), async (req, res) => {
+router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStopped('rating'), refuseWhenOff('ratings'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });
@@ -840,7 +846,7 @@ router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStoppe
 
 // The driver rates the customer once the order is completed (the mirror of
 // POST /:id/rating, where the customer rates the driver).
-router.post('/:id/customer-rating', auth, requireRole('provider'), refuseStopped('rating'), async (req, res) => {
+router.post('/:id/customer-rating', auth, requireRole('provider'), refuseStopped('rating'), refuseWhenOff('ratings'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });

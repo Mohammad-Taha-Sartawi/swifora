@@ -34,6 +34,8 @@ echo "$*" > "$SEEN/args"; cat "$cfg" > "$SEEN/config"
 [[ -n \${FAKE_FAIL:-} ]] && exit 3
 echo dump > "$out"
 `, { mode: 0o755 });
+  const status = path.join(root, 'status', 'status.json');
+  const said = () => JSON.parse(fs.readFileSync(status, 'utf8'));
   const run = (env = {}) => spawnSync(BASH, [unix(SCRIPT)], {
     encoding: 'utf8',
     env: {
@@ -43,12 +45,13 @@ echo dump > "$out"
       SWIFORA_DATA_DIRS: `${unix(path.join(root, 'none'))} ${unix(dirs.data)}`,
       SWIFORA_MONGO_BACKUP_DIR: unix(dirs.out),
       SWIFORA_BACKUP_FREE_KB: '1',
+      SWIFORA_BACKUP_STATUS: unix(status),
       SEEN: unix(dirs.seen),
       ...env,
     },
   });
   const files = () => fs.readdirSync(dirs.out).sort();
-  return { ...dirs, root, run, files };
+  return { ...dirs, root, run, files, status, said };
 }
 
 test('the nightly copy holds the database, the uploads and the documents, for 14 days', { skip }, () => {
@@ -92,6 +95,27 @@ test('a failed dump leaves nothing; missing files or room fail loudly after the 
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /no uploads folder/);
   assert.equal(missing.files().length, 1);
+});
+
+test('each run leaves the dashboard its time, result and size', { skip }, () => {
+  const s = server();
+  assert.equal(s.run().status, 0);
+  const good = s.said();
+  assert.deepEqual(Object.keys(good), ['result', 'at', 'lastGoodAt', 'lastGoodBytes']);
+  const kept = s.files().reduce((sum, name) => sum + fs.statSync(path.join(s.out, name)).size, 0);
+  assert.deepEqual([good.result, good.lastGoodAt, good.lastGoodBytes], ['ok', good.at, kept]);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(s.status).mode & 0o777, 0o644);
+
+  fs.writeFileSync(s.status, JSON.stringify({ ...good, at: '2026-12-23T00:15:09Z', lastGoodAt: '2026-12-23T00:15:09Z' }));
+  assert.notEqual(s.run({ FAKE_FAIL: '1' }).status, 0);
+  assert.deepEqual({ ...s.said(), at: '' }, { result: 'failed', at: '', lastGoodAt: '2026-12-23T00:15:09Z', lastGoodBytes: kept });
+  assert.equal(s.files().filter((name) => name.startsWith('.work')).length, 0);
+
+  // Even before the work starts, and with no earlier word of one.
+  const bare = server();
+  fs.rmSync(path.join(bare.etc, 'mongodb-local.env'));
+  assert.notEqual(bare.run().status, 0);
+  assert.deepEqual({ ...bare.said(), at: '' }, { result: 'failed', at: '', lastGoodAt: null, lastGoodBytes: 0 });
 });
 
 test('it is mode 0600 by its umask, runs nightly, and /app/ is sent compressed', () => {

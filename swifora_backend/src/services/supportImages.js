@@ -15,6 +15,7 @@ const ChatMessage = require('../models/ChatMessage');
 const Report = require('../models/Report');
 const SupportImage = require('../models/SupportImage');
 const { MAX_IMAGE_BYTES, imageType } = require('./orderChat');
+const { refuseWhenOff } = require('./featureSwitches');
 
 const PICTURE = '📷';
 const PICTURE_ONLY = 'صورة';
@@ -56,7 +57,9 @@ function readPicture(req, res, next) {
     const contentType = imageType(req.file.buffer);
     if (!contentType) return refusePicture(res, 400, 'IMAGE_INVALID', INVALID_MESSAGE);
     req.picture = { buffer: req.file.buffer, contentType };
-    return next();
+    if (req.adminUser) return next();
+    // Off for the people of the app, never for the team's answers.
+    return refuseWhenOff('pictures')(req, res, next);
   });
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/insurance_service.dart';
 import '../services/localization_service.dart';
+import '../services/app_features.dart';
 import '../services/socket_service.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
@@ -56,7 +57,8 @@ class _StoreDealsScreenState extends State<StoreDealsScreen> {
   /// The section chip chosen; empty for «الكل».
   String _section = '';
 
-  /// A store opened or closed, or an offer started or ended: seen at once.
+  /// A store opened or closed, an offer started or ended, or the owner
+  /// turned the offers off: seen at once.
   final List<StreamSubscription<void>> _liveSubs = [];
 
   String t(String key) => AppLocalization.get(context, key);
@@ -69,10 +71,12 @@ class _StoreDealsScreenState extends State<StoreDealsScreen> {
       SocketService.instance.onStoresChanged.listen((_) => _quietLoad()),
       SocketService.instance.onStoreMenuChanged.listen((_) => _quietLoad()),
     ]);
+    AppFeatures.instance.off.addListener(_quietLoad);
   }
 
   @override
   void dispose() {
+    AppFeatures.instance.off.removeListener(_quietLoad);
     for (final sub in _liveSubs) {
       sub.cancel();
     }

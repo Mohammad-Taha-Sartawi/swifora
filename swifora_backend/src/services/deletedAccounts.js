@@ -29,6 +29,8 @@ const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
 const AccountChange = require('../models/AccountChange');
+const LegalAcceptance = require('../models/LegalAcceptance');
+const LegalAppSeen = require('../models/LegalAppSeen');
 const DriverNameRequest = require('../models/DriverNameRequest');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
@@ -45,6 +47,7 @@ const StoreOrder = require('../models/StoreOrder');
 const StoreRating = require('../models/StoreRating');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreOrderChatImage = require('../models/StoreOrderChatImage');
+const { noteProblem } = require('./serverProblems');
 
 const DELETED_ACCOUNT_RETENTION_DAYS = 90;
 const DELETED_ACCOUNT_RETENTION_MS = DELETED_ACCOUNT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
@@ -184,6 +187,9 @@ async function purgeDeletedAccount(archive) {
     Feedback.deleteMany({ userId }),
     // The names and phones it had before (services/accountChanges.js).
     AccountChange.deleteMany({ userId }),
+    // Which terms it accepted, and when (services/legalConsent.js).
+    LegalAcceptance.deleteMany({ userId }),
+    LegalAppSeen.deleteMany({ userId }),
     DriverNameRequest.deleteMany({ userId }),
     AdEventUser.deleteMany({ userId }),
     // An application of the same person the team refused (30 days at most).
@@ -271,6 +277,7 @@ async function purgeExpiredDeletedAccounts({ now = new Date() } = {}) {
       await purgeDeletedAccount(archive);
       purged += 1;
     } catch (error) {
+      noteProblem(error, { source: 'deleted accounts' });
       console.error('Deleted account not purged:', error.message);
     }
   }
@@ -291,6 +298,7 @@ function startDeletedAccountsPurge({ isConnected = () => true } = {}) {
       // Reports past their year are removed by MongoDB; their notes here.
       await removeOrphanReportNotes();
     } catch (error) {
+      noteProblem(error, { source: 'deleted accounts round' });
       console.error('Deleted accounts purge failed:', error.message);
     }
   };

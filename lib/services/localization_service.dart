@@ -4434,6 +4434,23 @@ class AppLocalization {
     // rendered explicitly RTL independent of the app locale.
     'legal_terms_title': {'ar': 'شروط الخدمة', 'en': 'Terms of Service'},
     'legal_privacy_title': {'ar': 'سياسة الخصوصية', 'en': 'Privacy Policy'},
+    'legal_consent_title': {'ar': 'غيّرنا الشروط', 'en': 'Our terms changed'},
+    'legal_consent_note': {
+      'ar':
+          'اقرأ النص الجديد ووافق عليه عشان تقدر تكمّل بطلبات جديدة. الطلبات اللي ماشية هلأ ما بتوقف.',
+      'en':
+          'Read the new text and agree to it to go on with new orders. Orders already running are not affected.',
+    },
+    'legal_consent_later': {'ar': 'مش هلأ', 'en': 'Not now'},
+    'legal_consent_line': {
+      'ar': 'وافق على الشروط الجديدة عشان ترجع للطلبات الجديدة. اضغط هون.',
+      'en': 'Agree to the new terms to get back to new orders. Tap here.',
+    },
+    'legal_consent_failed': {
+      'ar': 'ما انحفظت موافقتك. تأكد من الإنترنت وجرّب كمان مرة.',
+      'en':
+          'Your agreement was not saved. Check your connection and try again.',
+    },
     'reject_terms_title': {'ar': 'الشروط مطلوبة', 'en': 'Agreement Required'},
     'reject_terms_body': {
       'ar':

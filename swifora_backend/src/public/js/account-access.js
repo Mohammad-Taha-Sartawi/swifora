@@ -98,6 +98,14 @@ function signInText({ google, apple, demo }) {
   };
 }
 
+/** Which version of the terms or the privacy policy he accepted, and whether he is asked for a newer one. */
+function legalAcceptedText({ accepted, owes }) {
+  const last = accepted
+    ? `وافق على نسخة ${escapeHtml(accepted.number)} <small>${escapeHtml(formatDisplayDateTime(accepted.at))} ${accepted.via === 'signup' ? 'لما فتح حسابه' : 'من التطبيق'}</small>`
+    : 'ما في موافقة مسجّلة <small>(بلّشنا نسجّل الموافقات من آخر تحديث للسيرفر)</small>';
+  return owes ? `${accountChip(`لسا ما وافق على نسخة ${owes}`, 'warn')} ${last}` : last;
+}
+
 function accountAppHtml(kind, id, name, data) {
   const [app, push, signIn] = [appVersionText(data.app), pushText(data.push), signInText(data.signIn)];
   const device = [ACCESS_PLATFORMS[data.app.platform], data.onWeb && 'آخر مرة فتح من الرابط (ويب)'].filter(Boolean).join(' · ');
@@ -108,6 +116,7 @@ function accountAppHtml(kind, id, name, data) {
     ['كيف بيدخل', signIn.value],
     ['آخر مرة شفناه', escapeHtml(data.lastSeenAt ? formatDisplayDateTime(data.lastSeenAt) : 'مش معروف')],
     ['الإشعارات', push.value],
+    ...(data.legal || []).map((text) => [text.title, legalAcceptedText(text)]),
     data.signedOut && ['آخر مرة خرّجناه من كل أجهزته', `${escapeHtml(formatDisplayDateTime(data.signedOut.at))}${data.signedOut.by ? ` <small>${escapeHtml(data.signedOut.by)}</small>` : ''}`],
   ])}
     ${advice.length ? `<p class="freeze-hint">شو تحكيله: ${advice.map(escapeHtml).join('<br>')}</p>` : ''}

@@ -4,6 +4,7 @@
 // service and permission check, in-memory MongoDB, a stand-in push service.
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -25,6 +26,7 @@ const ServerHealthSample = require('../src/models/ServerHealthSample');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const alerts = require('../src/services/adminAlerts');
 const health = require('../src/services/serverHealth');
+const { checkBackup } = require('../src/services/backupStatus');
 
 const GB = 1024 ** 3;
 const MINUTE = 60 * 1000;
@@ -164,4 +166,49 @@ test('the dashboard: a real reading for the owner, nothing for staff', async () 
   adminUser = { id: new mongoose.Types.ObjectId().toString(), isOwner: false, permissions: ['settings.view', 'settings.maintenance'] };
   await request(app).get('/admin/server-health').expect(403);
   await request(app).get('/admin/server-health/alerts').expect(403);
+});
+
+test('the backup\'s light: red tells the owner alone, every day it stays red; green ends it', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'swifora-backup-status-')), 'status.json');
+  const look = (written, now) => {
+    if (written) fs.writeFileSync(file, JSON.stringify(written));
+    return checkBackup({ now, file });
+  };
+  const at = (now) => new Date(now).toISOString();
+  const good = (now) => ({ result: 'ok', at: at(now), lastGoodAt: at(now), lastGoodBytes: 7000 });
+
+  assert.equal((await look(null, START)).light, 'unknown');
+  assert.equal((await look(good(START), START)).light, 'ok');
+  assert.equal(pushes.length, 0);
+  assert.equal(await ServerHealthAlert.countDocuments({}), 0, 'nothing is kept while nothing was wrong');
+
+  const failed = { ...good(START), result: 'failed', at: at(START + DAY) };
+  await look(failed, START + DAY);
+  assert.equal(pushes.length, 1);
+  assert.match(pushes[0].endpoint, /owner$/);
+  assert.equal(pushes[0].page, 'backup-status');
+  // A restart in the middle does not repeat it; a day later it does.
+  alerts.resetForTesting();
+  alerts.setSenderForTesting(async (s, payload) => { pushes.push(JSON.parse(payload)); });
+  await look(failed, START + DAY + 5 * MINUTE);
+  assert.equal(pushes.length, 1);
+  await look(failed, START + 2 * DAY);
+  assert.equal(pushes.length, 2);
+  // Not one of the server's resources: its banner stays as it was.
+  assert.deepEqual(await health.serverAlerts(), []);
+  await look(good(START + 2 * DAY), START + 2 * DAY + MINUTE);
+  await look({ ...failed, at: at(START + 3 * DAY) }, START + 3 * DAY);
+  assert.equal(pushes.length, 3, 'a new failure is a new alert');
+});
+
+test('the backup page: the owner reads the light, staff nothing', async () => {
+  process.env.SWIFORA_BACKUP_STATUS = path.join(os.tmpdir(), 'swifora-no-such-status.json');
+  try {
+    const { body } = await request(app).get('/admin/server-health/backup').expect(200);
+    assert.deepEqual(body, { light: 'unknown', reason: '', at: null, lastGoodAt: null, lastGoodBytes: null, maxAgeHours: 26 });
+    adminUser = { id: new mongoose.Types.ObjectId().toString(), isOwner: false, permissions: ['settings.view'] };
+    await request(app).get('/admin/server-health/backup').expect(403);
+  } finally {
+    delete process.env.SWIFORA_BACKUP_STATUS;
+  }
 });

@@ -3,16 +3,14 @@
 // checks (services/adPayload.js): a screen of the app, a store's page (for
 // customers), or an https address.
 const Store = require('../models/Store');
-const { AD_APP_SCREENS, adStoreId, normalizeAdLink } = require('./adPayload');
+const User = require('../models/User');
+const { AD_APP_SCREENS, adStoreId, linkOpensFor, normalizeAdLink } = require('./adPayload');
 
 const LABEL_MAX = 30;
 
-// The screens each app can open from a message.
-const BUTTON_SCREENS = Object.freeze({
-  users: AD_APP_SCREENS,
-  drivers: AD_APP_SCREENS.filter((screen) => screen !== 'create_order'),
-  stores: AD_APP_SCREENS.filter((screen) => screen !== 'create_order'),
-});
+// The screens each app can open from a message: those an ad opens there.
+const screensOf = (role) => Object.keys(AD_APP_SCREENS).filter((screen) => linkOpensFor(`app:${screen}`, role));
+const BUTTON_SCREENS = Object.freeze({ users: screensOf('customer'), drivers: screensOf('provider'), stores: screensOf('store') });
 
 const NO_BUTTON = Object.freeze({ link: '', buttonLabel: '' });
 
@@ -37,9 +35,13 @@ async function wantedButton(body, target) {
   return { link, buttonLabel };
 }
 
-/** Every store by name, for the lists «فتح صفحة متجر» of an ad and a message. */
+/**
+ * The stores by name, for the lists «فتح صفحة متجر» of an ad and a message:
+ * not a «حساب عرض» store, which customers cannot open.
+ */
 async function storesToOpen() {
-  const stores = await Store.find({}).select('name area governorate').sort({ name: 1 }).lean();
+  const demoOwners = await User.distinct('_id', { role: 'store', demoKitId: { $ne: null } });
+  const stores = await Store.find({ userId: { $nin: demoOwners } }).select('name area governorate').sort({ name: 1 }).lean();
   return stores.map((store) => ({
     _id: String(store._id),
     name: store.name || '',

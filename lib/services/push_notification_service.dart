@@ -276,6 +276,8 @@ class PushNotificationService {
           // This app has the sounds of 2026-12-23 («توقيع سويفورا»); without
           // it the server names the ones before (pushNotifications.js).
           'soundSet': 2,
+          // It can show the window of the new terms (LegalConsentGate).
+          'legalWindow': true,
         },
       );
     } catch (_) {

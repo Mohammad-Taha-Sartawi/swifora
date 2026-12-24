@@ -70,8 +70,8 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     'email-texts': ['email-texts'], 'ready-texts': ['ready-texts'],
   });
   assert.deepEqual(options('more'), {
-    ads: ['ads'], 'app-update': ['app-update', 'old-apps'], 'code-deadline': ['code-deadline'], legal: ['legal'], 'contact-links': ['contact-links'], 'email-confirm': ['email-confirm'], maintenance: ['maintenance'],
-    figures: ['dashboard'], 'platform-report': ['platform-report'], server: ['server-health'], demo: ['demo-kits'], staff: ['staff-requests', 'staff', 'staff-activity'],
+    ads: ['ads'], 'app-update': ['app-update', 'old-apps'], 'code-deadline': ['code-deadline'], legal: ['legal', 'legal-versions'], 'contact-links': ['contact-links'], 'email-confirm': ['email-confirm'], maintenance: ['maintenance'],
+    figures: ['dashboard'], 'platform-report': ['platform-report'], server: ['server-health'], backup: ['backup-status'], 'app-features': ['app-features'], 'ad-display': ['ad-display'], problems: ['problems'], demo: ['demo-kits'], staff: ['staff-requests', 'staff', 'staff-activity'],
   });
 
   // Every page is in exactly one tab, and says what it is for.
@@ -99,7 +99,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.match(html, /id="accountPanel"[\s\S]*data-admin-action="openResetPassword"[\s\S]*data-admin-action="manageTwoFactor"[\s\S]*id="timeFormatForm"[\s\S]*class="account-logout"/);
   // الموظفون, حساب عرض, السيرفر and the money settings are the owner's only.
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
-  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server|code-deadline)"|page-code-deadline|code-deadline\.js|page-demo-kits|demo-kits\.js|page-server-health|page-staff|page-(?:payment-contact|offer-pricing|free-days|payment-code-hours|refusal-limit|store-times|contact-links|order-times|order-types|late-orders|cannot-deliver-limit)|money-settings\.js/);
+  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server|code-deadline)"|page-code-deadline|code-deadline\.js|page-demo-kits|demo-kits\.js|page-server-health|page-staff|page-(?:legal-versions|payment-contact|offer-pricing|free-days|payment-code-hours|refusal-limit|store-times|contact-links|order-times|order-types|late-orders|cannot-deliver-limit|ad-display|app-features)|money-settings\.js|(?:page-|js\/)backup-status/);
 });
 
 test('an option opens in one window over the page, and goes back to it', () => {

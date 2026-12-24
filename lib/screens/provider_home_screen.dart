@@ -79,6 +79,7 @@ import '../services/money.dart';
 import '../widgets/insurance_wallet_row.dart';
 import '../widgets/driver_dues_card.dart';
 import '../widgets/driver_home_parts.dart';
+import '../services/app_features.dart';
 
 /// The driver's pages behind the bottom navigation: the home, «الأرباح» and
 /// «إعدادات العمل» (opened from the home).
@@ -318,6 +319,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         'support': () => unawaited(_openSupport()),
         'notifications': () =>
             unawaited(openSwiforaNotifications(context, widget.token)),
+        'earnings': _openEarningsHistory,
+        'work_hours': () => unawaited(_openWorkHours()),
+        'insurance_wallet': () => openInsuranceWallet(context, widget.token),
       },
     );
     AppLinkOpener.home = _adEvents.links;
@@ -1192,6 +1196,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   Future<void> _promptCustomerRating(String orderId) async {
+    if (!AppFeatures.instance.isOn(AppFeature.ratings)) return;
     if (!_customerRatingAsked.add(orderId)) return;
     _customerRatingOpen = true;
     final int? rating;

@@ -9,6 +9,7 @@
 // at most every 10 minutes per driver.
 const User = require('../models/User');
 const { notStoppedFilter } = require('./driverStops');
+const { noteProblem } = require('./serverProblems');
 
 const SEEN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SEEN_WRITE_EVERY_MS = 10 * 60 * 1000;
@@ -114,6 +115,7 @@ function startSeenReminders({ isConnected = () => true, getIo = () => null } = {
     try {
       await sendSeenReminders({ io: getIo() });
     } catch (error) {
+      noteProblem(error, { source: 'driver reminders' });
       console.error('Driver reminders failed:', error.message);
     }
   }, REMINDER_SWEEP_MS);

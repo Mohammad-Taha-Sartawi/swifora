@@ -68,6 +68,8 @@ const KINDS = Object.freeze({
   // The disk, memory or processor is running out (services/serverHealth.js);
   // the body says which, and how much is left.
   'server-health': { title: 'تنبيه من السيرفر', body: 'أحد موارد السيرفر يقترب من الامتلاء. افتح المزيد ← السيرفر.', page: 'server-health' },
+  // The nightly backup failed or is late (services/backupStatus.js).
+  backup: { title: 'النسخة الاحتياطية بدها انتباهك', body: 'آخر نسخة احتياطية ما نجحت أو تأخرت. افتح المزيد ← النسخ الاحتياطي.', page: 'backup-status' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
 });
@@ -105,6 +107,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'password-reset': 'owner',
   'server-health': 'owner',
   'broadcast-missed': 'owner',
+  backup: 'owner',
   test: 'self',
 });
 

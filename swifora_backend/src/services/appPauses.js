@@ -24,37 +24,58 @@ const PARTS = Object.freeze({
   }),
 });
 
-function stateOf(part, doc) {
-  const customMessage = normalizeMessage(doc?.message || '').slice(0, MESSAGE_MAX);
+/**
+ * The saved switches of [parts] ({ name: { key, defaultMessage } }), read by
+ * the whole server: { states, stopped, set, reset }. Also the features of
+ * services/featureSwitches.js.
+ */
+function createPauses(parts) {
+  function stateOf(part, doc) {
+    const customMessage = normalizeMessage(doc?.message || '').slice(0, MESSAGE_MAX);
+    return Object.freeze({
+      enabled: doc?.enabled === true,
+      message: customMessage || parts[part].defaultMessage,
+      customMessage,
+      startsAt: dateOf(doc?.startsAt),
+      endsAt: dateOf(doc?.endsAt),
+      updatedAt: doc?.updatedAt || null,
+    });
+  }
+
+  const statesOf = (docs) => Object.freeze(Object.fromEntries(Object.entries(parts).map(([part, { key }]) => (
+    [part, stateOf(part, docs.find((doc) => doc.key === key))]
+  ))));
+
+  const setting = createLiveSetting({
+    read: async () => statesOf(await AppFeature.find({ key: { $in: Object.values(parts).map(({ key }) => key) } }).lean()),
+    fallback: statesOf([]),
+  });
+
   return Object.freeze({
-    enabled: doc?.enabled === true,
-    message: customMessage || PARTS[part].defaultMessage,
-    customMessage,
-    startsAt: dateOf(doc?.startsAt),
-    endsAt: dateOf(doc?.endsAt),
-    updatedAt: doc?.updatedAt || null,
+    /** The saved switch, message and times of each part. */
+    states: setting.get,
+
+    /** The part's state when it is stopped at this moment, else null. */
+    async stopped(part) {
+      const state = (await setting.get())[part];
+      return isOnNow(state) ? state : null;
+    },
+
+    /** Saves one part ([pauseInput]'s answer); the new state is used at once. */
+    async set(part, { paused, text, startsAt, endsAt }) {
+      await AppFeature.updateOne(
+        { key: parts[part].key },
+        { $set: { enabled: paused, message: text, startsAt, endsAt, updatedAt: new Date() } },
+        { upsert: true, setDefaultsOnInsert: true, runValidators: true },
+      );
+      return (await setting.get({ fresh: true }))[part];
+    },
+
+    reset: setting.reset,
   });
 }
 
-function statesOf(docs) {
-  return Object.freeze(Object.fromEntries(Object.entries(PARTS).map(([part, { key }]) => (
-    [part, stateOf(part, docs.find((doc) => doc.key === key))]
-  ))));
-}
-
-const setting = createLiveSetting({
-  read: async () => statesOf(await AppFeature.find({ key: { $in: Object.values(PARTS).map(({ key }) => key) } }).lean()),
-  fallback: statesOf([]),
-});
-
-/** { stores, orders }: the saved switch, message and times of each part. */
-const pauseStates = setting.get;
-
-/** The part's state when it is stopped at this moment, else null. */
-async function stoppedPart(part) {
-  const state = (await pauseStates())[part];
-  return isOnNow(state) ? state : null;
-}
+const pauses = createPauses(PARTS);
 
 /** The dashboard's input, checked: { paused, text, startsAt, endsAt } or { error }. */
 function pauseInput(body) {
@@ -69,21 +90,12 @@ function pauseInput(body) {
   return times.error ? times : { paused: true, text, ...times };
 }
 
-/** Saves one part; the new state is used at once. */
-async function setPause(part, { paused, text, startsAt, endsAt }) {
-  await AppFeature.updateOne(
-    { key: PARTS[part].key },
-    { $set: { enabled: paused, message: text, startsAt, endsAt, updatedAt: new Date() } },
-    { upsert: true, setDefaultsOnInsert: true, runValidators: true },
-  );
-  return (await pauseStates({ fresh: true }))[part];
-}
-
 module.exports = {
   PARTS,
+  createPauses,
   pauseInput,
-  pauseStates,
-  resetPausesForTesting: setting.reset,
-  setPause,
-  stoppedPart,
+  pauseStates: pauses.states,
+  resetPausesForTesting: pauses.reset,
+  setPause: pauses.set,
+  stoppedPart: pauses.stopped,
 };

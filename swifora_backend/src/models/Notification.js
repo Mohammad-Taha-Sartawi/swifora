@@ -7,6 +7,8 @@ const notificationSchema = new mongoose.Schema({
     // The team changed the order's address, number or notes
     // (services/orderEdit.js): shown as a message, opens no screen.
     'order_edited',
+    // The owner asks to accept the new terms (services/legalNotices.js).
+    'legal_update',
     // A driver who has not opened the app for 22 hours (services/driverPresence.js).
     'availability_expiring',
     // The team's answer on a store's «اطلب تغيير بيانات المتجر».

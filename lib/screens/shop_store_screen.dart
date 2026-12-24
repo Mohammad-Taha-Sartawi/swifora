@@ -33,6 +33,8 @@ import '../widgets/ui/sized_picture.dart';
 import 'order_chat_screen.dart';
 import 'store_order_form_screen.dart';
 import 'store_order_screen.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 /// A store in a circle: its section's icon, in the section's colour, as on
 /// the تسوّق page. A store has no picture (the owner, 2026-12-08); without
@@ -462,7 +464,7 @@ class ShopStoreHeader extends StatelessWidget {
       publicId: store.publicId,
       coverBadge: onFavorite == null && !favoriteShown
           ? null
-          : _favoriteButton(context),
+          : FeatureOn(AppFeature.favorites, child: _favoriteButton(context)),
       rows: [
         _hoursRow(context),
         _placeRow(context),
@@ -1029,10 +1031,17 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         if (mounted && _gone == null && _menu != null) unawaited(_loadMenu());
       }),
     ]);
+    AppFeatures.instance.off.addListener(_featuresChanged);
+  }
+
+  /// The offers went off or came back: the prices are read again.
+  void _featuresChanged() {
+    if (mounted && _gone == null && _menu != null) unawaited(_loadMenu());
   }
 
   @override
   void dispose() {
+    AppFeatures.instance.off.removeListener(_featuresChanged);
     for (final sub in _liveSubs) {
       sub.cancel();
     }

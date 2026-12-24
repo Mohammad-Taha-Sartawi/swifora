@@ -89,6 +89,47 @@ void main() {
       expect(generic.deepLink, 'swifora://create-order');
     });
 
+    test('the answer says how long each stays; an older one is a list', () {
+      final ad = {'_id': 'a', 'title': 'x'};
+      final feed = AdFeed.fromJson({
+        'ads': [ad, 'junk'],
+        'seconds': 9,
+      });
+      expect(feed.ads.single.id, 'a');
+      expect(feed.stay, const Duration(seconds: 9));
+      expect(AdFeed.fromJson([ad]).stay, const Duration(seconds: 5));
+      expect(AdFeed.fromJson([ad]).ads, hasLength(1));
+      expect(AdFeed.fromJson('no').ads, isEmpty);
+    });
+
+    test('every screen the dashboard offers is one a home opens', () {
+      final homes = [
+        'home_screen',
+        'provider_home_screen',
+        'store_home_screen',
+      ].map((name) => File('lib/screens/$name.dart').readAsStringSync());
+      final form = File(
+        'swifora_backend/src/views/admin/index.ejs',
+      ).readAsStringSync();
+      final from = form.indexOf('id="adLinkScreen"');
+      final list = form.substring(from, form.indexOf('</select>', from));
+      final offered = RegExp(
+        'option value="([a-z_]+)"(?: data-ad-for="([^"]+)")?',
+      ).allMatches(list);
+      expect(offered.length, 12);
+      const roles = ['customers', 'providers', 'stores'];
+      for (final option in offered) {
+        final people = option[2]?.split(' ') ?? roles;
+        for (final (i, home) in homes.indexed) {
+          expect(
+            home.contains("'${option[1]}': "),
+            people.contains(roles[i]),
+            reason: '${option[1]} for ${roles[i]}',
+          );
+        }
+      }
+    });
+
     test('shows only active, started, unexpired ads, by sort order', () {
       final slides = adSlidesAt([
         _ad('late', sortOrder: 2),
@@ -309,6 +350,33 @@ void main() {
       expect(state.currentIndex, 2);
       await wait(tester, const Duration(seconds: 5));
       expect(state.currentIndex, 0, reason: 'wraps around forward');
+    });
+
+    testWidgets('each ad stays for the seconds the owner chose, and a change '
+        'of them is taken at once', (tester) async {
+      final ads = _MutableAds([_ad('a'), _ad('b')])
+        ..stay = const Duration(seconds: 12);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: _Reloader(repository: ads, clock: () => now),
+          ),
+        ),
+      );
+      await tester.pump();
+      final state = tester.state<AdBannerCarouselState>(
+        find.byType(AdBannerCarousel),
+      );
+      await wait(tester, const Duration(seconds: 11));
+      expect(state.currentIndex, 0);
+      await wait(tester, const Duration(seconds: 2));
+      expect(state.currentIndex, 1);
+
+      ads.stay = const Duration(seconds: 3);
+      tester.state<_ReloaderState>(find.byType(_Reloader)).reload();
+      await tester.pump();
+      await wait(tester, const Duration(seconds: 4));
+      expect(state.currentIndex, 0);
     });
 
     testWidgets('a manual swipe moves at once, then pauses for 10 seconds', (
@@ -552,6 +620,14 @@ void main() {
       contains('openStore: (storeId) => unawaited(_openAdStore(storeId))'),
     );
     expect(provider, isNot(contains('openStore:')));
+    // The stores' home has it too (2026-12-24), under what they work with.
+    final store = File('lib/screens/store_home_screen.dart').readAsStringSync();
+    expect(store, contains('refreshTick: _adRefreshTick'));
+    expect(store, isNot(contains('openStore:')));
+    expect(
+      store.indexOf('AdBannerCarousel('),
+      greaterThan(store.indexOf('          _ordersCounts(context),')),
+    );
     expect(
       customer,
       contains('_storeService.followFromAd(widget.token, storeId)'),
@@ -655,9 +731,10 @@ class _MutableAds implements AdRepository {
   _MutableAds(this.ads);
 
   List<AdModel> ads;
+  Duration stay = AdFeed.usualStay;
 
   @override
-  Future<List<AdModel>> fetchAds() async => ads;
+  Future<AdFeed> fetchAds() async => AdFeed(ads, stay: stay);
 }
 
 /// Bumps the banner's refreshTick like the home screen does on ads_changed.

@@ -170,7 +170,7 @@
 
     // ---- المزيد ----
     { id: 'ads', door: 'more', group: 'التطبيق', icon: 'fa-rectangle-ad', name: 'الإعلانات', desc: 'إضافتها، ومين شافها وضغطها', tabs: [
-      { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر للزبائن أو السائقين في التطبيق: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
+      { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر بالتطبيق للزبائن أو السائقين أو أصحاب المتاجر: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
     ] },
     { id: 'app-update', door: 'more', group: 'التطبيق', icon: 'fa-mobile-alt', name: 'تحديث التطبيق', desc: 'نسخة جديدة، ومين لسا على القديمة', tabs: [
       { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية). بيوصل للزبائن والسائقين والمتاجر.' },
@@ -200,6 +200,20 @@
     subjects.push({ id: 'server', door: 'more', group: 'المنصة', icon: 'fa-server', name: 'السيرفر', desc: 'المساحة والذاكرة والمعالج', tabs: [
       { page: 'server-health', name: 'السيرفر', about: 'كم مستعمل من مساحة السيرفر وذاكرته ومعالجه، وشو أكثر إشي ماخذ مساحة.' },
     ] });
+    subjects.push({ id: 'backup', door: 'more', group: 'المنصة', icon: 'fa-database', name: 'النسخ الاحتياطي', desc: 'آخر نسخة نجحت ومتى', tabs: [
+      { page: 'backup-status', name: 'النسخ الاحتياطي', badge: 'backupBadge', badgeTitle: 'النسخة الاحتياطية بدها انتباهك', about: 'كل ليلة السيرفر بيعمل نسخة عن كل بيانات المنصة. هون بتشوف إذا آخر نسخة نجحت، ومتى، وقديش حجمها.' },
+    ] });
+    subjects.push({ id: 'problems', door: 'more', group: 'المنصة', icon: 'fa-bug', name: 'الأعطال', desc: 'أخطاء السيرفر والبريد اللي ما وصل', tabs: [
+      { page: 'problems', name: 'الأعطال', about: 'أخطاء السيرفر مجموعة: شو صار، وين، كم مرة. والبريد اللي ما وصل لصاحبه وبتقدر تبعته مرة ثانية.' },
+    ] });
+    subjects.push({ id: 'app-features', door: 'more', group: 'التطبيق', icon: 'fa-toggle-on', name: 'ميزات التطبيق', desc: 'وقّف المحادثة أو الصور أو التقييم...', tabs: [
+      { page: 'app-features', name: 'ميزات التطبيق', about: 'توقف ميزة وحدة بالتطبيق مع رسالتك، وباقي التطبيق ماشي عادي. كلها شغّالة بالعادة.' },
+    ] });
+    subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'ads'; }) + 1, 0, { id: 'ad-display', door: 'more', group: 'التطبيق', icon: 'fa-gauge-high', name: 'سرعة وعدد الإعلانات', desc: 'كم ثانية وكم إعلان بيظهر', tabs: [
+      { page: 'ad-display', name: 'سرعة وعدد الإعلانات', about: 'كم ثانية بيضل كل إعلان بالشريط قبل ما ييجي اللي بعده، وكم إعلان بيظهر للواحد.' },
+    ] });
+    // Beside the texts themselves: js/legal-versions.js.
+    subjects.find(function (subject) { return subject.id === 'legal'; }).tabs.push({ page: 'legal-versions', name: 'النسخ والموافقات', about: 'كل نص انحفظ قبل: إيمتى ومين غيّره. ومن هون بتطلب من الناس يوافقوا على النص الجديد، وبتشوف مين وافق ومين لسا.' });
     // The owner's money settings (2026-12-24): js/money-settings.js.
     subjects.push({ id: 'payment-contact', door: 'money', icon: 'fa-credit-card', name: 'رقم وطريقة الدفع', desc: 'وين بيدفع السائق والمتجر', tabs: [
       { page: 'payment-contact', name: 'رقم وطريقة الدفع', about: 'رقم الواتساب اللي بيبعتوا عليه الدفع، وحساب البنك والمحفظة إذا بدك يحوّلوا عليهم. بيظهروا بشاشة الدفع عند السائق والمتجر.' },
@@ -301,7 +315,7 @@
       <span id="pausesBannerText"></span>
       <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance">الصيانة</button>
       <button type="button" class="maintenance-banner-link" data-goto-page="places" data-perm-any="areas.view">القرى والمدن</button>
-      <% if (isOwner) { %><button type="button" class="maintenance-banner-link" data-goto-page="order-types">أنواع الطلبات</button><% } %>
+      <% if (isOwner) { %><button type="button" class="maintenance-banner-link" data-goto-page="order-types">أنواع الطلبات</button><button type="button" class="maintenance-banner-link" data-goto-page="app-features">ميزات التطبيق</button><% } %>
     </div>
     <% if (isOwner) { %>
     <!-- On every page while the server runs out of room (js/server-health.js). -->
@@ -993,7 +1007,7 @@
 
     <!-- الإعلانات -->
     <div id="page-ads" class="page-section">
-      <div class="top-header"><h1>الإعلانات <small>شريط إعلاني أعلى شاشة الزبون والسائق</small></h1></div>
+      <div class="top-header"><h1>الإعلانات <small>شريط إعلاني بأول شاشة عند الزبون والسائق وصاحب المتجر</small></h1></div>
       <div class="ad-tabs" role="tablist" aria-label="الإعلانات">
         <button type="button" class="ad-tab active" role="tab" id="adTabManage" aria-selected="true" aria-controls="adManagePanel" data-admin-action="showAdTab" data-admin-arg-count="1" data-admin-arg-1="manage"><i class="fas fa-rectangle-ad"></i> إدارة الإعلانات</button>
         <button type="button" class="ad-tab" role="tab" id="adTabTracking" aria-selected="false" aria-controls="adTrackingPanel" data-admin-action="showAdTab" data-admin-arg-count="1" data-admin-arg-1="tracking"><i class="fas fa-chart-line"></i> تتبع الإعلانات</button>
@@ -1008,7 +1022,9 @@
                 <option value="all">الزبائن والسائقون</option>
                 <option value="customers">الزبائن فقط</option>
                 <option value="providers">السائقون فقط</option>
+                <option value="stores">أصحاب المتاجر فقط</option>
               </select>
+              <small>«الزبائن والسائقون» ما بيظهر للمتاجر. إذا بدك المتاجر كمان، اعمل إعلان ثاني إلهم. وبيظهر لصاحب المتجر من النسخة الجديدة للتطبيق.</small>
             </div>
             <div class="form-group full-width"><label for="adWhere">وين بيظهر؟</label>
               <select id="adWhere">
@@ -1016,7 +1032,7 @@
                 <option value="some">محافظات معيّنة</option>
               </select>
               <div id="adGovernorates" class="pick-list" role="group" aria-label="المحافظات" hidden></div>
-              <small>حسب المحافظة المسجّلة بحساب الزبون أو السائق.</small>
+              <small>حسب المحافظة المسجّلة بحساب الزبون أو السائق، وللمتجر حسب مكانه.</small>
             </div>
             <div class="form-group full-width"><label>نص الإعلان</label><textarea id="adBody" maxlength="300" placeholder="نص قصير يظهر داخل الشريط الإعلاني"></textarea></div>
             <div class="form-group full-width"><label>صور الإعلان (حتى 5 صور)</label><input type="file" id="adImages" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
@@ -1034,7 +1050,7 @@
               <select id="adLinkType">
                 <option value="">لا شيء</option>
                 <option value="app">فتح شاشة في التطبيق</option>
-                <option value="store">فتح صفحة متجر (للزبائن)</option>
+                <option value="store" data-ad-for="customers providers">فتح صفحة متجر (للزبائن)</option>
                 <option value="url">فتح رابط ويب</option>
               </select>
             </div>
@@ -1046,11 +1062,22 @@
             </div>
             <div class="form-group" id="adLinkScreenGroup" hidden><label>الشاشة</label>
               <select id="adLinkScreen">
-                <option value="create_order">إنشاء طلب جديد (للزبائن)</option>
-                <option value="my_orders">طلباتي</option>
+                <option value="create_order" data-ad-for="customers stores">إنشاء طلب جديد (للزبائن والمتاجر)</option>
+                <option value="my_orders">الطلبات</option>
                 <option value="support">التواصل مع الدعم</option>
                 <option value="notifications">الإشعارات</option>
+                <optgroup label="من النسخة الجديدة للتطبيق بس">
+                  <option value="insurance_wallet">محفظة التأمين</option>
+                  <option value="shop" data-ad-for="customers">التسوّق من المتاجر (للزبائن)</option>
+                  <option value="deals" data-ad-for="customers">خصومات وعروض المتاجر (للزبائن)</option>
+                  <option value="earnings" data-ad-for="providers">سجل الأرباح (للسائقين)</option>
+                  <option value="work_hours" data-ad-for="providers">مواعيد دوامي (للسائقين)</option>
+                  <option value="catalog" data-ad-for="stores">قائمتي (للمتاجر)</option>
+                  <option value="store_hours" data-ad-for="stores">ساعات عمل المتجر (للمتاجر)</option>
+                  <option value="store_sales" data-ad-for="stores">مبيعاتي (للمتاجر)</option>
+                </optgroup>
               </select>
+              <small class="form-hint">بالنسخ القديمة، شاشات «من النسخة الجديدة» ما بتنفتح: الإعلان بيظهر عادي وكبسته ما بتعمل إشي.</small>
             </div>
             <div class="form-group" id="adLinkUrlGroup" hidden><label>الرابط</label><input type="url" id="adLinkUrl" maxlength="500" placeholder="https://example.com/offer" dir="ltr"></div>
             <div class="form-group"><label>الترتيب</label><input type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" id="adSortOrder" min="0" max="9999" step="1" value="0"></div>
@@ -1728,6 +1755,79 @@
       </div>
     </div>
 
+    <!-- المزيد ← النسخ الاحتياطي (js/backup-status.js, services/backupStatus.js) -->
+    <div id="page-backup-status" class="page-section">
+      <section class="server-health" aria-label="النسخ الاحتياطي">
+        <p id="backupStatusLine" class="server-health-summary backup-light" data-level="none" role="status">جاري التحميل...</p>
+        <dl id="backupStatusFacts" class="server-sizes"></dl>
+        <p class="server-health-note">النسخة بتنعمل لحالها كل ليلة بعد نص الليل. إذا ما نجحت، أو مرّ أكثر من 26 ساعة بدون نسخة منيحة، الضو بيصير أحمر وبيوصلك تنبيه بالجرس وعلى أجهزتك.</p>
+      </section>
+    </div>
+
+    <!-- المزيد ← الأعطال (js/problems.js, routes/adminProblems.js) -->
+    <div id="page-problems" class="page-section">
+      <div class="server-health">
+        <p id="problemsStatus" class="staff-status" role="status" aria-live="polite"></p>
+        <h2 class="server-health-summary">البريد اللي ما وصل</h2>
+        <div id="problemsMails" class="money-due-list"><p>جاري التحميل...</p></div>
+        <p class="server-health-note">«ابعته مرة ثانية» بيعمل رمز أو رابط جديد إذا البريد فيه رمز أو رابط، وبيروح لصاحبه بس. البريد بيضل هون أسبوعين.</p>
+        <h2 class="server-health-summary">أخطاء السيرفر</h2>
+        <div id="problemsServer" class="money-due-list"><p>جاري التحميل...</p></div>
+        <p class="server-health-note">ما بنحفظ هون لا أسماء ولا أرقام جوالات ولا شو كتب حدا. العطل اللي ما رجع صار شهر بيروح لحاله.</p>
+        <h2 class="server-health-summary">أعطال التطبيق على الجوالات</h2>
+        <p class="server-health-note">لما التطبيق يسكّر لحاله على جوال حدا، الخبر بيوصل على Firebase Crashlytics:
+          <a href="https://console.firebase.google.com/project/swiforaa/crashlytics" target="_blank" rel="noopener noreferrer">افتح Crashlytics <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a></p>
+      </div>
+    </div>
+
+    <!-- المزيد ← ميزات التطبيق (js/app-pauses.js, services/featureSwitches.js) -->
+    <div id="page-app-features" class="page-section">
+      <p class="server-health-note">التطبيق الجديد بيخبّي زر الميزة الموقوفة لحاله، وبيرجّعه لما ترجع. بالنسخة القديمة الزر بيضل، ولما حدا يكبسه بتطلعله رسالتك.
+        وقف المتاجر نفسها مكانه <button type="button" class="maintenance-banner-link" data-goto-page="maintenance">الصيانة</button></p>
+      <% [
+        { part: 'features/chat', icon: 'fa-comments', title: 'وقّف محادثة الطلب', hint: 'بين الزبون والسائق، وبين الزبون والمتجر. ما حدا بيبعت رسالة جديدة، والرسائل القديمة بتضل تنقرأ. محادثة الدعم ما بتوقف.' },
+        { part: 'features/pictures', icon: 'fa-image', title: 'وقّف الصور بالمحادثات', hint: 'الصور اللي بيبعتها الناس بمحادثة الطلب ومحادثة الدعم ومع البلاغ. صورة التسليم وأوراق السائق وصور المتاجر وأصنافها ما بتوقف، وفريقك بيضل يبعت صور من الدعم.' },
+        { part: 'features/ratings', icon: 'fa-star', title: 'وقّف التقييم', hint: 'ما في تقييم جديد لسائق ولا زبون ولا متجر. التقييمات القديمة بتضل ظاهرة، والطلب بيكمل بدون تقييم.' },
+        { part: 'features/favorites', icon: 'fa-heart', title: 'وقّف المتاجر المفضلة', hint: 'القلب عند المتجر وقائمة «متاجري المفضلة». المحفوظ ما بيروح وبيرجع معها.' },
+        { part: 'features/deals', icon: 'fa-tags', title: 'وقّف خصومات المتاجر', hint: 'كل الأصناف بترجع لسعرها العادي. الطلب اللي انبعت قبل الوقف بيضل على سعره، حتى لو المتجر لسا ما رد. السلة اللي لسا ما انبعتت: التطبيق بيقول لصاحبها إنه الأسعار تغيّرت وبيراجعها قبل ما يبعت. العروض بتضل محفوظة، بس مدتها بتمشي حتى وهي موقوفة.' },
+        { part: 'features/orderEdit', icon: 'fa-pen', title: 'وقّف تعديل الطلب', hint: 'زر «عدّل الطلب» عند الزبون قبل ما حدا يرد عليه. بيضل يقدر يلغي ويطلب من جديد. المتجر وفريقك بيضلوا يقدروا يعدّلوا.' },
+      ].forEach(function (pause) { %>
+      <%- include('partials/pause-panel', { pause: pause, permission: 'owner' }) %>
+      <% }); %>
+    </div>
+
+    <!-- المزيد ← سرعة وعدد الإعلانات (js/money-settings.js, services/adDisplay.js) -->
+    <div id="page-ad-display" class="page-section">
+      <div class="settings-card">
+        <p>بيمشي على الزبائن والسائقين والمتاجر من هلأ. إذا الإعلانات أكثر من العدد، بيظهروا الأوائل حسب «الترتيب».</p>
+        <form id="adDisplayForm" novalidate>
+          <label for="adDisplaySeconds">كم ثانية بيضل كل إعلان (من 3 إلى 20، العادي 5)</label>
+          <input id="adDisplaySeconds" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
+          <label for="adDisplayCount">كم إعلان بيظهر (من 1 إلى 15، العادي 5)</label>
+          <input id="adDisplayCount" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="action-btn" data-setting-usual><i class="fas fa-rotate-left" aria-hidden="true"></i> رجّع للعادي</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+        <p><strong>انتبه:</strong> هاد للنسخة الجديدة من التطبيق. النسخ القديمة بتضل على 5 إعلانات و5 ثواني لحد ما تتحدّث.</p>
+      </div>
+    </div>
+
+    <!-- المزيد ← الشروط والخصوصية ← النسخ والموافقات (js/legal-versions.js) -->
+    <div id="page-legal-versions" class="page-section">
+      <div class="server-health">
+        <p id="legalVersionsStatus" class="staff-status" role="status" aria-live="polite"></p>
+        <p class="server-health-note">حفظ نص جديد ما بيطلب موافقة حدا لحاله. لما تطلبها: اللي ما وافق بيفتح التطبيق وبيكمّل طلباته، بس ما بيعمل طلب جديد، والسائق ما بيقدّم على طلب جديد، والمتجر ما بيستقبل طلبات جديدة (بيبيّن مغلق عند الزبائن). اللي نسخته قديمة وما بتعرض النص ما بيوقف عليه إشي.</p>
+        <div id="legalVersionsList"><p>جاري التحميل...</p></div>
+        <section id="legalPeople" hidden>
+          <h2 class="settings-title" id="legalPeopleTitle"></h2>
+          <div class="status-chips" id="legalPeopleRoles" role="group" aria-label="مين نعرض"></div>
+          <div class="status-chips" id="legalPeopleStates" role="group" aria-label="وافقوا أو لسا"></div>
+          <div id="legalPeopleList"></div>
+        </section>
+      </div>
+    </div>
+
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
     <div id="page-server-health" class="page-section">
       <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
@@ -2039,6 +2139,9 @@
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/backup-status.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/problems.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/legal-versions.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/text-settings.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/ready-texts-page.js?v=<%= assetVersion %>"></script><% } %>

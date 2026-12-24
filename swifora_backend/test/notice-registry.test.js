@@ -63,7 +63,7 @@ test('no caller writes words of its own', () => {
     .flatMap(calls);
   assert.ok(senders.length > 100, String(senders.length));
   for (const { file, args } of senders) {
-    if (['services/adminAlerts.js', 'services/serverHealth.js'].includes(file)) continue; // the team's own alerts
+    if (['services/adminAlerts.js', 'services/backupStatus.js', 'services/serverHealth.js'].includes(file)) continue; // the team's own alerts
     assert.doesNotMatch(args, /(^|[^\w.])(title|body)\s*[:,]/, `${file}: ${args.slice(0, 200)}`);
   }
 });

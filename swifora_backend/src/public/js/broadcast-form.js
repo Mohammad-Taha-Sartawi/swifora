@@ -11,9 +11,9 @@
 // formatDisplayDateTime; and place-picks.js.
 const BUTTON_LABEL_MAX = 30;
 const BROADCAST_SCREENS = Object.freeze({
-  users: ['create_order', 'my_orders', 'support', 'notifications'],
-  drivers: ['my_orders', 'support', 'notifications'],
-  stores: ['my_orders', 'support', 'notifications'],
+  users: ['create_order', 'my_orders', 'support', 'notifications', 'shop', 'deals', 'insurance_wallet'],
+  drivers: ['my_orders', 'support', 'notifications', 'earnings', 'work_hours', 'insurance_wallet'],
+  stores: ['create_order', 'my_orders', 'support', 'notifications', 'catalog', 'store_hours', 'store_sales', 'insurance_wallet'],
 });
 
 const broadcastEl = (tag, className, text) => {

@@ -18,6 +18,8 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/sized_picture.dart';
 import 'store_item_form_screen.dart';
 import 'store_mirror_screen.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 /// Picks a picture from the camera or the gallery; null when cancelled.
 typedef StoreImagePicker =
@@ -1193,28 +1195,41 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
                   onTap: () => Navigator.pop(sheet, 'edit'),
                 ),
                 if (!item.adminHidden && item.deal == null)
-                  ListTile(
-                    key: const Key('storeItemAction-deal'),
-                    leading: Icon(
-                      Icons.local_offer_outlined,
-                      color: appToneStyle(sheet, AppTone.danger).solid,
+                  FeatureOn(
+                    AppFeature.deals,
+                    child: ListTile(
+                      key: const Key('storeItemAction-deal'),
+                      leading: Icon(
+                        Icons.local_offer_outlined,
+                        color: appToneStyle(sheet, AppTone.danger).solid,
+                      ),
+                      title: Text(t('store_deal_action')),
+                      subtitle: Text(t('store_deal_action_hint')),
+                      onTap: () => Navigator.pop(sheet, 'deal'),
                     ),
-                    title: Text(t('store_deal_action')),
-                    subtitle: Text(t('store_deal_action_hint')),
-                    onTap: () => Navigator.pop(sheet, 'deal'),
                   ),
                 if (!item.adminHidden && item.deal != null) ...[
-                  ListTile(
-                    key: const Key('storeItemAction-deal'),
-                    leading: Icon(
-                      Icons.local_offer_outlined,
-                      color: appToneStyle(sheet, AppTone.danger).solid,
+                  // All offers off for now: the store reads why customers
+                  // see its own price.
+                  FeatureOn(
+                    AppFeature.deals,
+                    whenOff: (context, message) => ListTile(
+                      key: const Key('storeItemDealsOff'),
+                      leading: const Icon(Icons.local_offer_outlined),
+                      title: Text(message),
                     ),
-                    title: Text(t('store_deal_edit')),
-                    subtitle: Text(
-                      '${storeCatalogPrice(item.deal!.price)} · ${storeDealLeftText(sheet, item.deal!)}',
+                    child: ListTile(
+                      key: const Key('storeItemAction-deal'),
+                      leading: Icon(
+                        Icons.local_offer_outlined,
+                        color: appToneStyle(sheet, AppTone.danger).solid,
+                      ),
+                      title: Text(t('store_deal_edit')),
+                      subtitle: Text(
+                        '${storeCatalogPrice(item.deal!.price)} · ${storeDealLeftText(sheet, item.deal!)}',
+                      ),
+                      onTap: () => Navigator.pop(sheet, 'deal'),
                     ),
-                    onTap: () => Navigator.pop(sheet, 'deal'),
                   ),
                   ListTile(
                     key: const Key('storeItemAction-stopDeal'),

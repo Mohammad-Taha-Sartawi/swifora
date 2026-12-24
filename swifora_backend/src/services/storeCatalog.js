@@ -11,6 +11,7 @@ const StoreItem = require('../models/StoreItem');
 const { storeText } = require('./storeFields');
 const { deleteStoreImage } = require('./storeImages');
 const { storeNamePattern } = require('./storeNameSearch');
+const { withDealsAsAllowed } = require('./featureSwitches');
 const { dealOut, priceNow } = require('./storeDealPrice');
 
 const CATEGORY_NAME_MAX = 40;
@@ -325,7 +326,7 @@ async function findStoreItems(storeId, { status = '', q = '' } = {}) {
 async function customerCatalog(storeId) {
   const [categories, items] = await Promise.all([
     StoreCategory.find({ storeId }).sort({ sortOrder: 1, _id: 1 }).lean(),
-    StoreItem.find(shownMatch(storeId)).sort({ sortOrder: 1, _id: 1 }).lean(),
+    StoreItem.find(shownMatch(storeId)).sort({ sortOrder: 1, _id: 1 }).lean().then(withDealsAsAllowed),
   ]);
   const byCategory = new Map(categories.map((category) => [String(category._id), []]));
   for (const item of items) byCategory.get(String(item.categoryId))?.push(customerItemOut(item));

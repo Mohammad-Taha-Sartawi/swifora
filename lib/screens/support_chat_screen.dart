@@ -11,6 +11,8 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/failed_message_retry.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 /// The owner's name on a support reply: { title, name }, or null.
 Map<String, String>? supportSignatureOf(Map<String, dynamic> message) {
@@ -474,11 +476,17 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             child: SafeArea(
               child: Row(
                 children: [
-                  IconButton(
-                    key: const Key('supportAttach'),
-                    tooltip: AppLocalization.get(context, 'order_chat_attach'),
-                    onPressed: _sendPicture,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                  FeatureOn(
+                    AppFeature.pictures,
+                    child: IconButton(
+                      key: const Key('supportAttach'),
+                      tooltip: AppLocalization.get(
+                        context,
+                        'order_chat_attach',
+                      ),
+                      onPressed: _sendPicture,
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                    ),
                   ),
                   Expanded(
                     child: TextField(

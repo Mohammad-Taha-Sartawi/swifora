@@ -313,6 +313,7 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/maintenance/stores', 'settings.maintenance', 'وقف أو تشغيل المتاجر مؤقتاً'),
   R('PUT', '/admin/maintenance/orders', 'settings.maintenance', 'وقف أو تشغيل الطلبات الجديدة مؤقتاً'),
   R('PUT', '/admin/maintenance/types/:type', 'owner', 'وقف أو تشغيل نوع طلبات'),
+  R('PUT', '/admin/maintenance/features/:feature', 'owner', 'وقف أو تشغيل ميزة بالتطبيق'),
   // The last day of the old driver apps (services/codeDeadlineSettings.js).
   R('GET', '/admin/code-deadline', 'owner', 'عرض موعد رمز الاستلام'),
   R('PUT', '/admin/code-deadline', 'owner', 'تغيير موعد رمز الاستلام'),
@@ -351,8 +352,19 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/ready-texts', 'self', 'الأسباب والرسائل الجاهزة', { quiet: true }),
   R('GET', '/admin/ready-texts/manage', 'owner', 'عرض قوائم الأسباب والرسائل الجاهزة'),
   R('PUT', '/admin/ready-texts/:list', 'owner', 'تغيير قائمة أسباب أو رسائل جاهزة'),
+  R('GET', '/admin/money-settings/ad-display', 'owner', 'عرض سرعة وعدد الإعلانات'),
+  R('PUT', '/admin/money-settings/ad-display', 'owner', 'تغيير سرعة وعدد الإعلانات'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
+  R('GET', '/admin/server-health/backup', 'owner', 'حالة النسخ الاحتياطي', { quiet: true }),
+  R('GET', '/admin/problems', 'owner', 'عرض الأعطال', { quiet: true }),
+  R('POST', '/admin/problems/server/:id/solved', 'owner', 'تعليم عطل إنه انحلّ'),
+  R('POST', '/admin/problems/mails/:id/resend', 'owner', 'إعادة إرسال بريد ما وصل'),
+  R('GET', '/admin/legal-versions', 'owner', 'عرض نسخ الشروط والخصوصية', { quiet: true }),
+  R('GET', '/admin/legal-versions/:key/people', 'owner', 'عرض مين وافق على الشروط', { quiet: true }),
+  R('GET', '/admin/legal-versions/:key/:number', 'owner', 'قراءة نسخة من الشروط', { quiet: true }),
+  R('POST', '/admin/legal-versions/:key/ask', 'owner', 'طلب موافقة الكل على الشروط'),
+  R('POST', '/admin/legal-versions/:key/stop-asking', 'owner', 'وقف طلب الموافقة على الشروط'),
 
   // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),

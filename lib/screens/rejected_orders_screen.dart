@@ -18,6 +18,8 @@ import '../widgets/ui/star_rating_dialog.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/error_text.dart';
 import '../services/money.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 class RejectedOrdersScreen extends StatefulWidget {
   final String token;
@@ -266,11 +268,14 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
             rating: (order['customerRating'] as num).toInt(),
           )
         else if (delivered)
-          TextButton.icon(
-            key: Key('rateCustomer:$orderId'),
-            onPressed: () => _rateCustomer(orderId),
-            icon: const Icon(Icons.star_border_rounded, size: 18),
-            label: Text(AppLocalization.get(context, 'report_rate')),
+          FeatureOn(
+            AppFeature.ratings,
+            child: TextButton.icon(
+              key: Key('rateCustomer:$orderId'),
+              onPressed: () => _rateCustomer(orderId),
+              icon: const Icon(Icons.star_border_rounded, size: 18),
+              label: Text(AppLocalization.get(context, 'report_rate')),
+            ),
           ),
         Icon(
           open ? Icons.expand_less : Icons.expand_more,

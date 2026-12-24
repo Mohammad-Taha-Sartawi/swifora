@@ -5,13 +5,9 @@ const { sendInternalServerError } = require('../security/errorResponse');
 const express = require('express');
 const LegalDocument = require('../models/LegalDocument');
 const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
+const { LEGAL_TITLES } = require('../services/legalVersions');
 
 const { LEGAL_DOCUMENT_KEYS } = LegalDocument;
-
-const LEGAL_TITLES = Object.freeze({
-  privacy: 'سياسة الخصوصية',
-  terms: 'شروط الاستخدام',
-});
 
 // A public page: no scripts, its own stylesheet only.
 const LEGAL_PAGE_CSP = [

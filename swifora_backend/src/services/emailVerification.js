@@ -181,7 +181,7 @@ async function sendVerificationEmail({ email, name = '', req = null, mailer = nu
   } catch (err) {
     // Why (mail settings missing, the mail server refused…), for whoever
     // runs the server; the person is asked to try again.
-    logServerError(err, { source: 'email-verification' });
+    logServerError(err, { source: 'email-verification', problem: false });
     return {
       sent: false,
       code: 'EMAIL_VERIFICATION_SEND_FAILED',

@@ -627,7 +627,7 @@ test(
       )
       <
       block.indexOf(
-        'scheduleRecoveryCodeDelivery({',
+        'scheduleRecoveryCodeDelivery(',
       ),
     );
 

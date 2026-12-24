@@ -20,6 +20,7 @@ const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const { executeTransaction } = require('./transaction');
 const { emitChanged, notify } = require('./storeOrders');
+const { featureRefusal } = require('./featureSwitches');
 const { settlePickedUpStoreOrder, voidStoreOrderFee } = require('./insurance');
 const { ordersWithOwedLines, voidStoreCommission } = require('./storeBilling');
 const {
@@ -71,12 +72,12 @@ async function handOverPickup({ io, storeUserId, storeOrderId, now = new Date() 
   });
   if (!storeOrder) return null;
   emitChanged(io, storeOrder);
-  const storeName = await storeNameOf(storeOrder.storeId);
+  const [storeName, ratingsOff] = await Promise.all([storeNameOf(storeOrder.storeId), featureRefusal('ratings')]);
   notify(io, {
     userId: storeOrder.customerId,
     storeOrder,
     type: 'store_pickup_done',
-    notice: 'pickup_done',
+    notice: ratingsOff ? 'pickup_done_no_rating' : 'pickup_done',
     parts: { المتجر: storeName },
   });
   return storeOrder;

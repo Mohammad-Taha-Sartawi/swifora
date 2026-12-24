@@ -121,6 +121,8 @@ const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
 const adminPlaceRoutes = require('./routes/adminPlaces');
 const adminMoneySettingsRoutes = require('./routes/adminMoneySettings');
 const adminServerHealthRoutes = require('./routes/adminServerHealth');
+const adminProblemsRoutes = require('./routes/adminProblems');
+const adminLegalVersionsRoutes = require('./routes/adminLegalVersions');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
 const adminDemoKitRoutes = require('./routes/adminDemoKits');
@@ -333,6 +335,8 @@ const {
   startSeenReminders,
   stopSeenReminders,
 } = require('./services/driverPresence');
+const { keepVersionsInForce } = require('./services/legalVersions');
+const { startLegalNotices, stopLegalNotices } = require('./services/legalNotices');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
   5000,
@@ -387,6 +391,12 @@ async function ensureMongoIndexes() {
     DriverNameRequest.createIndexes(),
     BroadcastRecipient.createIndexes(),
     ScheduledBroadcast.createIndexes(),
+    // The owner's «الأعطال» page (routes/adminProblems.js).
+    require('./models/ServerProblem').createIndexes(),
+    require('./models/FailedMail').createIndexes(),
+    require('./models/LegalVersion').createIndexes(),
+    require('./models/LegalAcceptance').createIndexes(),
+    require('./models/LegalAppSeen').createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -544,6 +554,15 @@ async function connectMongo() {
   } catch (err) {
     console.error('MongoDB index initialization failed:', String(err?.message || err).split('\n')[0]);
   }
+
+  // Today's terms and privacy policy are kept as their first version, and a
+  // notice about a new one that a stopped server did not finish goes on.
+  try {
+    await keepVersionsInForce();
+  } catch (err) {
+    console.error('Legal versions not kept:', String(err?.message || err).split('\n')[0]);
+  }
+  startLegalNotices(() => app.get('io') || null);
 
   // Administrators live in their own "admins" collection; move any left in
   // "users" (older installs) once, keeping ids, passwords and 2FA.
@@ -752,8 +771,8 @@ io.on('connection', async (socket) => {
     }
   }
   socket.join(`user:${socket.userId}`);
-  if (socket.userRole === 'customer' || socket.userRole === 'provider') {
-    // Audience-wide live events (ads changed, available drivers changed).
+  if (['customer', 'provider', 'store'].includes(socket.userRole)) {
+    // Audience-wide live events (ads changed, a feature turned off).
     socket.join(`role:${socket.userRole}`);
   }
 });
@@ -849,6 +868,8 @@ app.use('/api/store-order-chat', storeOrderChatRoutes);
 // Whether a newer version of the app is in the store (public).
 app.use('/api/app', appUpdateRoutes);
 // Privacy policy and terms of use (public, read-only).
+// The new texts a signed-in person is asked to accept: before the public ones.
+app.use('/api/legal/consent', require('./routes/legalConsent'));
 app.use('/api/legal', legalRoutes);
 app.use('/api/contact-links', require('./routes/contactLinks'));
 app.get('/privacy', legalRoutes.legalPage('privacy'));
@@ -904,6 +925,8 @@ app.use('/admin/texts', requireAdminSession, adminCsrfProtection, requireAdminPe
 app.use('/admin/ready-texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminReadyTexts'));
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
+app.use('/admin/problems', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminProblemsRoutes);
+app.use('/admin/legal-versions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminLegalVersionsRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
@@ -1030,7 +1053,10 @@ const shutdown = createGracefulShutdown({
     { name: 'driver reminders', stop: stopSeenReminders },
     { name: 'work hours', stop: stopWorkHoursSweep },
     { name: 'scheduled messages', stop: stopBroadcastSchedule },
+    { name: 'legal notices', stop: stopLegalNotices },
     { name: 'server health', stop: stopServerHealthChecks },
+    // What was counted in the last seconds (services/serverProblems.js).
+    { name: 'server problems', stop: () => require('./services/serverProblems').flushProblems() },
     {
       name: 'live updates',
       stop: async () => {

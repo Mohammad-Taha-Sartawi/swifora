@@ -289,6 +289,7 @@ const VALUE_LABELS = {
   all: 'الكل',
   customers: 'الزبائن',
   providers: 'السائقين',
+  stores: 'أصحاب المتاجر',
   waiting: 'بتستنى موعدها',
   missed: 'ما انبعتت',
   verified: 'الموثّقين',

@@ -18,6 +18,7 @@ const { boundedTrimmedString, optionalBoundedTrimmedString } = require('../secur
 const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('../services/phoneNumbers');
 const { canonicalArea, canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { newOrderRefusal } = require('../services/orderGate');
+const { consentRefusal, storesWaiting } = require('../services/legalConsent');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
 const { customerMinutesOf, prepMinutesOf, storeMinutesOf, storeOrderTimes } = require('../services/storeOrderTimes');
@@ -34,6 +35,7 @@ const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport'
 
 const { dropoffPoint } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
+const { refuseWhenOff } = require('../services/featureSwitches');
 const { refuseStopped } = require('../services/partialStops');
 const { SOLD_STORE_ORDER } = require('../services/storeOrderSales');
 
@@ -714,6 +716,10 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       if (existing) return res.status(200).json({ order: (await withStores([existing]))[0] });
     }
 
+    // The owner asked for a new acceptance of the terms.
+    const notAccepted = await consentRefusal(req);
+    if (notAccepted) return res.status(notAccepted.status).json(notAccepted.body);
+
     const store = await Store.findById(storeId).lean();
     // «حساب عرض» (services/demoKits.js): a kit's customer orders only from
     // its kit's store, and a real customer never from a kit's store.
@@ -733,13 +739,16 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     });
     if (refused) return res.status(refused.status).json(refused.body);
 
+    // Closed too while its owner did not accept the new terms.
+    const waitsForTerms = Boolean(store) && (await storesWaiting()).has(String(store.userId));
+
     // Answers when the store cannot take the order; true when it did.
     const storeRefused = () => {
       if (!store || !owner) {
         res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
         return true;
       }
-      if (store.open !== true || store.billing?.frozenAt) {
+      if (store.open !== true || store.billing?.frozenAt || waitsForTerms) {
         res.status(409).json({ error: 'المتجر مغلق الآن ولا يستقبل طلبات.', code: 'STORE_CLOSED' });
         return true;
       }
@@ -996,7 +1005,7 @@ router.put('/:id/cancel', requireRole('customer'), async (req, res) => {
 // a list order's lines as the store edits them ([keep] { index, quantity },
 // [add] from its list). The store is told; its answer then goes by the new
 // order.
-router.put('/:id/content', requireRole('customer'), async (req, res) => {
+router.put('/:id/content', requireRole('customer'), refuseWhenOff('orderEdit'), async (req, res) => {
   const notEditable = () => res.status(409).json({
     error: 'المتجر ردّ على طلبك، فما عاد بتقدر تعدّله. إذا في غلط ألغِه واطلب من جديد.',
     code: 'ORDER_NOT_EDITABLE',
@@ -1057,7 +1066,7 @@ router.put('/:id/content', requireRole('customer'), async (req, res) => {
 
 // The customer rates the store: 1-5 stars and an optional comment, once
 // the order is ready (also after delivery); once per order.
-router.post('/:id/rating', requireRole('customer'), refuseStopped('rating'), async (req, res) => {
+router.post('/:id/rating', requireRole('customer'), refuseStopped('rating'), refuseWhenOff('ratings'), async (req, res) => {
   try {
     await storeRatings.rateStore({
       io: req.app.get('io'),
