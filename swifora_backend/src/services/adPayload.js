@@ -64,6 +64,8 @@ function parseOptionalDate(value) {
  * [] for every one, undefined when one is not a governorate.
  */
 function normalizeAdGovernorates(value) {
+  // Something else is refused: it must not become everywhere.
+  if (value !== undefined && typeof value !== 'string' && !Array.isArray(value)) return undefined;
   const names = Array.isArray(value) ? value : trimmed(value).split(/[,،]/);
   const chosen = [];
   for (const name of names) {

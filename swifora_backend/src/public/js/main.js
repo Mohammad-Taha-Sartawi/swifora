@@ -7333,7 +7333,7 @@ function renderDeletedAccount(account) {
   const messages = account.supportMessages || [];
   html += '<section class="dacc-sec"><h3><i class="fas fa-comments" aria-hidden="true"></i> محادثة الدعم</h3>';
   html += messages.length
-    ? `<div class="dacc-chat">${messages.map((message) => `<div class="dacc-msg" data-from="${message.sender === 'admin' ? 'admin' : 'user'}">${escapeHtml(message.text)}<small>${message.sender === 'admin' ? 'فريق الدعم · ' : ''}${escapeHtml(formatDisplayDateTime(message.createdAt))}</small></div>`).join('')}</div>`
+    ? `<div class="dacc-chat">${messages.map((message) => `<div class="dacc-msg" data-from="${message.sender === 'admin' ? 'admin' : 'user'}">${escapeHtml(message.text)}<small>${message.kind === 'auto' ? `${SUPPORT_AUTO_NAME} · ` : message.sender === 'admin' ? 'فريق الدعم · ' : ''}${escapeHtml(formatDisplayDateTime(message.createdAt))}</small></div>`).join('')}</div>`
     : '<p class="dacc-muted">لا توجد رسائل.</p>';
   html += '</section>';
 

@@ -31,7 +31,7 @@ async function deliver(io, users, message) {
   for (let start = 0; start < users.length; start += GROUP_SIZE) {
     const group = users.slice(start, start + GROUP_SIZE);
     const state = await currentState(message._id);
-    if (isGone(state)) return false;
+    if (isGone(state)) return leaveNothing(io, users.slice(0, start), message._id);
     await Notification.insertMany(group.map((u) => ({
       userId: u._id,
       type: 'broadcast',
@@ -44,27 +44,41 @@ async function deliver(io, users, message) {
       expireAt: new Date(Date.now() + BROADCAST_PIN_MS),
     })));
     const now = await currentState(message._id);
-    if (isGone(now)) {
-      await Notification.deleteMany({ broadcastId: message._id });
-      return false;
-    }
+    if (isGone(now)) return leaveNothing(io, users.slice(0, start + GROUP_SIZE), message._id);
     if (now.textVersion !== state.textVersion) await writeText(now);
     await tellOpenApps(io, group, now);
   }
+  if (isGone(await currentState(message._id))) return leaveNothing(io, users, message._id);
   pushToPhones(users, message._id).catch(() => {});
   return true;
+}
+
+/**
+ * Taken back while it was being sent: no copy stays, and [reached] have
+ * their unread number as it is without it, whichever of the two (this or the
+ * removal itself) got to a copy first. Always false: not everyone got it.
+ */
+async function leaveNothing(io, reached, messageId) {
+  await Notification.deleteMany({ broadcastId: messageId });
+  for (let start = 0; start < reached.length; start += GROUP_SIZE) {
+    await tellUnread(io, reached.slice(start, start + GROUP_SIZE));
+  }
+  return false;
+}
+
+/** The unread number of each one, to the open apps. */
+async function tellUnread(io, users) {
+  if (!io) return;
+  const unread = await visibleUnreadCounts(users.map((u) => u._id));
+  for (const u of users) io.to(`user:${u._id}`).emit('notification_count', { unreadCount: unread.get(String(u._id)) || 0 });
 }
 
 // Broadcasts are notification-only: nothing is written in the support chat,
 // so users cannot reply to them there.
 async function tellOpenApps(io, users, { title, body }) {
   if (!io) return;
-  const unread = await visibleUnreadCounts(users.map((u) => u._id));
-  for (const u of users) {
-    const unreadCount = unread.get(String(u._id)) || 0;
-    io.to(`user:${u._id}`).emit('notification_count', { unreadCount });
-    io.to(`user:${u._id}`).emit('broadcast', { title, body });
-  }
+  await tellUnread(io, users);
+  for (const u of users) io.to(`user:${u._id}`).emit('broadcast', { title, body });
 }
 
 /** Phones with the app closed or in the background, with the text of that moment. */
@@ -136,12 +150,9 @@ async function removeCopies(broadcastId, io) {
   for (;;) {
     const copies = await Notification.find({ broadcastId }).select('userId').limit(GROUP_SIZE).lean();
     if (copies.length === 0) return removed;
-    await Notification.deleteMany({ _id: { $in: copies.map((copy) => copy._id) } });
-    removed += copies.length;
-    if (io) {
-      const unread = await visibleUnreadCounts(copies.map((copy) => copy.userId));
-      for (const [userId, unreadCount] of unread) io.to(`user:${userId}`).emit('notification_count', { unreadCount });
-    }
+    const { deletedCount } = await Notification.deleteMany({ _id: { $in: copies.map((copy) => copy._id) } });
+    removed += deletedCount;
+    await tellUnread(io, copies.map((copy) => ({ _id: copy.userId })));
   }
 }
 

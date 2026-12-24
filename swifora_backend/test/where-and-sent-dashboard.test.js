@@ -174,4 +174,7 @@ test('the message that went by itself is signed as such in every support chat of
   assert.match(main, /msg\.kind === 'auto' \? SUPPORT_AUTO_NAME/);
   assert.match(read('src/public/js/account-page.js'), /message\.kind === 'auto' \? SUPPORT_AUTO_NAME/);
   assert.match(read('src/routes/adminChat.js'), /kind: message\.kind/);
+  // And in the archive of a deleted account.
+  assert.match(main, /class="dacc-msg"[^\n]*message\.kind === 'auto' \? `\$\{SUPPORT_AUTO_NAME\}/);
+  assert.match(read('src/routes/adminDeletedAccounts.js'), /kind: message\.kind/);
 });

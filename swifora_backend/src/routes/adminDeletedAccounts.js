@@ -274,6 +274,7 @@ router.get('/:id', async (req, res) => {
       supportMessages: (archive.supportMessages || []).map((message) => ({
         sender: message.sender === 'admin' ? 'admin' : 'user',
         text: String(message.text || ''),
+        ...(message.kind ? { kind: message.kind } : {}),
         createdAt: message.createdAt || null,
       })),
       ratings: {

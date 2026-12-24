@@ -298,6 +298,45 @@ test('taken back in the middle of sending: it stops, and no copy is left', async
   assert.equal(pushes.length, 0);
 });
 
+test('taken back in the middle: the ones who had it already get their unread number back, whoever removes the copies', async () => {
+  // The removal has marked the message and not reached the copies yet; the
+  // sending meets the mark first and removes them itself.
+  let mark;
+  const { res } = await whileSending((sentId) => {
+    mark = sentId;
+    return BroadcastMessage.updateOne({ _id: sentId }, { $set: { withdrawnAt: new Date() } });
+  });
+  assert.equal(res.body.code, 'WITHDRAWN');
+  assert.equal(await Notification.countDocuments({ broadcastId: mark }), 0);
+  const last = new Map(told.filter((e) => e.event === 'notification_count').map((e) => [e.room, e.data.unreadCount]));
+  assert.equal(last.size, 1000, 'everyone it had reached');
+  assert.deepEqual([...new Set(last.values())], [0]);
+  assert.equal(pushes.length, 0);
+});
+
+test('taken back just after the last group: no push goes, and it is not said to be sent', async () => {
+  const user = await account('customer', NABLUS, 'Nablus');
+  await PushToken.create({ userId: user._id, token: 'phone-9', platform: 'android' });
+  // The mark lands after the unread numbers were read, before they are told.
+  const original = Notification.aggregate;
+  let first = true;
+  Notification.aggregate = async function aggregate(...args) {
+    const rows = await original.apply(this, args);
+    if (first) await BroadcastMessage.updateMany({}, { $set: { withdrawnAt: new Date() } });
+    first = false;
+    return rows;
+  };
+  try {
+    assert.equal((await send('users').expect(409)).body.code, 'WITHDRAWN');
+  } finally {
+    Notification.aggregate = original;
+  }
+  assert.deepEqual(await gotIt([user]), [0]);
+  assert.equal(told.filter((e) => e.event === 'notification_count').at(-1).data.unreadCount, 0);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(pushes.length, 0);
+});
+
 test('changed in the middle of sending: everyone has the new text, once, and the push has it too', async () => {
   const { res } = await whileSending((sentId) => change(sentId, { title: 'المصحّح', body: 'النص الصحيح', seen: 1 }).expect(200));
   assert.equal(res.status, 200);

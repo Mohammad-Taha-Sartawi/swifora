@@ -25,7 +25,7 @@ const WEEKDAYS = ['السبت', 'الأحد', 'الإثنين', 'الثلاثا�
 const DEFAULT = Object.freeze({
   enabled: false,
   hours: WEEKDAYS.map(() => [{ from: '09:00', to: '22:00' }]),
-  text: 'وصلتنا رسالتك، شكراً إلك. الدعم خارج الدوام هلأ، وبنرد عليك هون أول ما يبدأ الدوام.',
+  text: 'وصلتنا رسالتك، شكراً لك. الدعم خارج ساعات الدوام الآن، وسنرد عليك هنا عند بدء الدوام.',
   textEn: 'We got your message, thank you. Support is closed right now; we will answer you here as soon as we are back.',
 });
 

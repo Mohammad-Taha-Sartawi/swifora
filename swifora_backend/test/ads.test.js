@@ -235,5 +235,5 @@ test('the governorates of an ad: any of their names, each once; all sixteen is e
   assert.deepEqual(of('').value.governorates, []);
   assert.deepEqual(of([...PRIMARY_GOVERNORATES]).value.governorates, []);
   assert.equal('governorates' in of(undefined).value, false, 'not sent: kept as it is');
-  for (const wrong of ['مكان', 'نابلس، مكان', [{ $gt: '' }]]) assert.equal(of(wrong).ok, false);
+  for (const wrong of ['مكان', 'نابلس، مكان', [{ $gt: '' }], { 0: 'نابلس' }, 5, null]) assert.equal(of(wrong).ok, false);
 });
