@@ -121,6 +121,33 @@ test('a payment: nothing owed, and what the owner approved is filled in', async 
   assert.match(html, /value="&#34;7&#34;"/);
 });
 
+test('a payment: a part that leaves under a shekel is filled in as it was approved', async () => {
+  const open = async (details) => {
+    const staff = paymentWindow({ _id: 'd1', name: 'سائق', commission: 20.4, billingStage: 'cycle' }, { owner: false, approval: { status: 'approved', details } });
+    await staff.context.openDriverPayment('d1');
+    return staff.elements.listModalContent.innerHTML;
+  };
+  assert.match(await open({ payKind: 'full', amount: 20.2 }), /value="partial" checked[\s\S]*id="driverPayAmount"[^>]*value="20.2"/);
+  assert.match(await open({ payKind: 'full', amount: 20 }), /value="full" checked/);
+});
+
+test('a store payment: what the owner approved is filled in for the staff member', async () => {
+  const fill = async (approval, { opened = 's1' } = {}) => {
+    const names = ['storeBillingPayKind', 'storeBillingPayAmount', 'storeBillingGraceDays', 'storePayVia', 'storePayNote'];
+    const elements = Object.fromEntries(names.map((name) => [name, element()]));
+    elements.storeBillingPayKind.value = 'full';
+    const { context } = page(['record-payment.js'], { elements, storeBillingOpenId: opened, myApprovalFor: async () => approval });
+    await context.fillApprovedStorePayment('s1', { owed: 30.5, payable: 30 });
+    return names.map((name) => elements[name].value);
+  };
+  const part = { status: 'approved', details: { amount: 10, graceDays: 4, payVia: 'cash', note: 'وصل 7' } };
+  assert.deepEqual(await fill(part), ['partial', 10, 4, 'cash', 'وصل 7']);
+  assert.deepEqual(await fill({ status: 'approved', details: { amount: 30, graceDays: null, payVia: '', note: 'كاش' } }), ['full', '', '', '', 'كاش']);
+  for (const [approval, options] of [[null], [{ ...part, status: 'pending' }], [part, { opened: 's2' }]]) {
+    assert.deepEqual(await fill(approval, options), ['full', '', '', '', '']);
+  }
+});
+
 test('«أجّل التجميد»: the buttons, who and until when', () => {
   const { context } = page(['freeze-postponement.js'], { adminCan: (permission) => permission === 'commissions.view' });
   const none = context.postponeButtons('drivers', 'd1', 'سائق "1"', null);

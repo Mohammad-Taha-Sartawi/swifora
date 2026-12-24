@@ -330,6 +330,58 @@ for (const kind of ['drivers', 'stores']) {
     assert.ok((await state(who._id)).frozenAt);
   });
 
+  test(`${kind}: a day put off to may be made nearer, not nearer than the account's own`, async () => {
+    const who = await make(5, january(), JAN_10);
+    await sweep(WARNING);
+    const now = at('2027-01-29T10:00:00Z');
+    await postponeFreeze(kind, who._id, 30, { admin: OWNER, now });
+    await postponeFreeze(kind, who._id, 5, { admin: OWNER, now: at('2027-01-29T11:00:00Z') });
+    const put = await state(who._id);
+    assert.equal(iso(put.graceEndsAt), '2027-02-03T11:00:00.000Z');
+    assert.equal(iso(put.postponedFrom), iso(JAN_END), 'his own day is still remembered');
+    await assert.rejects(postponeFreeze(kind, who._id, 1, { admin: OWNER, now: at('2027-01-29T12:00:00Z') }), /معه أصلاً وقت/);
+    await sweep(at('2027-02-03T11:05:00Z'));
+    assert.ok((await state(who._id)).frozenAt);
+  });
+
+  for (const when of ['before the warning', 'in the warning']) {
+    test(`${kind}: on the subscription, a part payment ${when} keeps the day that was put off to`, async () => {
+      const plan = isDriver
+        ? { commissionPlan: 'subscription', commissionBilling: january() }
+        : { plan: 'subscription', subscriptionAmount: 310, commissionType: null, commissionValue: 0 };
+      const who = isDriver ? await account('provider', { isAvailable: true, ...plan }) : await store(0, january(plan));
+      const started = at('2027-01-02T10:00:00Z');
+      await (isDriver ? billing.chargeSubscription(who._id, started) : stores.chargeStoreSubscription(who._id, { now: started }));
+      const late = when === 'in the warning';
+      if (late) await sweep(WARNING);
+      const now = at(late ? '2027-01-29T10:00:00Z' : '2027-01-20T10:00:00Z');
+      const { until } = await postponeFreeze(kind, who._id, 20, { admin: OWNER, now });
+      const paid = { amount: 100, due: 310, graceDays: 2, now: new Date(now.getTime() + 60 * 60 * 1000) };
+      const result = await (isDriver
+        ? billing.recordPartialPayment(who._id, paid)
+        : stores.recordStorePayment({ storeId: who._id, method: 'manual_admin', ...paid }));
+      assert.equal(result.remaining, 210);
+      assert.equal(iso((await state(who._id)).postponedUntil), iso(until));
+      await sweep(at('2027-01-29T12:00:00Z'));
+      assert.equal(iso((await state(who._id)).graceEndsAt), iso(until), 'warned with that day');
+      await sweep(DAY1);
+      assert.equal((await state(who._id)).frozenAt, null, 'not frozen before it');
+      await sweep(new Date(until.getTime() + 60 * 1000));
+      assert.ok((await state(who._id)).frozenAt);
+    });
+  }
+
+  test(`${kind}: collection turned off forgets the postponement`, async () => {
+    const who = await make(5, running({ graceEndsAt: new Date(Date.now() + DAY) }));
+    await postpone(kind, who, { days: 5 }).expect(200);
+    await (isDriver
+      ? billing.configureBilling(who._id, { enabled: false, cycleDays: 30 })
+      : stores.configureStoreBilling(who._id, { plan: 'commission', commissionType: 'fixed', commissionValue: 1, enabled: false }));
+    const off = await state(who._id);
+    assert.deepEqual([off.postponedUntil, off.graceEndsAt], [null, null]);
+    if (isDriver) assert.equal((await rowOf(who)).collecting, false);
+  });
+
   test(`${kind}: the route: who, until when, wrong input, nothing owed, and a day already given`, async () => {
     const late = { graceEndsAt: new Date(Date.now() + 2 * DAY), dueSince: new Date() };
     const who = await make(5, running({ cycleEndsAt: new Date(Date.now() + 2 * DAY), ...late }));

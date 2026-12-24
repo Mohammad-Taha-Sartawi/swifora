@@ -38,6 +38,16 @@ function postponementView(billing, now = new Date()) {
 }
 
 /**
+ * $set fields of a postponement after a payment: all paid ([settled]) ends
+ * it. While something is still owed the day the account was given stays: its
+ * next warning starts from it (deadlineFields).
+ */
+function postponementAfterPayment(path, billing, settled, now = new Date()) {
+  if (settled || !isPostponed(billing, now)) return clearPostponement(path);
+  return { [`${path}.postponedFrom`]: null };
+}
+
+/**
  * $set fields of a deadline to pay: [deadline], or the postponed day when
  * that is later. A postponement the deadline passes is over.
  */
@@ -61,20 +71,21 @@ function postponeDaysOf(value) {
 }
 
 /**
- * When the account pays or is frozen without a new postponement: the
+ * When the account pays or is frozen without any postponement (a day given
+ * before may be changed to a nearer one, but not nearer than this): the
  * deadline it was given, or the end of its running month. Null when it is
  * frozen, or that has passed; 'later' when what it owes waits for the month
  * after this one.
  */
 function currentDeadline(billing, now = new Date()) {
   if (billing?.frozenAt) return null;
-  if (billing?.graceEndsAt) return new Date(billing.graceEndsAt);
+  if (billing?.graceEndsAt) {
+    const given = isPostponed(billing, now) ? billing.postponedFrom : billing.graceEndsAt;
+    return given && new Date(given) > now ? new Date(given) : null;
+  }
   if (isCleared(billing)) return 'later';
   const end = billing?.cycleEndsAt ? new Date(billing.cycleEndsAt) : null;
-  const running = isPostponed(billing, now) && (!end || new Date(billing.postponedUntil) > end)
-    ? new Date(billing.postponedUntil)
-    : end;
-  return running && running > now ? running : null;
+  return end && end > now ? end : null;
 }
 
 module.exports = {
@@ -85,5 +96,6 @@ module.exports = {
   deadlineFields,
   isPostponed,
   postponeDaysOf,
+  postponementAfterPayment,
   postponementView,
 };

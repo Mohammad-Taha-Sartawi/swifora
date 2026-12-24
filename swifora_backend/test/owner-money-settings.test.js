@@ -88,6 +88,8 @@ test('refusals before a freeze: 1 to 10, and what each warning says', () => {
   assert.equal(refusals.warningEnd(1, 2), 'هذا تحذير أول: إن تكرر ذلك سيُجمَّد حسابك.');
   assert.equal(refusals.warningEnd(2, 4), 'هذا التحذير رقم 2: عند المرة رقم 4 سيُجمَّد حسابك.');
   assert.equal(refusals.warningEnd(4, 4), '');
+  assert.equal(refusals.refusalRule(2), 'رفض استلام طلبية جهّزها متجر لك يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.');
+  assert.match(refusals.refusalRule(1), /مخالفة على حسابك، ويجمّده\.$/);
 });
 
 test('the count starts again from its day; the older refusals stay', () => {
@@ -124,7 +126,11 @@ test('a put-off freeze: whose day rules, and when it is over', () => {
   const over = deadlineFields('billing', put, later, now);
   assert.deepEqual([over['billing.graceEndsAt'], over['billing.postponedUntil']], [later, null]);
   assert.deepEqual(deadlineFields('billing', {}, end, now), { 'billing.graceEndsAt': end });
-  assert.equal(currentDeadline(put, now).getTime(), until.getTime());
+  // The account's own day, not the one it was put off to: that one may be
+  // made nearer.
+  assert.deepEqual(currentDeadline(put, now), end);
+  assert.deepEqual(currentDeadline({ ...put, graceEndsAt: null, postponedFrom: null }, now), end, 'not told yet: the end of the month');
+  assert.equal(currentDeadline({ ...put, postponedFrom: null }, now), null, 'it was frozen');
   assert.equal(currentDeadline({ frozenAt: now, cycleEndsAt: end }, now), null);
   for (const [raw, days] of [[1, 1], ['30', 30], [0, null], [31, null], [1.5, null], ['', null], [undefined, null]]) {
     assert.equal(postponeDaysOf(raw), days);

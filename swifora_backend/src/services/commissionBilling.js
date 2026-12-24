@@ -62,7 +62,7 @@ const {
   payDeadline,
   periodPrice,
 } = require('./billingMonth');
-const { clearPostponement, deadlineFields } = require('./postponement');
+const { deadlineFields, postponementAfterPayment } = require('./postponement');
 const { MANUAL_PARTIAL, payText } = require('./paymentMethods');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -150,7 +150,7 @@ function freshCycleFields(user, now = new Date(), { settled = true } = {}) {
     'commissionBilling.graceEndsAt': null,
     'commissionBilling.frozenAt': null,
     'commissionBilling.lastReminderAt': null,
-    ...clearPostponement('commissionBilling'),
+    ...postponementAfterPayment('commissionBilling', user?.commissionBilling, settled, now),
   };
 }
 
@@ -207,7 +207,7 @@ function cycleAfterPaymentFields(user, now = new Date(), { settled = true } = {}
     'commissionBilling.graceEndsAt': null,
     'commissionBilling.frozenAt': null,
     'commissionBilling.lastReminderAt': null,
-    ...clearPostponement('commissionBilling'),
+    ...postponementAfterPayment('commissionBilling', user?.commissionBilling, settled, now),
   };
 }
 
@@ -805,7 +805,6 @@ async function owedSince(driver, orders, from) {
   return round2(commission + await require('./insurance').insuranceDueAddedSince(driver._id, from, { chargesOnly: true }));
 }
 
-
 // How a part payment is written down: with a code in the app, or recorded
 // by the team ([byHand], recordPartialPayment).
 const BY_CODE = Object.freeze({
@@ -1185,8 +1184,8 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       continue;
     }
 
-    // The last days of the cycle with commission due: pay before it ends.
-    // (or by the day the freeze was put off to).
+    // The last days of the cycle with commission due: pay before it ends,
+    // or by the day the freeze was put off to.
     const deadline = deadlineFields(
       'commissionBilling', billing, payDeadline(billing.cycleEndsAt, cycleDaysOf(driver), now), now,
     );

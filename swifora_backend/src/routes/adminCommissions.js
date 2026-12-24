@@ -134,6 +134,8 @@ router.get('/', async (req, res) => {
         paymentStatus,
         billingStage: stage === 'grace' || stage === 'frozen' ? stage : '',
         graceEndsAt: lastMoment(driver.commissionBilling?.graceEndsAt),
+        // Without collection there is no freeze to put off.
+        collecting: stage !== 'off',
         // «أجّل التجميد»: { until, at, by }, or null.
         postponed: postponementView(driver.commissionBilling),
       });

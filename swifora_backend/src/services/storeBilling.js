@@ -63,7 +63,7 @@ const {
   payDeadline,
   periodPrice,
 } = require('./billingMonth');
-const { clearPostponement, deadlineFields, postponementView } = require('./postponement');
+const { clearPostponement, deadlineFields, postponementAfterPayment, postponementView } = require('./postponement');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = WARNING_DAYS;
@@ -192,7 +192,7 @@ function freshCycleFields(store, now, { settled = true } = {}) {
     'billing.clearedEndsAt': settled ? period.clearedEndsAt : null,
     'billing.graceEndsAt': null,
     'billing.lastReminderAt': null,
-    ...clearPostponement('billing'),
+    ...postponementAfterPayment('billing', billingOf(store), settled, now),
   };
 }
 
@@ -249,7 +249,7 @@ function cycleAfterPaymentFields(store, now, { settled = true } = {}) {
     ...(settled && inWarning(cycleEndsAt, cycleDaysOf(store), now) ? { 'billing.clearedEndsAt': cycleEndsAt } : {}),
     'billing.graceEndsAt': null,
     'billing.lastReminderAt': null,
-    ...clearPostponement('billing'),
+    ...postponementAfterPayment('billing', billingOf(store), settled, now),
   };
 }
 
@@ -748,6 +748,7 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
       'billing.clearedEndsAt': null,
       'billing.graceEndsAt': null,
       'billing.lastReminderAt': null,
+      ...clearPostponement('billing'),
     }, unfreezeFields(store));
   }
   await Store.updateOne({ _id: store._id }, { $set: set });
@@ -1710,8 +1711,8 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
         }
         continue;
       }
-      // The last days of the cycle with something owed: pay before it ends.
-      // (or by the day the freeze was put off to).
+      // The last days of the cycle with something owed: pay before it ends,
+      // or by the day the freeze was put off to.
       const deadline = deadlineFields('billing', billing, payDeadline(billing.cycleEndsAt, cycleDaysOf(store), now), now);
       const graceEndsAt = deadline['billing.graceEndsAt'];
       const noticed = await Store.updateOne(guard, {

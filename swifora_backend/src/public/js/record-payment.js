@@ -4,7 +4,8 @@
 // (routes/adminCommissions.js), and takes it only against the amount shown
 // here, so pressing twice never pays twice.
 // Uses main.js: adminFetch, escapeHtml, shekels, askOwnerFirst's
-// myApprovalFor, recordDriverPayment, PAYMENT_PARTIAL_MAX_DAYS.
+// myApprovalFor, recordDriverPayment, storeBillingOpenId,
+// PAYMENT_PARTIAL_MAX_DAYS.
 const PAY_VIA_LABELS = Object.freeze({ cash: 'كاش', transfer: 'تحويل', wallet: 'محفظة' });
 const PAY_NOTE_MAX = 300;
 
@@ -29,6 +30,26 @@ function payExtraValues(prefix) {
     payVia: document.getElementById(`${prefix}Via`)?.value || '',
     note: String(document.getElementById(`${prefix}Note`)?.value || '').replace(/\s+/g, ' ').trim(),
   };
+}
+
+/**
+ * What the owner approved for this staff member is filled in the store's
+ * payment form too: the payment must be exactly it. [billing]: the store's
+ * account as the page shows it.
+ */
+async function fillApprovedStorePayment(storeId, billing) {
+  const approval = await myApprovalFor('storePay', { targetId: storeId });
+  const field = (id) => document.getElementById(id);
+  // Another store was opened meanwhile, or something is typed already.
+  if (approval?.status !== 'approved' || storeBillingOpenId !== String(storeId) || field('storePayNote')?.value) return;
+  const { amount, graceDays, payVia, note } = approval.details || {};
+  if (Number(amount) !== Number(billing.payable) && Number(amount) !== Number(billing.owed)) {
+    field('storeBillingPayKind').value = 'partial';
+    field('storeBillingPayAmount').value = amount;
+  }
+  if (graceDays) field('storeBillingGraceDays').value = graceDays;
+  field('storePayVia').value = payVia || '';
+  field('storePayNote').value = note || '';
 }
 
 /** The driver as the commissions page has him now: what he owes, and whether he is late. */
@@ -65,7 +86,10 @@ function renderDriverPayment(content, driverId, driver, approved) {
     return;
   }
   const late = driver.billingStage === 'grace' || driver.billingStage === 'frozen';
-  const partial = approved.payKind === 'partial';
+  // A part that leaves under a shekel is approved as a full payment, for the
+  // amount that was typed.
+  const almostAll = approved.amount < due && due - approved.amount < 1 && approved.amount !== Math.floor(due);
+  const partial = approved.payKind === 'partial' || almostAll;
   content.innerHTML = `
     <form class="payment-code-form" id="driverPaymentForm" novalidate>
       <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(driver.name)} · ID ${escapeHtml(driver.driverId || '')}</span></div>

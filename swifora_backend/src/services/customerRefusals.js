@@ -68,6 +68,11 @@ function warningEnd(count, limit) {
   return `هذا التحذير رقم ${count}: عند المرة رقم ${limit} سيُجمَّد حسابك.`;
 }
 
+/** What the customer is told of the rule when the driver reports a refusal. */
+function refusalRule(limit) {
+  return `رفض استلام طلبية جهّزها متجر لك يُسجَّل مخالفة على حسابك، ${limit === 1 ? 'ويجمّده' : 'وتكرارها يجمّد الحساب'}.`;
+}
+
 const FREEZE_REASON = 'رفض استلام طلبيات المتاجر بعد تجهيزها أكثر من مرة';
 // The owner may freeze at the first one.
 const FREEZE_REASON_ONCE = 'رفض استلام طلبية متجر بعد تجهيزها';
@@ -246,6 +251,7 @@ module.exports = {
   parse,
   recordStoreRefusal,
   refusalFile,
+  refusalRule,
   restartRefusalCount,
   warningEnd,
 };

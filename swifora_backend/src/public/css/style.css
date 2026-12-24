@@ -2660,6 +2660,8 @@ input::placeholder { line-height: 2; overflow: visible; }
 }
 
 /* ---- The owner's money settings and payments by hand (2026-12-24) ---- */
+/* Up to five buttons in a row: on a phone they go on to a second line. */
+.money-due-row .follow-up-quick-row { flex-wrap: wrap; }
 .payment-code-form .form-group input#driverPayNote { max-width: none; }
 .settings-card .quick-prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
 .settings-card .quick-prices legend { grid-column: 1 / -1; margin-bottom: 8px; color: var(--text-strong); font-weight: 700; }

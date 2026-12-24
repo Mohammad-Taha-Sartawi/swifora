@@ -12308,7 +12308,7 @@ async function loadMoneyDue() {
     // Where his collection stands (an older server does not send it).
     const stage = ['grace', 'frozen'].includes(driver.billingStage) ? driver.billingStage : '';
     const deadline = stage ? storeBillingDeadline({ stage, graceEndsAt: driver.graceEndsAt }) : '';
-    rows.push({ kind: 'driver', id: String(driver._id), userId: String(driver._id), name: driver.name || '', publicId: driver.driverId || '', phone: driver.phone || '', owed: Number(driver.commission) || 0, stage, postponed: driver.postponed || null, note: ['سائق', deadline].filter(Boolean).join(' · ') });
+    rows.push({ kind: 'driver', id: String(driver._id), userId: String(driver._id), name: driver.name || '', publicId: driver.driverId || '', phone: driver.phone || '', owed: Number(driver.commission) || 0, stage, canPostpone: driver.collecting !== false, postponed: driver.postponed || null, note: ['سائق', deadline].filter(Boolean).join(' · ') });
   }
   for (const store of stores?.stores || []) {
     if (!(Number(store.owed) > 0) && !['grace', 'frozen'].includes(store.stage)) continue;
@@ -12562,6 +12562,7 @@ function renderStoreBillingDetail(id, name, billing) {
         <tbody>${entries.map(storeBillingEntryRow).join('')}</tbody></table>`}
     </article>`;
   box.classList.add('show');
+  if (canPay && !adminAccount.isOwner && typeof fillApprovedStorePayment === 'function') fillApprovedStorePayment(id, billing);
 }
 
 function storeBillingValue(id) {
