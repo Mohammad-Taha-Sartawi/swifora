@@ -1,0 +1,84 @@
+// What staff asked the owner about an account goes when the account is
+// deleted for good: names, words and email addresses, in every kind of
+// request and in the staff log. The amounts stay.
+const { after, before, beforeEach, test } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./staffHarness');
+const AccountDeletionRequest = require('../src/models/AccountDeletionRequest');
+const DeletedAccount = require('../src/models/DeletedAccount');
+const StaffActivity = require('../src/models/StaffActivity');
+const StaffRequest = require('../src/models/StaffRequest');
+const StaffRequestFile = require('../src/models/StaffRequestFile');
+const { KINDS } = require('../src/services/staffRequests');
+const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
+
+before(() => h.start('swifora_staff_request_purge'));
+after(h.stop);
+beforeEach(h.clean);
+
+const REASON = 'السائق أبو ليلى حكى معنا اليوم وطلب هالشي';
+
+test('every kind of request about a purged account loses its words and keeps its figures', async () => {
+  const driver = await h.user('provider', { fullName: 'أبو ليلى' });
+  const other = await h.user('provider', { fullName: 'سائق باقي' });
+  const staff = await h.staffAccount();
+  const archive = await DeletedAccount.create({
+    userId: driver._id, role: 'provider', fullName: driver.fullName, publicId: driver.publicId, deletedAt: new Date(), purgeAt: new Date(),
+  });
+  const deletion = await AccountDeletionRequest.create({ userId: driver._id, role: 'provider', fullName: driver.fullName, email: driver.email });
+  const ask = (kind, target, details = { amount: 12.5, note: 'أبو ليلى' }) => StaffRequest.create({
+    adminId: staff.id, adminName: staff.name, kind, target: { kind: 'driver', id: target, label: 'أبو ليلى (ID 5)' },
+    details, summary: `${kind}: السائق أبو ليلى`, reason: REASON, decisionNote: 'أبو ليلى منيح', call: { body: '{"n":"أبو ليلى"}' },
+    ...(kind === 'action' ? { result: { ok: true, message: 'أبو ليلى' } } : {}),
+  });
+  for (const kind of Object.keys(KINDS)) {
+    const email = kind.endsWith('Email');
+    await ask(kind, driver._id, email ? { from: 'layla@example.test', to: 'new-layla@example.test' } : undefined);
+  }
+  const due = await ask('driverDueAdjust', driver._id, { from: 10, to: 12 });
+  const onArchive = await ask('action', archive._id, { action: 'استرجاع حساب محذوف', fields: [{ label: 'x', value: 'أبو ليلى' }], files: [] });
+  await StaffRequestFile.create({ requestId: onArchive._id, field: 'f', name: 'أبو ليلى.png', type: 'image/png', size: 1, sha256: 'x', data: Buffer.from('1') });
+  await ask('action', deletion._id, { action: 'حذف', fields: [], files: [] });
+  const stays = await StaffRequest.create({
+    adminId: staff.id, kind: 'commissionReset', target: { kind: 'driver', id: other._id, label: 'سائق باقي' }, details: { amount: 3 }, summary: 'تصفير سائق باقي', reason: REASON.replace('أبو ليلى', 'الباقي'),
+  });
+
+  await purgeDeletedAccount(archive.toObject());
+
+  const left = await StaffRequest.find({ _id: { $ne: stays._id } }).lean();
+  assert.equal(left.length, Object.keys(KINDS).length + 3);
+  const text = JSON.stringify(left);
+  for (const said of ['ليلى', 'layla', 'ID 5']) assert.ok(!text.includes(said), said);
+  assert.ok(left.every((row) => row.status === 'cancelled'), 'nothing is left to approve');
+  assert.equal(left.find((row) => row.kind === 'commissionPay').details.amount, 12.5);
+  assert.deepEqual((await StaffRequest.findById(due._id).lean()).details, { from: 10, to: 12 });
+  assert.equal(await StaffRequestFile.countDocuments(), 0);
+  const kept = await StaffRequest.findById(stays._id).lean();
+  assert.deepEqual([kept.status, kept.summary], ['pending', 'تصفير سائق باقي']);
+});
+
+test('the staff log forgets the asking, the answer and an approved purge', async () => {
+  const boss = await h.owner();
+  const account = await h.staffAccount(['users.view', 'users.edit', 'deletedAccounts.view']);
+  const staff = await h.browserOf(account);
+  const customer = await h.user('customer', { fullName: 'ليان المحذوفة', email: 'layan@example.test' });
+  await staff.post('/admin/staff-requests', {
+    kind: 'customerEmail', targetId: String(customer._id), to: 'layan2@example.test', reason: 'الزبونة غيرت إيميلها وبعتت صورة هويتها',
+  }).expect(200);
+  const [asked] = (await boss.get('/admin/staff-requests')).body.requests;
+  await boss.post(`/admin/staff-requests/${asked.id}/reject`, { note: 'خلي ليان تحكي معي' }).expect(200);
+  assert.ok(await h.logged({ action: 'رفض طلب موظف', message: /layan2/ }));
+
+  await boss.del(`/admin/users/${customer._id}`).expect(200);
+  const archive = await DeletedAccount.findOne({ userId: customer._id }).lean();
+  await staff.del(`/admin/deleted-accounts/${archive._id}`, h.askOwner('ليان بدها ينمحى كل شي')).expect(202);
+  const [purge] = (await boss.get('/admin/staff-requests?status=pending')).body.requests;
+  assert.match(purge.summary, /حذف حساب نهائياً/);
+  await boss.post(`/admin/staff-requests/${purge.id}/approve`).expect(200);
+  assert.equal(await DeletedAccount.countDocuments(), 0);
+  assert.equal((await StaffRequest.findById(purge.id).lean()).status, 'used');
+  assert.ok(await h.logged({ action: 'قبول طلب موظف' }));
+  assert.ok(await h.logged({ action: 'حذف حساب نهائياً', denied: false }));
+  const log = JSON.stringify(await StaffActivity.find().lean()) + JSON.stringify(await StaffRequest.find().lean());
+  for (const said of ['ليان', 'layan']) assert.ok(!log.includes(said), said);
+});

@@ -380,6 +380,8 @@ router.delete('/:id', async (req, res) => {
       .lean();
     if (!archive) return notFound(res);
     await purgeDeletedAccount(archive);
+    // Asked by a staff member: the log says who approved it, not the name.
+    if (req.staffRun) Object.assign(req.staffRun, { summary: 'حذف حساب نهائياً.', reason: '' });
     // No name: this answer is kept in the staff log, after the purge.
     res.json({ success: true, message: 'تم حذف الحساب نهائياً من السيرفر.' });
   } catch (err) {

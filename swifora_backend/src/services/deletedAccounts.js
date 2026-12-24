@@ -235,7 +235,7 @@ async function purgeDeletedAccount(archive) {
   await Promise.all(steps);
   // The team's notes and actions on its orders, and what staff asked the
   // owner about it (services/orderTeamPurge.js).
-  await forgetTeamRecordsOf(userId, stores);
+  await forgetTeamRecordsOf(userId, { stores, records: logTargets.slice(1) });
 
   if (archive.role === 'store') {
     // A store approved before pictures were dropped may still have one.
