@@ -197,6 +197,9 @@ const EXACT = {
     const ad = subject.noun || 'الإعلان';
     return isYes(on) ? { what: `تشغيل ${ad}`, icon: 'toggle-on' } : { what: `إيقاف ${ad}`, icon: 'toggle-off' };
   },
+  'قبول طلب متجر بدل المتجر': forStore('قبول', 'check'),
+  'رفض طلب متجر بدل المتجر': forStore('رفض', 'xmark'),
+  'تجهيز طلب متجر بدل المتجر': forStore('كبس «جاهز» على', 'box'),
   'تعيين سائق لطلب': (entry, subject) => {
     const driver = changeOf(entry, 'providerId');
     if (!driver || entry.success === false) return null;
@@ -260,6 +263,20 @@ function pinned(entry, subject) {
   const before = /\d/.test(until.from) ? `كان لحد ${until.from}` : '';
   if (!/\d/.test(until.to)) return { what: `إلغاء تثبيت ${store} أول القائمة`, note: before, icon: 'rotate-left' };
   return { what: `تثبيت ${store} أول القائمة`, note: `لحد ${until.to}${before && ` (${before})`}`, icon: 'thumbtack' };
+}
+
+/** The store's step done for it (services/storeOrderByTeam.js), on which order. */
+function forStore(verb, icon) {
+  return (entry) => {
+    const store = detailOf(entry, 'storeName')?.value;
+    if (!store) return null;
+    const price = detailOf(entry, 'goodsPrice')?.value;
+    return {
+      what: `${verb} طلب ${entry.target?.label || ''} بدل متجر ${store}`,
+      note: price ? `ثمن البضاعة: ${money(price)}` : reasonNote(entry),
+      icon,
+    };
+  };
 }
 
 /** The line as the server answered it: «تأجّل تجميد السائق أحمد لحد …». */

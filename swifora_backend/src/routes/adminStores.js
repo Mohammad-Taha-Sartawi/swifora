@@ -96,6 +96,8 @@ router.use(require('./adminStorePin'));
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
 // A store order's file, details and notes (routes/adminOrderTeam.js).
 router.use('/orders', require('./adminOrderTeam').storeOrderRoutes);
+// The store's step on its order, done for it (services/storeOrderByTeam.js).
+router.use('/orders', require('./adminStoreOrderSteps'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('store'));
 rejectInvalidObjectIdParams(router, ['id']);

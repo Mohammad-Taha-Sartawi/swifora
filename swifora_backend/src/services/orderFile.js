@@ -12,6 +12,8 @@ const { eventsOf } = require('./orderEvents');
 const { priceChangesOf } = require('./orderPriceHistory');
 const { orderTimeline } = require('./orderTimeline');
 const { orderMoney } = require('./orderMoney');
+const { orderInvoice } = require('./orderInvoice');
+const { storeSteps } = require('./storeOrderByTeam');
 const { editableFields } = require('./orderEdit');
 const { canWiden } = require('./orderWiden');
 const { inPalestine } = require('./storeFields');
@@ -88,6 +90,8 @@ async function orderFile({ kind, id, adminUser }) {
     people,
     moneyHidden: !seesMoney,
     money: seesMoney && order ? orderMoney(order) : null,
+    // A store's order line by line; null when it has no lines.
+    invoice: orderInvoice({ storeOrder, order, seesMoney }),
     priceChanges,
     timeline: await orderTimeline({
       order,
@@ -105,6 +109,8 @@ async function orderFile({ kind, id, adminUser }) {
       withGoods: order?.status === 'fulfilling',
     },
     widen: widenView(order, events),
+    // The store's next step, when the team may do it for the store.
+    storeSteps: kind === 'storeOrder' ? storeSteps(storeOrder) : null,
     // The place itself is asked for under orders.view (GET /:id/location):
     // whoever sees stores only is not offered a map that would be refused.
     map: RUNNING.includes(order?.status) && adminCan(adminUser, 'orders.view'),

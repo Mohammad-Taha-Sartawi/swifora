@@ -114,4 +114,4 @@ orderRoutes.post('/:id/widen', answer(async (req, res) => {
   });
 }));
 
-module.exports = { orderRoutes, storeOrderRoutes: sharedRoutes('storeOrder') };
+module.exports = { answer, orderRoutes, storeOrderRoutes: sharedRoutes('storeOrder') };

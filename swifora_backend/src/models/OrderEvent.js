@@ -1,11 +1,15 @@
 // What the dashboard team did on an order (a delivery order or a store's
 // order): took the driver off, gave it a driver, changed its details, sent
-// it to the whole governorate. Its own collection, so nothing of it ever
+// it to the whole governorate, did the store's step for it. Its own collection, so nothing of it ever
 // reaches the apps with the order.
 const mongoose = require('mongoose');
 
 const ORDER_EVENT_KINDS = Object.freeze(['order', 'storeOrder']);
-const ORDER_EVENT_TYPES = Object.freeze(['driver_removed', 'driver_assigned', 'edited', 'widened']);
+const ORDER_EVENT_TYPES = Object.freeze([
+  'driver_removed', 'driver_assigned', 'edited', 'widened',
+  // The store's own step, done for it (services/storeOrderByTeam.js).
+  'store_accepted', 'store_refused', 'store_ready',
+]);
 
 const orderEventSchema = new mongoose.Schema({
   kind: { type: String, enum: ORDER_EVENT_KINDS, required: true },

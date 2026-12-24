@@ -941,6 +941,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   removeOrderDriver: 'orders.driver',
   editOrderDetails: 'orders.edit',
   widenOrder: 'orders.widen',
+  acceptOrderForStore: 'orders.store_act',
+  refuseOrderForStore: 'orders.store_act',
+  readyOrderForStore: 'orders.store_act',
   messageOrderPerson: 'chat.send',
   editFreeMonth: (kind) => (kind === 'store' ? 'stores.view' : 'drivers.view'),
   extendAllFreeMonths: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
@@ -2667,6 +2670,9 @@ const adminActionHandlers = Object.freeze({
   removeOrderDriver,
   editOrderDetails,
   widenOrder,
+  acceptOrderForStore,
+  refuseOrderForStore,
+  readyOrderForStore,
   messageOrderPerson,
   activateDriver,
   activateUser,
@@ -9198,6 +9204,9 @@ function assignOrderDriver(kind, id) { orderWindowAction('assign', kind, id); }
 function removeOrderDriver(kind, id) { orderWindowAction('remove', kind, id); }
 function editOrderDetails(kind, id) { orderWindowAction('edit', kind, id); }
 function widenOrder(kind, id) { orderWindowAction('widen', kind, id); }
+function acceptOrderForStore(kind, id) { orderWindowAction('storeAccept', kind, id); }
+function refuseOrderForStore(kind, id) { orderWindowAction('storeRefuse', kind, id); }
+function readyOrderForStore(kind, id) { orderWindowAction('storeReady', kind, id); }
 function messageOrderPerson(kind, id, who) { orderWindowAction('message', kind, id, who); }
 
 async function adminCancelOrder(orderId) {

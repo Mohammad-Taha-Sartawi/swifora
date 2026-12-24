@@ -217,6 +217,32 @@ test('the window shows only what can be done now', async () => {
   assert.match(going.parts.do.innerHTML, /الأغراض مع السائق/);
 });
 
+test('a store order: the store’s step is offered to the team when there is one', async () => {
+  const storeOrder = { ...FILE, kind: 'storeOrder', status: 'pending', edit: null, storeSteps: { accept: 'price', refuse: true, prepMinutes: [10] } };
+  const shown = page(storeOrder);
+  await shown.open();
+  assert.match(shown.parts.do.innerHTML, /اقبل بدل المتجر[\s\S]*ارفض بدل المتجر/);
+  assert.doesNotMatch(shown.parts.do.innerHTML, /جاهز|عيّن سائق/);
+  await shown.context.window.orderWindowAction('storeAccept', 'storeOrder', ID);
+  assert.match(shown.popupBody.innerHTML, /name="price"[\s\S]*<option value="10">10 دقيقة/);
+
+  const cart = page({ ...storeOrder, storeSteps: { accept: 'cart', total: 41, refuse: true, prepMinutes: [10] } });
+  await cart.open();
+  await cart.context.window.orderWindowAction('storeAccept', 'storeOrder', ID);
+  assert.match(cart.popupBody.innerHTML, /41 ₪/);
+  assert.doesNotMatch(cart.popupBody.innerHTML, /name="price"/, 'the order’s own total, never another');
+
+  const ready = page({ ...storeOrder, status: 'preparing', storeSteps: { ready: true, pickup: false, waitingPrice: false } });
+  await ready.open();
+  assert.match(ready.parts.do.innerHTML, /«جاهز» بدل المتجر/);
+  await ready.context.window.orderWindowAction('storeReady', 'storeOrder', ID);
+  assert.equal(ready.asked.at(-1), `/admin/stores/orders/${ID}/ready`);
+  const waiting = page({ ...storeOrder, status: 'preparing', storeSteps: { ready: true, pickup: false, waitingPrice: true } });
+  await waiting.open();
+  assert.doesNotMatch(waiting.parts.do.innerHTML, /<button/);
+  assert.match(waiting.parts.do.innerHTML, /ما جاوب على السعر الجديد/);
+});
+
 test('money, price changes and events are drawn as text, never as HTML', async () => {
   const shown = page({
     ...FILE,
@@ -310,6 +336,7 @@ test('both windows leave their place for it, and it is loaded after main.js', ()
   const view = read('src/views/admin/index.ejs');
   assert.ok(view.indexOf('/js/main.js') < view.indexOf('/js/order-map.js'));
   assert.ok(view.indexOf('/js/order-map.js') < view.indexOf('/js/order-window.js'));
+  assert.ok(view.indexOf('/js/main.js') < view.indexOf('/js/order-invoice.js'));
   // Every button it draws is one main.js knows.
   for (const [, action] of windowJs.matchAll(/(?:button|accountActionButton)\('(\w+)'/g)) {
     assert.match(main, new RegExp(`\\nfunction ${action}\\(`), action);

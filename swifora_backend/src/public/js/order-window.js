@@ -3,7 +3,8 @@
 // driver on the map, the money, the price changes, what happened when, and
 // the team's notes. The same for a delivery order (main.js openOrderDetails)
 // and a store's (quick-access.js openStoreOrderPopup), which leave a place
-// for it: orderWindowParts(). The server: routes/adminOrderTeam.js.
+// for it: orderWindowParts(). The server: routes/adminOrderTeam.js and
+// routes/adminStoreOrderSteps.js. A store's lines: js/order-invoice.js.
 // Uses main.js: adminFetch, adminPrompt, adminConfirm, adminAlert, adminCan,
 // accountActionButton, accountNotesSection, loadAccountNotes, escapeHtml,
 // shekels, formatDisplayDateTime, mapPointLink.
@@ -67,8 +68,14 @@
       if (file.driver.canRemove) buttons.push(button('removeOrderDriver', 'شيل السائق', 'user-minus', 'warning'));
       if (file.widen.can) buttons.push(button('widenOrder', 'ابعته لكل سائقين المحافظة', 'bullhorn', 'info'));
     }
+    // The store's own step, for a store that cannot open its app.
+    const steps = file.storeSteps;
+    if (steps?.accept) buttons.push(button('acceptOrderForStore', 'اقبل بدل المتجر', 'check', 'success'));
+    if (steps?.refuse) buttons.push(button('refuseOrderForStore', 'ارفض بدل المتجر', 'xmark', 'danger'));
+    if (steps?.ready && !steps.waitingPrice) buttons.push(button('readyOrderForStore', '«جاهز» بدل المتجر', 'box', 'success'));
     if (file.edit) buttons.push(button('editOrderDetails', 'عدّل الطلب', 'pen', 'edit'));
     const notes = [];
+    if (steps?.waitingPrice) notes.push('الزبون لسا ما جاوب على السعر الجديد، فما بينفع «جاهز» قبل جوابه.');
     if (kind === 'order' && file.driver.withGoods) notes.push('الأغراض مع السائق، فما بينفع تشيله أو تبدّله.');
     if (file.widen?.wide) {
       notes.push(file.widen.automatic
@@ -147,7 +154,9 @@
       state.map = null;
     }
     host.querySelector('.order-window-do').innerHTML = actionsHtml(file);
-    host.querySelector('.order-window-money').innerHTML = moneyHtml(file);
+    host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + moneyHtml(file);
+    // The order's text and prices above say the same: once is enough.
+    overlayOf(host).querySelectorAll('[data-in-invoice]').forEach((row) => { row.hidden = Boolean(file.invoice); });
     overlayOf(host).querySelector('.order-window-more').innerHTML = pricesHtml(file) + timelineHtml(file);
     drawMessageButtons(host, file);
     if (file.map && !state.map) startMap(host, state);
@@ -301,7 +310,8 @@
     const before = state.file;
     const changed = before && (before.status !== file.status
       || before.people.driver?.id !== file.people.driver?.id
-      || JSON.stringify(before.edit) !== JSON.stringify(file.edit));
+      || JSON.stringify(before.edit) !== JSON.stringify(file.edit)
+      || JSON.stringify(before.invoice) !== JSON.stringify(file.invoice));
     draw(host, file);
     if (!changed || state.stale) return;
     state.stale = true;
@@ -555,6 +565,60 @@
     done('order', file.id, refusal(res, 'ما انبعت الطلب. حاول مرة ثانية.'));
   }
 
+  // ---- The store's step, done for it ----
+
+  async function acceptForStore(file) {
+    const steps = file.storeSteps;
+    const cart = steps.accept === 'cart';
+    const popup = actionPopup('اقبل بدل المتجر', `
+      <p class="order-window-note">${cart
+    ? `مجموع الأصناف: <strong>${escapeHtml(shekels(steps.total))}</strong>. بينقبل بهالسعر.`
+    : 'اسأل المتجر عن ثمن البضاعة واكتبه. الزبون لازم يوافق عليه قبل ما يبلّش التحضير.'}</p>
+      <form class="order-action-form" novalidate>
+        ${cart ? '' : '<label>ثمن البضاعة بالشيكل<input name="price" type="text" inputmode="decimal" maxlength="8" autocomplete="off"></label>'}
+        <label>وقت التحضير<select name="minutes"><option value="">بدون</option>${steps.prepMinutes.map((minutes) => `<option value="${minutes}">${minutes} دقيقة</option>`).join('')}</select></label>
+        <button type="submit" class="action-btn info">اقبل الطلب</button>
+      </form>
+      <p class="order-window-note">الزبون بيوصله نفس إشعار المتجر، والمتجر بيوصله إنكم قبلتوه بداله.</p>
+      <p class="settings-message" role="status"></p>`);
+    const form = popup.content.querySelector('form');
+    const message = popup.content.querySelector('.settings-message');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button');
+      button.disabled = true;
+      setMessage(message, 'جاري القبول...');
+      try {
+        const res = await send(`${pathOf(file.kind, file.id)}/accept`, 'POST', {
+          ...(cart ? { seenTotal: steps.total } : { goodsPrice: latinDigits(form.elements.price.value) }),
+          prepMinutes: form.elements.minutes.value,
+        });
+        if (!res.ok) { setMessage(message, refusal(res, 'ما قدرنا نقبل الطلب.'), 'error'); return; }
+        popup.close();
+        done(file.kind, file.id, res.data.message);
+      } catch (_) {
+        setMessage(message, 'ما في اتصال. حدّث النافذة وشوف شو صار بالطلب قبل ما تعيد.', 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  async function refuseForStore(file) {
+    const reason = await adminPrompt('ليش بدك ترفض الطلب بدل المتجر؟ السبب بيوصل للزبون، والمتجر بيوصله إنكم رفضتوه بداله:');
+    if (reason === null || reason === undefined) return;
+    const res = await send(`${pathOf(file.kind, file.id)}/refuse`, 'POST', { reason: String(reason) });
+    done(file.kind, file.id, refusal(res, 'ما انرفض الطلب. حاول مرة ثانية.'));
+  }
+
+  async function readyForStore(file) {
+    if (!await adminConfirm(file.storeSteps.pickup
+      ? 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح ينحكى للزبون ييجي يستلمها من المحل.'
+      : 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح تنبعت هلأ للسائقين.')) return;
+    const res = await send(`${pathOf(file.kind, file.id)}/ready`, 'POST', {});
+    done(file.kind, file.id, refusal(res, 'ما قدرنا نكمّل. حاول مرة ثانية.'));
+  }
+
   // ---- «ابعت رسالة» ----
 
   function writeMessage(file, who) {
@@ -602,7 +666,10 @@
     });
   }
 
-  const ACTIONS = { remove: removeDriver, assign: assignDriver, edit: editOrder, widen, message: writeMessage };
+  const ACTIONS = {
+    remove: removeDriver, assign: assignDriver, edit: editOrder, widen, message: writeMessage,
+    storeAccept: acceptForStore, storeRefuse: refuseForStore, storeReady: readyForStore,
+  };
 
   /** A button of the window: main.js assignOrderDriver and its neighbours. */
   async function orderWindowAction(action, kind, id, who) {

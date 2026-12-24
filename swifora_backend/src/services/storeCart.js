@@ -11,7 +11,7 @@ const StoreItem = require('../models/StoreItem');
 const StoreOrder = require('../models/StoreOrder');
 const Store = require('../models/Store');
 const { storeText } = require('./storeFields');
-const { priceNow } = require('./storeDealPrice');
+const { activeDeal, priceNow } = require('./storeDealPrice');
 const { bookAgreedOrder } = require('./storeBilling');
 const { SOLD_STORE_ORDER, STORE_ORDER_NOT_COMPLETED } = require('./storeOrderSales');
 const { currentFee } = require('./insurance');
@@ -120,8 +120,10 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
       : storeText(entry.note, LINE_NOTE_MAX);
     if (note === null) throw bad(`الملاحظة ${LINE_NOTE_MAX} حرفاً على الأكثر.`);
     // The offer price while the item is on offer (2026-12-17).
-    const unitPrice = money(priceNow(item) + options.reduce((sum, option) => sum + option.price, 0));
-    if (byAmount) return amountLine({ item, entry, unitPrice, options, note });
+    const extras = options.reduce((sum, option) => sum + option.price, 0);
+    const unitPrice = money(priceNow(item) + extras);
+    const beforeDeal = activeDeal(item) ? { priceBeforeDeal: money(item.price + extras) } : {};
+    if (byAmount) return { ...amountLine({ item, entry, unitPrice, options, note }), ...beforeDeal };
     return {
       itemId: item._id,
       name: item.name,
@@ -132,6 +134,7 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
       options,
       note,
       lineTotal: money(unitPrice * quantity),
+      ...beforeDeal,
     };
   });
 }

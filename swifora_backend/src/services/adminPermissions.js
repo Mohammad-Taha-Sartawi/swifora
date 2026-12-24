@@ -29,6 +29,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['orders.driver', 'شيل السائق عن طلب، أو تعيين سائق للطلب بسعر'],
       ['orders.edit', 'تعديل عنوان الطلب ورقم التواصل وملاحظته'],
       ['orders.widen', 'إرسال طلب لكل سائقين المحافظة'],
+      ['orders.store_act', 'تنفيذ خطوات الطلب بدل المتجر (قبول، رفض، جاهز)'],
     ],
   },
   {
@@ -403,6 +404,9 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/stores/orders/:id/cancel', 'stores.cancelOrder', 'إلغاء طلب زبون من متجر', { target: ['storeOrder', 'id'] }),
   R('GET', '/admin/stores/orders/:id/file', 'stores.view', 'عرض ملف طلب متجر', { quiet: true }),
   R('PUT', '/admin/stores/orders/:id/details', 'orders.edit', 'تعديل تفاصيل طلب متجر', { target: ['storeOrder', 'id'] }),
+  R('POST', '/admin/stores/orders/:id/accept', 'orders.store_act', 'قبول طلب متجر بدل المتجر', { target: ['storeOrder', 'id'] }),
+  R('POST', '/admin/stores/orders/:id/refuse', 'orders.store_act', 'رفض طلب متجر بدل المتجر', { target: ['storeOrder', 'id'] }),
+  R('POST', '/admin/stores/orders/:id/ready', 'orders.store_act', 'تجهيز طلب متجر بدل المتجر', { target: ['storeOrder', 'id'] }),
   R('GET', '/admin/stores/orders/:id/notes', 'stores.view', 'عرض ملاحظات طلب متجر'),
   R('GET', '/admin/stores/orders/:id/notes/archive', 'stores.view', 'عرض أرشيف ملاحظات طلب متجر'),
   R('POST', '/admin/stores/orders/:id/notes', 'stores.view', 'إضافة ملاحظة على طلب متجر', { target: ['storeOrder', 'id'] }),
