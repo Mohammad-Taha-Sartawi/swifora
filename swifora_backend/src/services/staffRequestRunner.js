@@ -38,6 +38,7 @@ const ADMIN_ROUTES = Object.freeze([
   ['/admin/orders', 'adminOrders'],
   ['/admin/ads', 'adminAds'],
   ['/admin/stores', 'adminStores'],
+  ['/admin/store-items', 'adminStoreItems'],
   ['/admin/deletion-requests', 'adminDeletionRequests'],
   ['/admin/deleted-accounts', 'adminDeletedAccounts'],
   ['/admin/feedback', 'adminFeedback'],

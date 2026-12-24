@@ -241,20 +241,64 @@ async function categoryOf(storeId, categoryId) {
   return category;
 }
 
-async function itemOf(storeId, itemId) {
+/** Which state of the item this is: when it last changed ('' when unknown). */
+function versionOf(item) {
+  const unknown = !item?.updatedAt || item.$isDefault?.('updatedAt');
+  return unknown ? '' : new Date(item.updatedAt).toISOString();
+}
+
+const itemChanged = () => new CatalogError(409, 'ITEM_CHANGED', 'الصنف تغيّر بعد ما فتحته (من المتجر أو من الفريق). شوف الجديد وعدّل من أول.');
+
+/** The pictures exactly as [item] holds them, for an update's filter. */
+function samePictures(item) {
+  const filter = {};
+  const more = item.moreImages || [];
+  [['image', item.image], ...more.map((image, index) => [`moreImages.${index}`, image])].forEach(([path, image]) => {
+    // An item that never had a picture may not have the field at all.
+    for (const field of ['url', 'pendingUrl']) filter[`${path}.${field}`] = image?.[field] || { $in: ['', null] };
+  });
+  filter[`moreImages.${more.length}`] = { $exists: false };
+  return filter;
+}
+
+/**
+ * The store's item. [version]: the team changes it as it saw it
+ * (services/storeItemsByTeam.js); when the store changed it since, the
+ * change is refused, here and again as it is saved (saveItem). The store's
+ * own changes send none.
+ */
+async function itemOf(storeId, itemId, version) {
   const item = mongoose.isValidObjectId(itemId) ? await StoreItem.findOne({ _id: itemId, storeId }) : null;
   if (!item) throw new CatalogError(404, 'ITEM_NOT_FOUND', 'الصنف غير موجود.');
+  if (version !== undefined) {
+    if (version !== versionOf(item)) throw itemChanged();
+    item.$where = { updatedAt: version ? new Date(version) : null };
+  }
   return item;
 }
 
-/** The whole list as the store sees it: its sections, each with its items. */
-async function storeCatalog(storeId) {
+/** Saves the item; one read with a version only while it is still that one. */
+async function saveItem(item) {
+  try {
+    await item.save();
+  } catch (err) {
+    const moved = err instanceof mongoose.Error.DocumentNotFoundError || err instanceof mongoose.Error.VersionError;
+    if (item.$where && moved) throw itemChanged();
+    throw err;
+  }
+}
+
+/**
+ * The whole list as the store sees it: its sections, each with its items
+ * ([itemOut]: the dashboard reads a little more of each).
+ */
+async function storeCatalog(storeId, itemOut = storeItemOut) {
   const [categories, items] = await Promise.all([
     StoreCategory.find({ storeId }).sort({ sortOrder: 1, _id: 1 }).lean(),
     StoreItem.find({ storeId }).sort({ sortOrder: 1, _id: 1 }).lean(),
   ]);
   const byCategory = new Map(categories.map((category) => [String(category._id), []]));
-  for (const item of items) byCategory.get(String(item.categoryId))?.push(storeItemOut(item));
+  for (const item of items) byCategory.get(String(item.categoryId))?.push(itemOut(item));
   return categories.map((category) => ({
     id: String(category._id),
     name: category.name,
@@ -290,14 +334,20 @@ async function customerCatalog(storeId) {
     .filter((category) => category.items.length > 0);
 }
 
-async function addCategory(storeId, body) {
+/**
+ * [id]: the new record's own id when the dashboard chose it, so pressing
+ * «حفظ» twice adds one, not two.
+ */
+async function addCategory(storeId, body, { id } = {}) {
   const name = categoryName(body?.name);
   const count = await StoreCategory.countDocuments({ storeId });
   if (count >= MAX_CATEGORIES) {
     throw new CatalogError(409, 'CATALOG_LIMIT', `القائمة تقبل ${MAX_CATEGORIES} قسماً على الأكثر.`);
   }
   const last = await StoreCategory.findOne({ storeId }).sort({ sortOrder: -1 }).select('sortOrder').lean();
-  return StoreCategory.create({ storeId, name, sortOrder: (last?.sortOrder ?? -1) + 1 });
+  return StoreCategory.create({
+    ...(id ? { _id: id } : {}), storeId, name, sortOrder: (last?.sortOrder ?? -1) + 1,
+  });
 }
 
 async function renameCategory(storeId, categoryId, body) {
@@ -342,7 +392,7 @@ async function reorderItems(storeId, categoryId, ids) {
   if (operations.length) await StoreItem.bulkWrite(operations);
 }
 
-async function addItem(storeId, body) {
+async function addItem(storeId, body, { id } = {}) {
   const category = await categoryOf(storeId, body?.categoryId);
   const fields = itemFieldsOf(body);
   if (await StoreItem.countDocuments({ storeId }) >= MAX_ITEMS) {
@@ -351,6 +401,7 @@ async function addItem(storeId, body) {
   const last = await StoreItem.findOne({ storeId, categoryId: category._id })
     .sort({ sortOrder: -1 }).select('sortOrder').lean();
   const item = await StoreItem.create({
+    ...(id ? { _id: id } : {}),
     ...fields,
     storeId,
     categoryId: category._id,
@@ -360,8 +411,8 @@ async function addItem(storeId, body) {
   return item;
 }
 
-async function editItem(storeId, itemId, body) {
-  const item = await itemOf(storeId, itemId);
+async function editItem(storeId, itemId, body, { version } = {}) {
+  const item = await itemOf(storeId, itemId, version);
   const fields = itemFieldsOf(body, { partial: true });
   if (body?.categoryId !== undefined && String(body.categoryId) !== String(item.categoryId)) {
     const category = await categoryOf(storeId, body.categoryId);
@@ -371,24 +422,27 @@ async function editItem(storeId, itemId, body) {
     item.sortOrder = (last?.sortOrder ?? -1) + 1;
   }
   Object.assign(item, fields, { updatedAt: new Date() });
-  await item.save();
+  await saveItem(item);
   await refreshCatalogCount(storeId);
   return item;
 }
 
-async function setItemStatus(storeId, itemId, status) {
+async function setItemStatus(storeId, itemId, status, { version } = {}) {
   if (!STATUSES.includes(status)) throw invalid('حالة الصنف غير صحيحة.');
-  const item = await itemOf(storeId, itemId);
+  const item = await itemOf(storeId, itemId, version);
   item.status = status;
   item.updatedAt = new Date();
-  await item.save();
+  await saveItem(item);
   await refreshCatalogCount(storeId);
   return item;
 }
 
-async function deleteItem(storeId, itemId) {
-  const item = await itemOf(storeId, itemId);
-  await item.deleteOne();
+async function deleteItem(storeId, itemId, { version } = {}) {
+  const item = await itemOf(storeId, itemId, version);
+  // With a version: only the item, and the pictures, the team saw.
+  const seen = item.$where ? { ...item.$where, ...samePictures(item) } : {};
+  const { deletedCount } = await StoreItem.deleteOne({ _id: item._id, ...seen });
+  if (item.$where && deletedCount !== 1) throw itemChanged();
   await Promise.all(allImageUrls(item).map((url) => deleteStoreImage(url)));
   await refreshCatalogCount(storeId);
 }
@@ -407,6 +461,22 @@ function submitImage(image, url) {
 
 const MAX_ITEM_IMAGES = 3;
 
+// The limits above, for the dashboard's form (js/store-items.js).
+const ITEM_LIMITS = Object.freeze({
+  categories: MAX_CATEGORIES,
+  items: MAX_ITEMS,
+  images: MAX_ITEM_IMAGES,
+  groups: MAX_GROUPS,
+  options: MAX_OPTIONS,
+  price: MAX_PRICE,
+  optionPrice: MAX_OPTION_PRICE,
+  categoryName: CATEGORY_NAME_MAX,
+  name: ITEM_NAME_MAX,
+  description: ITEM_DESCRIPTION_MAX,
+  unit: UNIT_MAX,
+  optionName: OPTION_NAME_MAX,
+});
+
 /**
  * Which of an item's pictures: 0 the main one, 1 and 2 the others. A
  * missing or wrong value is the main one (older apps send none).
@@ -418,6 +488,11 @@ function imageSlot(value) {
     throw invalid('رقم الصورة غير صحيح.');
   }
   return slot;
+}
+
+/** A picture customers see at once (approved, or put by the team). */
+function approvedImage(url) {
+  return { url, pendingUrl: '', pendingAt: null, rejectReason: '' };
 }
 
 function hasPicture(image) {
@@ -470,11 +545,9 @@ async function removeItemImage(storeId, itemId, slot = 0) {
   return item;
 }
 
-/** «خليها الرئيسية»: [slot] swaps places with the main picture. */
-async function makeMainItemImage(storeId, itemId, slot) {
-  const item = await itemOf(storeId, itemId);
+/** [slot] (1 or 2) swaps places with the main picture. */
+function swapMainImage(item, slot) {
   const more = item.moreImages || [];
-  if (slot < 1 || slot - 1 >= more.length) throw invalid('رقم الصورة غير صحيح.');
   const main = item.image?.toObject ? item.image.toObject() : { ...(item.image || {}) };
   const other = more[slot - 1].toObject ? more[slot - 1].toObject() : { ...more[slot - 1] };
   item.image = other;
@@ -484,7 +557,72 @@ async function makeMainItemImage(storeId, itemId, slot) {
     more.splice(slot - 1, 1);
   }
   item.updatedAt = new Date();
+}
+
+/** «خليها الرئيسية»: [slot] becomes the main picture. */
+async function makeMainItemImage(storeId, itemId, slot) {
+  const item = await itemOf(storeId, itemId);
+  if (slot < 1 || slot - 1 >= (item.moreImages || []).length) throw invalid('رقم الصورة غير صحيح.');
+  swapMainImage(item, slot);
   await item.save();
+  return item;
+}
+
+// ---- The team's changes to an item's pictures: shown at once, no review.
+// A picture is named by its address ([url]), never by its place: approving
+// or refusing another one meanwhile may move it.
+
+/** The item as the team saw it, its pictures included until it is saved. */
+async function itemForPictures(storeId, itemId, version) {
+  const item = await itemOf(storeId, itemId, version);
+  Object.assign(item.$where, samePictures(item));
+  return item;
+}
+
+/** The place of the approved picture [url] (0 the main one). */
+function approvedSlot(item, url) {
+  const slot = typeof url === 'string' && url
+    ? [item.image, ...(item.moreImages || [])].findIndex((image) => image?.url === url)
+    : -1;
+  if (slot < 0) throw new CatalogError(409, 'NO_SUCH_IMAGE', 'هالصورة ما عادت على الصنف. حدّث الصفحة وشوف الصور.');
+  return slot;
+}
+
+async function addApprovedItemImage(storeId, itemId, url, version) {
+  const item = await itemForPictures(storeId, itemId, version);
+  const more = item.moreImages || [];
+  if (!hasPicture(item.image)) item.image = approvedImage(url);
+  else if (more.length < MAX_ITEM_IMAGES - 1) more.push(approvedImage(url));
+  else throw new CatalogError(409, 'ITEM_IMAGES_FULL', `للصنف ${MAX_ITEM_IMAGES} صور على الأكثر. احذف وحدة وبعدين ضيف.`);
+  item.updatedAt = new Date();
+  await saveItem(item);
+  return item;
+}
+
+/**
+ * Removes a picture customers see. One the store sent to take its place
+ * stays, waiting for the review.
+ */
+async function removeApprovedItemImage(storeId, itemId, url, version) {
+  const item = await itemForPictures(storeId, itemId, version);
+  const more = item.moreImages || [];
+  const slot = approvedSlot(item, url);
+  const image = slot === 0 ? item.image : more[slot - 1];
+  if (image.pendingUrl) image.url = '';
+  else if (slot > 0) more.splice(slot - 1, 1);
+  else item.image = more.length > 0 ? more.shift() : {};
+  item.updatedAt = new Date();
+  await saveItem(item);
+  await deleteStoreImage(url);
+  return item;
+}
+
+async function makeMainApprovedImage(storeId, itemId, url, version) {
+  const item = await itemForPictures(storeId, itemId, version);
+  const slot = approvedSlot(item, url);
+  if (slot === 0) throw new CatalogError(409, 'ALREADY_MAIN_IMAGE', 'هاي هي الصورة الرئيسية.');
+  swapMainImage(item, slot);
+  await saveItem(item);
   return item;
 }
 
@@ -505,7 +643,7 @@ async function setApprovedStoreImage(storeId, kind, url) {
   const store = await Store.findById(storeId).select(kind).lean();
   await Store.updateOne(
     { _id: storeId },
-    { $set: { [kind]: { url, pendingUrl: '', pendingAt: null, rejectReason: '' } } },
+    { $set: { [kind]: approvedImage(url) } },
   );
   await deleteStoreImage(store?.[kind]?.url);
   await deleteStoreImage(store?.[kind]?.pendingUrl);
@@ -524,7 +662,7 @@ function reviewed(image, approve, reason) {
   if (!image?.pendingUrl) return null;
   if (approve) {
     return {
-      next: { url: image.pendingUrl, pendingUrl: '', pendingAt: null, rejectReason: '' },
+      next: approvedImage(image.pendingUrl),
       remove: image.url || '',
     };
   }
@@ -785,6 +923,11 @@ function sendCatalogError(res, err) {
 
 module.exports = {
   CatalogError,
+  ITEM_LIMITS,
+  addApprovedItemImage,
+  makeMainApprovedImage,
+  removeApprovedItemImage,
+  versionOf,
   MAX_CATEGORIES,
   MAX_ITEMS,
   MAX_ITEM_IMAGES,

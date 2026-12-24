@@ -62,6 +62,7 @@ const storeBilling = require('../services/storeBilling');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
 const catalog = require('../services/storeCatalog');
+const { teamCatalog } = require('../services/storeItemsByTeam');
 const deals = require('../services/storeDeals');
 const changeRequests = require('../services/storeChangeRequests');
 const { normalizeHours } = require('../services/storeHours');
@@ -1132,14 +1133,15 @@ router.post('/:id/images/approve-all', async (req, res) => {
   }
 });
 
-// A store's whole list of items, as its store sees it.
+// A store's whole list of items, as its store sees it («أصناف المتجر»;
+// changing them: routes/adminStoreItems.js).
 router.get('/:id/catalog', async (req, res) => {
   try {
-    const store = await Store.findById(req.params.id).select('name logo cover catalogCount').lean();
+    const store = await Store.findById(req.params.id).select('name sectionId logo cover catalogCount').lean();
     if (!store) return fail(res, 404, STORE_NOT_FOUND);
     return res.json({
       success: true,
-      categories: await catalog.storeCatalog(store._id),
+      ...await teamCatalog(store),
       logo: catalog.imageOf(store.logo),
       cover: catalog.imageOf(store.cover),
       catalogCount: store.catalogCount || 0,

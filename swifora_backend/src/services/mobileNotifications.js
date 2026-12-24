@@ -19,6 +19,9 @@ async function createUserNotification({
   pinned = false,
   expireAt = null,
   push = true,
+  // { key, facts }: later changes of the same thing are added to this
+  // notification (services/storeItemNotices.js).
+  group = null,
 }) {
   if (!userId) return null;
 
@@ -32,6 +35,7 @@ async function createUserNotification({
     // Deleted once it can no longer be shown (30 days), unless the caller
     // gives a shorter life (pinned messages, account notices).
     expireAt: expireAt || notificationExpiry(),
+    ...(group ? { groupKey: group.key, groupFacts: group.facts } : {}),
   });
 
   await emitUnreadNotificationCount(io, userId).catch(() => {});
