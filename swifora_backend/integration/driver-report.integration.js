@@ -151,7 +151,7 @@ function order(driver, customer, extra = {}) {
 }
 
 const REPORT_KEYS = [
-  '_id', 'area', 'customerId', 'description', 'governorate', 'phone', 'price',
+  '_id', 'area', 'byStore', 'customerId', 'description', 'governorate', 'phone', 'price',
   'providerEarning', 'recordType', 'reportAt', 'type',
 ].sort();
 
@@ -169,6 +169,8 @@ test('without "رؤية أرباح المنصة": the window\'s fields and the d
   assert.deepEqual(Object.keys(entries.delivered).sort(), REPORT_KEYS);
   assert.deepEqual(Object.keys(entries.rejected).sort(), [...REPORT_KEYS, 'reason'].sort());
   assert.equal(String(entries.delivered._id), String(delivered._id));
+  // Filled only for an order a store asked for itself (its name, for the mark «طلب متجر»).
+  assert.equal(entries.delivered.byStore, null);
   assert.equal(entries.delivered.providerEarning, 22);
   assert.equal(entries.delivered.price, 25);
   assert.deepEqual(entries.delivered.customerId, { fullName: customer.fullName, publicId: customer.publicId });

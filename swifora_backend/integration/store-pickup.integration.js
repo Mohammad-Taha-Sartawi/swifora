@@ -347,6 +347,13 @@ async function waitForType(user, type) {
 
 /** Time for anything written after an answer to be written. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+/** Waits until nothing more is sent for a while: on a busy computer the last notices come late. */
+const quiet = async () => {
+  for (let last = -1, tries = 0; last !== emitted.length && tries < 40; tries += 1) {
+    last = emitted.length;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+};
 
 const changedRooms = () => emitted.filter(([, event]) => event === 'store_orders_changed').map(([room]) => room).sort();
 const roomsOf = (shop, buyer) => [`user:${buyer.user._id}`, `user:${shop.user._id}`].sort();
@@ -2321,7 +2328,7 @@ test('a no-show whose store-side void did not finish: the order is closed and bo
   assert.deepEqual(await owedLines(id), [null, null, null, null]);
 
   // The sweep reads the ledger itself and finishes the void, silently.
-  await settle();
+  await quiet();
   const events = emitted.length;
   const notifications = await Notification.countDocuments();
   assert.deepEqual(await runPickupSweep({ io }), { repaired: 1, reminded: 0, closed: 0 });

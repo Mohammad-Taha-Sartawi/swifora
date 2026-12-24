@@ -76,6 +76,8 @@ before(async () => {
   app.set('io', io);
   app.use((req, res, next) => {
     req.session = { admin: { id: new mongoose.Types.ObjectId().toString(), role: 'admin' } };
+    // These routers are mounted without the session check, so the owner is put here.
+    if (req.path.startsWith('/admin/')) req.adminUser = { id: '507f1f77bcf86cd799439011', isOwner: true, permissions: [] };
     next();
   });
   app.use('/admin/broadcast', require('../src/routes/adminBroadcast'));
