@@ -357,10 +357,7 @@ router.get('/stats', async (req, res) => {
     // Busy: none, unless that batch leaves room for more of its store's
     // orders and the app knows it (?multiOrder=1).
     let pendingOrdersCount = 0;
-    if (licenceExpired(user, now)) {
-      // None until the new licence is written (services/driverLicence.js).
-      pendingOrdersCount = 0;
-    } else if (!blocked) {
+    if (!blocked) {
       pendingOrdersCount = await Order.countDocuments(areaFilter);
     } else if (req.query.multiOrder === '1') {
       const batchOrderIds = await storeBatch.openOrdersFor(batch);
@@ -371,6 +368,8 @@ router.get('/stats', async (req, res) => {
         });
       }
     }
+    // None until the new licence is written (services/driverLicence.js).
+    if (licenceExpired(user, now)) pendingOrdersCount = 0;
     const t3 = Date.now();
 
     const totalSuccessful = monthlyOrders.filter(o => o.status === 'completed').length;

@@ -283,8 +283,12 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
   assert.equal(inboxBody.total, 2 + 3 + 1 + 2);
 
   // No section with waiting items: an empty page, no counts at all.
+  const customers = await staffWith(owner, ['users.view']);
+  assert.deepEqual((await customers.get('/admin/api/attention').expect(200)).body, { groups: [], total: 0 });
+  // Drivers' new names and licences (2026-12-24).
   const drivers = await staffWith(owner, ['drivers.view']);
-  assert.deepEqual((await drivers.get('/admin/api/attention').expect(200)).body, { groups: [], total: 0 });
+  const theirs = (await drivers.get('/admin/api/attention').expect(200)).body;
+  assert.deepEqual(theirs.groups.map((group) => group.key), ['driver-changes', 'driver-licences']);
 });
 
 test('the list is on the home page; signed out, nothing is told', async () => {

@@ -4,6 +4,7 @@
 // compared here, so each place that changes an account records the same way.
 const AccountChange = require('../models/AccountChange');
 const User = require('../models/User');
+const { primaryPhoneOf } = require('./phoneNumbers');
 
 const SHOWN = 100;
 // «أسماء وأرقام السائقين» keeps what was looked at for a while.
@@ -12,8 +13,7 @@ const RECENT_MS = 30 * 24 * 60 * 60 * 1000;
 /** What of [user] is compared: its name and its numbers, the main one apart. */
 function snapshotOf(user) {
   const numbers = (user?.phoneNumbers || []).map((entry) => entry?.number).filter(Boolean);
-  const main = (user?.phoneNumbers || []).find((entry) => entry?.primary)?.number || numbers[0] || '';
-  return { name: user?.fullName || user?.name || '', numbers, main };
+  return { name: user?.fullName || user?.name || '', numbers, main: primaryPhoneOf(user) };
 }
 
 /** The changes from [before] to [after] (snapshots): { field, from, to } each. */
