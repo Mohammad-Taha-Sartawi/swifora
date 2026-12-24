@@ -14,6 +14,7 @@ const StaffActivity = require('../src/models/StaffActivity');
 const User = require('../src/models/User');
 const { formatDateTime } = require('../src/services/displayTime');
 const push = require('../src/services/pushNotifications');
+const { phoneRegistered } = require('../src/services/pushResults');
 
 const DAY = 24 * 60 * 60 * 1000;
 const closed = [];
@@ -185,7 +186,9 @@ test('wrong input, an old screen, a double press, giving back, and one notice ea
   assert.equal((await admin.put(`${fileOf('provider', driver)}/stops/orders`, { stopped: true, reason: 'سبب', seen: '' })).status >= 400, true);
 
   const press = () => admin.put(url, { stopped: true, reason: 'رسائل مزعجة', seen: '' });
-  assert.deepEqual((await Promise.all([press(), press()])).map((res) => res.status).sort(), [200, 409]);
+  const pressed = await Promise.all([press(), press()]);
+  assert.deepEqual(pressed.map((res) => res.status).sort(), [200, 409]);
+  assert.match(pressed.find((res) => res.status === 200).body.message, /^المحادثة صارت ممنوعة لحد ما نرجّعه: السائق /);
   const at = (await read(driver)).partialStops.chat.at.toISOString();
   await admin.put(url, { stopped: true, reason: 'سبب جديد', days: 5, seen: at }).expect(200);
   assert.equal((await admin.put(url, { stopped: false, seen: at })).status, 409, 'a colleague changed it');
@@ -245,6 +248,27 @@ test('out of every phone at once, not frozen, and he signs in again as usual', a
     assert.deepEqual([line.by, line.at], ['صاحب المنصة', after.signedOutAt.toISOString()]);
     await admin.post(`${fileOf(role, who)}/sign-out`, { seen: line.at }).expect(200);
   }
+});
+
+test('a phone that registers itself at the moment its session ends stays forgotten', async () => {
+  const [admin, driver, customer] = [await h.dashboard(), await h.account('provider'), await h.account('customer')];
+  const token = 'lost-phone-'.repeat(4);
+  // Its request was let in; the team signs him out; only then is it kept.
+  const letIn = await read(driver);
+  await admin.post(`${fileOf('provider', driver)}/sign-out`, { seen: '' }).expect(200);
+  await PushToken.create({ userId: driver.id, token, platform: 'android', appBuild: 3202 });
+  await phoneRegistered(letIn, token);
+  assert.equal(await PushToken.countDocuments({ userId: driver.id }), 0);
+
+  // One phone that goes from one account to another: his file says nothing of the first one's.
+  await PushToken.create({ userId: driver.id, token, platform: 'android', appBuild: 3202, lastFailedAt: new Date(), lastSentAt: new Date(0) });
+  const register = () => customer.post('/api/users/push-token', { token, platform: 'android', appBuild: 3202 }).expect(200);
+  const push = async () => (await admin.get(`${fileOf('customer', customer)}/access`).expect(200)).body.push.state;
+  await register();
+  assert.equal(await push(), 'registered');
+  await PushToken.updateOne({ token }, { $set: { lastSentAt: new Date() } });
+  await register();
+  assert.equal(await push(), 'ok', 'the same account again: what was noted stays');
 });
 
 test('a driver with an order: said first, and the order is not touched', async () => {

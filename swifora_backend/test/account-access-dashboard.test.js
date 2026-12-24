@@ -105,7 +105,7 @@ test('«تطبيقه وإشعاراته»: plain words, and what to tell him', a
   const text = parts[0].innerHTML;
   assert.match(text, /نسخة قديمة[^;]*9[^;]*الأحدث 16/);
   assert.match(text, /آيفون/);
-  assert.match(text, /بالإيميل وكلمة السر · Apple/);
+  assert.match(text, /Apple · بالإيميل وكلمة السر \(إذا عمل وحدة\)/);
   assert.match(text, /الإشعارات ما بتوصله/);
   assert.match(text, /خليه يحدّث التطبيق من App Store/);
   assert.match(text, /خليه يشغّل الإشعارات/);

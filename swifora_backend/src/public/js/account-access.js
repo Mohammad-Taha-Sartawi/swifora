@@ -85,9 +85,13 @@ function pushText({ state, at }) {
   }[state];
 }
 
-/** The ways he can sign in, and what to tell one who came by Google or Apple. */
+/**
+ * The ways he can sign in, and what to tell one who came by Google or Apple:
+ * his account may have no password he knows, and the server cannot tell.
+ */
 function signInText({ google, apple, demo }) {
-  const ways = [demo ? 'باسم المستخدم وكلمة السر' : 'بالإيميل وكلمة السر', google && 'Google', apple && 'Apple'].filter(Boolean);
+  const password = demo ? 'باسم المستخدم وكلمة السر' : 'بالإيميل وكلمة السر';
+  const ways = [google && 'Google', apple && 'Apple', google || apple ? `${password} (إذا عمل وحدة)` : password].filter(Boolean);
   return {
     value: escapeHtml(ways.join(' · ')),
     advice: google || apple

@@ -79,14 +79,14 @@ function accountAccessRoutes(kind) {
       const { stopped, reason, days, seen } = req.body || {};
       if (typeof stopped !== 'boolean') throw new AccountStopError(400, 'حدّد: وقف أو إرجاع.');
       const common = { io: req.app.get('io'), userId, role, what, seen };
-      const label = STOPS[what].name;
+      const { name: label, nowStopped, nowBack } = STOPS[what];
       if (!stopped) {
         const { before } = await giveBackThing(common);
         req.activityStory = {
           changes: [{ field: `stop.${what}`, label, from: stopLabel(before), to: 'مسموح' }],
           details: [],
         };
-        return { message: `${label} رجع مسموح: ${noun} ${name}.` };
+        return { message: `${nowBack}: ${noun} ${name}.` };
       }
       const done = await stopThing({ ...common, reason, days, admin: req.adminUser });
       req.activityStory = {
@@ -96,7 +96,7 @@ function accountAccessRoutes(kind) {
       const end = done.until ? ` لحد ${formatDateTime(done.until)}` : ' لحد ما نرجّعه';
       return {
         until: done.until,
-        message: `${label} صار ممنوع${end}: ${noun} ${name}. السبب: ${done.reason.replace(/\.+$/, '')}.`,
+        message: `${nowStopped}${end}: ${noun} ${name}. السبب: ${done.reason.replace(/\.+$/, '')}.`,
       };
     }));
   }

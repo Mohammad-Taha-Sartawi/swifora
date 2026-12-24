@@ -49,6 +49,15 @@ function reasonTextsForAdmin(adminUser, reasons) {
   return reasons.map(({ code, text }) => (code === 'FROZEN' && !seesMoney ? 'خدمته موقوفة: اسأل المدير' : text));
 }
 
+// «عدم دفع عمولة المنصة» is one of the freeze window's own reasons, and staff
+// write others like it.
+const ABOUT_MONEY = /عمول|مستحق|مديون|(?:^|[^\u0600-\u06FF])(?:ال)?(?:دين|ديون|مصاري|فلوس)(?![\u0600-\u06FF])|دفع|سد(?:د|اد)|تسديد|شيكل|شيقل|₪/;
+
+/** A reason somebody wrote, for [seesMoney]: that it is about money is said, not what. */
+function reasonForStaff(reason, seesMoney) {
+  return !seesMoney && ABOUT_MONEY.test(String(reason || '')) ? 'السبب مالي: اسأل المدير' : reason;
+}
+
 /** [order] as [adminUser] may see it. */
 function orderForAdmin(adminUser, order) {
   return canSeeMoney(adminUser) ? order : omit(order, ORDER_MONEY_FIELDS);
@@ -80,5 +89,6 @@ module.exports = {
   canSeeMoney,
   driverAnswerForAdmin,
   orderForAdmin,
+  reasonForStaff,
   reasonTextsForAdmin,
 };

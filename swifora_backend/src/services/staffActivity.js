@@ -186,6 +186,8 @@ const FIELD_LABELS = {
   paused: 'موقوف',
   // One thing stopped for one person (services/accountStops.js).
   stopped: 'ممنوع',
+  // What the staff member's screen showed, so an old one changes nothing.
+  seen: 'آخر حالة كانت على الشاشة',
   place: 'القرية أو المدينة',
   areas: 'القرى والمدن',
   seenName: 'الاسم قبل',

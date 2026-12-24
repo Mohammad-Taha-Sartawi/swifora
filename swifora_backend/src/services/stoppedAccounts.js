@@ -11,17 +11,19 @@
 // out, but a block a deleted account left behind still holds, so it shows.
 //
 // [seesMoney]: without it, «ما دفع» is never said: the row says only that the
-// service is stopped, under a kind of its own.
+// service is stopped, under a kind of its own; and a reason the team wrote
+// about money says only that.
 const AccountActivity = require('../models/AccountActivity');
 const AccountBan = require('../models/AccountBan');
 const Admin = require('../models/Admin');
 const Store = require('../models/Store');
 const User = require('../models/User');
 const { blockLabel } = require('./accountBans');
-const { escapeRegex, looseNamePattern, phoneCore, searchConditions } = require('./accountSearch');
+const { looseNamePattern, phoneCore, searchConditions } = require('./accountSearch');
 const { dayEnd } = require('./displayTime');
 const { dayText, expiredLicenceFilter } = require('./driverLicence');
 const { pageInfo } = require('./listPage');
+const { reasonForStaff } = require('./moneyVisibility');
 const { STOPS, STOP_KEYS, activeStop } = require('./partialStops');
 const { primaryPhoneOf } = require('./phoneNumbers');
 
@@ -144,9 +146,11 @@ async function matching(rows, search) {
     conditions.byId ? [] : Store.find({ userId: { $in: ids }, name: { $regex: looseNamePattern(search.trim()), $options: 'i' } }).select('userId').lean(),
   ]);
   const found = new Set([...users.map((user) => String(user._id)), ...stores.map((store) => String(store.userId))]);
-  const digits = /^[+\d\s-]{4,}$/.test(search.trim()) ? new RegExp(escapeRegex(phoneCore(search))) : null;
+  // An ID finds its account alone, as everywhere (accountSearch.js).
+  const digits = conditions.byId ? '' : phoneCore(search);
+  const number = /^\d{4,}$/.test(digits);
   return rows.filter((item) => found.has(item.userId)
-    || (digits && item.blocks?.some((block) => block.kind === 'phone' && digits.test(block.label))));
+    || (number && item.blocks?.some((block) => block.kind === 'phone' && block.label.includes(digits))));
 }
 
 const newestFirst = (a, b) => (b.since ? new Date(b.since).getTime() : 0) - (a.since ? new Date(a.since).getTime() : 0)
@@ -198,7 +202,8 @@ async function stoppedAccountsPage({ roles, kind = '', search = '', seesMoney = 
   for (const item of found) counts[item.kind] = (counts[item.kind] || 0) + 1;
   const wanted = (kind ? found.filter((item) => item.kind === kind) : found).sort(newestFirst);
   return {
-    rows: await named(wanted.slice(paging.skip, paging.skip + paging.pageSize)),
+    rows: (await named(wanted.slice(paging.skip, paging.skip + paging.pageSize)))
+      .map((item) => ({ ...item, why: reasonForStaff(item.why, seesMoney) })),
     counts,
     ...pageInfo(wanted.length, paging),
   };

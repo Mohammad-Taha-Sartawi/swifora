@@ -16,6 +16,9 @@ const STOPS = Object.freeze({
     stoppedTitle: 'وقفت عنك المحادثة',
     backTitle: 'رجعت لك المحادثة',
     back: 'بتقدر تبعت رسائل بمحادثات الطلبات من هلأ.',
+    // The answers to the staff member.
+    nowStopped: 'المحادثة صارت ممنوعة',
+    nowBack: 'المحادثة رجعت مسموحة',
   },
   rating: {
     name: 'التقييم',
@@ -25,6 +28,8 @@ const STOPS = Object.freeze({
     stoppedTitle: 'وقف عنك التقييم',
     backTitle: 'رجع لك التقييم',
     back: 'بتقدر تقيّم طلباتك من هلأ.',
+    nowStopped: 'التقييم صار ممنوع',
+    nowBack: 'التقييم رجع مسموح',
   },
 });
 const STOP_KEYS = Object.freeze(Object.keys(STOPS));

@@ -10,6 +10,7 @@
 const mongoose = require('mongoose');
 const PushToken = require('../models/PushToken');
 const User = require('../models/User');
+const { mobileSessionRotationFilter } = require('./mobileSession');
 
 const NOTE_SENT_EVERY_MS = 6 * 60 * 60 * 1000;
 
@@ -40,9 +41,25 @@ async function noteDeadPhones(tokens, now = new Date()) {
   })());
 }
 
-/** The app reported a phone again: what was dropped before is no longer news. */
-async function phoneRegistered(userId) {
-  await User.updateOne({ _id: userId, pushDroppedAt: { $ne: null } }, { $set: { pushDroppedAt: null } });
+/**
+ * The app of [user] (as its request was let in) reported the phone [token];
+ * [before]: how that phone was kept until now. What was dropped before is no
+ * longer news, and what became of another account's notifications there says
+ * nothing about his. Signed out meanwhile, by the team or a new password: the
+ * phone is forgotten again, or a lost one would go on receiving.
+ */
+async function phoneRegistered(user, token, before = null) {
+  const signedIn = await User.findOneAndUpdate(
+    { _id: user._id, ...mobileSessionRotationFilter(user) },
+    { $set: { pushDroppedAt: null } },
+  ).select('_id').lean();
+  if (!signedIn) {
+    await PushToken.deleteOne({ token, userId: user._id });
+    return;
+  }
+  if (before && String(before.userId) !== String(user._id)) {
+    await PushToken.updateOne({ token, userId: user._id }, { $set: { lastSentAt: null, lastFailedAt: null } });
+  }
 }
 
 module.exports = { NOTE_SENT_EVERY_MS, noteDeadPhones, notePushResults, phoneRegistered };

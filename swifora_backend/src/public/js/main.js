@@ -939,7 +939,6 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'store-orders': 'stores.view',
 });
 
-
 // The permission each button (data-admin-action) needs; a function gets
 // the button's arguments. Buttons not listed (close, tabs...) are open.
 const ACTION_PERMISSIONS = Object.freeze({

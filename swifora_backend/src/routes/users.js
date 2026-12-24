@@ -138,7 +138,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
     // The app's build number; older apps do not send it.
     const appBuild = parseAppBuild(req.body?.appBuild);
 
-    await PushToken.findOneAndUpdate(
+    const before = await PushToken.findOneAndUpdate(
       { token },
       {
         $set: {
@@ -153,9 +153,9 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
         },
         $setOnInsert: { createdAt: new Date() },
       },
-      { upsert: true, returnDocument: 'after' },
+      { upsert: true, returnDocument: 'before' },
     );
-    await phoneRegistered(req.userId);
+    await phoneRegistered(req.authUser, token, before);
 
     res.json({ success: true });
   } catch (err) {

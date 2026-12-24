@@ -129,8 +129,13 @@ test('only the accounts a staff member may see; money in other words without its
   assert.doesNotMatch(text, new RegExp(people.open.name));
   assert.equal((await drivers.get(`${PAGE}?role=customer`)).status, 403);
   assert.equal((await drivers.get(`${PAGE}?kind=dues`)).status, 400);
-  const money = await list(await h.dashboard(['drivers.view', 'dashboard.money']));
-  assert.ok(kinds(money).includes('dues'));
+  const accountant = await h.dashboard(['drivers.view', 'dashboard.money']);
+  assert.ok(kinds(await list(accountant)).includes('dues'));
+  // The team's own reason may be about money (one of the freeze window's is).
+  await set(people.timed, { freezeReason: 'عدم دفع عمولة المنصة' });
+  const why = async (admin2) => (await list(admin2, 'kind=timed')).rows[0].why;
+  assert.equal(await why(drivers), 'السبب مالي: اسأل المدير');
+  assert.equal(await why(accountant), 'عدم دفع عمولة المنصة');
   const none = await (await h.dashboard(['orders.view'])).get(PAGE);
   assert.equal(none.status, 403);
 });
@@ -144,6 +149,11 @@ test('search and pages: by name, ID, store name and blocked number, counted righ
   const [ban] = await AccountBan.find({ active: true }).lean();
   assert.deepEqual(await names(ban.key), ['blocked', 'open']);
   assert.deepEqual(await names('ما في حدا هيك'), []);
+  const arabic = ban.key.replace(/\d/g, (digit) => '٠١٢٣٤٥٦٧٨٩'[digit]);
+  assert.deepEqual(await names(arabic), ['blocked', 'open'], 'a number typed with Arabic digits');
+  // An ID is that account alone, not a blocked number with the same digits in it.
+  await set(people.timed, { publicId: ban.key.slice(-5) });
+  assert.deepEqual(await names(ban.key.slice(-5)), ['timed']);
   await User.deleteOne({ _id: people.open.id });
   assert.deepEqual(await names(ban.key), ['blocked'], 'the number of an account that is gone');
 
