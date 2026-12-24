@@ -67,6 +67,7 @@ const {
 const { billingSnapshot } = require('./commissionActions');
 const { clearPostponement, deadlineFields, postponementAfterPayment, postponementView } = require('./postponement');
 const { remainingStops } = require('./remainingStops');
+const { noteProblem } = require('./serverProblems');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = WARNING_DAYS;
@@ -409,6 +410,7 @@ async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {})
         await notifyStore(io, store, dueNotice(owed, graceEndsAt), { expireAt: graceEndsAt });
       }
     } catch (error) {
+      noteProblem(error, { source: 'store subscription' });
       console.error('Store subscription month failed for a store:', error.message);
     }
   }
@@ -1775,6 +1777,7 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
         await notifyStore(io, store, dueNotice(owed, graceEndsAt), { expireAt: graceEndsAt });
       }
     } catch (error) {
+      noteProblem(error, { source: 'store billing' });
       console.error('Store billing sweep failed for a store:', error.message);
     }
   }

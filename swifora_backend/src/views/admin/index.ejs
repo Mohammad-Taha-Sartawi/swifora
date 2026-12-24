@@ -192,6 +192,9 @@
     subjects.push({ id: 'backup', door: 'more', group: 'المنصة', icon: 'fa-database', name: 'النسخ الاحتياطي', desc: 'آخر نسخة نجحت ومتى', tabs: [
       { page: 'backup-status', name: 'النسخ الاحتياطي', badge: 'backupBadge', badgeTitle: 'النسخة الاحتياطية بدها انتباهك', about: 'كل ليلة السيرفر بيعمل نسخة عن كل بيانات المنصة. هون بتشوف إذا آخر نسخة نجحت، ومتى، وقديش حجمها.' },
     ] });
+    subjects.push({ id: 'problems', door: 'more', group: 'المنصة', icon: 'fa-bug', name: 'الأعطال', desc: 'أخطاء السيرفر والبريد اللي ما وصل', tabs: [
+      { page: 'problems', name: 'الأعطال', about: 'أخطاء السيرفر مجموعة: شو صار، وين، كم مرة. والبريد اللي ما وصل لصاحبه وبتقدر تبعته مرة ثانية.' },
+    ] });
     // The owner's money settings (2026-12-24): js/money-settings.js.
     subjects.push({ id: 'payment-contact', door: 'money', icon: 'fa-credit-card', name: 'رقم وطريقة الدفع', desc: 'وين بيدفع السائق والمتجر', tabs: [
       { page: 'payment-contact', name: 'رقم وطريقة الدفع', about: 'رقم الواتساب اللي بيبعتوا عليه الدفع، وحساب البنك والمحفظة إذا بدك يحوّلوا عليهم. بيظهروا بشاشة الدفع عند السائق والمتجر.' },
@@ -1609,6 +1612,22 @@
       </section>
     </div>
 
+    <!-- المزيد ← الأعطال (js/problems.js, routes/adminProblems.js) -->
+    <div id="page-problems" class="page-section">
+      <div class="server-health">
+        <p id="problemsStatus" class="staff-status" role="status" aria-live="polite"></p>
+        <h2 class="server-health-summary">البريد اللي ما وصل</h2>
+        <div id="problemsMails" class="money-due-list"><p>جاري التحميل...</p></div>
+        <p class="server-health-note">«ابعته مرة ثانية» بيعمل رمز أو رابط جديد إذا البريد فيه رمز أو رابط، وبيروح لصاحبه بس. البريد بيضل هون أسبوعين.</p>
+        <h2 class="server-health-summary">أخطاء السيرفر</h2>
+        <div id="problemsServer" class="money-due-list"><p>جاري التحميل...</p></div>
+        <p class="server-health-note">ما بنحفظ هون لا أسماء ولا أرقام جوالات ولا شو كتب حدا. العطل اللي ما رجع صار شهر بيروح لحاله.</p>
+        <h2 class="server-health-summary">أعطال التطبيق على الجوالات</h2>
+        <p class="server-health-note">لما التطبيق يسكّر لحاله على جوال حدا، الخبر بيوصل على Firebase Crashlytics:
+          <a href="https://console.firebase.google.com/project/swiforaa/crashlytics" target="_blank" rel="noopener noreferrer">افتح Crashlytics <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a></p>
+      </div>
+    </div>
+
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
     <div id="page-server-health" class="page-section">
       <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
@@ -1908,6 +1927,7 @@
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/backup-status.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/problems.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

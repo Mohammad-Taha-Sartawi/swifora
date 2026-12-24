@@ -16,6 +16,7 @@ const User = require('../models/User');
 const Store = require('../models/Store');
 const { isWithinHours, nextOpening } = require('./storeHours');
 const { isCommissionFrozen } = require('./commissionBilling');
+const { noteProblem } = require('./serverProblems');
 
 const SWEEP_INTERVAL_MS = 60 * 1000;
 const FIRST_SWEEP_MS = 20 * 1000;
@@ -120,6 +121,7 @@ async function runWorkHoursSweep({ now = new Date(), io = null } = {}) {
     try {
       if (await applyDriverHours(driver, now) !== null) drivers += 1;
     } catch (err) {
+      noteProblem(err, { source: 'work hours: driver' });
       console.error('Driver work hours failed:', String(err?.message || err).split('\n')[0]);
     }
   }
@@ -135,6 +137,7 @@ async function runWorkHoursSweep({ now = new Date(), io = null } = {}) {
         if (io) io.to(`user:${store.userId}`).emit('account_changed', {});
       }
     } catch (err) {
+      noteProblem(err, { source: 'work hours: store' });
       console.error('Store work hours failed:', String(err?.message || err).split('\n')[0]);
     }
   }
@@ -152,6 +155,7 @@ function startWorkHoursSweep({ isConnected = () => true, getIo = () => null } = 
     try {
       await runWorkHoursSweep({ io: getIo() });
     } catch (err) {
+      noteProblem(err, { source: 'work hours' });
       console.error('Work hours sweep failed:', String(err?.message || err).split('\n')[0]);
     }
   };

@@ -37,6 +37,7 @@ const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { storeDeletionBlock } = require('./storeDeletion');
 const { customerDebt } = require('./insurance');
 const { isWorthAsking } = require('./wholeShekels');
+const { forgetFailedMails } = require('./failedMails');
 
 const IN_PROGRESS_STATUSES = ['accepted', 'fulfilling'];
 const OPEN_ORDER_STATUSES = ['pending', 'offered'];
@@ -202,6 +203,8 @@ async function removeAccount(user, { io }) {
     DriverNameRequest.deleteMany({ userId: user._id, status: 'pending' }),
     SupportAutoReply.deleteOne({ _id: String(user._id) }),
     PasswordRecoveryChallenge.deleteOne({ _id: user._id }),
+    // An email it was never sent (services/failedMails.js).
+    forgetFailedMails(user.email),
     RejectedOrder.deleteMany({ providerId: user._id }),
     // A leftover sign-up request with the same email would block a new one.
     PendingProvider.deleteMany({ email: user.email }),

@@ -335,6 +335,9 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
   R('GET', '/admin/server-health/backup', 'owner', 'حالة النسخ الاحتياطي', { quiet: true }),
+  R('GET', '/admin/problems', 'owner', 'عرض الأعطال', { quiet: true }),
+  R('POST', '/admin/problems/server/:id/solved', 'owner', 'تعليم عطل إنه انحلّ'),
+  R('POST', '/admin/problems/mails/:id/resend', 'owner', 'إعادة إرسال بريد ما وصل'),
 
   // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),

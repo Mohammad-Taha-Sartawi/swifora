@@ -121,6 +121,7 @@ const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
 const adminPlaceRoutes = require('./routes/adminPlaces');
 const adminMoneySettingsRoutes = require('./routes/adminMoneySettings');
 const adminServerHealthRoutes = require('./routes/adminServerHealth');
+const adminProblemsRoutes = require('./routes/adminProblems');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
 const adminDemoKitRoutes = require('./routes/adminDemoKits');
@@ -380,6 +381,9 @@ async function ensureMongoIndexes() {
     OrderPriceChange.createIndexes(),
     AccountChange.createIndexes(),
     DriverNameRequest.createIndexes(),
+    // The owner's «الأعطال» page (routes/adminProblems.js).
+    require('./models/ServerProblem').createIndexes(),
+    require('./models/FailedMail').createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -896,6 +900,7 @@ app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireA
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
+app.use('/admin/problems', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminProblemsRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
@@ -1017,6 +1022,8 @@ const shutdown = createGracefulShutdown({
     { name: 'driver reminders', stop: stopSeenReminders },
     { name: 'work hours', stop: stopWorkHoursSweep },
     { name: 'server health', stop: stopServerHealthChecks },
+    // What was counted in the last seconds (services/serverProblems.js).
+    { name: 'server problems', stop: () => require('./services/serverProblems').flushProblems() },
     {
       name: 'live updates',
       stop: async () => {

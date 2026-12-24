@@ -59,12 +59,13 @@ function escapeHtml(value) {
 
 /**
  * Emails a confirmation link to the account with [email], if there is one
- * and it is under the limits. Never tells the caller which: returns nothing.
+ * and it is under the limits: 'sent', 'gone' (no account), 'wait' (over a
+ * limit) or 'failed'. The web page never says which.
  */
 async function sendDeletionLink(email, req, now = Date.now()) {
   const user = await User.findOne({ email, role: { $in: ROLES }, deleted: { $ne: true } })
     .select('fullName email role').lean();
-  if (!user) return;
+  if (!user) return 'gone';
 
   await WebDeletionLink.updateOne({ userId: user._id }, { $pull: { sends: { $lt: new Date(now - DAY_MS) } } });
   const token = crypto.randomBytes(32).toString('base64url');
@@ -88,7 +89,7 @@ async function sendDeletionLink(email, req, now = Date.now()) {
     );
   } catch (error) {
     // Over a limit: the record exists, so the upsert ran into it.
-    if (error?.code === 11000) return;
+    if (error?.code === 11000) return 'wait';
     throw error;
   }
 
@@ -99,8 +100,10 @@ async function sendDeletionLink(email, req, now = Date.now()) {
       name: user.fullName || '',
       link,
     });
+    return 'sent';
   } catch (error) {
-    logServerError(error, { source: 'web-deletion' });
+    logServerError(error, { source: 'web-deletion', problem: false });
+    return 'failed';
   }
 }
 

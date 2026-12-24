@@ -68,6 +68,7 @@ const {
 const { deadlineFields, postponementAfterPayment } = require('./postponement');
 const { MANUAL_PARTIAL, payText } = require('./paymentMethods');
 const { leftForDriver } = require('./remainingStops');
+const { noteProblem } = require('./serverProblems');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = WARNING_DAYS;
@@ -1248,6 +1249,7 @@ async function bookSubscriptionMonth(driverId, from, to, fullAmount, now = new D
     return booked ? amount : 0;
   } catch (error) {
     if (error?.code !== 11000) {
+      noteProblem(error, { source: 'driver subscription' });
       console.error('Driver subscription charge failed:', String(error?.message || error).split('\n')[0]);
     }
     return 0;
@@ -1520,6 +1522,7 @@ function startBillingSweep({ getIo = () => null, isConnected = () => true } = {}
     try {
       await runBillingSweep({ io: getIo() });
     } catch (err) {
+      noteProblem(err, { source: 'driver billing' });
       console.error('Commission billing sweep failed:', String(err?.message || err).split('\n')[0]);
     }
   };

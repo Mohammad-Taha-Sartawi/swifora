@@ -14,6 +14,7 @@ const ServerHealthSample = require('../models/ServerHealthSample');
 const ServerHealthAlert = require('../models/ServerHealthAlert');
 const { notifyAdmins } = require('./adminAlerts');
 const { checkBackup } = require('./backupStatus');
+const { noteProblem } = require('./serverProblems');
 
 const FIRST_CHECK_MS = 60 * 1000;
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -278,6 +279,7 @@ function startServerHealthChecks({ isConnected = () => true } = {}) {
   if (checkTimer) return;
   let running = false;
   const step = (name, run) => run().catch((err) => {
+    noteProblem(err, { source: 'server check' });
     console.error(`${name} check failed:`, String(err?.message || err).split('\n')[0]);
   });
   const tick = async () => {

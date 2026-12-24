@@ -3,6 +3,7 @@ const nodemailer = require('nodemailer');
 const {
   loadPasswordRecoveryMailConfig,
 } = require('../config');
+const { watchedMailer } = require('./failedMails');
 
 function createPasswordRecoveryMailer({
   config =
@@ -255,16 +256,27 @@ function createPasswordRecoveryMailer({
 
 let defaultMailer = null;
 
-function getPasswordRecoveryMailer() {
+// What fails to go out is kept for the owner's «الأعطال» page.
+const mailer = watchedMailer(() => {
   if (!defaultMailer) {
     defaultMailer =
       createPasswordRecoveryMailer();
   }
 
   return defaultMailer;
+});
+
+function getPasswordRecoveryMailer() {
+  return mailer;
+}
+
+/** Tests: what sends the server's emails (null: the real one). */
+function setMailerForTests(fake) {
+  defaultMailer = fake;
 }
 
 module.exports = {
   createPasswordRecoveryMailer,
   getPasswordRecoveryMailer,
+  setMailerForTests,
 };

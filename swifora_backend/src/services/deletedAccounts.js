@@ -44,6 +44,7 @@ const StoreOrder = require('../models/StoreOrder');
 const StoreRating = require('../models/StoreRating');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreOrderChatImage = require('../models/StoreOrderChatImage');
+const { noteProblem } = require('./serverProblems');
 
 const DELETED_ACCOUNT_RETENTION_DAYS = 90;
 const DELETED_ACCOUNT_RETENTION_MS = DELETED_ACCOUNT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
@@ -266,6 +267,7 @@ async function purgeExpiredDeletedAccounts({ now = new Date() } = {}) {
       await purgeDeletedAccount(archive);
       purged += 1;
     } catch (error) {
+      noteProblem(error, { source: 'deleted accounts' });
       console.error('Deleted account not purged:', error.message);
     }
   }
@@ -286,6 +288,7 @@ function startDeletedAccountsPurge({ isConnected = () => true } = {}) {
       // Reports past their year are removed by MongoDB; their notes here.
       await removeOrphanReportNotes();
     } catch (error) {
+      noteProblem(error, { source: 'deleted accounts round' });
       console.error('Deleted accounts purge failed:', error.message);
     }
   };
