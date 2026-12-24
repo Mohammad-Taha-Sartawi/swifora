@@ -1,6 +1,6 @@
 // The owner's settings about money, refusals, the times of store orders and
-// support's hours, the addresses of the app's «تواصل معنا», and an order's
-// times and limits (services/ownerSettings.js), each its own option in the
+// support's hours, the addresses of the app's «تواصل معنا», an order's
+// times and limits, and how the app's ads show (services/ownerSettings.js), each its own option in the
 // dashboard. Mounted at /admin/money-settings behind the
 // admin session, CSRF and permission checks: the owner only.
 //   GET /:setting  { value, defaultValue, version }
@@ -22,6 +22,7 @@ const SETTINGS = Object.freeze({
   'order-times': { rules: require('../services/orderTimes'), name: 'مهل الطلب' },
   'late-orders': { rules: require('../services/overdueOrders'), name: 'الطلب اللي طوّل' },
   'cannot-deliver-limit': { rules: require('../services/cannotDeliverLimit'), name: '«لا أستطيع التوصيل»' },
+  'ad-display': { rules: require('../services/adDisplay'), name: 'سرعة وعدد الإعلانات' },
 });
 
 const router = express.Router();

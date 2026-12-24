@@ -7,6 +7,7 @@ const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
 const Ad = require('../models/Ad');
 const Store = require('../models/Store');
+const User = require('../models/User');
 const AdStat = require('../models/AdStat');
 const AdEventUser = require('../models/AdEventUser');
 const { adTrackingReport, adDailyReport, adLifetimeStats } = require('../services/adTracking');
@@ -132,7 +133,9 @@ router.get('/stats/:id', async (req, res) => {
 // The stores an ad can open (the «فتح صفحة متجر» picker), by name.
 router.get('/stores', async (req, res) => {
   try {
-    const stores = await Store.find({})
+    // Not a «حساب عرض» store: customers cannot open it.
+    const demoOwners = await User.distinct('_id', { role: 'store', demoKitId: { $ne: null } });
+    const stores = await Store.find({ userId: { $nin: demoOwners } })
       .select('name area governorate')
       .sort({ name: 1 })
       .lean();

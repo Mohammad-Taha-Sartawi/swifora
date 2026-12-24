@@ -578,6 +578,7 @@ const pages = {
   'staff-requests': document.getElementById('page-staff-requests'),
   'demo-kits': document.getElementById('page-demo-kits'),
   'server-health': document.getElementById('page-server-health'),
+  'ad-display': document.getElementById('page-ad-display'),
   'app-features': document.getElementById('page-app-features'),
   'problems': document.getElementById('page-problems'),
   'backup-status': document.getElementById('page-backup-status'),
@@ -889,6 +890,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'staff-requests': ['owner'],
   'demo-kits': ['owner'],
   'server-health': ['owner'],
+  'ad-display': ['owner'],
   'app-features': ['owner'],
   'problems': ['owner'],
   'backup-status': ['owner'],
@@ -10650,8 +10652,10 @@ function adAudienceLabel(audience) {
       return 'الزبائن';
     case 'providers':
       return 'السائقون';
+    case 'stores':
+      return 'أصحاب المتاجر';
     default:
-      return 'الجميع';
+      return 'الزبائن والسائقون';
   }
 }
 
@@ -10777,16 +10781,44 @@ function resetAdForm() {
   document.getElementById('adIsActive').value = 'true';
   document.getElementById('adShowCountdown').value = 'false';
   setAdLinkForm('');
+  syncAdAudience();
   setAdFormMessage('');
 }
 
 // ---- What a tap on the ad opens: '' | 'app:<screen>' | 'https://...' ----
 const AD_SCREEN_LABELS = {
   create_order: 'إنشاء طلب جديد',
-  my_orders: 'طلباتي',
+  my_orders: 'الطلبات',
   support: 'التواصل مع الدعم',
   notifications: 'الإشعارات',
+  insurance_wallet: 'محفظة التأمين',
+  shop: 'التسوّق من المتاجر',
+  deals: 'خصومات وعروض المتاجر',
+  earnings: 'سجل الأرباح',
+  work_hours: 'مواعيد دوامي',
+  catalog: 'قائمتي',
+  store_hours: 'ساعات عمل المتجر',
+  store_sales: 'مبيعاتي',
 };
+
+/** Offers only what the chosen people can open (services/adPayload.js). */
+function syncAdAudience() {
+  const audience = document.getElementById('adAudience').value;
+  const people = audience === 'all' ? ['customers', 'providers'] : [audience];
+  for (const id of ['adLinkType', 'adLinkScreen']) {
+    const select = document.getElementById(id);
+    for (const option of select.options) {
+      const forWhom = option.dataset.adFor;
+      const fits = !forWhom || forWhom.split(' ').some((name) => people.includes(name));
+      option.hidden = !fits;
+      option.disabled = !fits;
+    }
+    if (select.selectedOptions[0]?.disabled) {
+      select.value = [...select.options].find((option) => !option.disabled).value;
+    }
+  }
+  syncAdLinkFields();
+}
 
 function syncAdLinkFields() {
   const type = document.getElementById('adLinkType')?.value || '';
@@ -11139,6 +11171,7 @@ function editAd(id) {
   document.getElementById('adIsActive').value = ad.isActive ? 'true' : 'false';
   document.getElementById('adShowCountdown').value = ad.showCountdown ? 'true' : 'false';
   setAdLinkForm(ad.link, ad.storeName);
+  syncAdAudience();
 
   setAdFormMessage(
     `أنت تعدّل إعلاناً موجوداً${Array.isArray(ad.images) && ad.images.length > 0 ? ` (${ad.images.length} صورة حالية)` : ''}. اضغط حفظ الإعلان لتحديثه.`,
@@ -11342,6 +11375,8 @@ if (adForm) {
 const adLinkTypeInput = document.getElementById('adLinkType');
 if (adLinkTypeInput) {
   adLinkTypeInput.addEventListener('change', syncAdLinkFields);
+  document.getElementById('adAudience').addEventListener('change', syncAdAudience);
+  syncAdAudience();
 }
 
 const adStatsDaysInput = document.getElementById('adStatsDays');

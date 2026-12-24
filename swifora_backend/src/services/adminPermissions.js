@@ -333,6 +333,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/late-orders', 'owner', 'تغيير متى الطلب بيعتبر طوّل'),
   R('GET', '/admin/money-settings/cannot-deliver-limit', 'owner', 'عرض حد «لا أستطيع التوصيل»'),
   R('PUT', '/admin/money-settings/cannot-deliver-limit', 'owner', 'تغيير حد «لا أستطيع التوصيل»'),
+  R('GET', '/admin/money-settings/ad-display', 'owner', 'عرض سرعة وعدد الإعلانات'),
+  R('PUT', '/admin/money-settings/ad-display', 'owner', 'تغيير سرعة وعدد الإعلانات'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
   R('GET', '/admin/server-health/backup', 'owner', 'حالة النسخ الاحتياطي', { quiet: true }),

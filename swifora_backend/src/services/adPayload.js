@@ -1,20 +1,35 @@
 const { PRIMARY_GOVERNORATES, canonicalGovernorate } = require('./registrationLocation');
 
-const AD_AUDIENCES = Object.freeze([
-  'all',
-  'customers',
-  'providers',
-]);
+// Who sees an ad, by the names of the app's roles. «all» is customers and
+// drivers: the stores have their own (models/Ad.js).
+const AD_AUDIENCES = Object.freeze({
+  all: ['customer', 'provider'],
+  customers: ['customer'],
+  providers: ['provider'],
+  stores: ['store'],
+});
 
 // What a tap on the ad opens: nothing (''), a screen of the app
 // ('app:<screen>'), a store's page for customers ('store:<store id>', the
 // owner 2026-12-21) or a web page (an https:// address).
-const AD_APP_SCREENS = Object.freeze([
-  'create_order',
-  'my_orders',
-  'support',
-  'notifications',
-]);
+// The screens of each home that an ad may open (lib/screens: HomeScreen,
+// ProviderHomeScreen, StoreHomeScreen). The first four are those that apps
+// from before 2026-12-24 know.
+const FIRST_SCREENS = Object.freeze(['create_order', 'my_orders', 'support', 'notifications']);
+const AD_APP_SCREENS = Object.freeze({
+  create_order: ['customer', 'store'],
+  my_orders: ['customer', 'provider', 'store'],
+  support: ['customer', 'provider', 'store'],
+  notifications: ['customer', 'provider', 'store'],
+  shop: ['customer'],
+  deals: ['customer'],
+  earnings: ['provider'],
+  work_hours: ['provider'],
+  catalog: ['store'],
+  store_hours: ['store'],
+  store_sales: ['store'],
+  insurance_wallet: ['customer', 'provider', 'store'],
+});
 const MAX_AD_LINK_LENGTH = 500;
 
 /** The stored link, '' for none, or undefined when it is not allowed. */
@@ -24,7 +39,7 @@ function normalizeAdLink(value) {
   if (link.length > MAX_AD_LINK_LENGTH) return undefined;
 
   if (link.startsWith('app:')) {
-    return AD_APP_SCREENS.includes(link.slice(4)) ? link : undefined;
+    return Object.hasOwn(AD_APP_SCREENS, link.slice(4)) ? link : undefined;
   }
 
   if (link.startsWith('store:')) {
@@ -40,6 +55,16 @@ function normalizeAdLink(value) {
     return undefined;
   }
 }
+
+/** Whether a tap can open [link] for someone of [role]; a store's page is for customers. */
+function linkOpensFor(link, role) {
+  if (link.startsWith('app:')) return (AD_APP_SCREENS[link.slice(4)] || []).includes(role);
+  if (link.startsWith('store:')) return role === 'customer';
+  return true;
+}
+
+/** Whether an app from before 2026-12-24 has the screen of [link]. */
+const olderAppOpens = (link) => !link.startsWith('app:') || FIRST_SCREENS.includes(link.slice(4));
 
 function trimmed(value) {
   return typeof value === 'string'
@@ -121,7 +146,7 @@ function normalizeAdPayload(body = {}, { imageCount = 0 } = {}) {
     };
   }
 
-  if (!AD_AUDIENCES.includes(audience)) {
+  if (!Object.hasOwn(AD_AUDIENCES, audience)) {
     return {
       ok: false,
       message: 'الجهة المستهدفة غير صالحة.',
@@ -159,6 +184,16 @@ function normalizeAdPayload(body = {}, { imageCount = 0 } = {}) {
     return {
       ok: false,
       message: 'رابط الإعلان غير صالح. اختر شاشة من التطبيق أو أدخل رابطاً يبدأ بـ https://',
+    };
+  }
+
+  // A screen none of its people have. (An ad for drivers may name a store's
+  // page, as before: it shows, and opens nothing.)
+  if ((link.startsWith('app:') || audience === 'stores')
+    && !AD_AUDIENCES[audience].some((role) => linkOpensFor(link, role))) {
+    return {
+      ok: false,
+      message: 'اللي بيفتحه الإعلان مش موجود عند الناس اللي اخترتهم. اختر شاشة ثانية أو غيّر الجهة المستهدفة.',
     };
   }
 
@@ -219,6 +254,8 @@ module.exports = {
   AD_APP_SCREENS,
   adStoreId,
   AD_AUDIENCES,
+  linkOpensFor,
+  olderAppOpens,
   normalizeAdLink,
   normalizeAdPayload,
   publicAd,

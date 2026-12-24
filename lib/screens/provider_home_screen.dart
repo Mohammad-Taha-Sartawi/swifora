@@ -317,6 +317,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         'support': () => unawaited(_openSupport()),
         'notifications': () =>
             unawaited(openSwiforaNotifications(context, widget.token)),
+        'earnings': _openEarningsHistory,
+        'work_hours': () => unawaited(_openWorkHours()),
+        'insurance_wallet': () => openInsuranceWallet(context, widget.token),
       },
     );
     WidgetsBinding.instance.addObserver(this);

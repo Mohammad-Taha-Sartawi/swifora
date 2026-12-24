@@ -14,22 +14,16 @@ class AdService {
     );
   }
 
-  Future<List<AdModel>> getAds(String token) async {
+  /// The ads and how long each stays: `{ads, seconds}`, or from an older
+  /// server only the list.
+  Future<AdFeed> getAds(String token) async {
     final response = await _dio.get(
       '/ads',
+      queryParameters: {'display': '1'},
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
 
-    final data = response.data;
-
-    if (data is! List) {
-      return const [];
-    }
-
-    return data
-        .whereType<Map>()
-        .map((item) => AdModel.fromJson(Map<String, dynamic>.from(item)))
-        .toList();
+    return AdFeed.fromJson(response.data);
   }
 
   /// Reports banner views/taps: `[{adId, type: 'impression' | 'tap'}]`,

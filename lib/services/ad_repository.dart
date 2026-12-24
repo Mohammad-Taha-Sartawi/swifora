@@ -9,7 +9,7 @@ import 'ad_service.dart';
 /// dashboard-managed `GET /api/ads`); tests and design previews use
 /// [MockAdRepository].
 abstract interface class AdRepository {
-  Future<List<AdModel>> fetchAds();
+  Future<AdFeed> fetchAds();
 }
 
 /// Ads managed in the admin dashboard (Ads page).
@@ -21,24 +21,25 @@ class ApiAdRepository implements AdRepository {
   final AdService _service;
 
   @override
-  Future<List<AdModel>> fetchAds() => _service.getAds(token);
+  Future<AdFeed> fetchAds() => _service.getAds(token);
 }
 
 /// Fixed ads, for tests and design previews.
 class MockAdRepository implements AdRepository {
-  MockAdRepository(this.ads, {this.error});
+  MockAdRepository(this.ads, {this.error, this.stay = AdFeed.usualStay});
 
   final List<AdModel> ads;
+  final Duration stay;
 
   /// When set, [fetchAds] fails with it (to exercise the failure path).
   final Object? error;
   int calls = 0;
 
   @override
-  Future<List<AdModel>> fetchAds() async {
+  Future<AdFeed> fetchAds() async {
     calls += 1;
     if (error != null) throw error!;
-    return ads;
+    return AdFeed(ads, stay: stay);
   }
 }
 
@@ -48,7 +49,8 @@ class MockAdRepository implements AdRepository {
 class AdLinkTarget {
   const AdLinkTarget._({this.screen, this.storeId, this.url});
 
-  /// One of `create_order`, `my_orders`, `support`, `notifications`.
+  /// A name of AD_APP_SCREENS (swifora_backend/src/services/adPayload.js).
+  /// Each home opens those it has; a tap on another does nothing.
   final String? screen;
 
   /// The store whose page opens (customers only).

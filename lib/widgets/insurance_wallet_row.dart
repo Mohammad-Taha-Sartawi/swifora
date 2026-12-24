@@ -5,6 +5,14 @@ import '../services/localization_service.dart';
 import 'brand/swifora_brand.dart';
 import 'ui/app_tone.dart';
 
+/// The wallet of a driver or a store.
+void openInsuranceWallet(BuildContext context, String token) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => InsuranceWalletScreen(token: token, customer: false),
+      ),
+    );
+
 /// «محفظة التأمين», last on the driver's earnings and the store's home (the
 /// owner, 2026-12-18): what they collected for the platform, and got back.
 class InsuranceWalletRow extends StatelessWidget {
@@ -20,11 +28,7 @@ class InsuranceWalletRow extends StatelessWidget {
       tone: AppTone.primary,
       title: AppLocalization.get(context, 'insurance_wallet_title'),
       subtitle: AppLocalization.get(context, 'insurance_wallet_home_partner'),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => InsuranceWalletScreen(token: token, customer: false),
-        ),
-      ),
+      onTap: () => openInsuranceWallet(context, token),
     );
   }
 }

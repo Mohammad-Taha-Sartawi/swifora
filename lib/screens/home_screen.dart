@@ -182,6 +182,9 @@ class _HomeScreenState extends State<HomeScreen>
         'support': () => unawaited(_openSupport()),
         'notifications': () =>
             unawaited(openSwiforaNotifications(context, widget.token)),
+        'shop': _openShop,
+        'deals': () => unawaited(_openDeals()),
+        'insurance_wallet': _openInsuranceWallet,
       },
       openStore: (storeId) => unawaited(_openAdStore(storeId)),
     );
@@ -584,6 +587,14 @@ class _HomeScreenState extends State<HomeScreen>
     if (!mounted) return;
     await _openFavoriteStore(store);
   }
+
+  void _openInsuranceWallet() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          InsuranceWalletScreen(token: widget.token, customer: true),
+    ),
+  );
 
   Future<void> _openDeals() async {
     await Navigator.push(
@@ -1389,13 +1400,7 @@ class _HomeScreenState extends State<HomeScreen>
           tapKey: const Key('homeInsuranceWallet'),
           icon: Icons.shield_outlined,
           title: t('insurance_wallet_title'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  InsuranceWalletScreen(token: widget.token, customer: true),
-            ),
-          ),
+          onTap: _openInsuranceWallet,
         ),
       ],
     );

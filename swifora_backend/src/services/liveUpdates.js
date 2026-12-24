@@ -43,6 +43,7 @@ const COLLECTION_TOPICS = Object.freeze({
   reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
   commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests'],
   commissionsettings: ['commissions'],
+  ownersettings: [],
   // Money given back to a customer: the open order window reads it again.
   customerrefunds: ['orders', 'store-orders'],
   // «ابدأ العدّ من صفر» on the commissions page.
@@ -138,9 +139,12 @@ function planLiveEffects(change) {
   const appEvents = [];
   const id = change?.documentKey?._id?.toString?.() || '';
 
-  if (collection === 'ads') {
-    appEvents.push({ room: 'role:customer', event: 'ads_changed' });
-    appEvents.push({ room: 'role:provider', event: 'ads_changed' });
+  // The owner's settings too: one of them is how the ads show
+  // (services/adDisplay.js), and an update does not say which it was.
+  if (collection === 'ads' || collection === 'ownersettings') {
+    for (const role of ['customer', 'provider', 'store']) {
+      appEvents.push({ room: `role:${role}`, event: 'ads_changed' });
+    }
   }
 
   if (collection === 'users') {

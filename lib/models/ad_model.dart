@@ -93,6 +93,32 @@ class AdModel {
   bool isVisibleAt(DateTime now) => isActive && isActiveAt(now);
 }
 
+/// What the server answers: the ads, and how long each stays on the banner
+/// (the owner chooses it in the dashboard, 2026-12-24).
+class AdFeed {
+  final List<AdModel> ads;
+  final Duration stay;
+
+  const AdFeed(this.ads, {this.stay = usualStay});
+
+  static const usualStay = Duration(seconds: 5);
+
+  factory AdFeed.fromJson(Object? data) {
+    final list = data is Map ? data['ads'] : data;
+    final seconds = data is Map ? data['seconds'] : null;
+    return AdFeed(
+      [
+        if (list is List)
+          for (final item in list)
+            if (item is Map) AdModel.fromJson(Map<String, dynamic>.from(item)),
+      ],
+      stay: seconds is num && seconds >= 1
+          ? Duration(seconds: seconds.toInt())
+          : usualStay,
+    );
+  }
+}
+
 /// One page of the home banner: an ad image (an ad with several images gives
 /// several pages), or the ad's text on a branded panel when it has none.
 class AdSlide {

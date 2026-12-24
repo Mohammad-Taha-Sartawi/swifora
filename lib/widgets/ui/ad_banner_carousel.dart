@@ -16,10 +16,12 @@ import '../brand/swifora_brand.dart';
 ///
 /// * Only active, started and unexpired ads are shown ([adSlidesAt]); the
 ///   banner refreshes by itself at the moment an ad starts or expires.
-/// * Several pages slide automatically every [autoAdvanceInterval]; the
+/// * Several pages slide automatically, each after the seconds the owner
+///   chose ([AdFeed.stay]); the
 ///   carousel loops forward without rewinding.
 /// * A manual swipe moves at once and pauses the automatic sliding until
-///   the user has left it alone for [manualPause].
+///   the user has left it alone for [manualPause] (or one page's time, when
+///   that is longer).
 /// * One page: no sliding and no indicator. No pages (or the first load
 ///   failed): the whole section collapses.
 class AdBannerCarousel extends StatefulWidget {
@@ -51,7 +53,6 @@ class AdBannerCarousel extends StatefulWidget {
   final AdEvents events;
   final DateTime Function() clock;
 
-  static const autoAdvanceInterval = Duration(seconds: 5);
   static const manualPause = Duration(seconds: 10);
   static const slideDuration = Duration(milliseconds: 520);
 
@@ -72,7 +73,13 @@ class AdBannerCarousel extends StatefulWidget {
   State<AdBannerCarousel> createState() => AdBannerCarouselState();
 }
 
-class AdBannerCarouselState extends State<AdBannerCarousel> {
+class AdBannerCarouselState extends State<AdBannerCarousel>
+    with AutomaticKeepAliveClientMixin {
+  /// Scrolled out of the store's page and back, it goes on as it was (not a
+  /// new load, nor one more view).
+  @override
+  bool get wantKeepAlive => true;
+
   // The page view is endless in both directions: page p shows slide
   // p % count, starting far from page 0 so the user can swipe back too.
   static const _loopStart = 1000;
@@ -80,6 +87,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
   late AdRepository _repository;
   List<AdModel> _ads = const [];
   List<AdSlide> _slides = const [];
+  Duration _stay = AdFeed.usualStay;
   PageController? _controller;
   int _index = 0;
   Timer? _autoTimer;
@@ -126,9 +134,13 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
 
   Future<void> _load() async {
     try {
-      final ads = await _repository.fetchAds();
+      final feed = await _repository.fetchAds();
       if (!mounted) return;
-      _apply(ads);
+      final newStay = feed.stay != _stay;
+      _stay = feed.stay;
+      _apply(feed.ads);
+      // The same pages at another speed: from now.
+      if (newStay && !_pausedByUser) _scheduleAuto(_stay);
     } catch (_) {
       // Keep what is on screen; with nothing loaded yet the section simply
       // stays hidden. The next pull-to-refresh tries again.
@@ -185,7 +197,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
       _pausedByUser = false;
     });
     _reportImpression();
-    _scheduleAuto(AdBannerCarousel.autoAdvanceInterval);
+    _scheduleAuto(_stay);
   }
 
   void _scheduleAuto(Duration delay) {
@@ -200,7 +212,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
       return;
     }
     if (!controller.hasClients) {
-      _scheduleAuto(AdBannerCarousel.autoAdvanceInterval);
+      _scheduleAuto(_stay);
       return;
     }
 
@@ -216,7 +228,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
       );
     }
     if (!mounted || _userDragging || _pausedByUser) return;
-    _scheduleAuto(AdBannerCarousel.autoAdvanceInterval);
+    _scheduleAuto(_stay);
   }
 
   bool _onScroll(ScrollNotification notification) {
@@ -233,7 +245,10 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
       _userDragging = false;
       _autoTimer?.cancel();
       if (_slides.length > 1) {
-        _autoTimer = Timer(AdBannerCarousel.manualPause, () {
+        final pause = _stay > AdBannerCarousel.manualPause
+            ? _stay
+            : AdBannerCarousel.manualPause;
+        _autoTimer = Timer(pause, () {
           _pausedByUser = false;
           _advance();
         });
@@ -302,6 +317,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return AnimatedSize(
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,

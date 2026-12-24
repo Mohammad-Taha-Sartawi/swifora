@@ -1,8 +1,8 @@
 // The owner's money settings, each a page of its own (2026-12-24): how to pay
 // the platform, the lowest delivery price and its buttons, the free days of
 // new accounts, the refusals before a freeze, the times of store orders,
-// support's hours, the addresses of the app's «تواصل معنا», and an order's
-// times and limits. The server
+// support's hours, the addresses of the app's «تواصل معنا», an order's
+// times and limits, and how the app's ads show. The server
 // (routes/adminMoneySettings.js) checks what is typed and says what is wrong.
 // Uses main.js: adminFetch, adminConfirm, minutesCount, renderHoursEditor,
 // readHoursEditor, STORE_WEEKDAYS.
@@ -49,6 +49,10 @@
     'cannot-deliver-limit': numbersForm('cannotDeliverLimitForm', {
       times: ['cannotDeliverTimes', 'كم مرة مسموح', 'مرة'],
       days: ['cannotDeliverDays', 'خلال كم يوم', 'يوم'],
+    }),
+    'ad-display': numbersForm('adDisplayForm', {
+      seconds: ['adDisplaySeconds', 'كل إعلان بيضل', 'ثانية'],
+      count: ['adDisplayCount', 'كم إعلان بيظهر', 'إعلان'],
     }),
     'payment-contact': {
       form: 'paymentContactForm',
