@@ -159,8 +159,14 @@ test('the money is what is stored, and only for who may see money', async () => 
   } });
   const { money } = await fileOf(admin, _id);
   assert.deepEqual(
-    [money.delivery, money.goods, money.commission, money.commissionBeforeVat, money.vat, money.insurance, money.storeInsurance, money.oldDebt, money.driverKeeps, money.customerPays],
-    [30, 40, 3.48, 3, 0.48, 1, 2, 5, 26.52, 78],
+    [money.customer, money.insurance, money.commission, money.driver, money.store],
+    [
+      { delivery: 30, goods: 40, insurance: 3, oldDebt: 5, total: 78 },
+      { total: 3, driver: 1, store: 2, exempt: false },
+      { total: 3.48, vat: 0.48, beforeVat: 3, driver: 3.48, store: 0 },
+      { price: 30, net: 26.52, reason: '', owes: 9.48 },
+      null,
+    ],
   );
   const staff = await fileOf(await h.dashboard(['orders.view']), _id);
   assert.deepEqual([staff.money, staff.moneyHidden], [null, true]);

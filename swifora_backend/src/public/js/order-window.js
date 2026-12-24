@@ -4,7 +4,8 @@
 // the team's notes. The same for a delivery order (main.js openOrderDetails)
 // and a store's (quick-access.js openStoreOrderPopup), which leave a place
 // for it: orderWindowParts(). The server: routes/adminOrderTeam.js and
-// routes/adminStoreOrderSteps.js. A store's lines: js/order-invoice.js.
+// routes/adminStoreOrderSteps.js. A store's lines: js/order-invoice.js,
+// the money: js/order-money.js.
 // Uses main.js: adminFetch, adminPrompt, adminConfirm, adminAlert, adminCan,
 // accountActionButton, accountNotesSection, loadAccountNotes, escapeHtml,
 // shekels, formatDisplayDateTime, mapPointLink, showPopup; order-fixes.js:
@@ -90,29 +91,6 @@
       ${notes.map((note) => `<p class="order-window-note">${escapeHtml(note)}</p>`).join('')}`;
   }
 
-  function moneyHtml(file) {
-    const { money } = file;
-    if (!money) return '';
-    const row = (label, value, strong = false) => `<div class="order-money-row${strong ? ' is-total' : ''}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(shekels(value))}</strong></div>`;
-    const optional = (label, value) => (value > 0 ? row(label, value) : '');
-    const commission = money.vat > 0
-      ? row('عمولة المنصة (بدون الضريبة)', money.commissionBeforeVat) + row(`الضريبة على العمولة (${money.vatPercent}%)`, money.vat)
-      : row('عمولة المنصة', money.commission);
-    const notes = [
-      money.cancelled && 'الطلب ملغي: هاي الأرقام اللي كانت رح تنحسب.',
-      money.subscription && 'السائق على اشتراك شهري، فما في عمولة على الطلب.',
-      money.commissionFree && 'الطلب بفترة السائق المجانية، فما في عمولة.',
-      money.commissionWaived && 'انشالت عمولة هالطلب عن السائق.',
-    ].filter(Boolean);
-    return section('الفلوس', `<div class="order-money">
-      <div class="order-money-side"><small>${file.byStore ? 'المتجر بيدفع' : 'الزبون بيدفع'}</small>
-        ${row('سعر التوصيل', money.delivery)}${optional('ثمن البضاعة', money.goods)}${optional('تأمين الطلب', money.insurance)}${optional('تأمين طلب المتجر', money.storeInsurance)}${optional('دين قديم على الزبون', money.oldDebt)}
-        ${row('المجموع على الزبون', money.customerPays, true)}</div>
-      <div class="order-money-side"><small>من سعر التوصيل</small>
-        ${commission}${row('بيضل للسائق', money.driverKeeps, true)}</div>
-      </div>${notes.map((note) => `<p class="order-window-note">${escapeHtml(note)}</p>`).join('')}`);
-  }
-
   function pricesHtml(file) {
     if (!file.priceChanges.length) return '';
     const tones = { agreed: 'accepted', direct: 'accepted', applied: 'accepted', waiting: 'pending' };
@@ -163,7 +141,7 @@
     host.querySelector('.order-window-do').innerHTML = actionsHtml(file) + orderCodesHtml(file) + orderUndoHtml(file);
     // Letting it off its commission, and money given back (js/money-extras.js).
     const extras = typeof orderMoneyExtras === 'function' ? orderMoneyExtras(file) : '';
-    host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + moneyHtml(file) + extras;
+    host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + orderMoneyHtml(file) + extras;
     // The order's text and prices above say the same: once is enough.
     overlayOf(host).querySelectorAll('[data-in-invoice]').forEach((row) => { row.hidden = Boolean(file.invoice); });
     overlayOf(host).querySelector('.order-window-more').innerHTML = pricesHtml(file) + timelineHtml(file);

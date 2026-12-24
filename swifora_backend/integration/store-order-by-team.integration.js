@@ -254,10 +254,20 @@ test('an order from the list: accepted at its total, and shown like an invoice f
   const { orderId } = await StoreOrder.findById(id).lean();
   await harness.accept(orderId, customer, driver, 25);
   const paid = await fileOf(staff, id);
-  assert.deepEqual([paid.invoice.goods, paid.invoice.charges.delivery, paid.invoice.charges.total], [41, 25, paid.money.customerPays]);
+  assert.deepEqual([paid.invoice.goods, paid.invoice.charges.delivery, paid.invoice.charges.total], [41, 25, paid.money.customer.total]);
   assert.equal(paid.invoice.charges.total, 66 + paid.invoice.charges.insurance);
   const delivery = (await staff.get(`/admin/orders/${orderId}/file`).expect(200)).body.file;
   assert.deepEqual(delivery.invoice, paid.invoice);
+  // Where it goes: the same from the store's order and from the delivery,
+  // with the commission the store's account holds for it.
+  const line = await StoreBillingEntry.findOne({ storeOrderId: id, kind: 'commission' }).lean();
+  assert.ok(line.amount >= 4.1);
+  const { money } = paid;
+  assert.deepEqual(delivery.money, money);
+  assert.deepEqual([money.commission.store, money.store.net, money.store.reason], [line.amount, Math.round((41 - line.amount) * 100) / 100, '']);
+  assert.equal(money.driver.net, (await Order.findById(orderId).lean()).providerEarning);
+  const parts = [money.insurance.total, money.commission.total, money.customer.oldDebt, money.driver.net, money.store.net];
+  assert.equal(Math.round(parts.reduce((sum, value) => sum + value, 0) * 100), Math.round(money.customer.total * 100));
   assert.equal(delivery.storeSteps, null);
 
   // Who may not see money: the items and the goods, as the window shows today.

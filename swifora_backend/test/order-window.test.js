@@ -15,6 +15,7 @@ process.env.SESSION_SECRET = 'swifora-order-window-test-session-secret-2026-m7';
 const { ALL_PERMISSIONS, requiredPermission, ruleFor } = require('../src/services/adminPermissions');
 const { describeActivity } = require('../src/services/activitySentence');
 const { orderMoney } = require('../src/services/orderMoney');
+const { orderSplit } = require('../src/services/orderSplit');
 const { composeDescription, editableFields } = require('../src/services/orderEdit');
 const { orderRoutes, storeOrderRoutes } = require('../src/routes/adminOrderTeam');
 const { storeLocationFromText } = require('../src/services/storeFields');
@@ -23,6 +24,7 @@ const { priceChangesOf } = require('../src/services/orderPriceHistory');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
 const windowJs = read('src/public/js/order-window.js');
+const moneyJs = read('src/public/js/order-money.js');
 const mapJs = read('src/public/js/order-map.js');
 const ID = '507f1f77bcf86cd799439011';
 
@@ -186,6 +188,7 @@ function page(file, { ok = true } = {}) {
     loadAccountNotes: () => {},
     mapPointLink: () => '',
   });
+  vm.runInContext(moneyJs, context);
   vm.runInContext(windowJs, context);
   return { context, host, parts, asked, storeCard, page, overlay, popup, popupBody, runTimers, open: () => context.window.openOrderWindow({ querySelector: () => host }) };
 }
@@ -257,13 +260,15 @@ test('a store order: the store’s step is offered to the team when there is one
 test('money, price changes and events are drawn as text, never as HTML', async () => {
   const shown = page({
     ...FILE,
-    money: { delivery: 30, goods: 40, insurance: 1, storeInsurance: 0, oldDebt: 0, commission: 3.48, commissionBeforeVat: 3, vat: 0.48, vatPercent: 16, driverKeeps: 26.52, customerPays: 71 },
+    money: orderSplit({ order: {
+      providerId: ID, status: 'accepted', price: 30, goodsPrice: 40, insuranceFee: 1, platformCommission: 3.48, commissionVat: 0.48, providerEarning: 26.52,
+    } }),
     priceChanges: [{ by: 'driver', oldPrice: 20, newPrice: 30, note: '<img src=x>', askedAt: 1, answeredAt: 2, answer: 'agreed', answerText: 'وافق الزبون' }],
     timeline: [{ at: 1, kind: 'team', text: '<script>x</script>' }],
   });
   await shown.open();
-  assert.match(shown.parts.money.innerHTML, /المجموع على الزبون<\/span><strong>71 ₪/);
-  assert.match(shown.parts.money.innerHTML, /بيضل للسائق<\/span><strong>26\.52 ₪/);
+  assert.match(shown.parts.money.innerHTML, /الزبون بيدفع<\/small><strong>71 ₪/);
+  assert.match(shown.parts.money.innerHTML, /الصافي للسائق<\/small><strong>26\.52 ₪/);
   assert.doesNotMatch(shown.parts.money.innerHTML, /دين قديم/, 'a line with nothing in it is left out');
   assert.match(shown.parts.more.innerHTML, /وافق الزبون/);
   assert.doesNotMatch(shown.parts.more.innerHTML, /<img|<script/);
@@ -378,7 +383,7 @@ test('both windows leave their place for it, and it is loaded after main.js', ()
   const view = read('src/views/admin/index.ejs');
   assert.ok(view.indexOf('/js/main.js') < view.indexOf('/js/order-map.js'));
   assert.ok(view.indexOf('/js/order-map.js') < view.indexOf('/js/order-window.js'));
-  assert.ok(view.indexOf('/js/main.js') < view.indexOf('/js/order-invoice.js'));
+  for (const file of ['order-invoice', 'order-money']) assert.ok(view.indexOf('/js/main.js') < view.indexOf(`/js/${file}.js`), file);
   // Every button it draws is one main.js knows.
   for (const [, action] of windowJs.matchAll(/(?:button|accountActionButton)\('(\w+)'/g)) {
     assert.match(main, new RegExp(`\\nfunction ${action}\\(`), action);

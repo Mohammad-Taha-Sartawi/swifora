@@ -1,5 +1,5 @@
-// The money of one delivery order for the dashboard's order window, line by
-// line, from what is stored on the order: the same figures the apps and the
+// The money of one delivery order for the dashboard, line by line,
+// from what is stored on the order: the same figures the apps and the
 // statements show (never worked out again from today's settings).
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -22,18 +22,13 @@ function orderMoney(order) {
     storeInsurance,
     oldDebt,
     commission,
-    commissionBeforeVat: round2(commission - vat),
     vat,
-    vatPercent: round2(order.commissionVatPercent),
     commissionFree: order.commissionFree === true,
     subscription: order.commissionPlan === 'subscription',
     commissionWaived: Boolean(order.commissionWaivedAt),
     driverKeeps: round2(order.providerEarning),
     // As lib/widgets/order_card_parts.dart adds it up for both apps.
     customerPays: round2(delivery + insurance + goods + storeInsurance + oldDebt),
-    // A cancelled order: what it would have been.
-    collected: order.status === 'completed',
-    cancelled: order.status === 'cancelled',
   };
 }
 

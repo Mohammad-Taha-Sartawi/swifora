@@ -2776,7 +2776,17 @@ input::placeholder { line-height: 2; overflow: visible; }
 .order-window-top .order-section-title { margin-top: 4px; }
 .action-btn.order-message-btn { min-height: 40px; padding: 6px 12px; font-size: 13px; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
 .order-message-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.order-money { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.order-boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.order-box { --kind: var(--info); display: grid; align-content: start; gap: 3px; min-width: 0; padding: 12px 14px; border-radius: 14px; border-inline-start: 5px solid var(--kind); background: var(--bg-sunken); overflow-wrap: anywhere; }
+.order-box[data-kind="insurance"] { --kind: var(--gold); }
+.order-box[data-kind="commission"] { --kind: var(--primary); }
+.order-box[data-kind="debt"] { --kind: var(--warning); }
+.order-box[data-kind="net"] { --kind: var(--success); }
+.order-box.is-wide { grid-column: 1 / -1; }
+.order-box small { color: var(--text); font-size: 13.5px; font-weight: 700; }
+.order-box strong { color: var(--text-strong); font-size: 24px; line-height: 1.3; }
+.order-box span { color: var(--text-muted); font-size: 12.5px; line-height: 1.6; }
+.order-boxes-sum { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--text-strong); font-size: 14px; font-weight: 700; line-height: 1.7; }
 .order-money-side { background: var(--bg-sunken); border-radius: 12px; padding: 10px 12px; min-width: 0; }
 .order-money-side > small { display: block; margin-bottom: 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
 .order-money-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--text); font-size: 13.5px; }
@@ -2831,7 +2841,8 @@ input::placeholder { line-height: 2; overflow: visible; }
 .order-driver-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .order-driver-chips .order-chip { white-space: normal; }
 @media (max-width: 600px) {
-  .order-money { grid-template-columns: 1fr; }
+  .order-box { padding: 10px 12px; }
+  .order-box strong { font-size: 20px; }
   .order-window-actions .action-btn { flex: 1 1 100%; justify-content: center; }
   .order-map { height: 240px; }
 }

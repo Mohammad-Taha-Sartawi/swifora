@@ -1,0 +1,150 @@
+// The squares of «الفلوس» in the order's window: where each shekel goes
+// (services/orderSplit.js) and how it is said (js/order-money.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+process.env.JWT_SECRET = 'swifora-order-split-test-jwt-secret-2026-k4';
+process.env.SESSION_SECRET = 'swifora-order-split-test-session-secret-2026-m7';
+
+const { orderSplit } = require('../src/services/orderSplit');
+
+const context = vm.createContext({
+  escapeHtml: (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+  shekels: (value) => `${value} ₪`,
+});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/public/js/order-money.js'), 'utf8'), context);
+/** What a person reads: «label value detail» of each square, then the lines. */
+const read = (money, file = {}) => context.orderMoneyHtml({ money, ...file })
+  .replace(/<\/small><strong>|<\/strong><span>/g, ' ').replace(/<[^>]+>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean).slice(1);
+
+const order = (extra) => ({
+  providerId: 'd', status: 'completed', price: 20, insuranceFee: 1, platformCommission: 1.16, commissionVat: 0.16, commissionVatPercent: 16,
+  providerEarning: 18.84, commissionPlan: 'per_order', ...extra,
+});
+const shop = (extra) => ({ status: 'ready', goodsPrice: 50, insuranceFee: 1, agreedAt: new Date(), ...extra });
+const line = (extra) => ({ amount: 1.16, vat: 0.16, vatPercent: 16, rateType: 'fixed', rateValue: 1, voidedAt: null, creditedAt: null, ...extra });
+const withGoods = (extra) => order({ price: 15, providerEarning: 13.84, goodsPrice: 50, storeInsuranceFee: 1, ...extra });
+
+/** Every shekel the customer pays is somebody's. */
+function addsUp(split) {
+  const agorot = (value) => Math.round(value * 100);
+  assert.equal(
+    agorot(split.customer.total),
+    agorot(split.insurance.total) + agorot(split.commission.total) + agorot(split.customer.oldDebt)
+      + agorot(split.driver?.net || 0) + agorot(split.store?.net || 0),
+  );
+  assert.equal(
+    agorot((split.driver?.owes || 0) + (split.store?.owes || 0)),
+    agorot(split.insurance.total) + agorot(split.commission.total) + agorot(split.customer.oldDebt),
+  );
+}
+
+test('no price agreed yet: nothing to show', () => {
+  assert.equal(orderSplit({ order: { status: 'pending', price: 0 } }), null);
+  assert.equal(orderSplit({ storeOrder: shop({ status: 'priced', agreedAt: null }) }), null);
+  assert.equal(context.orderMoneyHtml({ money: null }), '');
+});
+
+test('a delivery: the price, our insurance, our commission and the driver’s net', () => {
+  const split = orderSplit({ order: order() });
+  addsUp(split);
+  assert.deepEqual(read(split), [
+    'السعر اللي وافق عليه الزبون 20 ₪ مع التأمين بيدفع 21 ₪',
+    'تأمين إلنا 1 ₪ بيصير رصيد للزبون بعد التسليم',
+    'عمولة إلنا 1.16 ₪ 1 ₪ عمولة + 0.16 ₪ ضريبة',
+    'الصافي للسائق 18.84 ₪ 20 ₪ ناقص عمولته',
+    'إلنا من الطلب 2.16 ₪: على السائق 2.16 ₪',
+  ]);
+  const debt = orderSplit({ order: order({ debtCharge: 5 }) });
+  addsUp(debt);
+  assert.match(read(debt).join('|'), /مع التأمين والدين القديم بيدفع 26 ₪[\s\S]*دين قديم إلنا 5 ₪ كان على الزبون من قبل[\s\S]*على السائق 7\.16 ₪/);
+  // Five squares, two in a row: the last one takes the whole row.
+  assert.match(context.orderMoneyHtml({ money: debt }), /is-wide" data-kind="net"/);
+  assert.doesNotMatch(context.orderMoneyHtml({ money: split }), /is-wide/);
+  // A store that asked for the driver itself is the one who pays.
+  assert.match(read(split, { byStore: { name: 'ورد' } }).join('|'), /وافق عليه المتجر[\s\S]*رصيد للمتجر/);
+});
+
+test('no commission: it says why, and the driver keeps the whole price', () => {
+  const free = (extra) => {
+    const split = orderSplit({ order: order({ platformCommission: 0, providerEarning: 20, ...extra }) });
+    addsUp(split);
+    return read(split).join('|');
+  };
+  assert.match(free({ commissionFree: true }), /عمولة إلنا 0 ₪ ما في عمولة على الطلب\|الصافي للسائق 20 ₪ سعر التوصيل كامل[\s\S]*المجانية/);
+  assert.match(free({ commissionPlan: 'subscription' }), /اشتراك شهري/);
+  assert.match(free({ commissionWaivedAt: new Date(), commissionFree: false }), /انشالت عمولة هالطلب عن السائق/);
+  assert.match(free({ insuranceFee: 0, insuranceExempt: true }), /تأمين إلنا 0 ₪ الطلب معفي من التأمين/);
+  const bare = free({ insuranceFee: 0 });
+  assert.match(bare, /هاد كل اللي بيدفعه[\s\S]*ما في تأمين على الطلب/);
+  assert.doesNotMatch(bare, /إلنا من الطلب/, 'nothing is ours');
+});
+
+test('a store’s order: both commissions, both insurances, both nets', () => {
+  const split = orderSplit({ order: withGoods(), storeOrder: shop(), line: line() });
+  addsUp(split);
+  assert.deepEqual(read(split), [
+    'الزبون بيدفع 67 ₪ 50 ₪ بضاعة + 15 ₪ توصيل + 2 ₪ تأمين',
+    'تأمين إلنا 2 ₪ 1 ₪ من المتجر + 1 ₪ من السائق. بيصير رصيد للزبون بعد التسليم',
+    'عمولة إلنا 2.32 ₪ 1.16 ₪ من المتجر + 1.16 ₪ من السائق. 2 ₪ عمولة + 0.32 ₪ ضريبة',
+    'الصافي للمتجر 48.84 ₪ 50 ₪ ناقص عمولته',
+    'الصافي للسائق 13.84 ₪ 15 ₪ ناقص عمولته',
+    'إلنا من الطلب 4.32 ₪: على السائق 2.16 ₪ وعلى المتجر 2.16 ₪',
+  ]);
+  // A percentage follows the goods' last price, also after an invoice.
+  const later = orderSplit({ order: withGoods({ goodsPrice: 80 }), storeOrder: shop({ goodsPrice: 80 }), line: line({ rateType: 'percent', rateValue: 10, amount: 5.8, invoiceId: 'i' }) });
+  addsUp(later);
+  assert.equal(later.store.net, 70.72);
+});
+
+test('a store’s order before a driver has it: only what is known', () => {
+  const split = orderSplit({ storeOrder: shop({ status: 'preparing' }), line: line() });
+  addsUp(split);
+  const shown = read(split).join('|');
+  assert.match(shown, /الزبون بيدفع 51 ₪ 50 ₪ بضاعة \+ 1 ₪ تأمين/);
+  assert.match(shown, /لسا ما في سائق/);
+  assert.doesNotMatch(shown, /الصافي للسائق/);
+});
+
+test('a pickup: the customer pays the store, which owes us the old debt too', () => {
+  const split = orderSplit({ storeOrder: shop({ fulfillment: 'pickup', debtCharge: 4 }), line: line() });
+  addsUp(split);
+  const shown = read(split).join('|');
+  assert.match(shown, /الزبون بيدفع للمتجر 55 ₪ 50 ₪ بضاعة \+ 1 ₪ تأمين \+ 4 ₪ دين قديم/);
+  assert.match(shown, /إلنا من الطلب 6\.16 ₪: على المتجر 6\.16 ₪/);
+  assert.doesNotMatch(shown, /سائق/);
+});
+
+test('the store’s commission let off, not booked yet, or none at all', () => {
+  const shown = (storeOrder, entry) => {
+    const split = orderSplit({ order: withGoods(), storeOrder, line: entry });
+    addsUp(split);
+    assert.equal(split.store.net, 50);
+    return read(split).join('|');
+  };
+  assert.match(shown(shop({ commissionExemptAt: new Date() }), line({ creditedAt: new Date() })), /انشالت عمولة هالطلب عن المتجر/);
+  assert.match(shown(shop({ moneyPending: true }), null), /لسا ما انسجّلت/);
+  assert.match(shown(shop(), null), /ما في عمولة على المتجر لهالطلب/);
+  assert.match(shown(shop(), line({ voidedAt: new Date() })), /ما في عمولة على المتجر لهالطلب/);
+});
+
+test('an order that did not go through: what it would have been, and nobody owes it', () => {
+  const split = orderSplit({ order: withGoods({ status: 'cancelled' }), storeOrder: shop(), line: line({ voidedAt: new Date() }) });
+  addsUp(split);
+  const shown = read(split).join('|');
+  assert.match(shown, /الصافي للمتجر 48\.84 ₪[\s\S]*الطلب ما تم/);
+  assert.doesNotMatch(shown, /إلنا من الطلب|لسا مسجّلة/);
+  // The goods stayed with the driver: the store still owes its commission.
+  assert.match(read(orderSplit({ order: withGoods({ status: 'cancelled' }), storeOrder: shop(), line: line() })).join('|'), /عمولة المتجر على هالطلب لسا مسجّلة عليه/);
+});
+
+test('a store’s side that is not kept any more is said, never guessed', () => {
+  const split = orderSplit({ order: withGoods() });
+  assert.equal(split.store, null);
+  const shown = read(split).join('|');
+  assert.match(shown, /50 ₪ بضاعة[\s\S]*حساب المتجر على هالطلب مش محفوظ/);
+  assert.doesNotMatch(shown, /الصافي للمتجر/);
+});

@@ -487,6 +487,12 @@ test('a store order let off: a credit on the store’s account, with the owner�
   await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { status: 'handed_over', handedOverAt: new Date() } });
 
   const staff = await h.dashboard(['orders.view', 'stores.view', 'commissions.view', 'storeBilling.view', 'dashboard.money']);
+  // «الفلوس» in the order's window follows it (services/orderSplit.js).
+  const storeSide = async () => {
+    const { money } = (await owner.get(`/admin/orders/${orderId}/file`).expect(200)).body.file;
+    return [money.commission.store, money.store.net, money.store.reason];
+  };
+  assert.deepEqual(await storeSide(), [5, 35, '']);
   const { summary, done } = await withApproval({
     owner,
     staff,
@@ -497,11 +503,13 @@ test('a store order let off: a credit on the store’s account, with the owner�
   const billing = await billingOf(owner, shop);
   assert.equal(billing.owed, 0);
   assert.ok(billing.entries.some((entry) => entry.kind === 'adjustment' && entry.amount === -5 && /إعفاء/.test(entry.note)));
+  assert.deepEqual(await storeSide(), [0, 40, 'waived']);
   assert.equal((await owner.post(url, { reason: REASON })).status, 409, 'never twice');
   // The driver's own commission on its delivery is another matter.
   assert.equal((await Order.findById(orderId).lean()).platformCommission, 1.16);
   await owner.post(`${url}/undo`, { exemptionId: done.body.exemption.id }).expect(200);
   assert.equal((await billingOf(owner, shop)).owed, 5);
+  assert.deepEqual(await storeSide(), [5, 35, '']);
 });
 
 test('a store past its month’s end: letting off an order of the new month leaves the old month asked for', async () => {
