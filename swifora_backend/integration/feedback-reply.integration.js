@@ -74,6 +74,23 @@ test('a correction takes its place without a ring; removed by the writer, it com
   assert.equal((await inApp(writer)).length, 1, 'the new notice is the one that changes now');
 });
 
+test('a correction of an answer that newer notices pushed out of his list comes as a new one', async () => {
+  const owner = await dashboard();
+  const { writer, url } = await suggestion('provider');
+  await owner.put(url, { text: 'الرد الأول', seen: 0 }).expect(200);
+  await Notification.insertMany(Array.from({ length: 30 }, (_, i) => ({
+    userId: writer.id, type: 'new_rating', title: 'تقييم', body: `${i}`, createdAt: new Date(Date.now() + 1000 + i),
+  })));
+  assert.ok((await inApp(writer)).every(([type]) => type !== 'feedback_reply'));
+  await Notification.updateMany({ type: 'new_rating' }, { $set: { createdAt: new Date(Date.now() - 60 * 1000) } });
+  await Notification.updateMany({ type: 'feedback_reply' }, { $set: { createdAt: new Date(Date.now() - 120 * 1000) } }, { timestamps: false });
+  await owner.put(url, { text: 'الرد الثاني', seen: 1 }).expect(200);
+  const replies = (await inApp(writer)).filter(([type]) => type === 'feedback_reply');
+  assert.equal(replies.length, 1);
+  assert.match(replies[0][2], /الرد الثاني$/);
+  assert.equal(await Notification.countDocuments({ type: 'feedback_reply' }), 1);
+});
+
 test('two at once, or an old page: one answer, and the page gets what there is', async () => {
   const owner = await dashboard();
   const { writer, url } = await suggestion();

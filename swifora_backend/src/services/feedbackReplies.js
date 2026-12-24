@@ -2,12 +2,13 @@
 // writer as a notice in the app, with its whole text (the apps have no list
 // of one's own suggestions), and on the phone. One answer: a correction
 // takes the place of the first in his notices, without another ring; when
-// he removed it, or it is too old to be shown, it comes as a new one.
+// he removed it, or newer ones pushed it out of his list, it comes as a new one.
 const Feedback = require('../models/Feedback');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { createUserNotification, emitUnreadNotificationCount } = require('./mobileNotifications');
 const { noticeWords, quotedText } = require('./noticeTexts');
+const { visibleNotifications } = require('./notificationWindow');
 const { lines } = require('./textParts');
 
 const REPLY_MAX = 1000;
@@ -20,9 +21,14 @@ class ReplyError extends Error {
   }
 }
 
-/** Puts [words] in the notice he has already; false when he has none any more. */
+/** Puts [words] in the notice he still sees; false when he sees none, and an unseen one goes. */
 async function correctNotice({ io, noticeId, userId, words }) {
   if (!noticeId) return false;
+  const shown = (await visibleNotifications(userId)).some((notice) => String(notice._id) === String(noticeId));
+  if (!shown) {
+    await Notification.deleteOne({ _id: noticeId, userId, type: TYPE });
+    return false;
+  }
   const { matchedCount } = await Notification.updateOne(
     { _id: noticeId, userId, type: TYPE },
     { $set: { title: words.title, body: words.body, read: false } },
