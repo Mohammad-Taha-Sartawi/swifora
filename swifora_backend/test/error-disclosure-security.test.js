@@ -349,7 +349,9 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       'src/routes/adminReports.js',
       // Restoring a hidden emergency report went with «طوارئ» (2026-12-20).
       // +1: a report's picture (2026-12-24).
-      { error: 3, failure: 3 },
+      // +4 failure: a report the team opens (the accounts to choose from,
+      // opening it), the staff to hand one to, who has it (2026-12-24).
+      { error: 3, failure: 7 },
     ],
     [
       'src/routes/adminNumbers.js',
@@ -435,10 +437,11 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +2 failure: a sent group message changed or taken back (2026-12-24).
   // +1 failure: opening the payment code's lock (adminPaymentConfirmation.js).
   // +5 failure: group messages for later, and who read them (adminBroadcast.js).
-  assert.equal(failureTotal, 57);
+  // +4 failure: a report the team opens, and who has it (adminReports.js).
+  assert.equal(failureTotal, 61);
   assert.equal(
     errorTotal + failureTotal,
-    101,
+    105,
   );
 });
 

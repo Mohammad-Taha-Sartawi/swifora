@@ -452,7 +452,7 @@ function targetLabel(kind, record, id) {
   if (kind === 'order') return `طلب #${short}`;
   if (kind === 'invoice') return record.code || `#${short}`;
   if (kind === 'report') {
-    const about = record.reportType === 'driver' ? 'سائق' : 'زبون';
+    const about = { driver: 'سائق', store: 'متجر' }[record.reportType] || 'زبون';
     const from = record.reporter ? ` من ${record.reporter}` : '';
     const category = record.category ? ` (${record.category})` : '';
     return `بلاغ عن ${about}${from}${category}`;

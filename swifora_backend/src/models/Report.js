@@ -35,6 +35,18 @@ const reportSchema = new mongoose.Schema({
   storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
   itemId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreItem', default: null },
   itemName: { type: String, default: '', maxlength: 80 },
+  // Opened by the team for a complaint that came another way
+  // (services/teamReports.js): by whom, how it came, and the pictures after
+  // the first. Never sent to an app.
+  madeByTeam: { type: Boolean, default: undefined },
+  openedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: undefined },
+  openedByName: { type: String, default: undefined },
+  cameBy: { type: String, enum: ['phone', 'whatsapp', 'other'], default: undefined },
+  moreImageIds: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+  // The staff member who has it (services/reportHolders.js); null: nobody.
+  holderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: undefined },
+  holderName: { type: String, default: undefined },
+  holderSince: { type: Date, default: undefined },
   replies: [replySchema],
   // Cleared from the reported person's profile in the dashboard: the report
   // stays (reports pages, reporter's history) but no longer counts against
@@ -52,5 +64,6 @@ reportSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 reportSchema.index({ reportType: 1, status: 1 });
 reportSchema.index({ orderId: 1, category: 1 }, { partialFilterExpression: { orderId: { $type: 'objectId' } } });
 reportSchema.index({ reportedUserId: 1, clearedFromProfileAt: 1 });
+reportSchema.index({ holderId: 1 });
 
 module.exports = mongoose.model('Report', reportSchema);

@@ -724,18 +724,21 @@
     <!-- إبلاغات السائقين -->
     <div id="page-driver-reports" class="page-section">
       <div class="top-header"><h1>البلاغات عن السائقين <small>شكاوى الزبائن والمتاجر عن السائقين — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <button type="button" class="staff-btn staff-btn-primary report-open-button" data-admin-action="openNewReport" data-admin-arg-count="1" data-admin-arg-1="driver"><i class="fas fa-plus" aria-hidden="true"></i> افتح بلاغ</button>
       <div id="driverReportsContent"></div>
     </div>
 
     <!-- إبلاغات المستخدمين -->
     <div id="page-user-reports" class="page-section">
       <div class="top-header"><h1>البلاغات عن الزبائن <small>شكاوى السائقين والمتاجر عن الزبائن — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <button type="button" class="staff-btn staff-btn-primary report-open-button" data-admin-action="openNewReport" data-admin-arg-count="1" data-admin-arg-1="user"><i class="fas fa-plus" aria-hidden="true"></i> افتح بلاغ</button>
       <div id="userReportsContent"></div>
     </div>
 
     <!-- البلاغات عن المتاجر -->
     <div id="page-store-reports" class="page-section">
       <div class="top-header"><h1>البلاغات عن المتاجر <small>شكاوى الزبائن والسائقين عن المتاجر — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <button type="button" class="staff-btn staff-btn-primary report-open-button" data-admin-action="openNewReport" data-admin-arg-count="1" data-admin-arg-1="store"><i class="fas fa-plus" aria-hidden="true"></i> افتح بلاغ</button>
       <div id="storeReportsContent"></div>
     </div>
 
@@ -1868,6 +1871,7 @@
   <script src="/js/broadcast-form.js?v=<%= assetVersion %>"></script>
   <script src="/js/broadcast-reads.js?v=<%= assetVersion %>"></script>
   <script src="/js/broadcast-changes.js?v=<%= assetVersion %>"></script>
+  <script src="/js/team-reports.js?v=<%= assetVersion %>"></script>
   <script src="/js/table-cards.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/app-pauses.js?v=<%= assetVersion %>"></script>

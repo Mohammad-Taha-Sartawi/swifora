@@ -1073,6 +1073,11 @@ const ACTION_PERMISSIONS = Object.freeze({
   resolveReport: 'reports.status',
   rejectReport: 'reports.status',
   reopenReport: 'reports.status',
+  openNewReport: 'reports.open',
+  takeReport: 'reports.view',
+  handBackMyReport: 'reports.view',
+  freeReport: 'reports.assign',
+  chooseReportHolder: 'reports.assign',
   approveDeletionRequest: 'deletionRequests.approve',
   declineDeletionRequest: 'deletionRequests.approve',
   openDeletedAccount: 'deletedAccounts.view',
@@ -2867,6 +2872,11 @@ const adminActionHandlers = Object.freeze({
   resolveReport,
   rejectReport,
   reopenReport,
+  openNewReport,
+  takeReport,
+  handBackMyReport,
+  freeReport,
+  chooseReportHolder,
   approveDeletionRequest,
   declineDeletionRequest,
   openDeletedAccount,
@@ -6445,7 +6455,9 @@ async function selectGovernorate(gov) {
 /** Who sent a report; a store's report says so (2026-12-08). */
 function reportReporterName(report) {
   const name = report.reporterId?.fullName || report.reporter || 'غير معروف';
-  return report.reporterId?.role === 'store' ? `${name} (متجر)` : name;
+  // The team wrote it for him (js/team-reports.js).
+  const byTeam = report.madeByTeam ? ' (سجّله فريقنا)' : '';
+  return `${name}${report.reporterId?.role === 'store' ? ' (متجر)' : ''}${byTeam}`;
 }
 
 /** The reporter's name, opening its file (a store's owner: the store). */
@@ -6482,6 +6494,7 @@ const REPORT_CHIPS = Object.freeze([
   ['open', 'مفتوحة', (status) => REPORT_OPEN_STATUSES.has(status)],
   ['resolved', 'انحلّت', (status) => status === 'resolved'],
   ['rejected', 'مرفوضة', (status) => status === 'rejected'],
+  ['mine', 'بلاغاتي', (status, mine) => mine && REPORT_OPEN_STATUSES.has(status)],
   ['all', 'الكل', () => true],
 ]);
 
@@ -6494,15 +6507,14 @@ function sortReportsForAttention(reports) {
 }
 
 function reportRowOpen(report) {
-  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}">`;
+  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}"${isMyReport(report) ? ' data-report-mine' : ''}>`;
 }
 
 function addReportChips(container, reports) {
   const table = container?.querySelector('table');
   if (!table || !Array.isArray(reports)) return;
-  const statuses = reports.map((report) => report.status);
   const chips = REPORT_CHIPS.map(([key, label, test]) => {
-    const count = statuses.filter(test).length;
+    const count = reports.filter((report) => test(report.status, isMyReport(report))).length;
     return `<button type="button" class="status-chip${key === 'open' && count > 0 ? ' is-alert' : ''}" data-report-chip="${key}" aria-pressed="false">${escapeHtml(label)} <span class="status-chip-count">${escapeHtml(String(count))}</span></button>`;
   }).join('');
   const bar = document.createElement('div');
@@ -6515,7 +6527,7 @@ function addReportChips(container, reports) {
 }
 
 function applyReportChip(container, key) {
-  const chip = REPORT_CHIPS.find(([name]) => name === key) || REPORT_CHIPS[3];
+  const chip = REPORT_CHIPS.find(([name]) => name === key) || REPORT_CHIPS.at(-1);
   container.dataset.reportChip = chip[0];
   container.querySelectorAll('[data-report-chip]').forEach((button) => {
     const on = button.dataset.reportChip === chip[0];
@@ -6523,7 +6535,7 @@ function applyReportChip(container, key) {
     button.setAttribute('aria-pressed', String(on));
   });
   container.querySelectorAll('tbody tr[data-report-status]').forEach((row) => {
-    row.hidden = !chip[2](row.dataset.reportStatus);
+    row.hidden = !chip[2](row.dataset.reportStatus, row.dataset.reportMine !== undefined);
   });
 }
 
@@ -6544,9 +6556,9 @@ async function loadStoreReports() {
     const rows = reports.map((report) => {
       const replyCount = report.replies ? report.replies.length : 0;
       const content = String(report.content || '');
-      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
+      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
     }).join('');
-    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
+    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
     addReportChips(document.getElementById(list.content), reports);
   } catch (err) {
     console.error('Error loading store reports:', err);
@@ -6570,9 +6582,9 @@ async function loadDriverReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('driverReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading driver reports:', err);
@@ -6591,9 +6603,9 @@ async function loadUserReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('userReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading user reports:', err);
@@ -6613,10 +6625,10 @@ async function openReplyModal(type, reportId) {
 
     document.getElementById('reportDetailTitle').textContent = `إبلاغ رقم ${report.reportId} - ${report.category}`;
     const content = document.getElementById('reportDetailContent');
-    content.innerHTML = incidentHtml(report, data.incident || {}, type) + accountNotesSection('report', report._id);
+    content.innerHTML = reportTeamHtml(report, type) + incidentHtml(report, data.incident || {}, type) + accountNotesSection('report', report._id);
     loadAccountNotes(content);
     renderChatThread(report);
-    renderReplyTo(data.people || []);
+    renderReplyTo(data.people || [], report.madeByTeam);
     document.getElementById('reportDetailModal').classList.add('show');
     document.getElementById('replyInput').value = '';
     document.getElementById('replyPicture').innerHTML = adminCan('reports.reply') ? supportPicturePickerHtml() : '';
@@ -6736,7 +6748,7 @@ function printIncident() {
  * the order's customer and driver), each a box; the reporter ticked.
  * The reply reaches them as a notification in their app.
  */
-function renderReplyTo(people) {
+function renderReplyTo(people, byTeam = false) {
   const box = document.getElementById('replyTo');
   box.replaceChildren();
   if (people.length === 0) return;
@@ -6750,7 +6762,9 @@ function renderReplyTo(people) {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.value = person.id;
-    check.checked = person.reporter || (!people.some((p) => p.reporter) && person === people[0]);
+    // One the team wrote for somebody without an account: nobody is ticked,
+    // or the answer would go to the one it is about.
+    check.checked = person.reporter || (!byTeam && !people.some((p) => p.reporter) && person === people[0]);
     const text = document.createElement('span');
     const role = person.roleName ? ` (${person.roleName})` : '';
     text.textContent = `${person.name}${role} — ${person.as.join('، ')}`;
@@ -6847,6 +6861,12 @@ async function changeReport(type, path, options, done) {
     adminAlert(done);
   } catch (err) { adminAlert('ما في اتصال بالسيرفر، والبلاغ ضل زي ما هو. جرّب كمان مرة.'); }
 }
+
+// js/team-reports.js
+function takeReport(type, id) { takeThisReport(type, id); }
+function handBackMyReport(type, id) { handThisBack(type, id); }
+function freeReport(type, id, seen) { freeThisReport(type, id, seen); }
+function chooseReportHolder(type, id, seen) { openHolderChoice(type, id, seen); }
 
 function setReportStatus(type, reportId, status, done) {
   return changeReport(type, `/admin/reports/${encodeURIComponent(reportId)}/status`, {

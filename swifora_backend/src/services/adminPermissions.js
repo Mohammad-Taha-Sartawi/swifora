@@ -123,6 +123,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['reports.reply', 'الرد على بلاغ'],
       ['reports.status', 'تغيير حالة بلاغ'],
       ['reports.delete', 'حذف بلاغ'],
+      ['reports.open', 'فتح بلاغ لشكوى وصلت بالتلفون أو واتساب'],
+      ['reports.assign', 'تسليم بلاغ لموظف أو أخذه منه'],
     ],
   },
   {
@@ -704,6 +706,15 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/orders/:id/offers/:offerId/reject', 'orders.rejectOffer', 'رفض عرض سعر', { target: ['order', 'id'] }),
 
   // Reports.
+  // One the team opens, and who on the team has it.
+  R('GET', '/admin/reports/find/kinds', 'reports.open', 'فتح نموذج بلاغ جديد'),
+  R('GET', '/admin/reports/find/people', 'reports.open', 'البحث عن حساب لفتح بلاغ'),
+  R('GET', '/admin/reports/find/staff', 'reports.assign', 'عرض الموظفين لتسليم بلاغ'),
+  R('POST', '/admin/reports', 'reports.open', 'فتح بلاغ', { target: ['report', 'created'] }),
+  R('PUT', '/admin/reports/:id/holder', 'reports.assign', 'تسليم بلاغ لموظف', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id/holder', 'reports.assign', 'أخذ بلاغ من موظف', { target: ['report', 'id'] }),
+  R('POST', '/admin/reports/:id/holder/mine', 'reports.view', 'استلام بلاغ لمتابعته', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id/holder/mine', 'reports.view', 'إرجاع بلاغ كان معه', { target: ['report', 'id'] }),
   R('GET', '/admin/reports/:type', 'reports.view', 'عرض الإبلاغات'),
   // Team notes on a report (services/accountNotes.js).
   R('GET', '/admin/reports/:id/notes', 'reports.view', 'عرض ملاحظات بلاغ'),

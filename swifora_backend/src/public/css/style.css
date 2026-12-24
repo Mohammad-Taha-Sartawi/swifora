@@ -2910,3 +2910,18 @@ input::placeholder { line-height: 2; overflow: visible; }
 .broadcast-unread strong { color: var(--text-strong); }
 .broadcast-unread small { color: var(--text-muted); }
 @media (max-width: 480px) { .broadcast-form .broadcast-when { grid-template-columns: 1fr; } }
+
+/* A report the team opens, and who has it (js/team-reports.js; 2026-12-24). */
+.report-open-button { margin-bottom: 14px; }
+.report-form { max-width: 560px; }
+.report-form .broadcast-field { margin-bottom: 0; }
+.report-form textarea { resize: vertical; }
+.report-people { display: grid; gap: 8px; margin-top: 8px; }
+.report-person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; box-sizing: border-box; min-height: 44px; margin-bottom: 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: start; }
+button.report-person { cursor: pointer; }
+button.report-person:hover { border-color: var(--primary); }
+button.report-person:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.report-person.is-chosen { border-color: var(--primary); }
+.report-team p { margin: 0 0 8px; line-height: 1.7; }
+.report-team-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-mine { display: flex; align-items: center; gap: 10px; min-height: 44px; }

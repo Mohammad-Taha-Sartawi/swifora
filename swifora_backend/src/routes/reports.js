@@ -7,6 +7,7 @@ const User = require('../models/User');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const { readPicture, withPicture } = require('../services/supportImages');
+const { forReporter } = require('../services/teamReports');
 const { ReportContextError, hasReportContext, resolveReportContext } = require('../services/reportContext');
 const {
   reportCreateLimiter,
@@ -113,7 +114,7 @@ router.get('/my', async (req, res) => {
       .limit(10)
       .lean();
     res.json(reports.map((report) => ({
-      ...report,
+      ...forReporter(report),
       replies: (report.replies || []).map(replyForReporter),
     })));
   } catch (err) {
