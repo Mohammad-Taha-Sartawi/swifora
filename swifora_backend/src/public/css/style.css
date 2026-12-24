@@ -2658,3 +2658,9 @@ input::placeholder { line-height: 2; overflow: visible; }
 @media (max-width: 370px) {
   .option-tiles, .subject-head .option-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ---- The owner's money settings and payments by hand (2026-12-24) ---- */
+.payment-code-form .form-group input#driverPayNote { max-width: none; }
+.settings-card .quick-prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
+.settings-card .quick-prices legend { grid-column: 1 / -1; margin-bottom: 8px; color: var(--text-strong); font-weight: 700; }
+.settings-card .quick-prices input { text-align: center; }

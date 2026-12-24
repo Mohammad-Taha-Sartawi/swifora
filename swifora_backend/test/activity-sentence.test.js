@@ -187,3 +187,23 @@ test('signing in and opening pages are hidden unless asked for; wrong passwords 
   assert.ok(QUIET_ACTIONS.includes('تسجيل دخول'));
   assert.equal(QUIET_ACTIONS.some((action) => /محاولة|إيقاف الدخول/.test(action)), false);
 });
+
+test('money settings, a put-off freeze and a payment by hand say the whole of it', () => {
+  const setting = describeActivity(line({
+    action: 'تغيير أقل سعر توصيل وأزرار الأسعار',
+    message: 'أسعار التوصيل: أقل سعر توصيل من «9 ₪» إلى «10 ₪»',
+  }));
+  assert.equal(setting.headline, 'أسعار التوصيل: أقل سعر توصيل من «9 ₪» إلى «10 ₪»');
+  const put = describeActivity(line({ action: 'تأجيل تجميد سائق أو إلغاء التأجيل', target: AHMAD, message: 'تأجّل تجميد السائق أحمد علي لحد الأحد.' }));
+  assert.deepEqual([put.headline, put.icon], ['تأجّل تجميد السائق أحمد علي لحد الأحد', 'hourglass-half']);
+  // Refused: its name, and why.
+  const refused = describeActivity(line({ action: 'تأجيل تجميد سائق أو إلغاء التأجيل', target: AHMAD, success: false, message: 'ما عليه إشي.' }));
+  assert.match(refused.headline, /لم ينجح$/);
+  assert.equal(refused.note, 'السبب: ما عليه إشي.');
+  const paid = describeActivity(line({
+    action: 'تسجيل دفع مستحقات سائق',
+    target: AHMAD,
+    details: [{ key: 'payVia', label: 'كيف وصلت الدفعة', value: 'كاش' }, { key: 'amount', label: 'المبلغ', value: '12.00 ₪' }],
+  }));
+  assert.equal(paid.note, 'المبلغ: 12.00 ₪ · كاش');
+});

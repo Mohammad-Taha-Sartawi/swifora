@@ -8,6 +8,7 @@ const Counter = require('../models/Counter');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { LEGACY_SETTLED_CUTOFF } = require('./commissionLedger');
+const { PARTIAL_METHODS } = require('./paymentMethods');
 const {
   accountEntries,
   activityLogStartedAt,
@@ -74,6 +75,7 @@ async function issueDriverInvoice({
   paidAmount,
   remaining = 0,
   method = 'manual_admin',
+  payVia = '',
   paymentId = null,
   actionId = null,
   adminId = null,
@@ -106,7 +108,7 @@ async function issueDriverInvoice({
     // are shown on their own line, the rest is a manual change.
     const earlier = await CommissionPayment.find({
       driverId: driver._id,
-      method: 'driver_code_partial',
+      method: { $in: PARTIAL_METHODS },
       paidAt: { ...(from ? { $gt: from } : {}), $lte: to },
       ...(paymentId ? { _id: { $ne: paymentId } } : {}),
     }).select('amount').lean();
@@ -149,6 +151,7 @@ async function issueDriverInvoice({
       periodFrom: from,
       periodTo: to,
       method,
+      payVia,
       paymentId,
       actionId,
       createdBy: adminId || null,
@@ -272,6 +275,7 @@ function invoiceView(invoice, { names = false } = {}) {
     periodFrom: invoice.periodFrom,
     periodTo: invoice.periodTo,
     method: invoice.method,
+    payVia: invoice.payVia || '',
     ...(company ? { company } : {}),
     driver: invoice.driver,
     driverVerified: invoice.driverVerified === true,
@@ -334,6 +338,7 @@ function invoiceListItem(invoice) {
     commission: invoice.commission,
     paidAmount: invoice.paidAmount,
     method: invoice.method,
+    payVia: invoice.payVia || '',
     voided: Boolean(invoice.voidedAt),
   };
 }

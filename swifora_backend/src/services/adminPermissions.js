@@ -264,6 +264,15 @@ const ROUTE_RULES = Object.freeze([
   // dashboard); switching it and its message need settings.maintenance.
   R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
   R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
+  // The owner's money settings (routes/adminMoneySettings.js).
+  R('GET', '/admin/money-settings/payment-contact', 'owner', 'عرض رقم وطريقة الدفع'),
+  R('PUT', '/admin/money-settings/payment-contact', 'owner', 'تغيير رقم وطريقة الدفع'),
+  R('GET', '/admin/money-settings/offer-pricing', 'owner', 'عرض أقل سعر توصيل'),
+  R('PUT', '/admin/money-settings/offer-pricing', 'owner', 'تغيير أقل سعر توصيل وأزرار الأسعار'),
+  R('GET', '/admin/money-settings/free-days', 'owner', 'عرض الأيام المجانية للجداد'),
+  R('PUT', '/admin/money-settings/free-days', 'owner', 'تغيير الأيام المجانية للجداد'),
+  R('GET', '/admin/money-settings/refusal-limit', 'owner', 'عرض عدد مرات الرفض قبل التجميد'),
+  R('PUT', '/admin/money-settings/refusal-limit', 'owner', 'تغيير عدد مرات الرفض قبل التجميد'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
 
@@ -364,6 +373,8 @@ const ROUTE_RULES = Object.freeze([
   // staff member asks the owner every time (the owner, 2026-12-19).
   R('PUT', '/admin/stores/free-month', 'stores.view', 'تمديد الشهر المجاني لكل المتاجر', { approval: 'storesFreeMonthAll' }),
   R('PUT', '/admin/stores/:id/free-month', 'stores.view', 'تعديل الشهر المجاني لمتجر', { target: ['store', 'id'], approval: 'storeFreeMonth' }),
+  // «أجّل التجميد»: like the money actions, a staff member asks every time.
+  R('PUT', '/admin/stores/:id/freeze-postponement', 'storeBilling.view', 'تأجيل تجميد متجر أو إلغاء التأجيل', { target: ['store', 'id'], approval: 'storePostpone' }),
   R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'], approval: 'storePay' }),
   R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.view', 'تعديل ما على متجر', { target: ['store', 'id'], approval: 'storeAdjust' }),
@@ -471,6 +482,7 @@ const ROUTE_RULES = Object.freeze([
   // The free month: a staff member asks the owner every time (as above).
   R('PUT', '/admin/drivers/free-month', 'drivers.view', 'تمديد الشهر المجاني لكل السائقين', { approval: 'driversFreeMonthAll' }),
   R('PUT', '/admin/drivers/:id/free-month', 'drivers.view', 'تعديل الشهر المجاني لسائق', { target: ['driver', 'id'], approval: 'driverFreeMonth' }),
+  R('PUT', '/admin/drivers/:id/freeze-postponement', 'commissions.view', 'تأجيل تجميد سائق أو إلغاء التأجيل', { target: ['driver', 'id'], approval: 'driverPostpone' }),
   R('PUT', '/admin/drivers/:id/commission-billing', 'commissions.billing', 'تغيير التحصيل الدوري لسائق', { target: ['driver', 'id'] }),
   R('PUT', '/admin/drivers/:id/account-verified', 'drivers.verify', 'تغيير شارة توثيق سائق', { target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/:id/reports', 'reports.view', 'عرض إبلاغات سائق'),
@@ -525,6 +537,8 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/users/:id/profile-reports/clear', 'users.clearReports', 'مسح إبلاغات ملف مستخدم', { target: ['user', 'id'] }),
   R('PUT', '/admin/users/:id/profile', 'users.edit', 'تعديل بيانات مستخدم', { target: ['user', 'id'] }),
   R('PUT', '/admin/users/:id/account-verified', 'users.verify', 'تغيير شارة توثيق مستخدم', { target: ['user', 'id'] }),
+  R('GET', '/admin/users/:id/store-refusals', 'users.view', 'عرض رفض زبون لطلبيات المتاجر'),
+  R('POST', '/admin/users/:id/store-refusals/restart', 'users.status', 'بدء عدّ رفض الطلبيات من صفر', { target: ['user', 'id'] }),
   R('PUT', '/admin/users/:id/status', 'users.status', 'تجميد أو تفعيل مستخدم', { target: ['user', 'id'] }),
   R('PUT', '/admin/users/:id/password', 'users.password', 'تغيير كلمة مرور مستخدم', { target: ['user', 'id'] }),
   R('DELETE', '/admin/users/:id', 'users.delete', 'حذف مستخدم', { target: ['user', 'id'] }),

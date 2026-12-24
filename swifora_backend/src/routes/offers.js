@@ -35,8 +35,8 @@ const {
   getPlanSettings,
 } = require('../services/commissionSettings');
 const {
-  MIN_OFFER_PRICE,
   MAX_OFFER_PRICE,
+  offerPricing,
 } = require('../services/offerPricing');
 
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
@@ -116,9 +116,10 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
       });
     }
 
+    const { minPrice } = await offerPricing();
     if (rawPrice === null) {
       return res.status(400).json({
-        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} ₪.`,
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${minPrice} و ${MAX_OFFER_PRICE} ₪.`,
         code: 'INVALID_OFFER_INPUT',
       });
     }
@@ -131,11 +132,11 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
       });
     }
 
-    if (rawPrice < MIN_OFFER_PRICE) {
+    if (rawPrice < minPrice) {
       return res.status(400).json({
-        error: `أقل سعر مسموح لعرض التوصيل هو ${MIN_OFFER_PRICE} ₪.`,
+        error: `أقل سعر مسموح لعرض التوصيل هو ${minPrice} ₪.`,
         code: 'OFFER_PRICE_TOO_LOW',
-        minPrice: MIN_OFFER_PRICE,
+        minPrice,
       });
     }
     const price = rawPrice;
@@ -196,12 +197,13 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
 // its full time again and the customer's offers reload.
 router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
   try {
-    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    const { minPrice } = await offerPricing();
+    const price = boundedFiniteNumber(req.body?.price, { min: minPrice, max: MAX_OFFER_PRICE });
     if (price === null) {
       return res.status(400).json({
-        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} ₪.`,
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${minPrice} و ${MAX_OFFER_PRICE} ₪.`,
         code: 'INVALID_OFFER_INPUT',
-        minPrice: MIN_OFFER_PRICE,
+        minPrice,
       });
     }
     const result = await changeOfferPrice({

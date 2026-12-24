@@ -38,6 +38,8 @@ const storeBillingEntrySchema = new mongoose.Schema({
   periodTo: { type: Date, default: null },
   // A payment: how, and by whom in the dashboard.
   method: { type: String, enum: [...PAYMENT_METHODS, null], default: null },
+  // Recorded by hand: how the money came (services/paymentMethods.js).
+  payVia: { type: String, enum: ['', 'cash', 'transfer', 'wallet'], default: '' },
   adminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   note: { type: String, default: '', maxlength: 300 },
   // The invoice it was settled on.

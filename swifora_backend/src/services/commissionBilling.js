@@ -38,7 +38,7 @@ const {
   splitCommission, commissionCutoff, commissionDueAt, isCommissionDue, insuranceCreditAfterPayment, adjustmentAfterPayment,
 } = require('./commissionLedger');
 const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
-const { snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
+const { actionSummary, snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
 const { executeTransaction } = require('./transaction');
 const { createUserNotification } = require('./mobileNotifications');
 const { recordActivity } = require('./accountActivity');
@@ -48,6 +48,7 @@ const { paidPart } = require('./freeMonth');
 const {
   WARNING_DAYS,
   addDays,
+  firstPeriod,
   formatDeadline,
   inWarning,
   instalmentDeadline,
@@ -61,6 +62,8 @@ const {
   payDeadline,
   periodPrice,
 } = require('./billingMonth');
+const { clearPostponement, deadlineFields } = require('./postponement');
+const { MANUAL_PARTIAL, payText } = require('./paymentMethods');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = WARNING_DAYS;
@@ -147,6 +150,7 @@ function freshCycleFields(user, now = new Date(), { settled = true } = {}) {
     'commissionBilling.graceEndsAt': null,
     'commissionBilling.frozenAt': null,
     'commissionBilling.lastReminderAt': null,
+    ...clearPostponement('commissionBilling'),
   };
 }
 
@@ -203,6 +207,7 @@ function cycleAfterPaymentFields(user, now = new Date(), { settled = true } = {}
     'commissionBilling.graceEndsAt': null,
     'commissionBilling.frozenAt': null,
     'commissionBilling.lastReminderAt': null,
+    ...clearPostponement('commissionBilling'),
   };
 }
 
@@ -800,7 +805,15 @@ async function owedSince(driver, orders, from) {
   return round2(commission + await require('./insurance').insuranceDueAddedSince(driver._id, from, { chargesOnly: true }));
 }
 
-async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
+
+// How a part payment is written down: with a code in the app, or recorded
+// by the team ([byHand], recordPartialPayment).
+const BY_CODE = Object.freeze({
+  by: 'driver', method: 'driver_code_partial', invoiceMethod: 'driver_code_partial', payVia: '', note: '',
+});
+
+async function confirmPartialPayment({ driver: loaded, claimed, io, now, byHand = null }) {
+  const how = byHand || BY_CODE;
   let driver = loaded;
   let orders;
   let previous;
@@ -811,6 +824,9 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
     orders = await commissionOrders(driver._id);
     previous = snapshot(driver);
     const due = splitCommission(orders, driver).unpaid;
+    // Recorded by hand: only against the dues the page showed, so a second
+    // press finds them changed.
+    if (byHand && cents(due) !== cents(byHand.due)) return duesChanged(due);
     // More than is due now is kept as his credit, except after a payment
     // recorded from the dashboard since, which already covered the code.
     const covered = driver.commissionPaidAt && commissionCutoff(driver) >= claimed.cutoffAt;
@@ -829,8 +845,9 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
         const [created] = await CommissionPayment.create([{
           driverId: driver._id,
           amount,
-          method: 'driver_code_partial',
-          note: 'دفعة جزئية برمز تأكيد من التطبيق',
+          method: how.method,
+          payVia: how.payVia,
+          note: how.note || (byHand ? 'دفعة جزئية من لوحة التحكم' : 'دفعة جزئية برمز تأكيد من التطبيق'),
           paidAt: now,
         }], { session });
         return { changed: false, payment: created };
@@ -842,6 +859,7 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
       if (payment) driver.commissionAdjustment = adjustment;
       break;
     }
+    if (byHand) return duesChanged(due);
     if (attempt >= 4) throw new Error('commission dues kept changing while confirming a code');
     driver = await User.findById(driver._id);
     if (!driver) throw new Error('driver disappeared while confirming a code');
@@ -868,8 +886,11 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
     && (wasFrozen || current.graceEndsAt)
     && Number(claimed.graceDays) > 0
   ) {
-    payBy = instalmentDeadline(current, Number(claimed.graceDays), now);
-    billingUpdate['commissionBilling.graceEndsAt'] = payBy;
+    // Never before a day the freeze was put off to.
+    Object.assign(billingUpdate, deadlineFields(
+      'commissionBilling', current, instalmentDeadline(current, Number(claimed.graceDays), now), now,
+    ));
+    payBy = billingUpdate['commissionBilling.graceEndsAt'];
     billingUpdate['commissionBilling.frozenAt'] = null;
     billingUpdate['commissionBilling.lastReminderAt'] = now;
     unfrozen = wasFrozen;
@@ -880,8 +901,9 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
 
   let actionId = null;
   let paymentId = null;
+  let action = null;
   if (paid > 0) {
-    const action = await recordAction({
+    action = await recordAction({
       driverId: driver._id,
       type: 'payment',
       at: now,
@@ -895,12 +917,16 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
         insuranceDue: previous.insuranceDue,
       },
       paymentId: payment._id,
+      payVia: how.payVia,
+      note: how.note,
       createdBy: claimed.createdBy,
     });
     actionId = action._id;
     paymentId = payment._id;
   }
-  await PaymentCode.updateOne({ _id: claimed._id }, { $set: { actionId, paidAmount: paid } });
+  // By hand: a code made for the same money must not take it off again.
+  if (byHand) await cancelActiveCodes(driver._id, now);
+  else await PaymentCode.updateOne({ _id: claimed._id }, { $set: { actionId, paidAmount: paid } });
 
   const invoice = paid > 0
     ? await issueDriverInvoice({
@@ -909,7 +935,8 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
       periodTo: now,
       paidAmount: paid,
       remaining,
-      method: 'driver_code_partial',
+      method: how.invoiceMethod,
+      payVia: how.payVia,
       paymentId,
       actionId,
       adminId: claimed.createdBy,
@@ -921,19 +948,20 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
     paid > 0 && {
       type: 'commission_paid',
       at: now,
-      by: 'driver',
+      by: how.by,
+      ...(byHand ? { adminId: claimed.createdBy, note: payText(how) } : {}),
       providerId: driver._id,
       amount: paid,
-      reason: 'driver_code_partial',
+      reason: how.method,
       refId: paymentId,
       meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null, remaining, payBy },
     },
     unfrozen && {
       type: 'billing_unfrozen',
       at: now,
-      by: 'driver',
+      by: how.by,
       providerId: driver._id,
-      reason: 'driver_code_partial',
+      reason: how.method,
     },
   ]);
 
@@ -956,10 +984,39 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
     amount: paid,
     remaining,
     payBy: lastMoment(payBy),
+    ...(byHand ? { action: actionSummary(action) } : {}),
     invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
     unfrozen,
     billing: billingState(driver, now),
   };
+}
+
+function duesChanged(due) {
+  return failure(409, 'COMMISSION_CHANGED', `تغيّر المستحق على السائق وصار ${due.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`);
+}
+
+/**
+ * A part payment the team received by hand: the same effect and rules as a
+ * part-payment code (a late driver gets [graceDays] for the rest), without
+ * the code. [due] is what the page showed the driver owes: when it is not
+ * that any more nothing is recorded, so a second press pays nothing.
+ */
+async function recordPartialPayment(driverId, {
+  amount, due, graceDays = null, payVia = '', note = '', adminId = null, io = null, now = new Date(),
+}) {
+  const driver = await User.findOne({ _id: driverId, role: 'provider', deleted: { $ne: true } });
+  if (!driver) return failure(404, 'NOT_FOUND', 'السائق غير موجود');
+  const result = await confirmPartialPayment({
+    driver,
+    claimed: { amount, cutoffAt: now, graceDays, createdBy: mongoose.isValidObjectId(adminId) ? adminId : null },
+    io,
+    now,
+    byHand: {
+      by: 'admin', method: MANUAL_PARTIAL, invoiceMethod: 'manual_admin', payVia, note, due,
+    },
+  });
+  if (result.ok) await chargeSubscription(driverId, now);
+  return result;
 }
 
 function dueNotice(amount, graceEndsAt) {
@@ -1061,6 +1118,7 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       'commissionBilling.frozenAt': billing.frozenAt || null,
       'commissionBilling.cycleEndsAt': billing.cycleEndsAt || null,
       'commissionBilling.clearedEndsAt': billing.clearedEndsAt || null,
+      'commissionBilling.postponedUntil': billing.postponedUntil || null,
       // Not paid, reset or charged since it was read.
       ...commissionStateFilter(snapshot(driver)),
     };
@@ -1128,12 +1186,13 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
     }
 
     // The last days of the cycle with commission due: pay before it ends.
-    const graceEndsAt = payDeadline(billing.cycleEndsAt, cycleDaysOf(driver), now);
+    // (or by the day the freeze was put off to).
+    const deadline = deadlineFields(
+      'commissionBilling', billing, payDeadline(billing.cycleEndsAt, cycleDaysOf(driver), now), now,
+    );
+    const graceEndsAt = deadline['commissionBilling.graceEndsAt'];
     const result = await User.updateOne(guard, {
-      $set: {
-        'commissionBilling.graceEndsAt': graceEndsAt,
-        'commissionBilling.lastReminderAt': now,
-      },
+      $set: { ...deadline, 'commissionBilling.lastReminderAt': now },
     });
     if (result.modifiedCount) {
       summary.noticed += 1;
@@ -1263,12 +1322,13 @@ async function rollSubscriptionMonths({ io = null, now = new Date() } = {}) {
     }
     const last = months[months.length - 1];
     const notice = isWorthAsking(unpaid) && !billing.graceEndsAt && !billing.frozenAt && !isCleared(billing);
-    const graceEndsAt = addDays(now, GRACE_DAYS);
+    const deadline = deadlineFields('commissionBilling', billing, addDays(now, GRACE_DAYS), now);
+    const graceEndsAt = deadline['commissionBilling.graceEndsAt'];
     const set = {
       'commissionBilling.cycleStartedAt': last.cycleStartedAt,
       'commissionBilling.cycleEndsAt': last.cycleEndsAt,
       'commissionBilling.clearedEndsAt': last.clearedEndsAt,
-      ...(notice ? { 'commissionBilling.graceEndsAt': graceEndsAt, 'commissionBilling.lastReminderAt': now } : {}),
+      ...(notice ? { ...deadline, 'commissionBilling.lastReminderAt': now } : {}),
     };
     const moved = await User.updateOne(
       { _id: driver._id, 'commissionBilling.cycleEndsAt': billing.cycleEndsAt },
@@ -1417,21 +1477,18 @@ async function setDriverPlanByAdmin(driverId, plan, now = new Date()) {
 
 /**
  * The plan picked at sign-up, applied when the dashboard approves the
- * driver: collection on. The first cycle is the 30 free days, to the end of
- * the calendar month they end in; the subscription's ends with them, and
- * its first paid month is the days left of that month.
+ * driver: collection on, its first cycle by the free days he gets
+ * (billingMonth.firstPeriod).
  */
-function approvedPlanFields(plan, now = new Date()) {
+function approvedPlanFields(plan, now = new Date(), freeDays = PLAN_CYCLE_DAYS) {
   const commissionPlan = normalizePlan(plan) || 'per_order';
-  const freeEnds = addDays(now, PLAN_CYCLE_DAYS);
   return {
     commissionPlan,
     commissionPlanChangedAt: now,
     commissionBilling: {
       enabled: true,
       cycleDays: PLAN_CYCLE_DAYS,
-      cycleStartedAt: now,
-      cycleEndsAt: commissionPlan === 'subscription' ? freeEnds : monthEndFrom(freeEnds),
+      ...firstPeriod({ subscription: commissionPlan === 'subscription', freeDays, now }),
     },
   };
 }
@@ -1466,6 +1523,9 @@ function stopBillingSweep() {
 }
 
 module.exports = {
+  unpaidCommission,
+  paymentRequest,
+  recordPartialPayment,
   GRACE_DAYS,
   DEFAULT_CYCLE_DAYS,
   MIN_CYCLE_DAYS,

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const POSTPONEMENT_FIELDS = require('./postponementFields');
 
 const messageSchema = new mongoose.Schema({
   sender: { type: String, enum: ['admin', 'other'], required: true },
@@ -175,6 +176,8 @@ const userSchema = new mongoose.Schema({
     graceEndsAt: { type: Date, default: null },
     frozenAt: { type: Date, default: null },
     lastReminderAt: { type: Date, default: null },
+    // The freeze put off for this account (services/freezePostponement.js).
+    ...POSTPONEMENT_FIELDS,
     // Whether the driver was available when frozen (restored on unfreeze).
     availableAtFreeze: { type: Boolean, default: false },
     // Wrong payment codes in a row; the code box locks after too many.
@@ -199,6 +202,9 @@ const userSchema = new mongoose.Schema({
     }],
     default: [],
   },
+  // «ابدأ العدّ من صفر»: only the refusals after it count; the older ones
+  // stay in the list. Null: all of them count.
+  storeRefusalsCountFrom: { type: Date, default: null },
   offerCooldownUntil: { type: Date, default: null },
   offerSequence: { type: Number, default: 0 },
   deleted: { type: Boolean, default: false },

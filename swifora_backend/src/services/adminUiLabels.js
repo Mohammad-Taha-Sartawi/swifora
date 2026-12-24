@@ -56,6 +56,10 @@ const PAGES = Object.freeze({
   'staff-requests': ['طلبات الموظفين', ['owner']],
   'demo-kits': ['حساب عرض', ['owner']],
   'server-health': ['السيرفر', ['owner']],
+  'payment-contact': ['رقم وطريقة الدفع', ['owner']],
+  'offer-pricing': ['أقل سعر توصيل', ['owner']],
+  'free-days': ['الأيام المجانية للجداد', ['owner']],
+  'refusal-limit': ['رفض طلبيات المتاجر', ['owner']],
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);
@@ -117,7 +121,7 @@ const ACTIONS = Object.freeze({
   toggleAd: ['تفعيل أو إيقاف إعلان', 'ads.toggle'],
   loadAdStats: ['فتح إحصائيات إعلان', 'ads.view'],
   showAdDaily: ['فتح إحصائيات إعلان اليومية', 'ads.view'],
-  markPaid: ['تسجيل دفع مستحقات سائق بدون رمز (بموافقة المدير)', 'commissions.view'],
+  markPaid: ['تسجيل دفعة من سائق بدون رمز (بموافقة المدير)', 'commissions.view'],
   approveStaffRequest: ['قبول طلب موظف', 'owner'],
   rejectStaffRequest: ['رفض طلب موظف', 'owner'],
   openPaymentCodeWindow: ['فتح نافذة تأكيد الدفع لسائق', 'paymentCodes.generate'],

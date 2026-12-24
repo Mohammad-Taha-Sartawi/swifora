@@ -11,6 +11,7 @@ const { commissionCutoff, commissionDueAt } = require('./commissionLedger');
 const { driverCommissionConfig, getCommissionConfig, getPlanSettings, planOf } = require('./commissionSettings');
 const { insuranceSettings } = require('./insurance');
 const { isFreeAt } = require('./freeMonth');
+const { PARTIAL_METHODS } = require('./paymentMethods');
 
 const round2 = (value) => {
   const rounded = Math.round((Number(value) || 0) * 100) / 100;
@@ -44,7 +45,7 @@ async function driverDues(driver, orders, now = new Date()) {
       .select('amount').lean(),
     CommissionPayment.find({
       driverId: driver._id,
-      method: 'driver_code_partial',
+      method: { $in: PARTIAL_METHODS },
       ...(since ? { paidAt: { $gt: since } } : {}),
     }).select('amount').lean(),
     InsuranceEntry.find({

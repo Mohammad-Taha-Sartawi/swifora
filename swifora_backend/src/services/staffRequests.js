@@ -16,6 +16,7 @@ const Store = require('../models/Store');
 const CommissionAction = require('../models/CommissionAction');
 const { splitCommission } = require('./commissionLedger');
 const { payableOf } = require('./wholeShekels');
+const { PAY_VIA_LABELS, payText, paymentExtras } = require('./paymentMethods');
 const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
 const {
   VIEW_HOURS,
@@ -42,6 +43,8 @@ const KINDS = Object.freeze({
   storePay: { label: 'تسجيل دفعة من متجر', permission: 'storeBilling.pay' },
   storeCode: { label: 'توليد رمز تأكيد دفع لمتجر', permission: 'storeBilling.code' },
   driverCode: { label: 'توليد رمز تأكيد دفع لسائق', permission: 'paymentCodes.generate' },
+  driverPostpone: { label: 'تأجيل تجميد سائق', permission: 'commissions.view' },
+  storePostpone: { label: 'تأجيل تجميد متجر', permission: 'storeBilling.view' },
   // The free month waives the platform's money (the owner, 2026-12-19).
   driverFreeMonth: { label: 'تعديل الشهر المجاني لسائق', permission: 'drivers.view' },
   storeFreeMonth: { label: 'تعديل الشهر المجاني لمتجر', permission: 'stores.view' },
@@ -84,6 +87,32 @@ const fullPayment = (due) => payableOf(due) || round2(due);
 async function storePaymentTerms(storeId, { partial, graceDays, note }) {
   const days = partial && await isLateStore(storeId) ? Number(graceDays) || null : null;
   return { graceDays: days, note: cleanText(note, 300) };
+}
+
+/** How a payment recorded by hand came: { payVia, note }, as the route reads them. */
+function payExtras(input) {
+  const extras = paymentExtras(input);
+  if (extras.error) throw new StaffRequestError(400, extras.error);
+  return extras;
+}
+
+/**
+ * A driver's payment recorded by hand, as the route would take it: all that
+ * is due, or a part (services/commissionBilling.js paymentRequest).
+ */
+function driverPayment(driver, due, { kind, amount, graceDays }) {
+  if (kind !== 'partial') return { payKind: 'full', amount: Number(amount) > 0 ? round2(amount) : fullPayment(due), graceDays: null };
+  const { billingStage, paymentRequest } = require('./commissionBilling');
+  const wanted = paymentRequest({ kind, amount, graceDays }, due, billingStage(driver));
+  if (!wanted.ok) throw new StaffRequestError(wanted.status, wanted.error);
+  return { payKind: wanted.kind, amount: wanted.amount, graceDays: wanted.graceDays };
+}
+
+/** { mode, days } of «أجّل التجميد», as the route reads it. */
+function postponement(input) {
+  const change = require('./freezePostponement').postponeInput(input || {});
+  if (change.error) throw new StaffRequestError(400, change.error);
+  return change;
 }
 
 /** A store payment or code: what is owed now ('full'), or [amount]. */
@@ -190,19 +219,45 @@ async function describeEmailChange(kind, input) {
  * the amounts the page sent, except the new amount a person typed).
  */
 async function describe(kind, input = {}) {
+  if (kind === 'commissionPay' && input.payKind === 'partial') {
+    const driver = await findDriver(input.targetId);
+    const pay = driverPayment(driver, await driverDue(driver), { ...input, kind: 'partial' });
+    const extras = payExtras(input);
+    const label = driverLabel(driver);
+    const how = payText(extras);
+    return {
+      target: { kind: 'driver', id: driver._id, label },
+      details: { ...pay, ...extras },
+      summary: `تسجيل أن السائق ${label} دفع دفعة ${money(pay.amount)}${pay.graceDays ? ` ومعه ${pay.graceDays} يوم يدفع الباقي` : ''}${how ? ` (${how})` : ''} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`,
+    };
+  }
+  if (kind === 'driverPostpone' || kind === 'storePostpone') {
+    const change = postponement(input);
+    const store = kind === 'storePostpone';
+    const account = store ? await findStore(input.targetId) : await findDriver(input.targetId);
+    const label = store ? (account.name || 'متجر') : driverLabel(account);
+    const who = `${store ? 'المتجر' : 'السائق'} ${label}`;
+    return {
+      target: { kind: store ? 'store' : 'driver', id: account._id, label },
+      details: change,
+      summary: change.mode === 'cancel' ? `إلغاء تأجيل تجميد ${who}.` : `تأجيل تجميد ${who} ${change.days} يوم من يوم التنفيذ.`,
+    };
+  }
   if (kind === 'commissionReset' || kind === 'commissionPay') {
     const driver = await findDriver(input.targetId);
     const due = await driverDue(driver);
     // Paying takes whole shekels; the agorot stay owed for next time.
     const amount = kind === 'commissionPay' ? fullPayment(due) : due;
+    const extras = kind === 'commissionPay' ? { payKind: 'full', ...payExtras(input) } : {};
+    const how = payText(extras);
     if (due <= 0) throw new StaffRequestError(400, 'لا توجد مستحقات على هذا السائق الآن.');
     const label = driverLabel(driver);
     return {
       target: { kind: 'driver', id: driver._id, label },
-      details: { amount },
+      details: { amount, ...extras },
       summary: kind === 'commissionReset'
         ? `تصفير عداد السائق ${label}: إعفاؤه من ${money(amount)} عمولة مستحقة للمنصة (تُرجع له ولا تُحسب دخلاً للمنصة).`
-        : `تسجيل أن السائق ${label} دفع ${money(amount)} (${amount === due ? 'كل مستحقاته' : `من ${money(due)}، والباقي للمرة الجاية`}) بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`,
+        : `تسجيل أن السائق ${label} دفع ${money(amount)} (${amount === due ? 'كل مستحقاته' : `من ${money(due)}، والباقي للمرة الجاية`})${how ? ` (${how})` : ''} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`,
     };
   }
   if (kind === 'commissionUndo') {
@@ -289,10 +344,12 @@ async function describe(kind, input = {}) {
       && await isLateStore(store._id)) {
       throw new StaffRequestError(400, 'المتجر متأخر بالدفع: اكتب كم يوم معه يدفع الباقي، وبعدها ابعث الطلب.');
     }
-    const extra = `${terms.graceDays ? ` ومعه ${terms.graceDays} يوم يدفع الباقي` : ''}${terms.note ? ` (ملاحظة: ${terms.note})` : ''}`;
+    // A payment also says how the money came (a code has nothing to say yet).
+    const { payVia } = kind === 'storePay' ? payExtras(input) : { payVia: '' };
+    const extra = `${payVia ? ` (${PAY_VIA_LABELS[payVia]})` : ''}${terms.graceDays ? ` ومعه ${terms.graceDays} يوم يدفع الباقي` : ''}${terms.note ? ` (ملاحظة: ${terms.note})` : ''}`;
     return {
       target: { kind: 'store', id: store._id, label },
-      details: { amount, ...terms },
+      details: { amount, ...terms, ...(kind === 'storePay' ? { payVia } : {}) },
       summary: kind === 'storePay'
         ? `تسجيل أن المتجر ${label} دفع ${what}${extra}، وإصدار فاتورة.`
         : `توليد رمز تأكيد دفع للمتجر ${label} بـ${what}${extra}.`,
@@ -477,8 +534,8 @@ async function cancelRequest(admin, id) {
 /**
  * Takes this staff member's approval for exactly this action:
  * { grant } or { message } (no approval, or one for something else).
- * [match]: { targetId, actionId, amount, to, mode, days, graceDays, note }
- * as the action is now.
+ * [match]: { targetId, actionId, amount, to, mode, days, graceDays, note,
+ * payKind, payVia, payNote } as the action is now.
  */
 async function claimApproval(admin, kind, match, now = new Date()) {
   const filter = {
@@ -496,6 +553,11 @@ async function claimApproval(admin, kind, match, now = new Date()) {
   if (match.note !== undefined) filter['details.note'] = match.note === '' ? { $in: ['', null] } : match.note;
   if (match.mode !== undefined) filter['details.mode'] = match.mode;
   if (match.days !== undefined) filter['details.days'] = match.days;
+  // An approval from before these were kept said nothing about them: it
+  // still stands for the full payment it was given for.
+  if (match.payKind !== undefined) filter['details.payKind'] = match.payKind === 'full' ? { $in: ['full', null] } : match.payKind;
+  if (match.payVia !== undefined) filter['details.payVia'] = { $in: [match.payVia, null] };
+  if (match.payNote !== undefined) filter['details.note'] = { $in: [match.payNote, null] };
   const grant = await StaffRequest.findOneAndUpdate(
     filter,
     { $set: { status: 'using' } },
@@ -570,8 +632,15 @@ async function matchFor(kind, req, params = req.params) {
     const due = await driverDue(driver);
     if (kind === 'commissionReset') return { targetId: driver._id, amount: due };
     // { amount } when the page says it (routes/adminCommissions.js).
-    const asked = Number(req.body?.amount);
-    return { targetId: driver._id, amount: asked > 0 ? asked : fullPayment(due) };
+    const { payVia, note } = payExtras(req.body);
+    const { payKind, amount, graceDays } = driverPayment(driver, due, req.body || {});
+    return {
+      targetId: driver._id, amount, payKind, graceDays, payVia, payNote: note,
+    };
+  }
+  if (kind === 'driverPostpone' || kind === 'storePostpone') {
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storePostpone' ? 'المتجر غير موجود' : 'السائق غير موجود');
+    return { targetId: new mongoose.Types.ObjectId(params.id), ...postponement(req.body) };
   }
   if (kind === 'commissionUndo') {
     const action = validId(String(params.actionId || ''))
@@ -605,7 +674,9 @@ async function matchFor(kind, req, params = req.params) {
     const terms = await storePaymentTerms(store._id, {
       partial: body.kind === 'partial', graceDays: body.graceDays, note: body.note,
     });
-    return { targetId: store._id, amount, ...terms };
+    return {
+      targetId: store._id, amount, ...terms, ...(kind === 'storePay' ? { payVia: payExtras(body).payVia } : {}),
+    };
   }
   if (kind === 'driverFreeMonth' || kind === 'storeFreeMonth') {
     if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storeFreeMonth' ? 'المتجر غير موجود' : 'السائق غير موجود');

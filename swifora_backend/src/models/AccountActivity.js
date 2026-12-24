@@ -38,6 +38,9 @@ const ACTIVITY_TYPES = [
   'payment_code_generated',
   'billing_frozen',
   'billing_unfrozen',
+  // «أجّل التجميد» (services/freezePostponement.js).
+  'billing_postponed',
+  'billing_postpone_cancelled',
   'account_status_changed',
   // The customer left a store order at the door (services/customerRefusals.js).
   'store_order_refused',

@@ -44,6 +44,7 @@ const driverInvoiceSchema = new mongoose.Schema({
   periodFrom: { type: Date, default: null },
   periodTo: { type: Date, required: true },
   method: { type: String, default: 'manual_admin' },
+  payVia: { type: String, enum: ['', 'cash', 'transfer', 'wallet'], default: '' },
   paymentId: { type: mongoose.Schema.Types.ObjectId, default: null },
   actionId: { type: mongoose.Schema.Types.ObjectId, default: null },
   createdBy: { type: mongoose.Schema.Types.ObjectId, default: null },

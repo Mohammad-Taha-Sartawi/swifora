@@ -1,7 +1,8 @@
 'use strict';
 
 // The free month (the owner, 2026-12-19): every driver and store accepted
-// from now on starts with 30 days without commission or subscription,
+// from now on starts with free days (30, until the owner sets another number:
+// services/newAccountFreeDays.js) without commission or subscription,
 // counted from the day the account is accepted. When it ends the system
 // starts counting by itself; the account is told 3 days before and on the
 // day. The owner may extend it for one account. Accounts from before keep
@@ -18,14 +19,14 @@ function addDays(date, days) {
   return new Date(new Date(date).getTime() + days * DAY_MS);
 }
 
-/** The end of the free month of an account accepted at [acceptedAt]. */
-function newFreeUntil(acceptedAt = new Date()) {
-  return addDays(acceptedAt, FREE_DAYS);
+/** The end of the free days of an account accepted at [acceptedAt]; none: null. */
+function newFreeUntil(acceptedAt = new Date(), days = FREE_DAYS) {
+  return days > 0 ? addDays(acceptedAt, days) : null;
 }
 
-/** The fields a newly accepted account starts with. */
-function newAccountFreeFields(acceptedAt = new Date()) {
-  return { freeUntil: newFreeUntil(acceptedAt) };
+/** The fields a newly accepted account with [days] free days starts with. */
+function newAccountFreeFields(acceptedAt = new Date(), days = FREE_DAYS) {
+  return { freeUntil: newFreeUntil(acceptedAt, days) };
 }
 
 /** Whether [account] (a driver or a store) is in its free month at [at]. */
@@ -130,22 +131,26 @@ function formatDay(date) {
   return `${parts.day}/${parts.month}/${parts.year}`;
 }
 
-/** The notice before the free month ends, and the one on the day. */
-function freeSoonNotice(freeUntil, role) {
+/**
+ * The notice before the free month ends, and the one on the day. [month]:
+ * new accounts get a month; when the owner set another number of days the
+ * texts do not call it one.
+ */
+function freeSoonNotice(freeUntil, role, { month = true } = {}) {
   const what = role === 'store' ? 'العمولة أو الاشتراك حسب خطة متجرك' : 'عمولة المنصة حسب خطتك';
   return {
     type: 'account_status',
-    title: 'شهرك المجاني قرّب يخلص',
-    body: `شهرك المجاني بسويفورا بيخلص يوم ${formatDay(freeUntil)}. من بعده بتنحسب ${what}.`,
+    title: month ? 'شهرك المجاني قرّب يخلص' : 'أيامك المجانية قرّبت تخلص',
+    body: `${month ? 'شهرك المجاني بسويفورا بيخلص' : 'أيامك المجانية بسويفورا بتخلص'} يوم ${formatDay(freeUntil)}. من بعده بتنحسب ${what}.`,
   };
 }
 
-function freeEndedNotice(role) {
+function freeEndedNotice(role, { month = true } = {}) {
   const what = role === 'store' ? 'العمولة أو الاشتراك حسب خطة متجرك' : 'عمولة المنصة حسب خطتك';
   return {
     type: 'account_status',
-    title: 'خلص شهرك المجاني',
-    body: `خلص شهرك المجاني بسويفورا، ومن اليوم بتنحسب ${what}. شكراً إنك معنا 💙`,
+    title: month ? 'خلص شهرك المجاني' : 'خلصت أيامك المجانية',
+    body: `${month ? 'خلص شهرك المجاني' : 'خلصت أيامك المجانية'} بسويفورا، ومن اليوم بتنحسب ${what}. شكراً إنك معنا 💙`,
   };
 }
 
@@ -159,6 +164,9 @@ async function runFreeMonthNotices({ io = null, now = new Date() } = {}) {
   const Store = require('../models/Store');
   const { createUserNotification } = require('./mobileNotifications');
   const soonBefore = addDays(now, NOTICE_DAYS_BEFORE);
+  const { newAccountFreeDays } = require('./newAccountFreeDays');
+  const driverWords = { month: await newAccountFreeDays('drivers') === FREE_DAYS };
+  const storeWords = { month: await newAccountFreeDays('stores') === FREE_DAYS };
   const send = (userId, notice) => createUserNotification({ io, userId, ...notice, pinned: true })
     .catch((error) => console.error('Free month notice failed:', error.message));
   let sent = 0;
@@ -173,7 +181,7 @@ async function runFreeMonthNotices({ io = null, now = new Date() } = {}) {
     for (const row of rows) {
       const claimed = await User.updateOne({ _id: row._id, [field]: null }, { $set: { [field]: now } });
       if (claimed.modifiedCount !== 1) continue;
-      await send(row._id, kind === 'soon' ? freeSoonNotice(row.freeUntil, 'provider') : freeEndedNotice('provider'));
+      await send(row._id, kind === 'soon' ? freeSoonNotice(row.freeUntil, 'provider', driverWords) : freeEndedNotice('provider', driverWords));
       sent += 1;
     }
   }
@@ -183,7 +191,7 @@ async function runFreeMonthNotices({ io = null, now = new Date() } = {}) {
       const claimed = await Store.updateOne({ _id: row._id, [field]: null }, { $set: { [field]: now } });
       if (claimed.modifiedCount !== 1) continue;
       if (row.userId) {
-        await send(row.userId, kind === 'soon' ? freeSoonNotice(row.freeUntil, 'store') : freeEndedNotice('store'));
+        await send(row.userId, kind === 'soon' ? freeSoonNotice(row.freeUntil, 'store', storeWords) : freeEndedNotice('store', storeWords));
         if (io) io.to(`user:${row.userId}`).emit('store_billing_changed', {});
       }
       sent += 1;

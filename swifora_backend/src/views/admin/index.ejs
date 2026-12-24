@@ -165,6 +165,19 @@
     subjects.push({ id: 'server', door: 'more', group: 'المنصة', icon: 'fa-server', name: 'السيرفر', desc: 'المساحة والذاكرة والمعالج', tabs: [
       { page: 'server-health', name: 'السيرفر', about: 'كم مستعمل من مساحة السيرفر وذاكرته ومعالجه، وشو أكثر إشي ماخذ مساحة.' },
     ] });
+    // The owner's money settings (2026-12-24): js/money-settings.js.
+    subjects.push({ id: 'payment-contact', door: 'money', icon: 'fa-credit-card', name: 'رقم وطريقة الدفع', desc: 'وين بيدفع السائق والمتجر', tabs: [
+      { page: 'payment-contact', name: 'رقم وطريقة الدفع', about: 'رقم الواتساب اللي بيبعتوا عليه الدفع، وحساب البنك والمحفظة إذا بدك يحوّلوا عليهم. بيظهروا بشاشة الدفع عند السائق والمتجر.' },
+    ] });
+    subjects.push({ id: 'offer-pricing', door: 'money', icon: 'fa-tag', name: 'أقل سعر توصيل', desc: 'وأزرار الأسعار عند السائق', tabs: [
+      { page: 'offer-pricing', name: 'أقل سعر توصيل', about: 'أقل سعر بيقدر السائق يقدّمه على طلب، والأسعار السريعة اللي بيكبسها بدل ما يكتب.' },
+    ] });
+    subjects.push({ id: 'free-days', door: 'money', icon: 'fa-gift', name: 'الأيام المجانية للجداد', desc: 'كم يوم مجاني للحساب الجديد', tabs: [
+      { page: 'free-days', name: 'الأيام المجانية للجداد', about: 'كم يوم بدون عمولة ولا اشتراك بياخذ السائق الجديد والمتجر الجديد من يوم ما تقبله.' },
+    ] });
+    subjects.push({ id: 'refusal-limit', door: 'accounts', icon: 'fa-box-open', name: 'رفض طلبيات المتاجر', desc: 'بعد كم رفض بيتجمّد الزبون', tabs: [
+      { page: 'refusal-limit', name: 'رفض طلبيات المتاجر', about: 'زبون طلب من متجر وما استلم: بعد كم مرة بيتجمّد حسابه لحاله. قبلها بيوصله تحذير.' },
+    ] });
     // «حساب عرض» (the owner, 2026-12-18): js/demo-kits.js.
     subjects.push({ id: 'demo', door: 'more', group: 'المنصة', icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'لشخص بيشرح التطبيق', tabs: [
       { page: 'demo-kits', name: 'حساب عرض', about: 'اسم مستخدم وكلمة سر وحدة بتفتح زبون وسائق ومتجر، وفوق بالتطبيق شريط للتبديل بينهم. مسكّر على حاله: طلباته ما بتوصل لحدا غيره، ومتجره ما بيشوفه غيره. بتوقفه وبتشغّله من هون، وبيوقف لحاله لما تخلص مدته.' },
@@ -1137,6 +1150,75 @@
     </div>
 
     <% if (isOwner) { %>
+    <!-- The owner's money settings (js/money-settings.js, routes/adminMoneySettings.js; 2026-12-24) -->
+    <div id="page-payment-contact" class="page-section">
+      <div class="settings-card">
+        <p>بيظهروا بشاشة الدفع عند السائق والمتجر، وجنب كل رقم زر نسخ. اللي بتتركه فاضي ما بيظهر، وإذا تركت الواتساب فاضي بيضل الرقم المكتوب بالتطبيق.</p>
+        <p><strong>انتبه:</strong> التطبيقات القديمة بتضل تعرض الرقم القديم لحد ما تتحدّث، فخلّي الرقم القديم شغّال معك.</p>
+        <form id="paymentContactForm" novalidate>
+          <label for="payContactWhatsapp">رقم واتساب الدفع (مع مقدمة الدولة)</label>
+          <input id="payContactWhatsapp" type="text" inputmode="tel" maxlength="24" dir="ltr" autocomplete="off">
+          <label for="payContactBankName">اسم البنك</label>
+          <input id="payContactBankName" type="text" maxlength="60" dir="auto" autocomplete="off">
+          <label for="payContactBankHolder">اسم صاحب الحساب</label>
+          <input id="payContactBankHolder" type="text" maxlength="60" dir="auto" autocomplete="off">
+          <label for="payContactBankAccount">رقم الحساب أو IBAN</label>
+          <input id="payContactBankAccount" type="text" maxlength="42" dir="ltr" autocomplete="off">
+          <label for="payContactWalletName">اسم المحفظة</label>
+          <input id="payContactWalletName" type="text" maxlength="60" dir="auto" autocomplete="off">
+          <label for="payContactWalletNumber">رقم المحفظة</label>
+          <input id="payContactWalletNumber" type="text" inputmode="tel" maxlength="24" dir="ltr" autocomplete="off">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+    <div id="page-offer-pricing" class="page-section">
+      <div class="settings-card">
+        <p>السيرفر بيرفض أي عرض أقل من هالسعر، وبيحكي للسائق شو أقل سعر. العروض اللي انبعتت قبل بتضل زي ما هي.</p>
+        <p><strong>انتبه:</strong> التطبيقات القديمة بيضل فيها 9 ₪ وأزرارها القديمة لحد ما تتحدّث. إذا رفعت السعر، بتطلع لأصحابها رسالة الرفض من السيرفر. وإذا نزّلته، ما بيقدروا ينزلوا تحت 9 لحد ما يحدّثوا.</p>
+        <form id="offerPricingForm" novalidate>
+          <label for="offerMinPrice">أقل سعر توصيل (₪، رقم صحيح)</label>
+          <input id="offerMinPrice" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <fieldset class="quick-prices">
+            <legend>أزرار الأسعار السريعة (₪)، من الأقل للأكثر</legend>
+            <input id="offerQuick1" type="text" data-number inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" aria-label="زر السعر 1">
+            <input id="offerQuick2" type="text" data-number inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" aria-label="زر السعر 2">
+            <input id="offerQuick3" type="text" data-number inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" aria-label="زر السعر 3">
+            <input id="offerQuick4" type="text" data-number inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" aria-label="زر السعر 4">
+          </fieldset>
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+    <div id="page-free-days" class="page-section">
+      <div class="settings-card">
+        <p>من 0 إلى 365 يوم، و0 يعني بدون أيام مجانية. بينحسبوا من يوم ما تقبل الحساب.</p>
+        <p>بيمشي على اللي بتقبلهم من هلأ وطالع بس. اللي عنده أيام مجانية هلأ أو خلصت أيامه ما بيتغيّر عليه إشي.</p>
+        <form id="freeDaysForm" novalidate>
+          <label for="freeDaysDrivers">السائق الجديد (يوم)</label>
+          <input id="freeDaysDrivers" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <label for="freeDaysStores">المتجر الجديد (يوم)</label>
+          <input id="freeDaysStores" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+    <div id="page-refusal-limit" class="page-section">
+      <div class="settings-card">
+        <p>من 1 إلى 10. قبل ما يوصل هالعدد بيوصله تحذير كل مرة، ولما يوصله بيتجمّد حسابه لحاله. الحسابات المجمّدة من قبل بتضل زي ما هي.</p>
+        <p><strong>انتبه:</strong> «شروط الاستخدام» مكتوب فيها إنه بيتجمّد عند المرة الثانية. إذا غيّرت العدد، عدّل الجملة من «المزيد ← الشروط والخصوصية».</p>
+        <form id="refusalLimitForm" novalidate>
+          <label for="refusalFreezeAt">بعد كم رفض بيتجمّد الحساب</label>
+          <input id="refusalFreezeAt" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
     <div id="page-server-health" class="page-section">
       <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
@@ -1397,11 +1479,15 @@
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
   <script src="/js/support-lock.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-page.js?v=<%= assetVersion %>"></script>
+  <script src="/js/record-payment.js?v=<%= assetVersion %>"></script>
+  <script src="/js/freeze-postponement.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-refusals.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/support-voice.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

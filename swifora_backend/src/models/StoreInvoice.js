@@ -53,6 +53,7 @@ const storeInvoiceSchema = new mongoose.Schema({
   periodFrom: { type: Date, default: null },
   periodTo: { type: Date, default: null },
   method: { type: String, default: '' },
+  payVia: { type: String, enum: ['', 'cash', 'transfer', 'wallet'], default: '' },
   paymentId: { type: mongoose.Schema.Types.ObjectId, default: null },
   lines: { type: [lineSchema], default: [] },
   // The period's activity and its orders (services/storeBilling.js

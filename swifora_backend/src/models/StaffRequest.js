@@ -34,6 +34,8 @@ const staffRequestSchema = new mongoose.Schema({
       'insuranceCompensate', 'insuranceRefund', 'storePay', 'storeCode', 'driverCode',
       // The free month waives the platform's money (2026-12-19).
       'driverFreeMonth', 'storeFreeMonth', 'driversFreeMonthAll', 'storesFreeMonthAll',
+      // «أجّل التجميد» on one account (2026-12-24).
+      'driverPostpone', 'storePostpone',
       // An account's email opens it (2026-12-23).
       'customerEmail', 'driverEmail', 'storeEmail',
       'action', 'view',
