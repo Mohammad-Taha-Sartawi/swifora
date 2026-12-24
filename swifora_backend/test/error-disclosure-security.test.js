@@ -330,7 +330,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       'src/routes/adminPaymentConfirmation.js',
       // Find a driver by ID, generate their payment confirmation code.
       // +1: open one driver's "confirm payment" window by account id.
-      { error: 0, failure: 3 },
+      // +1: opening the payment code's lock (2026-12-24).
+      { error: 0, failure: 4 },
     ],
     [
       'src/routes/adminOrders.js',
@@ -430,10 +431,11 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   assert.equal(errorTotal, 44);
   // +2 failure: a customer's refused store orders; +2: the money settings.
   // +2 failure: a sent group message changed or taken back (2026-12-24).
-  assert.equal(failureTotal, 51);
+  // +1 failure: opening the payment code's lock (adminPaymentConfirmation.js).
+  assert.equal(failureTotal, 52);
   assert.equal(
     errorTotal + failureTotal,
-    95,
+    96,
   );
 });
 

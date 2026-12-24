@@ -98,6 +98,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['commissions.billing', 'تشغيل التحصيل الدوري لسائق وتحديد دورته'],
       ['commissions.settings', 'تغيير نسبة أو مبلغ عمولة المنصة'],
       ['paymentCodes.generate', 'توليد رموز تأكيد الدفع للسائقين'],
+      ['customerRefunds.view', 'عرض المبالغ اللي رجّعناها للزبائن'],
+      ['customerRefunds.manage', 'تسجيل مبلغ رجع لزبون أو إلغاؤه (بموافقة المدير)'],
     ],
   },
   {
@@ -307,6 +309,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/offer-pricing', 'owner', 'تغيير أقل سعر توصيل وأزرار الأسعار'),
   R('GET', '/admin/money-settings/free-days', 'owner', 'عرض الأيام المجانية للجداد'),
   R('PUT', '/admin/money-settings/free-days', 'owner', 'تغيير الأيام المجانية للجداد'),
+  R('GET', '/admin/money-settings/payment-code-hours', 'owner', 'عرض مدة رمز الدفع'),
+  R('PUT', '/admin/money-settings/payment-code-hours', 'owner', 'تغيير مدة رمز الدفع'),
   R('GET', '/admin/money-settings/refusal-limit', 'owner', 'عرض عدد مرات الرفض قبل التجميد'),
   R('PUT', '/admin/money-settings/refusal-limit', 'owner', 'تغيير عدد مرات الرفض قبل التجميد'),
   R('GET', '/admin/money-settings/support-hours', 'owner', 'عرض دوام الدعم'),
@@ -344,6 +348,16 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/insurance/cases/:id/forgive', 'insurance.decide', 'شطب باقي دين تأمين عن زبون'),
   R('POST', '/admin/insurance/accounts/:id/compensate', 'insurance.credit', 'تعويض سائق أو متجر من المنصة', { target: ['account', 'id'], approval: 'insuranceCompensate' }),
   R('POST', '/admin/insurance/customers/:id/refund', 'insurance.credit', 'إرجاع رصيد التأمين لزبون', { target: ['account', 'id'], approval: 'insuranceRefund' }),
+  R('PUT', '/admin/insurance/accounts/:id/exemption', 'owner', 'استثناء حساب من التأمين أو إرجاعه', { target: ['account', 'id'] }),
+  // Money given back to a customer on the platform's account (a record).
+  R('GET', '/admin/customer-refunds/:customerId', 'customerRefunds.view', 'عرض المبالغ اللي رجعت لزبون', { target: ['account', 'customerId'] }),
+  R('POST', '/admin/customer-refunds/:customerId', 'customerRefunds.manage', 'تسجيل مبلغ رجع لزبون', { target: ['account', 'customerId'], approval: 'customerRefund' }),
+  R('POST', '/admin/customer-refunds/:customerId/:id/cancel', 'customerRefunds.manage', 'إلغاء تسجيل مبلغ رجع لزبون', { target: ['account', 'customerId'], approval: 'customerRefundCancel' }),
+  // One order let off its commission: the driver's, or a store's.
+  R('POST', '/admin/commission-exemptions/order/:id', 'commissions.view', 'إعفاء طلب من عمولة السائق', { target: ['order', 'id'], approval: 'commissionExempt' }),
+  R('POST', '/admin/commission-exemptions/storeOrder/:id', 'commissions.view', 'إعفاء طلب من عمولة المتجر', { target: ['storeOrder', 'id'], approval: 'commissionExempt' }),
+  R('POST', '/admin/commission-exemptions/order/:id/undo', 'commissions.view', 'التراجع عن إعفاء طلب من عمولة السائق', { target: ['order', 'id'], approval: 'commissionExemptUndo' }),
+  R('POST', '/admin/commission-exemptions/storeOrder/:id/undo', 'commissions.view', 'التراجع عن إعفاء طلب من عمولة المتجر', { target: ['storeOrder', 'id'], approval: 'commissionExemptUndo' }),
 
   // Platform settings.
   // settings.view or commissions.settings: checked in the route.
@@ -423,6 +437,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/stores/:id/freeze-postponement', 'storeBilling.view', 'تأجيل تجميد متجر أو إلغاء التأجيل', { target: ['store', 'id'], approval: 'storePostpone' }),
   R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'], approval: 'storePay' }),
+  R('POST', '/admin/stores/:id/billing/payments/:paymentId/undo', 'storeBilling.pay', 'التراجع عن دفعة متجر', { target: ['store', 'id'], approval: 'storePayUndo' }),
+  R('POST', '/admin/stores/:id/billing/unlock-code', 'storeBilling.code', 'فك قفل رمز الدفع لمتجر', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.view', 'تعديل ما على متجر', { target: ['store', 'id'], approval: 'storeAdjust' }),
   R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'], approval: 'storeCode' }),
   R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
@@ -520,6 +536,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Commissions.
   R('GET', '/admin/commissions', 'commissions.view', 'عرض العمولات'),
+  R('PUT', '/admin/commissions/own-rate/:id', 'owner', 'تغيير العمولة الخاصة لسائق', { target: ['driver', 'id'] }),
   R('PUT', '/admin/commissions/reset-all', 'owner', 'تصفير عمولات كل السائقين'),
   R('PUT', '/admin/commissions/reset/:id', 'commissions.view', 'تصفير عمولة سائق', { target: ['driver', 'id'], approval: 'commissionReset' }),
   R('PUT', '/admin/commissions/pay/:id', 'commissions.view', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'], approval: 'commissionPay' }),
@@ -543,6 +560,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/payment-confirmation/driver', 'paymentCodes.generate', 'البحث عن سائق لتأكيد الدفع'),
   R('GET', '/admin/payment-confirmation/:id', 'paymentCodes.generate', 'فتح نافذة تأكيد الدفع لسائق', { target: ['driver', 'id'] }),
   R('POST', '/admin/payment-confirmation/:id/code', 'paymentCodes.generate', 'توليد رمز تأكيد دفع', { target: ['driver', 'id'], approval: 'driverCode' }),
+  R('POST', '/admin/payment-confirmation/:id/unlock-code', 'paymentCodes.generate', 'فك قفل رمز الدفع لسائق', { target: ['driver', 'id'] }),
 
   // Account deletion requests.
   R('GET', '/admin/deletion-requests', 'deletionRequests.view', 'عرض طلبات حذف الحسابات'),
@@ -725,6 +743,7 @@ const MONEY_PERMISSIONS = Object.freeze(ALL_PERMISSIONS.filter((key) => key === 
   || key.startsWith('statements.')
   || key === 'invoices.view'
   || key === 'paymentCodes.generate'
+  || key.startsWith('customerRefunds.')
   || key.startsWith('storeBilling.')
   || key.startsWith('insurance.')));
 

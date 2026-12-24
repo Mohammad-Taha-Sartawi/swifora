@@ -40,6 +40,8 @@ const staffRequestSchema = new mongoose.Schema({
       'customerEmail', 'driverEmail', 'storeEmail',
       // An order's end taken back, with its money (2026-12-24).
       'orderUndo', 'storeOrderUndo',
+      // services/moneyApprovals.js (2026-12-24).
+      'storePayUndo', 'commissionExempt', 'commissionExemptUndo', 'customerRefund', 'customerRefundCancel',
       'action', 'view',
     ],
     required: true,

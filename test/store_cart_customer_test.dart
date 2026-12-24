@@ -512,6 +512,34 @@ void main() {
   });
 
   group('the cart', () {
+    // The owner, 2026-12-24: the wallet says 1 ₪, this store is left out.
+    testWidgets('no insurance line at a store left out of it', (tester) async {
+      await _openStore(
+        tester,
+        store: const ShopStore(
+          id: 's1',
+          name: 'مطعم الزيتون',
+          open: true,
+          hasCatalog: true,
+          insuranceFee: 0,
+        ),
+      );
+      await _addPlain(tester, 'i1');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await _reveal(tester, find.byKey(const Key('storeCartSum')));
+      expect(find.byKey(const Key('storeCartInsurance')), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartSum'))).data,
+        '10.00 ₪',
+      );
+      expect(ShopStore.fromJson({'id': 's1'}).insuranceFee, isNull);
+      expect(
+        ShopStore.fromJson({'id': 's1', 'insuranceFee': 1}).insuranceFee,
+        1,
+      );
+    });
+
     testWidgets('items and the insurance; delivery apart; sent once', (
       tester,
     ) async {

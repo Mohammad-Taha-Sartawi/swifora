@@ -272,6 +272,11 @@ class ShopStore {
   /// cannot finish such an order).
   final bool pickup;
 
+  /// The insurance on top of this customer's goods here (0: none, the store
+  /// or the customer is left out of it; its page only); null from an older
+  /// server.
+  final double? insuranceFee;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -295,6 +300,7 @@ class ShopStore {
     this.favoriteCount,
     this.prepTypical,
     this.pickup = false,
+    this.insuranceFee,
   });
 
   /// [value] as the customer's ♡; the count follows it (one more or one
@@ -328,6 +334,7 @@ class ShopStore {
         },
     prepTypical: prepTypical,
     pickup: pickup,
+    insuranceFee: insuranceFee,
   );
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -359,6 +366,7 @@ class ShopStore {
       favoriteCount: (json['favoriteCount'] as num?)?.toInt(),
       prepTypical: _prepTypicalOf(json['prepTypical']),
       pickup: json['pickup'] == true,
+      insuranceFee: (json['insuranceFee'] as num?)?.toDouble(),
     );
   }
 }

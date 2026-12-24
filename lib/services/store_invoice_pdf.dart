@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/store_billing.dart';
 import 'date_format.dart';
 import 'driver_invoice_pdf.dart' show InvoiceText;
+import 'invoice_pdf_company.dart';
 import 'invoice_pdf_text.dart';
 import 'money.dart';
 
@@ -17,6 +18,7 @@ const _muted = PdfColor.fromInt(0xFF526B7B);
 const _accent = PdfColor.fromInt(0xFF007D89);
 const _line = PdfColor.fromInt(0xFFD7E2E6);
 const _soft = PdfColor.fromInt(0xFFEEF4F6);
+const _danger = PdfColor.fromInt(0xFFB42318);
 
 String _date(DateTime? value) =>
     value == null ? '' : formatDisplayDateTime(value);
@@ -31,6 +33,7 @@ Future<Uint8List> buildStoreInvoicePdf(
 }) async {
   final arabic = pw.Font.ttf(await rootBundle.load(_fontAsset));
   final latin = pw.Font.helvetica();
+  final logo = await invoicePdfLogo(invoice.company);
   String t(String key, [String? fallback]) =>
       invoicePdfPlain(text(key, fallback));
   final say = invoicePdfSay(latin: latin, rtl: rtl);
@@ -120,9 +123,9 @@ Future<Uint8List> buildStoreInvoicePdf(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
+              invoicePdfBrand(
+                logo: logo,
+                title: [
                   say(
                     'Swifora',
                     style: const pw.TextStyle(fontSize: 11, color: _accent),
@@ -141,27 +144,18 @@ Future<Uint8List> buildStoreInvoicePdf(
           ),
         ),
         if (invoice.company case final company?)
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 8),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                if (company.name.isNotEmpty)
-                  say(
-                    company.name,
-                    style: const pw.TextStyle(fontSize: 12, color: _ink),
-                  ),
-                if (company.dealerNumber.isNotEmpty)
-                  pair(
-                    t('invoice_company_dealer_number'),
-                    say(company.dealerNumber),
-                  ),
-                if (company.address.isNotEmpty)
-                  say(
-                    company.address,
-                    style: const pw.TextStyle(fontSize: 10, color: _muted),
-                  ),
-              ],
+          invoicePdfCompany(company, say: say, pair: pair, t: t),
+        if (invoice.voided)
+          pw.Container(
+            margin: const pw.EdgeInsets.only(top: 10),
+            padding: const pw.EdgeInsets.all(8),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: _danger),
+              borderRadius: pw.BorderRadius.circular(6),
+            ),
+            child: say(
+              t('invoice_voided_banner'),
+              style: const pw.TextStyle(color: _danger),
             ),
           ),
         pw.SizedBox(height: 10),
@@ -274,6 +268,8 @@ Future<Uint8List> buildStoreInvoicePdf(
               style: const pw.TextStyle(fontSize: 9, color: _muted),
             ),
           ),
+        if (invoice.company?.note case final note? when note.isNotEmpty)
+          invoicePdfNote(note, say),
       ],
     ),
   );

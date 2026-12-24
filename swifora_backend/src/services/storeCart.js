@@ -14,7 +14,7 @@ const { storeText } = require('./storeFields');
 const { activeDeal, priceNow } = require('./storeDealPrice');
 const { bookAgreedOrder } = require('./storeBilling');
 const { SOLD_STORE_ORDER, STORE_ORDER_NOT_COMPLETED } = require('./storeOrderSales');
-const { currentFee } = require('./insurance');
+const { feeFor } = require('./insurance');
 const storeOrders = require('./storeOrders');
 
 const MAX_LINES = 50;
@@ -217,7 +217,7 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
     throw bad('المبلغ يجب أن يكون أكثر من 0 وليس أكثر من مجموع الطلب.', 'INVALID_GOODS_PRICE');
   }
   const now = new Date();
-  const insuranceFee = await currentFee();
+  const { fee: insuranceFee } = await feeFor(current);
   const straight = goodsPrice <= current.customerTotal;
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: current._id, storeUserId, status: 'pending', listTotal: current.listTotal },

@@ -15,6 +15,7 @@ const {
   InsuranceError,
   MIN_INSTALLMENT,
   accountInsurance,
+  anyExempt,
   insuranceSettings,
   reportGoodsKept,
   walletOf,
@@ -26,7 +27,9 @@ rejectInvalidObjectIdParams(router, ['orderId']);
 router.get('/settings', auth, async (req, res) => {
   try {
     const { enabled, fee } = await insuranceSettings();
-    res.json({ enabled, fee, minInstallment: MIN_INSTALLMENT });
+    // An account left out of it: none on its own orders' prices.
+    const exempt = ['customer', 'store'].includes(req.userRole) && await anyExempt([req.userId]);
+    res.json({ enabled, fee: exempt ? 0 : fee, minInstallment: MIN_INSTALLMENT });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -38,7 +41,7 @@ router.get('/me', auth, requireRole('customer', 'provider', 'store'), async (req
     if (req.userRole === 'customer') return res.json(await walletOf(req.userId));
     const view = await accountInsurance(req.userId);
     const { enabled, fee } = await insuranceSettings();
-    return res.json({ enabled, fee, ...view });
+    return res.json({ enabled, fee: view.exempt ? 0 : fee, ...view });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

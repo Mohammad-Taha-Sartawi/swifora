@@ -3,6 +3,7 @@
 const mongoose = require('mongoose');
 const PaidCounter = require('../models/PaidCounter');
 const CommissionAction = require('../models/CommissionAction');
+const CommissionExemption = require('../models/CommissionExemption');
 const { commissionCutoff, commissionDueAt, splitCommission } = require('./commissionLedger');
 
 const KEY = 'drivers';
@@ -60,7 +61,27 @@ async function currentStart() {
       decided.add(key);
     }
   });
+  await addCredits({ start, settled, actionsOf });
   return { version, start, settled };
+}
+
+/**
+ * An order paid before the start and let off its commission after it
+ * (commissionExemptions.js): its money pays for later orders, and it came in
+ * before the start. Not when «تصفير» took that credit away before he paid.
+ */
+async function addCredits({ start, settled, actionsOf }) {
+  const rows = await CommissionExemption.find({
+    driverId: { $in: [...settled.keys()] }, side: 'driver', active: true, credited: true, at: { $gt: start.at },
+  }).select('driverId amount at bookedAt').lean();
+  rows.forEach((row) => {
+    const before = settled.get(String(row.driverId));
+    if (row.bookedAt > before.until) return;
+    const next = actionsOf.find((action) => String(action.driverId) === String(row.driverId)
+      && !action.undoneAt && action.at > row.at
+      && (action.type === 'reset' || settledState(action.after).until > settledState(action.previous).until));
+    if (next?.type !== 'reset') before.credits = round2((before.credits || 0) + row.amount);
+  });
 }
 
 /** The part of the driver's paid commission that was paid since the start. */
@@ -71,7 +92,7 @@ function paidSinceStart(orders, driver, { settled }) {
     const dueAt = commissionDueAt(order);
     return dueAt && new Date(dueAt) > before.until;
   });
-  const alreadyReceived = Math.max(0, -before.adjustment);
+  const alreadyReceived = Math.max(0, -before.adjustment) + (before.credits || 0);
   return Math.max(0, round2(splitCommission(later, driver).paid - alreadyReceived));
 }
 

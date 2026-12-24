@@ -55,6 +55,8 @@ const ADMIN_ROUTES = Object.freeze([
   ['/admin/server-health', 'adminServerHealth'],
   ['/admin/email-confirmation', 'adminEmailConfirmation'],
   ['/admin/insurance', 'adminInsurance'],
+  ['/admin/commission-exemptions', 'adminCommissionExemptions'],
+  ['/admin/customer-refunds', 'adminCustomerRefunds'],
   ['/admin/demo-kits', 'adminDemoKits'],
 ]);
 // Routers that check the dashboard account themselves (routes/chat.js:

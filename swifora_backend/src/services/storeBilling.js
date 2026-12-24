@@ -45,6 +45,7 @@ const { companyView, getCompanyDetails } = require('./companyDetails');
 const { bookStoreInsurance, voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
 const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
 const { isFreeAt, paidPart } = require('./freeMonth');
+const { codeExpiry, codeHours } = require('./paymentCodeHours');
 const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
 const {
   WARNING_DAYS,
@@ -63,6 +64,7 @@ const {
   payDeadline,
   periodPrice,
 } = require('./billingMonth');
+const { billingSnapshot } = require('./commissionActions');
 const { clearPostponement, deadlineFields, postponementAfterPayment, postponementView } = require('./postponement');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,7 +73,6 @@ const DEFAULT_CYCLE_DAYS = 30;
 const MIN_CYCLE_DAYS = 1;
 const MAX_CYCLE_DAYS = 365;
 const CODE_LENGTH = 8;
-const CODE_TTL_MS = DAY_MS;
 const MAX_CODE_FAILURES = 5;
 const CODE_LOCK_MS = 60 * 60 * 1000;
 const REMINDER_INTERVAL_MS = DAY_MS;
@@ -505,9 +506,25 @@ function lineShareOf(entry, goodsPrice) {
   return round2(share + vatOf(share, entry.vatPercent || 0));
 }
 
+// A line no invoice ever closed. One reopened by the undo of its payment
+// (services/storePaymentUndo.js) may have price differences in other lines.
+const neverInvoiced = Object.freeze({ invoiceId: null, reopenedAt: null });
+
 /** The VAT inside [total] at a line's percent. */
 function vatInside(entry, total) {
   return round2(total - total / (1 + (Number(entry.vatPercent) || 0) / 100));
+}
+
+/**
+ * What the order of [entry] cost the store in all: at its last price
+ * [goodsPrice], when the price changed after the line was paid (the
+ * difference was its own line). { amount, vat }, the VAT inside the amount.
+ */
+function commissionOfOrder(entry, goodsPrice) {
+  const amount = entry.rateType && entry.rateValue > 0 && goodsPrice != null
+    ? lineShareOf(entry, goodsPrice)
+    : round2(entry.amount);
+  return { amount, vat: vatInside(entry, amount) };
 }
 
 /**
@@ -529,28 +546,24 @@ async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = 
   await voidStoreInsurance(storeOrderId, reason, { now });
   try {
     const voided = await StoreBillingEntry.updateOne(
-      { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: null },
+      { storeOrderId, kind: 'commission', voidedAt: null, creditedAt: null, ...neverInvoiced },
       { $set: { voidedAt: now, voidReason: reason } },
     );
     if (voided.modifiedCount > 0) return;
     const entry = await StoreBillingEntry.findOneAndUpdate(
-      { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: { $ne: null }, creditedAt: null },
+      { storeOrderId, kind: 'commission', voidedAt: null, creditedAt: null },
       { $set: { creditedAt: now, voidReason: reason } },
       { returnDocument: 'after' },
     ).lean();
     if (!entry) return;
-    // What the order cost the store in all: at its last price, when the
-    // price changed after the line was paid (the difference was its own line).
     const storeOrder = await StoreOrder.findById(storeOrderId).select('goodsPrice').lean();
-    const amount = entry.rateType && entry.rateValue > 0 && storeOrder?.goodsPrice != null
-      ? lineShareOf(entry, storeOrder.goodsPrice)
-      : round2(entry.amount);
+    const { amount, vat } = commissionOfOrder(entry, storeOrder?.goodsPrice);
     if (!(amount > 0)) return;
     await StoreBillingEntry.create({
       storeId: entry.storeId,
       kind: 'adjustment',
       amount: -amount,
-      vat: -vatInside(entry, amount),
+      vat: -vat,
       vatPercent: entry.vatPercent || 0,
       at: now,
       storeOrderId: null,
@@ -597,9 +610,9 @@ async function rebookStoreCommission(storeOrder, { previousPrice = null, now = n
     const vatIn = (total) => vatInside(entry, total);
     const price = round2(storeOrder.goodsPrice);
     const amount = shareOf(price);
-    if (!entry.invoiceId) {
+    if (!entry.invoiceId && !entry.reopenedAt) {
       const changed = await StoreBillingEntry.findOneAndUpdate(
-        { _id: entry._id, invoiceId: null, voidedAt: null },
+        { _id: entry._id, voidedAt: null, ...neverInvoiced },
         { $set: { amount, vat: vatIn(amount), goodsPrice: price } },
         { returnDocument: 'after' },
       ).lean();
@@ -1012,7 +1025,7 @@ const orderNumberOf = (id) => `#${String(id || '').slice(-8)}`;
  * line, if older).
  */
 async function invoicePeriodStart(store, lines) {
-  const previous = await StoreInvoice.findOne({ storeId: store._id }).sort({ issuedAt: -1 }).select('periodTo issuedAt').lean();
+  const previous = await StoreInvoice.findOne({ storeId: store._id, voidedAt: null }).sort({ issuedAt: -1 }).select('periodTo issuedAt').lean();
   if (previous) return previous.periodTo || previous.issuedAt;
   const starts = [store.approvedAt, lines[0]?.at].filter(Boolean).map((at) => new Date(at));
   return starts.length ? new Date(Math.min(...starts.map((at) => at.getTime()))) : null;
@@ -1249,7 +1262,7 @@ async function bookedSince(storeId, from) {
 // [due]: what the page showed is owed; when it is not that any more nothing
 // is recorded, so a second press (or a second staff member) pays nothing.
 async function recordStorePaymentClaimed({
-  io = null, storeId, amount = null, due = null, method, payVia = '', note = '', adminId = null, graceDays = null, whole = false, untimed = false, now = new Date(),
+  io = null, storeId, amount = null, due = null, method, payVia = '', note = '', adminId = null, graceDays = null, whole = false, untimed = false, creditId, now = new Date(),
 }) {
   const store = await Store.findById(storeId).lean();
   if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
@@ -1277,7 +1290,16 @@ async function recordStorePaymentClaimed({
   }
 
   const payment = await StoreBillingEntry.create({
-    storeId: store._id, kind: 'payment', amount: -paid, at: now, method, payVia, note, adminId,
+    storeId: store._id,
+    kind: 'payment',
+    amount: -paid,
+    at: now,
+    method,
+    payVia,
+    note,
+    adminId,
+    creditId,
+    before: billingSnapshot({ commissionBilling: billingOf(store) }),
   });
   const remaining = round2(owed - paid);
   let set = {};
@@ -1379,7 +1401,7 @@ async function generateStorePaymentCode(storeId, { adminId = null, kind = 'full'
     graceDays: days,
     createdBy: adminId,
     createdAt: now,
-    expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+    expiresAt: await codeExpiry(now),
   });
   return { code, kind: saved.kind, amount: value, graceDays: days, expiresAt: saved.expiresAt, owed };
 }
@@ -1458,6 +1480,7 @@ async function payWithStoreCode({ io, store, latest, now }) {
       graceDays: used.graceDays,
       whole: used.kind === 'full',
       untimed: used.graceDays == null,
+      creditId: credit?._id,
       now,
     });
     return { ...result, credit: extra };
@@ -1548,6 +1571,8 @@ function invoiceView(invoice, { names = false } = {}) {
     paidAmount: round2(invoice.paidAmount),
     remaining: round2(invoice.remaining),
     partial: invoice.partial === true,
+    voided: Boolean(invoice.voidedAt),
+    voidedAt: invoice.voidedAt || null,
   };
 }
 
@@ -1562,6 +1587,7 @@ function invoiceListItem(invoice) {
     remaining: round2(invoice.remaining),
     method: invoice.method,
     partial: invoice.partial === true,
+    voided: Boolean(invoice.voidedAt),
   };
 }
 
@@ -1572,10 +1598,11 @@ async function invoicesOf(storeId, limit = 50) {
 
 /** Everything the store's billing screen (or the dashboard) shows. */
 async function billingSummary(store, { now = new Date(), team = false } = {}) {
-  const [owed, entries, invoices] = await Promise.all([
+  const [owed, entries, invoices, hours] = await Promise.all([
     balanceOf(store._id),
     recentEntries(store._id, { team }),
     invoicesOf(store._id),
+    codeHours(),
   ]);
   // [payable]: what a payment of all of it takes now (whole shekels).
   return {
@@ -1584,6 +1611,8 @@ async function billingSummary(store, { now = new Date(), team = false } = {}) {
     ...(team ? { postponed: postponementView(billingOf(store), now) } : {}),
     owed,
     payable: payableOf(owed),
+    // How long a payment code works, for the words beside its box.
+    codeHours: hours,
     entries,
     invoices,
   };
@@ -1737,6 +1766,9 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
 }
 
 module.exports = {
+  frozenNotice,
+  withPaymentSlot,
+  commissionOfOrder,
   applyGeneralRateAtMonthEnd,
   sortStoresBeforeRateChange,
   changeStorePlan,

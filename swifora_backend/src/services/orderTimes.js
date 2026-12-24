@@ -29,7 +29,7 @@ const LONGEST_MS = 240 * MINUTE;
 const HISTORY_KEPT = 50;
 
 /** What is saved: the new minutes, and until when the ones before them held. */
-function stored(before, value, now = new Date()) {
+function carry(before, value, now = new Date()) {
   const { unansweredMinutes, confirmMinutes } = before;
   return {
     ...value,
@@ -102,13 +102,13 @@ const minutesFrom = (now, minutes) => new Date(now.getTime() + minutes * MINUTE)
 
 module.exports = {
   ...setting,
+  carry,
   minutesAt,
   minutesFrom,
   minutesText,
   orderTimes,
   resetOrderTimesForTesting: live.reset,
   settingSaved: () => orderTimes({ fresh: true }),
-  stored,
   unansweredFilter,
   unconfirmedSince,
 };

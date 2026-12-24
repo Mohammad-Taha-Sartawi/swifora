@@ -92,6 +92,9 @@ const orderSchema = new mongoose.Schema({
   // Taken in the driver's free month (services/freeMonth.js): no
   // commission, also after a new price.
   commissionFree: { type: Boolean, default: false },
+  // The driver's own amount it was booked with (services/ownCommission.js),
+  // for a new price later; null: the common one.
+  commissionOwnRate: { type: Number, default: null },
   // A new price the driver asks for after the customer accepted the offer
   // (until "بدء التوصيل"), waiting for the customer's yes for 30 minutes
   // (services/orderPriceChange.js); then the price it replaced and why.
@@ -184,6 +187,9 @@ const orderSchema = new mongoose.Schema({
   // [goodsPrice]: the driver pays the store both. The customer pays the driver
   // all of it; the driver owes the platform the insurance and the debt.
   insuranceFee: { type: Number, default: 0 },
+  // Accepted while its customer or its store is left out of the insurance
+  // (services/insurance.js): no fee, and no compensation for the driver.
+  insuranceExempt: { type: Boolean, default: false },
   debtCharge: { type: Number, default: 0 },
   storeInsuranceFee: { type: Number, default: 0 },
   // When the delivered order's insurance was booked (once).

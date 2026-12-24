@@ -124,6 +124,8 @@ const {
   setDriverPlanByAdmin,
 } = require('../services/commissionBilling');
 const { planOf } = require('../services/commissionSettings');
+const { ownCommissionView } = require('../services/ownCommission');
+const { codeLockView } = require('../services/paymentCodeHours');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
@@ -537,6 +539,9 @@ router.get('/search', async (req, res) => {
         plan: planOf(match),
         pendingPlan: match.pendingCommissionPlan || null,
       },
+      // «عمولة خاصة»: his own amount and the common one.
+      ownCommission: await ownCommissionView(match),
+      codeLock: codeLockView(match.commissionBilling),
       financial: {
         paymentStatus,
         payments: commissionPayments.map((payment) => ({

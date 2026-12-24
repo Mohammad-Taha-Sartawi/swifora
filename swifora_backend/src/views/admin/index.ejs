@@ -114,7 +114,7 @@
       { page: 'store-billing', name: 'حسابات المتاجر', about: 'لكل متجر: بلا رسوم، أو اشتراك، أو عمولة على كل طلب. وكم عليه للمنصة، وتسجيل دفعاته وفواتيره.' },
     ] },
     { id: 'payment', door: 'money', icon: 'fa-money-bill-wave', name: 'استلام دفعة', desc: 'رمز تأكيد الدفع لسائق', tabs: [
-      { page: 'payment-confirmation', name: 'استلام دفعة من سائق', about: 'بعد ما تستلم المبلغ من السائق: ابحث عنه، واعمل «رمز تأكيد الدفع» وأرسله له. الرمز له وحده، لمرة واحدة، ويشتغل 24 ساعة.' },
+      { page: 'payment-confirmation', name: 'استلام دفعة من سائق', about: 'بعد ما تستلم المبلغ من السائق: ابحث عنه، واعمل «رمز تأكيد الدفع» وأرسله له. الرمز له وحده، لمرة واحدة، ولوقت محدد بيظهر مع الرمز.' },
     ] },
     { id: 'report', door: 'money', icon: 'fa-chart-line', name: 'تقرير العمولة', desc: 'اليوم والشهر، وملف Excel', tabs: [
       { page: 'commission-report', name: 'تقرير العمولة', about: 'عمولة المنصة اليوم أو هذا الشهر لكل سائق، وتنزيل تقرير أي شهر بملف Excel للمحاسب (السائقون والمتاجر).' },
@@ -135,8 +135,8 @@
     { id: 'subscription', door: 'money', icon: 'fa-calendar-check', name: 'الاشتراك الشهري', desc: 'مبلغه لمن يختار الاشتراك', tabs: [
       { page: 'subscription', name: 'الاشتراك الشهري', about: 'لمن اختار يدفع مبلغاً ثابتاً كل شهر بدل العمولة، من السائقين والمتاجر.' },
     ] },
-    { id: 'company', door: 'money', icon: 'fa-file-invoice', name: 'بيانات الفواتير', desc: 'اسم الشركة ورقمها وعنوانها', tabs: [
-      { page: 'company-details', name: 'بيانات الفواتير', about: 'اسم الشركة ورقم المشتغل المرخص والعنوان، كما تظهر في رأس كل فاتورة.' },
+    { id: 'company', door: 'money', icon: 'fa-file-invoice', name: 'بيانات الفواتير', desc: 'بيانات الشركة وشكل الفاتورة', tabs: [
+      { page: 'company-details', name: 'بيانات الفواتير', about: 'اسم الشركة ورقم المشتغل المرخص والعنوان، كما تظهر في رأس كل فاتورة، ومعها رقم هاتف وملاحظة وشعار سويفورا إذا بدك.' },
     ] },
 
     // ---- الدعم ----
@@ -195,6 +195,9 @@
     ] });
     subjects.push({ id: 'free-days', door: 'money', icon: 'fa-gift', name: 'الأيام المجانية للجداد', desc: 'كم يوم مجاني للحساب الجديد', tabs: [
       { page: 'free-days', name: 'الأيام المجانية للجداد', about: 'كم يوم بدون عمولة ولا اشتراك بياخذ السائق الجديد والمتجر الجديد من يوم ما تقبله.' },
+    ] });
+    subjects.push({ id: 'payment-code-hours', door: 'money', icon: 'fa-key', name: 'مدة رمز الدفع', desc: 'كم ساعة بيشتغل الرمز', tabs: [
+      { page: 'payment-code-hours', name: 'مدة رمز الدفع', about: 'كم ساعة بيضل رمز الدفع شغّال من وقت ما تطلّعه، للسائق وللمتجر.' },
     ] });
     // js/money-settings.js too; it sits with the support options.
     subjects.push({ id: 'support-hours', door: 'support', icon: 'fa-clock', name: 'دوام الدعم', desc: 'ورسالة تلقائية برّا الدوام', tabs: [
@@ -609,7 +612,7 @@
           <input type="search" dir="auto" id="paymentDriverSearchInput" placeholder="أدخل ID السائق" aria-label="ID السائق لتأكيد الدفع" autocomplete="off">
           <button id="paymentDriverSearchBtn" type="button"><i class="fas fa-search"></i> بحث</button>
         </div>
-        <p class="payment-code-hint">بعد استلام المبلغ من السائق، ابحث عنه بالـ ID ثم اضغط «توليد رمز تأكيد الدفع» وأرسل له الرمز. الرمز يعمل لهذا السائق فقط، مرة واحدة، لمدة 24 ساعة، ويسدّد المستحقات الظاهرة لحظة توليده.</p>
+        <p class="payment-code-hint">بعد استلام المبلغ من السائق، ابحث عنه بالـ ID ثم اضغط «توليد رمز تأكيد الدفع» وأرسل له الرمز. الرمز يعمل لهذا السائق فقط، مرة واحدة، للوقت اللي بيظهر معه، ويسدّد المستحقات الظاهرة لحظة توليده.</p>
         <div id="paymentDriverResult" class="result-card"></div>
       </div>
     </div>
@@ -1255,6 +1258,12 @@
           <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
           <label for="companyAddress">العنوان</label>
           <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
+          <label for="companyPhone">رقم الهاتف</label>
+          <input id="companyPhone" type="tel" inputmode="tel" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+          <label for="companyNote">ملاحظة آخر الفاتورة (لحد 300 حرف)</label>
+          <textarea id="companyNote" rows="2" maxlength="300" dir="auto" data-perm-disable="commissions.settings"></textarea>
+          <label class="store-billing-check" for="companyShowLogo"><input id="companyShowLogo" type="checkbox" data-perm-disable="commissions.settings"> حط شعار سويفورا على الفاتورة</label>
+          <small>الهاتف والملاحظة والشعار بيظهروا على الفواتير اللي بتطلع من هلأ وطالع بس.</small>
           <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
         </form>
         <p id="companyDetailsMessage" class="settings-message" role="status"></p>
@@ -1396,6 +1405,19 @@
           <label for="freeDaysStores">المتجر الجديد (يوم)</label>
           <input id="freeDaysStores" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
           <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+    <div id="page-payment-code-hours" class="page-section">
+      <div class="settings-card">
+        <p>من 1 إلى 168 ساعة (7 أيام). العادي 24.</p>
+        <p>بيمشي على الرموز اللي بتطلع من هلأ وطالع. الرمز اللي طلع قبل بيضل على مدته.</p>
+        <form id="paymentCodeHoursForm" novalidate>
+          <label for="paymentCodeHours">رمز الدفع بيشتغل (ساعة)</label>
+          <input id="paymentCodeHours" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="action-btn" data-setting-usual><i class="fas fa-rotate-left" aria-hidden="true"></i> رجّع للعادي (24 ساعة)</button>
         </form>
         <p class="settings-message" role="status"></p>
       </div>
@@ -1801,6 +1823,7 @@
   <script src="/js/platform-report.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-page.js?v=<%= assetVersion %>"></script>
   <script src="/js/record-payment.js?v=<%= assetVersion %>"></script>
+  <script src="/js/money-extras.js?v=<%= assetVersion %>"></script>
   <script src="/js/freeze-postponement.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-refusals.js?v=<%= assetVersion %>"></script>
   <script src="/js/freeze-days.js?v=<%= assetVersion %>"></script>

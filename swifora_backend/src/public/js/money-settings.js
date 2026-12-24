@@ -99,6 +99,12 @@
         ['المتجر الجديد', `${value.stores} يوم مجاني`],
       ],
     },
+    'payment-code-hours': {
+      form: 'paymentCodeHoursForm',
+      fill(value) { field('paymentCodeHours').value = value.hours; },
+      read: () => ({ hours: typed('paymentCodeHours') }),
+      parts: (value) => [['رمز الدفع بيشتغل', `${value.hours} ساعة`]],
+    },
     'refusal-limit': {
       form: 'refusalLimitForm',
       fill(value) { field('refusalFreezeAt').value = value.freezeAt; },

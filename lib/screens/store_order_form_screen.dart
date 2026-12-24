@@ -144,6 +144,11 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   }
 
   Future<void> _loadInsurance() async {
+    // The store's page said it for this store and customer.
+    if (widget.store.insuranceFee case final fee?) {
+      _insuranceFee = fee;
+      return;
+    }
     try {
       final wallet = await (widget.insuranceService ?? InsuranceService()).mine(
         widget.token,

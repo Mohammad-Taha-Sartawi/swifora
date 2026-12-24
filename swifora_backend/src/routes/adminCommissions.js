@@ -32,6 +32,9 @@ const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
 const paidCounter = require('../services/paidCounter');
+const { setOwnCommission } = require('../services/ownCommission');
+const { sendMoneyFailure } = require('../services/moneyFailure');
+const { actorOf } = require('../services/orderEvents');
 
 // Returned from the payment transaction when the dues changed meanwhile.
 const CHANGED = Symbol('commission changed');
@@ -341,6 +344,19 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
     action: actionSummary(action),
   };
 }
+
+// «عمولة خاصة»: { value } in shekels, or null for the common one (the owner,
+// services/ownCommission.js).
+router.put('/own-rate/:id', async (req, res) => {
+  try {
+    const { message } = await setOwnCommission({
+      io: req.app.get('io'), driverId: req.params.id, value: req.body?.value, ...actorOf(req),
+    });
+    return res.json({ success: true, message });
+  } catch (err) {
+    return sendMoneyFailure(res, err);
+  }
+});
 
 router.put('/reset-all', async (req, res) => {
   try {

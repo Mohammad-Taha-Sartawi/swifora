@@ -161,7 +161,9 @@
       state.map = null;
     }
     host.querySelector('.order-window-do').innerHTML = actionsHtml(file) + orderCodesHtml(file) + orderUndoHtml(file);
-    host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + moneyHtml(file);
+    // Letting it off its commission, and money given back (js/money-extras.js).
+    const extras = typeof orderMoneyExtras === 'function' ? orderMoneyExtras(file) : '';
+    host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + moneyHtml(file) + extras;
     // The order's text and prices above say the same: once is enough.
     overlayOf(host).querySelectorAll('[data-in-invoice]').forEach((row) => { row.hidden = Boolean(file.invoice); });
     overlayOf(host).querySelector('.order-window-more').innerHTML = pricesHtml(file) + timelineHtml(file);
@@ -380,6 +382,12 @@
     shown.forEach((state, host) => {
       if ((state.file?.orderId === orderId || host.dataset.orderId === orderId) && isOpen(host)) reopen(host);
     });
+  }
+
+  /** The same after a change from js/money-extras.js: every open window is read again. */
+  function refreshOrderWindows(message) {
+    adminAlert(message);
+    shown.forEach((state, host) => { if (isOpen(host)) refresh(host); });
   }
 
   // ---- «شيل السائق» ----
@@ -698,5 +706,7 @@
     }
   }
 
-  Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction, orderWindowDone, openActionPopup: actionPopup });
+  Object.assign(window, {
+    orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction, orderWindowDone, refreshOrderWindows, openActionPopup: actionPopup,
+  });
 }());

@@ -42,8 +42,8 @@ test('every number box in the dashboard shows 0-9', () => {
   }
   // 2026-12-24: +2 the builds to compare with in «مين على نسخة قديمة»,
   // +8 the owner's money settings, +2 a payment by hand, +8 an order's times
-  // and limits.
-  assert.equal(count, 37);
+  // and limits, +1 the payment code's hours.
+  assert.equal(count, 38);
   // Typed: only digits and one dot stay.
   const main = read('src/public/js/main.js');
   assert.match(main, /if \(box\.dataset\.number !== undefined\) \{\r?\n\s+fixed = fixed\.replace\(\/\[٫,\]\/g, '\.'\)/);

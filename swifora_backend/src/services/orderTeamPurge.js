@@ -1,12 +1,17 @@
 // What the team wrote about the orders of an account whose archive is
 // purged (services/deletedAccounts.js): the notes go, and what it did and
 // the price changes stay as figures, without words, numbers or addresses,
-// in the staff log too.
+// in the staff log too. So do a commission given up and the money given back,
+// with what a staff member asked the owner about them.
 const Order = require('../models/Order');
 const StoreOrder = require('../models/StoreOrder');
 const OrderEvent = require('../models/OrderEvent');
 const OrderPriceChange = require('../models/OrderPriceChange');
+const CommissionExemption = require('../models/CommissionExemption');
+const CustomerRefund = require('../models/CustomerRefund');
 const StaffActivity = require('../models/StaffActivity');
+const StaffRequest = require('../models/StaffRequest');
+const { KINDS } = require('./moneyApprovals');
 const { removeNotesOf, removeOrphanReportNotes } = require('./accountNotes');
 
 async function forgetTeamRecordsOf(userId) {
@@ -31,6 +36,18 @@ async function forgetTeamRecordsOf(userId) {
     OrderPriceChange.updateMany(
       { $or: [{ customerId: userId }, { askedBy: userId }] },
       { $set: { note: '' } },
+    ),
+    CommissionExemption.updateMany(
+      { $or: [{ driverId: userId }, { subject: { $in: [...orders, ...storeOrders] } }] },
+      { $set: { reason: '' } },
+    ),
+    CustomerRefund.updateMany(
+      { $or: [{ customerId: userId }, { orderId: { $in: orders } }, { storeOrderId: { $in: storeOrders } }] },
+      { $set: { reason: '' } },
+    ),
+    StaffRequest.updateMany(
+      { kind: { $in: Object.keys(KINDS) }, 'target.id': { $in: [userId, ...orders, ...storeOrders] } },
+      { $set: { reason: '', summary: '', decisionNote: '', 'target.label': '', 'details.note': '' } },
     ),
     // The staff log writes these against the order, not the account.
     StaffActivity.updateMany(

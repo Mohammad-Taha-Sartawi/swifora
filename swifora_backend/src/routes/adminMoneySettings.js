@@ -13,6 +13,7 @@ const SETTINGS = Object.freeze({
   'payment-contact': { rules: require('../services/paymentContact'), name: 'طريقة الدفع' },
   'offer-pricing': { rules: require('../services/offerPricing'), name: 'أسعار التوصيل' },
   'free-days': { rules: require('../services/newAccountFreeDays'), name: 'الأيام المجانية للجداد' },
+  'payment-code-hours': { rules: require('../services/paymentCodeHours'), name: 'مدة رمز الدفع' },
   'refusal-limit': { rules: require('../services/customerRefusals'), name: 'رفض الطلبيات' },
   'support-hours': { rules: require('../services/supportHours'), name: 'دوام الدعم' },
   'contact-links': { rules: require('../services/contactLinks'), name: 'تواصل معنا' },
@@ -48,7 +49,7 @@ for (const [path, { rules, name }] of Object.entries(SETTINGS)) {
       const changed = rules.changes(before.value, input.value);
       if (changed.length === 0) return res.json({ success: true, ...before, message: 'ما تغيّر إشي.' });
       const adminId = req.adminUser?.id;
-      const saved = await saveOwnerValue(rules.KEY, rules.stored ? rules.stored(before.value, input.value) : input.value, {
+      const saved = await saveOwnerValue(rules.KEY, rules.carry ? rules.carry(before.value, input.value) : input.value, {
         version: before.version,
         adminId: mongoose.isValidObjectId(adminId) ? adminId : null,
       });

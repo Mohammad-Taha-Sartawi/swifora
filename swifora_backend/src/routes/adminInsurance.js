@@ -6,6 +6,7 @@
 //   GET  /cases?status=            the orders customers did not take
 //   GET  /accounts/:id             an account card's insurance: what it has,
 //                                  owes, its lines and its cases
+//   PUT  /accounts/:id/exemption   leave a customer or a store out   (owner)
 //   POST /cases/:id/decide         drop it, or a debt (and suspend) (insurance.decide)
 //   POST /customers/:id/credit     credit for a customer, taken from the
 //                                  driver or store that let them down (insurance.credit)
@@ -34,6 +35,7 @@ const {
   insuranceSettings,
   listCases,
   refundCustomer,
+  setInsuranceExempt,
   setInsuranceSettings,
   settingsInput,
 } = require('../services/insurance');
@@ -93,6 +95,25 @@ router.get('/accounts/:id', async (req, res) => {
     const view = await accountInsurance(req.params.id);
     if (!view) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
     return res.json(view);
+  } catch (err) {
+    return sendError(res, err);
+  }
+});
+
+// Leaves a customer or a store out of the insurance, or brings it back:
+// { exempt }. The owner only.
+router.put('/accounts/:id/exemption', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    const account = await setInsuranceExempt({ accountId: req.params.id, exempt: req.body?.exempt, admin: adminOf(req) });
+    const who = account.role === 'store' ? 'طلبات زبائن المتجر' : 'طلبات الزبون';
+    return res.json({
+      success: true,
+      exempt: req.body.exempt,
+      message: req.body.exempt
+        ? `انشال التأمين عن ${who} الجديدة. اللي ماشي هلأ بيضل زي ما هو.`
+        : `رجع التأمين على ${who} الجديدة.`,
+    });
   } catch (err) {
     return sendError(res, err);
   }

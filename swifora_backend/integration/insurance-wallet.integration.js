@@ -136,9 +136,10 @@ async function acceptedOrder(customer, driver, price = 20, extra = {}) {
 
 /** [driver] takes an order that is open again, at the fee of now. */
 async function driverTakes(orderId, customer, driver) {
+  const { fee: insuranceFee } = await insurance.feeFor({ customerId: customer.id });
   const { offer } = await lifecycle.submitOffer({ orderId, providerId: driver.id, price: 20, estimatedTime: 15 });
   await lifecycle.acceptOffer({
-    offerId: offer._id, customerId: customer.id, commissionConfig: { mode: 'fixed', value: 2 }, insuranceFee: await insurance.currentFee(),
+    offerId: offer._id, customerId: customer.id, commissionConfig: { mode: 'fixed', value: 2 }, insuranceFee,
   });
 }
 

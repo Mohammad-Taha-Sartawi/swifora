@@ -18,6 +18,7 @@ const { splitCommission } = require('./commissionLedger');
 const { payableOf } = require('./wholeShekels');
 const { PAY_VIA_LABELS, payText, paymentExtras } = require('./paymentMethods');
 const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
+const moneyApprovals = require('./moneyApprovals');
 const {
   VIEW_HOURS,
   createViewRequest,
@@ -58,6 +59,8 @@ const KINDS = Object.freeze({
   // Money comes back with the order (services/orderUndo.js).
   orderUndo: { label: 'ترجيع طلب انلغى أو اكتمل بالغلط', permission: 'orders.undo' },
   storeOrderUndo: { label: 'ترجيع طلب متجر انلغى أو اكتمل بالغلط', permission: 'orders.undo' },
+  // Undoing a store's payment, one order's commission, money given back.
+  ...moneyApprovals.KINDS,
 });
 
 /** The end of the order [id] that an undo would take back, and what it does. Late require: it loads the order flow. */
@@ -227,11 +230,26 @@ async function describeEmailChange(kind, input) {
   };
 }
 
+// What services/moneyApprovals.js needs of this file.
+const HELPERS = Object.freeze({
+  cleanText,
+  driverLabel,
+  fail: (status, message) => new StaffRequestError(status, message),
+  findStore,
+  money,
+  objectId(id, message) {
+    if (!validId(String(id || ''))) throw new StaffRequestError(404, message);
+    return new mongoose.Types.ObjectId(id);
+  },
+  validId,
+});
+
 /**
  * { target, details, summary } of a request, counted by the server (never
  * the amounts the page sent, except the new amount a person typed).
  */
 async function describe(kind, input = {}) {
+  if (moneyApprovals.KINDS[kind]) return moneyApprovals.KINDS[kind].describe(input, HELPERS);
   if (kind === 'commissionPay' && input.payKind === 'partial') {
     const driver = await findDriver(input.targetId);
     const pay = driverPayment(driver, await driverDue(driver), { ...input, kind: 'partial' });
@@ -649,6 +667,7 @@ async function requireApproval(req, res, kind, match) {
 
 /** The facts of an approval-gated route, as they are now ([params]: the rule's). */
 async function matchFor(kind, req, params = req.params) {
+  if (moneyApprovals.KINDS[kind]) return moneyApprovals.KINDS[kind].match(req, params, HELPERS);
   if (kind === 'commissionReset' || kind === 'commissionPay') {
     const driver = await findDriver(params.id);
     const due = await driverDue(driver);

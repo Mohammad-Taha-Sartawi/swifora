@@ -69,6 +69,9 @@ const { sendInternalServerFailure } = require('../security/errorResponse');
 const { deleteAccount, AccountDeletionBlockedError } = require('../services/accountDeletion');
 const { deliveryStage } = require('../services/storeHandover');
 const storeBilling = require('../services/storeBilling');
+const { undoStorePayment, undoablePayment } = require('../services/storePaymentUndo');
+const { codeLockView, unlockPaymentCode } = require('../services/paymentCodeHours');
+const { actorOf } = require('../services/orderEvents');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
 const catalog = require('../services/storeCatalog');
@@ -834,12 +837,21 @@ router.post('/orders/:id/cancel', async (req, res) => {
   }
 });
 
+/** A store's account as the team reads it, with the payment that can be undone. */
+async function teamBilling(store) {
+  const [billing, undoable] = await Promise.all([
+    storeBilling.billingSummary(store, { team: true }),
+    undoablePayment(store._id),
+  ]);
+  return { ...billing, undoable, codeLock: codeLockView(store.billing) };
+}
+
 // One store's account with the platform.
 router.get('/:id/billing', async (req, res) => {
   try {
     const store = await Store.findById(req.params.id).lean();
     if (!store) return fail(res, 404, 'المتجر غير موجود');
-    return res.json({ success: true, name: store.name, billing: await storeBilling.billingSummary(store, { team: true }) });
+    return res.json({ success: true, name: store.name, billing: await teamBilling(store) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -889,7 +901,7 @@ router.put('/:id/billing', async (req, res) => {
       title: 'تغيّر حساب متجرك',
       body: 'عدّل فريق Swifora طريقة حساب متجرك مع المنصة (الاشتراك أو العمولة). افتح «حساب المتجر» لترى التفاصيل.',
     });
-    return res.json({ success: true, billing: await storeBilling.billingSummary(store, { team: true }) });
+    return res.json({ success: true, billing: await teamBilling(store) });
   } catch (err) {
     return billingFailure(res, err);
   }
@@ -918,8 +930,40 @@ router.post('/:id/billing/payments', async (req, res) => {
       amount: result.amount,
       remaining: result.remaining,
       invoice: { id: String(result.invoice._id), code: result.invoice.code },
-      billing: await storeBilling.billingSummary(store, { team: true }),
+      billing: await teamBilling(store),
     });
+  } catch (err) {
+    return billingFailure(res, err);
+  }
+});
+
+// A payment recorded by mistake is taken back (services/storePaymentUndo.js):
+// the latest one only, and its invoice is marked void.
+router.post('/:id/billing/payments/:paymentId/undo', async (req, res) => {
+  try {
+    const { amount, owed } = await undoStorePayment({
+      io: req.app.get('io'), storeId: req.params.id, paymentId: req.params.paymentId, adminId: adminIdOfRequest(req),
+    });
+    const store = await Store.findById(req.params.id).lean();
+    return res.json({
+      success: true,
+      amount,
+      owed,
+      billing: await teamBilling(store),
+      message: `رجعنا عن دفعة ${amount.toFixed(2)} ₪. صار على المتجر ${owed.toFixed(2)} ₪.`,
+    });
+  } catch (err) {
+    return billingFailure(res, err);
+  }
+});
+
+// The hour's lock after wrong payment codes, opened at once.
+router.post('/:id/billing/unlock-code', async (req, res) => {
+  try {
+    if (!await unlockPaymentCode('store', req.params.id, { byName: actorOf(req).adminName })) {
+      return fail(res, 409, 'رمز الدفع مش مقفول عند هالمتجر.');
+    }
+    return res.json({ success: true, message: 'انفك القفل. المتجر بيقدر يكتب الرمز هلأ.' });
   } catch (err) {
     return billingFailure(res, err);
   }
@@ -933,7 +977,7 @@ router.post('/:id/billing/adjustments', async (req, res) => {
       adminId: adminIdOfRequest(req),
     });
     const store = await Store.findById(req.params.id).lean();
-    return res.json({ success: true, billing: await storeBilling.billingSummary(store, { team: true }) });
+    return res.json({ success: true, billing: await teamBilling(store) });
   } catch (err) {
     return billingFailure(res, err);
   }

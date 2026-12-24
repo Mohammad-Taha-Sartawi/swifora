@@ -9,6 +9,7 @@ const { adminCan } = require('./adminPermissions');
 
 const ORDER_MONEY_FIELDS = Object.freeze([
   'platformCommission', 'commissionVat', 'commissionVatPercent', 'providerEarning', 'commissionWaivedAt',
+  'commissionOwnRate',
 ]);
 
 const DRIVER_MONEY_FIELDS = Object.freeze([
@@ -17,6 +18,8 @@ const DRIVER_MONEY_FIELDS = Object.freeze([
   'insuranceDue',
   'lastCommissionAction',
   'commissionBilling',
+  'ownCommission',
+  'codeLock',
 ]);
 
 // The driver card's answer around the driver.

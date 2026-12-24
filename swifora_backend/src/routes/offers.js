@@ -53,7 +53,7 @@ const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { storeDeliveryEvent } = require('../services/storeHandover');
 const { LICENCE_EXPIRED, licenceExpired, licenceExpiredMessage } = require('../services/driverLicence');
 const { changeOfferPrice } = require('../services/orderPriceChange');
-const { currentFee } = require('../services/insurance');
+const { feeForOrder } = require('../services/insurance');
 const { notifyDriverTaken, notifyLeftOut } = require('../services/acceptanceNotices');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
@@ -129,7 +129,7 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
         offerId: result.offer._id,
         price,
         // On top of the driver's price for the customer (services/insurance.js).
-        insuranceFee: await currentFee(),
+        insuranceFee: (await feeForOrder(await Order.findById(orderId).select('customerId storeOrderId').lean())).fee,
         estimatedTime: Math.round(estimatedTime),
         providerName: result.providerName,
         providerPhone: result.providerPhone,
@@ -438,7 +438,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
 
     const orderArea = (order.area || '').trim();
     // The insurance the customer pays on top of each price, if accepted now.
-    const insuranceFee = await currentFee();
+    const { fee: insuranceFee } = await feeForOrder(order);
     res.json(offers.map((offer) => {
       const provider = offer.providerId || {};
       const providerArea = (provider.area || '').trim();
@@ -492,13 +492,16 @@ router.post('/:id/accept', auth, requireRole(...ORDER_OWNER_ROLES), async (req, 
     }
     const commissionConfig = await getCommissionConfig();
     const { vatPercent } = await getPlanSettings();
+    const accepted = await Offer.findById(req.params.id).select('orderId').populate('orderId', 'customerId storeOrderId').lean();
+    const insurance = await feeForOrder(accepted?.orderId);
     const result = await lifecycle.acceptOffer({
       offerId: req.params.id,
       customerId: req.userId,
       commissionConfig,
       vatPercent,
       seenPrice,
-      insuranceFee: await currentFee(),
+      insuranceFee: insurance.fee,
+      insuranceExempt: insurance.exempt,
       seenInsuranceFee,
     });
 

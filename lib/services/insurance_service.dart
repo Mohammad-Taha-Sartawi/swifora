@@ -65,6 +65,9 @@ class InsuranceDebt {
 class InsuranceWallet {
   final bool enabled;
   final double fee;
+
+  /// The owner left this customer or store out of the insurance.
+  final bool exempt;
   final double credit;
   final double debt;
   final double pending;
@@ -79,6 +82,7 @@ class InsuranceWallet {
   const InsuranceWallet({
     this.enabled = false,
     this.fee = 0,
+    this.exempt = false,
     this.credit = 0,
     this.debt = 0,
     this.pending = 0,
@@ -104,6 +108,7 @@ class InsuranceWallet {
     return InsuranceWallet(
       enabled: json['enabled'] == true,
       fee: _amount(json['fee']),
+      exempt: json['exempt'] == true,
       credit: _amount(json['credit']),
       debt: _amount(json['debt']),
       pending: _amount(json['pending']),

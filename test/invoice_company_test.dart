@@ -12,6 +12,8 @@ import 'package:swifora/screens/driver_invoices_screen.dart';
 import 'package:swifora/screens/store_billing_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/driver_invoice_pdf.dart';
+import 'package:swifora/services/invoice_pdf_company.dart';
+import 'package:swifora/services/store_invoice_pdf.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 
@@ -19,6 +21,14 @@ const _company = {
   'name': 'شركة سويفورا م.خ.م',
   'dealerNumber': '562345678',
   'address': 'رام الله — شارع الإرسال',
+};
+
+/// With how the invoice looks (the owner, 2026-12-24).
+const _look = {
+  ..._company,
+  'phone': '0590000000',
+  'note': 'شكراً لتعاملكم مع Swifora. أي استفسار احكوا مع الدعم.',
+  'showLogo': true,
 };
 
 Widget _app(Widget home, {Locale locale = const Locale('ar')}) => MaterialApp(
@@ -204,6 +214,96 @@ void main() {
           expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
         }
       }
+    });
+  });
+
+  group('the look (phone, note, logo)', () {
+    test('is read, and is not needed', () {
+      final look = InvoiceCompany.fromJson(_look)!;
+      expect(look.phone, '0590000000');
+      expect(look.note, startsWith('شكراً'));
+      expect(look.showLogo, isTrue);
+      final plain = InvoiceCompany.fromJson(_company)!;
+      expect([plain.phone, plain.note, plain.showLogo], ['', '', false]);
+      expect(InvoiceCompany.fromJson({'showLogo': true}), isNotNull);
+      expect(InvoiceCompany.fromJson({'showLogo': 'yes'}), isNull);
+    });
+
+    for (final (name, screen) in [
+      ('driver', _driverScreen),
+      ('store', _storeScreen),
+    ]) {
+      testWidgets('on the $name invoice when the server sends it', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(375, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(screen(_look));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('invoiceCompanyLogo')), findsOneWidget);
+        final phone = tester.widget<Text>(
+          find.byKey(const Key('invoiceCompanyPhoneValue')),
+        );
+        expect(phone.data, '0590000000');
+        expect(phone.textDirection, TextDirection.ltr);
+        // At the bottom, under the details.
+        final note = find.byKey(const Key('invoiceCompanyNote'));
+        expect(
+          tester.getTopLeft(note).dy,
+          greaterThan(
+            tester
+                .getBottomLeft(find.byKey(const Key('invoiceCompanyHeader')))
+                .dy,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('nothing of it on the $name invoice without it', (
+        tester,
+      ) async {
+        await tester.pumpWidget(screen(_company));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('invoiceCompanyLogo')), findsNothing);
+        expect(find.byKey(const Key('invoiceCompanyPhone')), findsNothing);
+        expect(find.byKey(const Key('invoiceCompanyNote')), findsNothing);
+      });
+    }
+
+    test('the PDFs are built with it', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      String text(String key, [String? fallback]) => fallback ?? key;
+      for (final rtl in [true, false]) {
+        for (final build in [
+          () => buildDriverInvoicePdf(
+            DriverInvoice.fromJson(_driverJson(company: _look)),
+            text: text,
+            rtl: rtl,
+          ),
+          () => buildStoreInvoicePdf(
+            StoreInvoice.fromJson({
+              ..._storeJson(company: _look),
+              'voided': true,
+            }),
+            text: text,
+            rtl: rtl,
+          ),
+        ]) {
+          final bytes = await build();
+          expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
+        }
+      }
+    });
+
+    test('a long note is cut between its words for the PDF', () {
+      final note = List.filled(60, 'كلمة').join(' ');
+      final lines = invoiceNoteLines(note);
+      expect(lines.length, greaterThan(1));
+      expect(lines.every((line) => line.length <= 80), isTrue);
+      expect(lines.join(' '), note);
+      expect(invoiceNoteLines('أ' * 170).join(), 'أ' * 170);
+      expect(invoiceNoteLines('  '), isEmpty);
     });
   });
 

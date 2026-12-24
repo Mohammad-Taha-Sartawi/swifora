@@ -581,6 +581,7 @@ const pages = {
   'payment-contact': document.getElementById('page-payment-contact'),
   'offer-pricing': document.getElementById('page-offer-pricing'),
   'free-days': document.getElementById('page-free-days'),
+  'payment-code-hours': document.getElementById('page-payment-code-hours'),
   'refusal-limit': document.getElementById('page-refusal-limit'),
   'support-hours': document.getElementById('page-support-hours'),
   'contact-links': document.getElementById('page-contact-links'),
@@ -727,6 +728,7 @@ function isMoneyPermission(permission) {
     || permission === 'invoices.view'
     || permission === 'paymentCodes.generate'
     || permission.startsWith('storeBilling.')
+    || permission.startsWith('customerRefunds.')
     || permission.startsWith('insurance.');
 }
 
@@ -885,6 +887,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'payment-contact': ['owner'],
   'offer-pricing': ['owner'],
   'free-days': ['owner'],
+  'payment-code-hours': ['owner'],
   'refusal-limit': ['owner'],
   'support-hours': ['owner'],
   'contact-links': ['owner'],
@@ -997,6 +1000,14 @@ const ACTION_PERMISSIONS = Object.freeze({
   recordStoreBillingPayment: 'storeBilling.pay',
   addStoreBillingAdjustment: 'storeBilling.view',
   makeStoreBillingCode: 'storeBilling.code',
+  undoStoreBillingPayment: 'storeBilling.pay',
+  unlockPaymentCode: (kind) => (kind === 'store' ? 'storeBilling.code' : 'paymentCodes.generate'),
+  editOwnCommission: 'owner',
+  exemptOrderCommission: 'commissions.view',
+  undoOrderExemption: 'commissions.view',
+  setInsuranceExemption: 'owner',
+  recordCustomerRefund: 'customerRefunds.manage',
+  cancelCustomerRefund: 'customerRefunds.manage',
   viewStoreInvoice: 'storeBilling.view',
   openEditStore: 'stores.edit',
   freezeStore: 'stores.status',
@@ -2759,6 +2770,14 @@ const adminActionHandlers = Object.freeze({
   recordStoreBillingPayment,
   addStoreBillingAdjustment,
   makeStoreBillingCode,
+  undoStoreBillingPayment,
+  unlockPaymentCode,
+  editOwnCommission,
+  exemptOrderCommission,
+  undoOrderExemption,
+  setInsuranceExemption,
+  recordCustomerRefund,
+  cancelCustomerRefund,
   viewStoreInvoice,
   openEditStore,
   closeStoreEdit,
@@ -3793,6 +3812,7 @@ function accountPageLoaded(container) {
   container.classList.add('show');
   loadAccountDevices(container);
   if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
+  if (typeof loadCustomerRefunds === 'function') loadCustomerRefunds(container);
   loadAccountNotes(container);
   if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
   if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
@@ -4244,7 +4264,9 @@ function renderDriverResultFromDB(data) {
       ['عمولة المنصة المستحقة', `<strong class="acct-money">${shekels(commission)}</strong>`],
       ['خطة العمولة', escapeHtml(commissionPlanLabel(driver.commissionBilling))],
       ['استحقاق العمولة', billingStatusHtml(driver.commissionBilling)],
+      typeof ownCommissionField === 'function' && ownCommissionField(driver.ownCommission),
       driver.commissionBilling?.postponed && ['تأجيل التجميد', postponedText(driver.commissionBilling.postponed)],
+      typeof codeLockPart === 'function' && codeLockPart('driver', id, driver.codeLock) && ['رمز الدفع', codeLockPart('driver', id, driver.codeLock)],
       driver.lastCommissionAction && ['آخر عملية على العمولة', `${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}`],
     ]),
     actions: [
@@ -4252,6 +4274,7 @@ function renderDriverResultFromDB(data) {
       payButton,
       accountActionButton('resetDriverCommission', [id], 'تصفير عداد العمولة', 'rotate-left', 'reset-commissions'),
       accountActionButton('openDriverInvoices', [id], 'الفواتير', 'receipt'),
+      typeof ownCommissionButton === 'function' ? ownCommissionButton(id, driver.name || '', driver.ownCommission) : '',
       hasDue && driver.commissionBilling?.enabled ? freezePostponeParts('drivers', id, driver.name, driver.commissionBilling.postponed) : '',
     ],
   });
@@ -4354,7 +4377,7 @@ function renderDriverResultFromDB(data) {
 
 // ================================================
 // تأكيد الدفع: رمز من 8 أرقام لسائق محدد. يعمل لهذا السائق فقط، مرة واحدة،
-// لمدة 24 ساعة، ويسدّد المستحقات الظاهرة لحظة توليده. يُعرض الرمز مرة
+// للمدة اللي حددها المدير (paymentCodeHours.js)، ويسدّد المستحقات الظاهرة لحظة توليده. يُعرض الرمز مرة
 // واحدة عند توليده (الخادم يحفظه مشفّراً).
 // ================================================
 const BILLING_PRESET_DAYS = [10, 15, 30, 60, 90, 180, 365];
@@ -4469,6 +4492,7 @@ function renderPaymentDriver(driver) {
     <div class="row"><span class="label">حالة الحساب</span><span class="value">${getStatusBadge(driver.status)}</span></div>
     <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>
     <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value"><strong>${shekels(due)}</strong></span></div>
+    ${typeof codeLockPart === 'function' ? codeLockPart('driver', driver._id, driver.codeLock) : ''}
     ${driver.commissionPaidAt ? `<div class="row"><span class="label">آخر تأكيد دفع</span><span class="value">${escapeHtml(formatDisplayDateTime(driver.commissionPaidAt))}</span></div>` : ''}
     ${generated ? `
       <div class="payment-code-box" role="status">
@@ -4551,7 +4575,8 @@ function renderPaymentCodeWindow(driver) {
   const head = `
     <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(driver.name)} · ID ${escapeHtml(driver.publicId || '')}</span></div>
     <div class="row"><span class="label">المستحق الآن</span><span class="value"><strong>${shekels(due)}</strong></span></div>
-    <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>`;
+    <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>
+    ${typeof codeLockPart === 'function' ? codeLockPart('driver', driver._id, driver.codeLock) : ''}`;
   if (due <= 0) {
     content.innerHTML = `<div class="payment-code-form">${head}<p class="not-found">لا توجد مستحقات على هذا السائق حالياً.</p></div>`;
     return;
@@ -4832,6 +4857,7 @@ function renderUserResultFromDB(user) {
       profileReportsSection(user.profileStatus, 'user', id),
       typeof storeRefusalsSection === 'function' ? storeRefusalsSection(user) : '',
       accountInsuranceSection('user', id),
+      typeof customerRefundsSection === 'function' ? customerRefundsSection(id, user.name || '') : '',
       accountDirectPart('user', id),
       accountSection({
         key: 'personal',
@@ -5490,6 +5516,8 @@ const COMPANY_DETAIL_FIELDS = [
   ['companyName', 'name'],
   ['companyDealerNumber', 'dealerNumber'],
   ['companyAddress', 'address'],
+  ['companyPhone', 'phone'],
+  ['companyNote', 'note'],
 ];
 
 function fillCompanyDetails(details) {
@@ -5497,6 +5525,8 @@ function fillCompanyDetails(details) {
     const input = document.getElementById(id);
     if (input) input.value = (details && details[key]) || '';
   });
+  const logo = document.getElementById('companyShowLogo');
+  if (logo) logo.checked = details?.showLogo === true;
 }
 
 async function loadCompanyDetails() {
@@ -5525,6 +5555,7 @@ async function saveCompanyDetails(event) {
     const input = document.getElementById(id);
     body[id] = input ? input.value.trim() : '';
   });
+  body.companyShowLogo = document.getElementById('companyShowLogo')?.checked === true;
   try {
     const res = await adminFetch('/admin/api/company-details', {
       method: 'PUT',
@@ -5942,6 +5973,11 @@ const OWNER_APPROVAL_KINDS = Object.freeze({
   customerEmail: 'تغيير إيميل حساب زبون',
   driverEmail: 'تغيير إيميل حساب سائق',
   storeEmail: 'تغيير إيميل حساب متجر',
+  storePayUndo: 'التراجع عن دفعة متجر',
+  commissionExempt: 'إعفاء طلب من العمولة',
+  commissionExemptUndo: 'التراجع عن إعفاء طلب من العمولة',
+  customerRefund: 'تسجيل مبلغ رجع لزبون',
+  customerRefundCancel: 'إلغاء تسجيل مبلغ رجع لزبون',
 });
 const EMAIL_APPROVAL_KINDS = Object.freeze(['customerEmail', 'driverEmail', 'storeEmail']);
 
@@ -9336,6 +9372,16 @@ async function openOrderDetails(orderId, stillWanted = null) {
   }
 }
 
+// The money tools (js/money-extras.js, js/insurance.js), loaded after this file.
+function undoStoreBillingPayment(...args) { moneyExtraActions.undoStorePayment(...args); }
+function unlockPaymentCode(...args) { moneyExtraActions.unlockCode(...args); }
+function editOwnCommission(...args) { moneyExtraActions.openOwnCommission(...args); }
+function exemptOrderCommission(...args) { moneyExtraActions.exemptOrder(...args); }
+function undoOrderExemption(...args) { moneyExtraActions.undoExemption(...args); }
+function recordCustomerRefund(...args) { moneyExtraActions.openCustomerRefund(...args); }
+function cancelCustomerRefund(...args) { moneyExtraActions.cancelRefund(...args); }
+function setInsuranceExemption(userId, role, exempt) { changeInsuranceExemption(userId, role, exempt === 'exempt'); }
+
 // The buttons of the window's own part (js/order-window.js, loaded after
 // this file). [kind]: 'order' or 'storeOrder'.
 function assignOrderDriver(kind, id) { orderWindowAction('assign', kind, id); }
@@ -9905,8 +9951,14 @@ async function renderCommissionReport(period, subEl, content, selectId) {
     ? commissionMonthLabel(data)
     : commissionDayLabel(data);
 
-  subEl.textContent =
-    `${when} — الإجمالي: ${shekels(data.total)} من ${money(data.orders)} طلب`;
+  // Only when there is any: what was let off, and what went back to customers.
+  const extras = [
+    data.exempted > 0 && `عمولات أعفينا منها: ${shekels(data.exempted)}`,
+    data.refunds > 0 && `مبالغ رجّعناها لزبائن: ${shekels(data.refunds)}`,
+  ].filter(Boolean);
+  subEl.textContent = [
+    `${when} — الإجمالي: ${shekels(data.total)} من ${money(data.orders)} طلب`, ...extras,
+  ].join(' · ');
 
   const exportBar = commissionExportBar(data, selectId);
   const drivers = Array.isArray(data.drivers) ? data.drivers : [];
@@ -12680,6 +12732,16 @@ async function loadStoreBillingDetail(id) {
   }
 }
 
+// Why a line of a store's account was voided (services/storeBilling.js);
+// anything else is the order's delivery that ended.
+const STORE_VOID_REASONS = Object.freeze({
+  payment_undone: 'تم التراجع عن الدفعة',
+  exemption_undone: 'تم التراجع عن الإعفاء',
+  goods_returned: 'رجعت البضاعة للمتجر',
+  pickup_no_show: 'الزبون ما إجا يستلم',
+  pickup_unconfirmed: 'ما تأكد الاستلام',
+});
+
 function storeBillingEntryRow(entry) {
   let what = escapeHtml(STORE_BILLING_KIND_LABELS[entry.kind] || entry.kind);
   if (entry.kind === 'commission') {
@@ -12693,7 +12755,7 @@ function storeBillingEntryRow(entry) {
     what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || (entry.method ? OTHER_METHOD_LABEL : ''))}${escapeHtml(payHowText(entry))})</small>`;
   }
   const state = entry.voided
-    ? `<small>ملغاة: ${escapeHtml(entry.voidReason || 'أُلغي التوصيل')}</small>`
+    ? `<small>ملغاة: ${escapeHtml(STORE_VOID_REASONS[entry.voidReason] || 'أُلغي التوصيل')}</small>`
     : (entry.invoiced ? '<small>مفوترة</small>' : '');
   const vat = Number(entry.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(entry.vat)})</small>` : '';
   return `<tr><td>${what}${vat}</td><td dir="ltr">${storeMoney(entry.amount)}</td>${timeCell(entry.at)}<td>${state}</td></tr>`;
@@ -12714,7 +12776,7 @@ function renderStoreBillingDetail(id, name, billing) {
   const canPay = adminCan('storeBilling.pay');
   const canCode = adminCan('storeBilling.code');
   const invoiceRows = invoices.map((invoice) => `<tr>
-      <td dir="ltr">${escapeHtml(invoice.code)}${invoice.partial ? ' <small>(جزئية)</small>' : ''}</td>
+      <td dir="ltr">${escapeHtml(invoice.code)}${invoice.partial ? ' <small>(جزئية)</small>' : ''}${invoice.voided ? ' <small>(ملغاة)</small>' : ''}</td>
       <td>${storeMoney(invoice.totalDue)}</td><td>${storeMoney(invoice.paidAmount)}</td><td>${storeMoney(invoice.remaining)}</td>
       ${timeCell(invoice.issuedAt)}
       <td>${accountActionButton('viewStoreInvoice', [id, invoice.id], 'عرض', 'eye')}</td>
@@ -12760,6 +12822,8 @@ function renderStoreBillingDetail(id, name, billing) {
             ${canCode ? accountActionButton('makeStoreBillingCode', [id], 'توليد رمز تأكيد للتطبيق', 'key') : ''}
           </div>
           <div id="storeBillingCodeResult" role="status"></div>
+          ${typeof codeLockPart === 'function' ? codeLockPart('store', id, billing.codeLock) : ''}
+          ${canPay && typeof storePaymentUndoPart === 'function' ? storePaymentUndoPart(id, billing.undoable) : ''}
         </section>` : ''}
         ${canPay ? `<section class="store-billing-box">
           <h3><i class="fas fa-pen" aria-hidden="true"></i> تعديل ما على المتجر</h3>
@@ -12858,7 +12922,7 @@ async function makeStoreBillingCode(id) {
     const box = document.getElementById('storeBillingCodeResult');
     if (!box) return;
     box.innerHTML = `<div class="store-billing-code"><strong dir="ltr">${escapeHtml(data.code)}</strong>
-      <p>أرسل الرمز للمتجر ليكتبه في «حسابي مع المنصة» في تطبيقه. يؤكد ${storeMoney(data.amount)}${data.graceDays ? ` ويعطيه ${escapeHtml(data.graceDays)} يوماً للباقي` : ''}. يعمل مرة واحدة لمدة 24 ساعة ولا يظهر مرة أخرى.</p></div>`;
+      <p>أرسل الرمز للمتجر ليكتبه في «حسابي مع المنصة» في تطبيقه. يؤكد ${storeMoney(data.amount)}${data.graceDays ? ` ويعطيه ${escapeHtml(data.graceDays)} يوماً للباقي` : ''}. يعمل مرة واحدة، لحد ${escapeHtml(formatDisplayDateTime(data.expiresAt))}، ولا يظهر مرة أخرى.</p></div>`;
   }, 800);
 }
 
@@ -12908,7 +12972,7 @@ async function viewStoreInvoice(id, invoiceId) {
     // The company's tax details: only when the server sends them.
     const company = invoice.company || null;
     const companyBlock = company
-      ? `<div class="store-invoice-company">${company.name ? `<p><strong>${escapeHtml(company.name)}</strong></p>` : ''}${company.dealerNumber ? `<p>رقم المشتغل المرخص: <span dir="ltr">${escapeHtml(company.dealerNumber)}</span></p>` : ''}${company.address ? `<p>${escapeHtml(company.address)}</p>` : ''}</div>`
+      ? `<div class="store-invoice-company">${company.showLogo ? '<img class="invoice-logo" src="/icons/icon-192.png" alt="سويفورا">' : ''}${company.name ? `<p><strong>${escapeHtml(company.name)}</strong></p>` : ''}${company.dealerNumber ? `<p>رقم المشتغل المرخص: <span dir="ltr">${escapeHtml(company.dealerNumber)}</span></p>` : ''}${company.address ? `<p>${escapeHtml(company.address)}</p>` : ''}${company.phone ? `<p>الهاتف: <span dir="ltr">${escapeHtml(company.phone)}</span></p>` : ''}</div>`
       : '';
     // The period's activity and its orders, as on the driver's invoice.
     const summary = Array.isArray(invoice.summaryRows) && invoice.summaryRows.length
@@ -12929,6 +12993,7 @@ async function viewStoreInvoice(id, invoiceId) {
     content.innerHTML = `<div class="store-invoice">
       <p><a class="order-action-btn details" href="${printUrl}" target="_blank" rel="noopener">عرض / طباعة PDF</a></p>
       ${companyBlock}
+      ${invoice.voided ? '<p class="unpaid-badge">فاتورة ملغاة: تم التراجع عن الدفعة</p>' : ''}
       <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
       <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
       <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : '—'))}${escapeHtml(payHowText({ payVia: invoice.payVia }))}</p>
@@ -12939,6 +13004,7 @@ async function viewStoreInvoice(id, invoiceId) {
       ${vatLine}
       ${Number(invoice.goodsTotal) > 0 ? `<p>إجمالي ثمن البضاعة المباعة: <strong>${storeMoney(invoice.goodsTotal)}</strong></p>` : ''}
       <p>المستحق: <strong>${storeMoney(invoice.totalDue)}</strong> · المدفوع: <strong>${storeMoney(invoice.paidAmount)}</strong> · الباقي: <strong>${storeMoney(invoice.remaining)}</strong>${invoice.partial ? ' (دفعة جزئية)' : ''}</p>
+      ${company?.note ? `<p class="invoice-note">${escapeHtml(company.note)}</p>` : ''}
     </div>`;
   } catch (_) {
     content.innerHTML = '<p class="not-found">حدث خطأ في فتح الفاتورة.</p>';
@@ -13954,6 +14020,8 @@ function staffRequestFacts(request) {
   if (request.target?.label) rows.push([STAFF_REQUEST_TARGETS[request.target.kind] || 'لمين', request.target.label]);
   if (['driverPostpone', 'storePostpone'].includes(request.kind)) {
     rows.push(['التأجيل', details.mode === 'cancel' ? 'إلغاء التأجيل' : `${details.days} يوم من يوم التنفيذ`]);
+  } else if (request.kind === 'customerRefund') {
+    rows.push(['إشعار للزبون', details.mode === 'tell' ? 'بينبعتله' : 'ما بينبعت']);
   } else if (details.mode) {
     rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
   }

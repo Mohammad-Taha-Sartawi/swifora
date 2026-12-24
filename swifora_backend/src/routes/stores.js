@@ -59,6 +59,7 @@ const { withInvoiceCompany } = require('../services/companyDetails');
 const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings');
 const { openStoreOrderOf, typicalPrep } = require('../services/storeOrders');
 const { pickupAvailableFor } = require('../services/storePickup');
+const { feeFor } = require('../services/insurance');
 const { storesOpen, storesRefusal } = require('../services/orderGate');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
@@ -837,6 +838,9 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
         openOrderId: open ? String(open._id) : null,
         // «استلام من المحل»: the switch is on and this store's app can handle it.
         pickup: await pickupAvailableFor(store),
+        // The insurance on top of this customer's goods here (0: none), which
+        // the wallet's own cannot say: a store may be left out of it.
+        insuranceFee: (await feeFor({ customerId: req.userId, storeUserId: store.userId })).fee,
         favorite: Boolean(favorite),
         favoriteCount,
         // «التحضير عادة 15–25 د» (the owner, 2026-12-18), or null.

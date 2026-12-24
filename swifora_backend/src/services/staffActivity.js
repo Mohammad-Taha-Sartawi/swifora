@@ -196,6 +196,14 @@ const FIELD_LABELS = {
   companyName: 'اسم الشركة',
   companyDealerNumber: 'رقم المشتغل المرخص',
   companyAddress: 'عنوان الشركة',
+  companyPhone: 'هاتف الفاتورة',
+  companyNote: 'ملاحظة الفاتورة',
+  companyShowLogo: 'شعار سويفورا على الفاتورة',
+  // Money given back to a customer (services/customerRefunds.js), an account
+  // left out of the insurance, and how long a payment code works.
+  tellCustomer: 'إشعار للزبون',
+  exempt: 'مستثنى من التأمين',
+  hours: 'عدد الساعات',
   // An item of a store (routes/adminStoreItems.js).
   itemName: 'الصنف',
   categoryName: 'القسم',

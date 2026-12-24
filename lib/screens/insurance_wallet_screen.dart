@@ -192,7 +192,9 @@ class _InsuranceWalletScreenState extends State<InsuranceWalletScreen> {
                 children: [
                   Text(
                     t(
-                      widget.customer
+                      wallet.exempt
+                          ? 'insurance_exempt_note'
+                          : widget.customer
                           ? 'insurance_about_customer'
                           : 'insurance_about_partner',
                     ).replaceFirst('%s', moneyNumber(wallet.fee)),

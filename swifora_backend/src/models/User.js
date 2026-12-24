@@ -156,6 +156,31 @@ const userSchema = new mongoose.Schema({
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },
   commissionAdjustment: { type: Number, default: 0 },
+  // Goes up each time one of his orders is let off its commission or put
+  // back (services/commissionExemptions.js), so a payment decided on the dues
+  // before that is not written.
+  commissionExemptions: { type: Number, default: undefined },
+  // His own per-order commission instead of the common one, in shekels before
+  // the VAT; absent: the common one (services/ownCommission.js).
+  ownCommission: {
+    type: new mongoose.Schema({
+      value: { type: Number, required: true, min: 0 },
+      setAt: { type: Date, default: null },
+      by: { type: mongoose.Schema.Types.ObjectId, default: null },
+      byName: { type: String, default: '' },
+    }, { _id: false }),
+    default: undefined,
+  },
+  // Left out of the order insurance by the owner: a customer, or a store's
+  // account; absent: insured like everyone (services/insurance.js).
+  insuranceExempt: {
+    type: new mongoose.Schema({
+      at: { type: Date, required: true },
+      by: { type: mongoose.Schema.Types.ObjectId, default: null },
+      byName: { type: String, default: '' },
+    }, { _id: false }),
+    default: undefined,
+  },
   // The order insurance (services/insurance.js): what the driver collected
   // for the platform (+) less what customers' debts paid back to him (-).
   // Owed with the commission and paid with it; a reset waives the
@@ -194,6 +219,9 @@ const userSchema = new mongoose.Schema({
     // Wrong payment codes in a row; the code box locks after too many.
     codeFailures: { type: Number, default: 0 },
     codeLockedUntil: { type: Date, default: null },
+    // The team opened the lock early (services/paymentCodeHours.js).
+    codeUnlockedAt: { type: Date, default: undefined },
+    codeUnlockedByName: { type: String, default: undefined },
     // The general per-order amount changed during the driver's month: the
     // old one until that month ends (the owner, 2026-12-18).
     lockedRateType: { type: String, default: null },

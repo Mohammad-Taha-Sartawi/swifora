@@ -36,6 +36,10 @@ const commissionSettingSchema = new mongoose.Schema({
   companyName: { type: String, default: '' },
   companyDealerNumber: { type: String, default: '' },
   companyAddress: { type: String, default: '' },
+  // How the invoice looks: a phone, a note at its bottom, the logo.
+  companyPhone: { type: String, default: '' },
+  companyNote: { type: String, default: '' },
+  companyShowLogo: { type: Boolean, default: false },
   updatedAt: {
     type: Date,
     default: Date.now,

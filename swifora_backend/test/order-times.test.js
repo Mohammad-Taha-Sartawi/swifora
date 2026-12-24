@@ -56,19 +56,19 @@ function ended(setting, starts) {
 
 test('a wait that began before a change ends by the minutes it began with', () => {
   // 15 until 20 minutes ago, then 40.
-  const longer = times.stored(times.DEFAULT, { ...times.DEFAULT, confirmMinutes: 40 }, ago(20));
+  const longer = times.carry(times.DEFAULT, { ...times.DEFAULT, confirmMinutes: 40 }, ago(20));
   assert.deepEqual(ended(longer, [5, 19, 21, 30]), [21, 30]);
   assert.deepEqual(ended(longer, [39, 41]), [39, 41]);
   assert.equal(times.minutesAt(longer, 'confirmMinutes', ago(21)), 15);
   assert.equal(times.minutesAt(longer, 'confirmMinutes', ago(19)), 40);
   // 40 until 10 minutes ago, then 5: the earlier one still waits its 40.
-  const shorter = times.stored({ ...times.DEFAULT, confirmMinutes: 40 }, { ...times.DEFAULT, confirmMinutes: 5 }, ago(10));
+  const shorter = times.carry({ ...times.DEFAULT, confirmMinutes: 40 }, { ...times.DEFAULT, confirmMinutes: 5 }, ago(10));
   assert.deepEqual(ended(shorter, [4, 6, 9, 11, 39, 41]), [6, 9, 41]);
   // Changed twice: each stretch by its own minutes.
-  const twice = times.stored(longer, { ...times.DEFAULT, confirmMinutes: 5 }, ago(8));
+  const twice = times.carry(longer, { ...times.DEFAULT, confirmMinutes: 5 }, ago(8));
   assert.deepEqual(ended(twice, [4, 6, 10, 19, 21]), [6, 21]);
   // A change from long ago leaves one plain range.
-  const old = times.stored(times.DEFAULT, { ...times.DEFAULT, confirmMinutes: 20 }, ago(600));
+  const old = times.carry(times.DEFAULT, { ...times.DEFAULT, confirmMinutes: 20 }, ago(600));
   assert.deepEqual(times.unconfirmedSince(old, now), { completionRequestedAt: { $lte: ago(20) } });
 });
 

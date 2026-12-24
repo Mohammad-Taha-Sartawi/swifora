@@ -308,6 +308,53 @@ void main() {
     );
   });
 
+  // The owner, 2026-12-24: a payment the team undid, and the code's hours.
+  testWidgets('an undone payment and its invoice are marked', (tester) async {
+    _tall(tester);
+    final account = StoreBilling.fromJson({
+      'plan': 'commission',
+      'enabled': true,
+      'stage': 'grace',
+      'graceEndsAt': _graceEnds.toUtc().toIso8601String(),
+      'owed': 25,
+      'codeHours': 48,
+      'entries': [
+        {
+          'id': 'p1',
+          'kind': 'payment',
+          'amount': -25,
+          'voided': true,
+          'voidReason': 'payment_undone',
+        },
+        {
+          'id': 'c1',
+          'kind': 'commission',
+          'amount': 1,
+          'voided': true,
+          'voidReason': 'delivery_cancelled',
+        },
+      ],
+      'invoices': [
+        {'id': 'i1', 'code': 'SINV-000002', 'paidAmount': 25, 'voided': true},
+      ],
+    });
+    await tester.pumpWidget(
+      _app(
+        StoreBillingScreen(
+          token: 't',
+          service: _FakeStoreService(account: account),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('تراجع عنها فريق سويفورا'), findsOneWidget);
+    expect(find.textContaining('أُلغي التوصيل'), findsOneWidget);
+    expect(find.textContaining('ملغاة'), findsOneWidget);
+    expect(find.textContaining('ولمدة 48 ساعة'), findsOneWidget);
+    // An older server does not say the hours.
+    expect(StoreBilling.fromJson({'plan': 'none'}).codeHours, 24);
+  });
+
   test('the billing notices open the store account', () {
     for (final type in NotificationRouter.storeBillingTypes) {
       expect(
