@@ -232,6 +232,15 @@ async function blocksConcerning(userId, devices = null, user = null) {
   return AccountBan.find({ active: true, $or: or }).sort({ createdAt: -1 }).limit(100).lean();
 }
 
+/**
+ * A blocked number is shown: the team can see the account's numbers anyway.
+ * A device is shown by its platform only.
+ */
+function blockLabel(block) {
+  if (block.kind === 'phone') return block.key;
+  return { ios: 'iPhone', android: 'Android', web: 'الرابط (ويب)' }[block.platform] || 'جهاز';
+}
+
 const ROLE_LABEL = Object.freeze({ customer: 'زبون', provider: 'سائق', store: 'متجر' });
 
 function accountView(user) {
@@ -293,9 +302,7 @@ async function accountDevicesView(userId, { timeFormat = '12h' } = {}) {
     blocks: blocks.map((block) => ({
       id: String(block._id),
       kind: block.kind,
-      // A blocked number is shown: the team can see the account's numbers
-      // anyway. A device is shown by its platform only.
-      label: block.kind === 'phone' ? block.key : (block.platform === 'ios' ? 'iPhone' : block.platform === 'android' ? 'Android' : block.platform === 'web' ? 'الرابط (ويب)' : 'جهاز'),
+      label: blockLabel(block),
       fromThisAccount: String(block.sourceUserId) === String(userId),
       source: accountView(accounts.get(String(block.sourceUserId)) || (String(block.sourceUserId) === String(userId) ? { _id: userId, ...user } : null)),
       reason: block.reason || '',
@@ -315,6 +322,7 @@ module.exports = {
   alertIfBlockedDevice,
   applyAccountBlocks,
   blockAccount,
+  blockLabel,
   findBlocks,
   holdRecord,
   liftAccountBlocks,

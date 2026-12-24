@@ -87,6 +87,7 @@ const {
 } = require('../services/phoneNumbers');
 const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const { forgetOtherPhones, pushDeviceOf } = require('../services/pushDevices');
+const { phoneRegistered } = require('../services/pushResults');
 const { customerDebt, debtBlocksDeletionMessage } = require('../services/insurance');
 const { isWorthAsking } = require('../services/wholeShekels');
 
@@ -137,7 +138,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
     // The app's build number; older apps do not send it.
     const appBuild = parseAppBuild(req.body?.appBuild);
 
-    await PushToken.findOneAndUpdate(
+    const before = await PushToken.findOneAndUpdate(
       { token },
       {
         $set: {
@@ -152,8 +153,9 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
         },
         $setOnInsert: { createdAt: new Date() },
       },
-      { upsert: true, returnDocument: 'after' },
+      { upsert: true, returnDocument: 'before' },
     );
+    await phoneRegistered(req.authUser, token, before);
 
     res.json({ success: true });
   } catch (err) {

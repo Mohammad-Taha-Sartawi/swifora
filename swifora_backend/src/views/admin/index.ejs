@@ -86,6 +86,9 @@
     { id: 'driver-licences', door: 'accounts', icon: 'fa-id-card', name: 'رخص السائقين', desc: 'مين خلصت رخصته أو قرّبت', tabs: [
       { page: 'driver-licences', name: 'رخص السائقين', badge: 'driverLicencesBadge', about: 'السائقون اللي خلصت رخصتهم أو بتخلص خلال شهر. اللي خلصت رخصته ما بتوصله طلبات جديدة لحد ما تكتب تاريخ الرخصة الجديدة.' },
     ] },
+    { id: 'stopped', door: 'accounts', icon: 'fa-user-lock', name: 'المجمّدين والمحظورين', desc: 'مين موقوف، ليش، ومن أيمتى', tabs: [
+      { page: 'stopped-accounts', name: 'المجمّدين والمحظورين', about: 'كل زبون وسائق ومتجر موقوف بمكان واحد: مجمّد، أو ممنوع من المحادثة أو التقييم، أو رقمه أو جهازه محظور، أو رخصته خلصت. اضغط على الاسم بينفتح ملفه.' },
+    ] },
     { id: 'store-images', door: 'accounts', icon: 'fa-images', name: 'مراجعة الصور', desc: 'صور المتاجر قبل ما تظهر', tabs: [
       { page: 'store-images', name: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور تنتظر المراجعة', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
     ] },
@@ -868,6 +871,20 @@
         <div class="archive-header"><h3><i class="fas fa-box-archive"></i> إشعارات التحديث المرسلة</h3></div>
         <div id="appUpdateArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
+    </div>
+
+    <!-- المجمّدين والمحظورين (js/stopped-accounts.js) -->
+    <div id="page-stopped-accounts" class="page-section">
+      <div class="top-header"><h1>المجمّدين والمحظورين <small>مين موقوف، ليش، ومن أيمتى</small></h1></div>
+      <form id="stoppedSearchForm" class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" id="stoppedSearch" placeholder="اسم، ID، جوال، أو اسم متجر" aria-label="بحث في المجمّدين والمحظورين" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
+      <div class="status-chips" id="stoppedRoles" role="group" aria-label="مين نعرض"></div>
+      <div class="status-chips" id="stoppedKinds" role="group" aria-label="نوع الوقف"></div>
+      <div id="stoppedAccountsList"><p>جاري التحميل...</p></div>
     </div>
 
     <!-- مين لسا على نسخة قديمة (js/old-apps.js) -->
@@ -1831,6 +1848,8 @@
   <script src="/js/driver-ratings.js?v=<%= assetVersion %>"></script>
   <script src="/js/cannot-deliver.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-changes.js?v=<%= assetVersion %>"></script>
+  <script src="/js/account-access.js?v=<%= assetVersion %>"></script>
+  <script src="/js/stopped-accounts.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>

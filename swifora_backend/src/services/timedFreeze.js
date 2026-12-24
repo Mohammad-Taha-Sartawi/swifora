@@ -29,6 +29,7 @@ const {
 } = require('./accountFreeze');
 const { liftAccountBlocks } = require('./accountBans');
 const { createUserNotification } = require('./mobileNotifications');
+const { partialStopSentences } = require('./partialStops');
 const { remainingStops } = require('./remainingStops');
 const { resumeWorkHours } = require('./workHours');
 
@@ -106,8 +107,13 @@ function recordStatus(user, entry) {
   return recordActivity({ type: 'account_status_changed', ...whose, ...entry });
 }
 
-/** What somebody reads when his days are over: what else still stops him, if anything. */
-async function backMessage(user, now) {
+/**
+ * What somebody reads when his account is open again, after his days or by
+ * hand: «بشكل طبيعي» only when nothing else still stops him. [user]: its role,
+ * status, commissionBilling.frozenAt, licenseExpiresOn and partialStops as
+ * they are now.
+ */
+async function backMessage(user, now = new Date()) {
   const store = user.role === 'store'
     ? await Store.findOne({ userId: user._id }).select('open billing.frozenAt autoOpen.enabled').lean()
     : null;
@@ -116,12 +122,14 @@ async function backMessage(user, now) {
     duesFrozenAt: store ? store.billing?.frozenAt : user.commissionBilling?.frozenAt,
     licenseExpiresOn: user.licenseExpiresOn,
   }, now);
-  if (left.length > 0) return [REACTIVATED, ...left].join(' ');
+  // The chat or the ratings alone (services/partialStops.js): the rest works.
+  const partly = partialStopSentences(user, now);
+  if (left.length > 0) return [REACTIVATED, ...left, ...partly].join(' ');
   // The freeze closed it, and without automatic hours nothing opens it (but
   // «أجّل التجميد» of its dues, pressed meanwhile).
-  return store && store.open !== true && store.autoOpen?.enabled !== true
-    ? `${ACTIVATED_MESSAGE} متجرك لسا مسكّر: افتحه من التطبيق حتى ترجع توصلك الطلبات.`
-    : ACTIVATED_MESSAGE;
+  const closed = store && store.open !== true && store.autoOpen?.enabled !== true
+    && 'متجرك لسا مسكّر: افتحه من التطبيق حتى ترجع توصلك الطلبات.';
+  return [partly.length > 0 ? REACTIVATED : ACTIVATED_MESSAGE, closed, ...partly].filter(Boolean).join(' ');
 }
 
 /** One round: every freeze whose time is over. Returns how many came back. */
@@ -139,7 +147,7 @@ async function endTimedFreezes({ io = null, now = new Date() } = {}) {
     const claimed = await User.findOneAndUpdate(
       { _id: user._id, status: { $ne: 'blocked' }, frozenUntil: user.frozenUntil },
       { $set: { frozenUntil: null } },
-    ).select('role status commissionBilling.frozenAt licenseExpiresOn').lean();
+    ).select('role status commissionBilling.frozenAt licenseExpiresOn partialStops').lean();
     if (!claimed) continue;
     await liftAccountBlocks(user._id, { fullName: BACK_BY_ITSELF }, now);
     await recordStatus(user, {
@@ -245,6 +253,7 @@ async function changeFreezeEnd({ io = null, userId, role, days, seen, admin = nu
 module.exports = {
   MAX_FREEZE_DAYS,
   TimedFreezeError,
+  backMessage,
   changeFreezeEnd,
   endTimedFreezes,
   freezeEnd,

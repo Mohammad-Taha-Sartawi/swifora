@@ -61,6 +61,15 @@ const providerDocumentSchema = new mongoose.Schema({
   _id: false,
 });
 
+// One thing the team stopped for the account (services/partialStops.js).
+const partialStopSchema = new mongoose.Schema({
+  at: { type: Date, required: true },
+  until: { type: Date, default: null },
+  reason: { type: String, default: '', maxlength: 300 },
+  byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  byName: { type: String, default: '', maxlength: 120 },
+}, { _id: false });
+
 const userSchema = new mongoose.Schema({
   fullName: { type: String, required: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
@@ -104,6 +113,20 @@ const userSchema = new mongoose.Schema({
   frozenUntil: { type: Date, default: null },
   // Who froze it, for its file.
   frozenByName: { type: String, default: '', maxlength: 120 },
+  // One thing stopped for him while the account works: the chats of his
+  // orders, or giving ratings (services/partialStops.js). [until] null: until
+  // the team gives it back; past: over, with nothing to run.
+  partialStops: {
+    chat: { type: partialStopSchema, default: undefined },
+    rating: { type: partialStopSchema, default: undefined },
+  },
+  // The team signed him out of every phone: the last time, and who
+  // (services/accountAccess.js).
+  signedOutAt: { type: Date, default: null },
+  signedOutByName: { type: String, default: '', maxlength: 120 },
+  // His phone's notifications address turned out dead and was dropped; null
+  // again once a phone reports itself (services/pushResults.js).
+  pushDroppedAt: { type: Date, default: null },
   // A customer who signed up from a blocked phone or with a blocked number
   // (services/accountBans.js): the account waits as 'pending' until the team
   // approves it. Which blocks matched, and the frozen accounts they came from.
@@ -308,6 +331,13 @@ const userSchema = new mongoose.Schema({
   messages: [messageSchema]
 });
 
+// «المجمّدين والمحظورين» (services/stoppedAccounts.js) reads only the accounts
+// that are stopped, however many there are in all. In the alphabet, 'blocked'
+// and 'inactive' lie between 'active' and 'pending'.
+userSchema.index({ status: 1 }, { partialFilterExpression: { status: { $gt: 'active' } } });
+userSchema.index({ 'commissionBilling.frozenAt': 1 }, { partialFilterExpression: { 'commissionBilling.frozenAt': { $gt: new Date(0) } } });
+userSchema.index({ 'partialStops.chat.at': 1 }, { partialFilterExpression: { 'partialStops.chat.at': { $exists: true } } });
+userSchema.index({ 'partialStops.rating.at': 1 }, { partialFilterExpression: { 'partialStops.rating.at': { $exists: true } } });
 // The accounts frozen for some days (services/timedFreeze.js) and the drivers
 // whose licence day is written (services/driverLicence.js): few of them each.
 // A query must ask for the same $gt, or MongoDB leaves the index aside.

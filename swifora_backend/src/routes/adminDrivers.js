@@ -45,6 +45,8 @@ router.get('/:id/changes', require('../services/accountChangeRoutes').accountCha
 router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
+// How he reaches his account, what is stopped for him, signing him out.
+router.use(require('../services/accountAccessRoutes').accountAccessRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
@@ -71,7 +73,7 @@ const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests')
 const { licenceView } = require('../services/driverLicence');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
 const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
-const { TimedFreezeError, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { TimedFreezeError, backMessage, freezeInput, freezeOpenly } = require('../services/timedFreeze');
 const { daysRefusal, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const PendingProvider = require('../models/PendingProvider');
 const {
@@ -1286,6 +1288,7 @@ router.put('/:id/status', async (req, res) => {
           status: newStatus,
           reason: freeze.reason,
           until: freeze.until,
+          ...(newStatus === 'active' ? { activated: await backMessage({ ...driver.toObject(), status: newStatus }) } : {}),
         });
       }
     } finally {

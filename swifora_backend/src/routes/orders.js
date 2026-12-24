@@ -75,6 +75,7 @@ const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 const { normalizeVehicleKind } = require('../services/vehicleMatch');
 const { newOrderRefusal } = require('../services/orderGate');
+const { refuseStopped } = require('../services/partialStops');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -743,7 +744,7 @@ router.get('/:id/driver-photo', auth, requireRole(...ORDER_OWNER_ROLES), async (
   }
 });
 
-router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
+router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStopped('rating'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });
@@ -833,7 +834,7 @@ router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), async (req, 
 
 // The driver rates the customer once the order is completed (the mirror of
 // POST /:id/rating, where the customer rates the driver).
-router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, res) => {
+router.post('/:id/customer-rating', auth, requireRole('provider'), refuseStopped('rating'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });

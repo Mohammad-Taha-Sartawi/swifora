@@ -550,6 +550,7 @@ const pages = {
   'store-changes': document.getElementById('page-store-changes'),
   'driver-changes': document.getElementById('page-driver-changes'),
   'driver-licences': document.getElementById('page-driver-licences'),
+  'stopped-accounts': document.getElementById('page-stopped-accounts'),
   'store-images': document.getElementById('page-store-images'),
   'store-deals': document.getElementById('page-store-deals'),
   'store-sections': document.getElementById('page-store-sections'),
@@ -857,6 +858,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-changes': ['stores.view'],
   'driver-changes': ['drivers.view'],
   'driver-licences': ['drivers.view'],
+  'stopped-accounts': ['drivers.view', 'users.view', 'stores.view'],
   'store-images': ['stores.view'],
   'store-deals': ['stores.view'],
   'store-sections': ['stores.view'],
@@ -1013,6 +1015,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
   changeFreezeEnd: (kind) => ({ driver: 'drivers.status', user: 'users.status', store: 'stores.status' })[kind] || 'owner',
+  stopAccountThing: (kind) => ({ driver: 'drivers.restrict', user: 'users.restrict', store: 'stores.restrict' })[kind] || 'owner',
+  giveBackAccountThing: (kind) => ({ driver: 'drivers.restrict', user: 'users.restrict', store: 'stores.restrict' })[kind] || 'owner',
+  signOutAccount: (kind) => ({ driver: 'drivers.signOut', user: 'users.signOut', store: 'stores.signOut' })[kind] || 'owner',
   closeStoreNow: 'stores.status',
   pinStore: 'stores.pin',
   unpinStore: 'stores.pin',
@@ -2751,6 +2756,9 @@ const adminActionHandlers = Object.freeze({
   rejectDriverName,
   editDriverLicence,
   changeFreezeEnd,
+  stopAccountThing,
+  giveBackAccountThing,
+  signOutAccount,
   openStoreChangeStore,
   openStoreImages,
   closeStoreImages,
@@ -3767,6 +3775,11 @@ function freezeEndAction(kind, id, account) {
   return typeof freezeEndButton === 'function' ? freezeEndButton(kind, id, account.name, account) : '';
 }
 
+/** «تطبيقه وإشعاراته» and «منع من إشي واحد» (account-access.js), or nothing without it. */
+function accountAccessParts(kind, id, name) {
+  return typeof accountAccessSections === 'function' ? accountAccessSections(kind, id, name) : '';
+}
+
 /** «الأسماء والأرقام القديمة» (account-changes.js), or nothing without it. */
 function accountChangesPart(kind, id) {
   return typeof accountChangesSection === 'function' ? accountChangesSection(kind, id) : '';
@@ -3815,6 +3828,7 @@ function accountPageLoaded(container) {
   if (typeof loadCustomerRefunds === 'function') loadCustomerRefunds(container);
   loadAccountNotes(container);
   if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
+  if (typeof loadAccountAccess === 'function') loadAccountAccess(container);
   if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
   if (typeof loadCannotDeliver === 'function') loadCannotDeliver(container);
   if (typeof accountPageReady === 'function') accountPageReady(container);
@@ -4343,6 +4357,7 @@ function renderDriverResultFromDB(data) {
         ],
       }),
       accountChangesPart('driver', id),
+      accountAccessParts('driver', id, driver.name),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -4873,6 +4888,7 @@ function renderUserResultFromDB(user) {
         ],
       }),
       accountChangesPart('user', id),
+      accountAccessParts('user', id, user.name),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -7950,7 +7966,7 @@ function openFreezeWindow(kind, id, who) {
   document.getElementById('listModalSub').textContent = who || '';
   content.innerHTML = `
     <form class="freeze-form" id="freezeForm" novalidate>
-      <p class="freeze-hint">يخرج صاحب الحساب من التطبيق ولا يستطيع الدخول حتى يُفعَّل الحساب. تصله رسالة في الإشعارات وعلى هاتفه.</p>
+      <p class="freeze-hint">يخرج صاحب الحساب من التطبيق ولا يستطيع الدخول لحد ما يرجع حسابه. تصله رسالة في الإشعارات وعلى هاتفه.</p>
       <div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
         <span class="freeze-label" id="freezeSuggestLabel">أسباب مقترحة</span>
         <div class="freeze-chips">
@@ -8037,7 +8053,8 @@ async function submitFreeze(kind, id, reasonText) {
       return;
     }
     closeListModal();
-    adminAlert(config.done);
+    // A store's answer says until which day (routes/adminStores.js).
+    adminAlert(data.message || config.done);
     config.refresh(id);
     loadDashboardStats();
   } catch (err) {
@@ -8059,6 +8076,11 @@ async function activateAccount(path, id, done, refresh, extra = {}) {
     loadDashboardStats();
   } catch (err) { adminAlert('حدث خطأ'); }
 }
+
+/** One thing stopped or given back, and out of every phone (account-access.js). */
+function stopAccountThing(kind, id, name, what, seen) { openStopWindow(kind, id, name, what, seen); }
+function giveBackAccountThing(kind, id, name, what, seen) { return giveBackThing(kind, id, name, what, seen); }
+function signOutAccount(kind, id, name) { return confirmSignOut(kind, id, name); }
 
 /** Another end for a freeze (freeze-days.js). */
 function changeFreezeEnd(kind, id, name, until) { openFreezeEndWindow(kind, id, name, until); }
@@ -11738,6 +11760,7 @@ function renderStoreFile(store) {
         ]),
       }),
       accountChangesPart('store', id),
+      accountAccessParts('store', id, store.name),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -13742,6 +13765,7 @@ const LIVE_PAGE_LOADERS = {
   'store-changes': () => loadStoreChanges(),
   'driver-changes': () => loadDriverChanges(),
   'driver-licences': () => loadDriverLicences(),
+  'stopped-accounts': () => loadStoppedAccounts(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),

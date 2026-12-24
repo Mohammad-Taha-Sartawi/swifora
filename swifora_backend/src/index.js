@@ -862,6 +862,8 @@ app.use('/admin', adminAuthRoutes);
 
 app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDriverRoutes);
 app.use('/admin/users', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminUserRoutes);
+// Everybody who is stopped: frozen, blocked, stopped from one thing.
+app.use('/admin/stopped-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminStoppedAccounts'));
 app.use('/admin/reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminReportRoutes);
 app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionRoutes);
 app.use('/admin/payment-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPaymentConfirmationRoutes);

@@ -7,6 +7,7 @@ const requireRole = require('../middleware/requireRole');
 const { sendInternalServerError } = require('../security/errorResponse');
 const { orderChatSendLimiter, orderChatSendIpLimiter } = require('../security/actionRateLimit');
 const orderChat = require('../services/orderChat');
+const { refuseStopped } = require('../services/partialStops');
 
 const router = express.Router();
 
@@ -45,7 +46,7 @@ router.get('/:orderId', async (req, res) => {
 });
 
 // A message: `text` and/or one picture (`image`, multipart).
-router.post('/:orderId/messages', orderChatSendLimiter, orderChatSendIpLimiter, (req, res) => {
+router.post('/:orderId/messages', refuseStopped('chat'), orderChatSendLimiter, orderChatSendIpLimiter, (req, res) => {
   upload(req, res, async (uploadError) => {
     if (uploadError) {
       if (uploadError.code === 'LIMIT_FILE_SIZE') {

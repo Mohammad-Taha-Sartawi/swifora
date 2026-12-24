@@ -34,6 +34,7 @@ const PAGES = Object.freeze({
   'store-changes': ['تغيير بيانات المتاجر', ['stores.view']],
   'driver-changes': ['أسماء وأرقام السائقين', ['drivers.view']],
   'driver-licences': ['رخص السائقين', ['drivers.view']],
+  'stopped-accounts': ['المجمّدين والمحظورين', ['drivers.view', 'users.view', 'stores.view']],
   stores: ['كل المتاجر', ['stores.view']],
   'store-images': ['مراجعة صور المتاجر', ['stores.view']],
   'store-deals': ['عروض المتاجر', ['stores.view']],
@@ -77,6 +78,8 @@ const PAGES = Object.freeze({
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);
+// The same button on the three kinds of file: its permission is that kind's.
+const accountPermission = (what) => (kind) => ({ driver: `drivers.${what}`, user: `users.${what}`, store: `stores.${what}` })[kind] || 'owner';
 
 // Button (data-admin-action) -> [what it does, the permission it needs;
 // a function gets the button's first argument].
@@ -146,6 +149,9 @@ const ACTIONS = Object.freeze({
   freezeStore: ['تجميد متجر', 'stores.status'],
   activateStore: ['تفعيل متجر', 'stores.status'],
   changeFreezeEnd: ['تغيير مدة تجميد حساب', (kind) => ({ driver: 'drivers.status', user: 'users.status', store: 'stores.status' })[kind] || 'owner'],
+  stopAccountThing: ['منع حساب من المحادثة أو التقييم', accountPermission('restrict')],
+  giveBackAccountThing: ['إرجاع المحادثة أو التقييم لحساب', accountPermission('restrict')],
+  signOutAccount: ['تخريج حساب من كل أجهزته', accountPermission('signOut')],
   closeStoreNow: ['إغلاق متجر مفتوح', 'stores.status'],
   pinStore: ['تثبيت متجر أول القائمة', 'stores.pin'],
   unpinStore: ['إلغاء تثبيت متجر أول القائمة', 'stores.pin'],

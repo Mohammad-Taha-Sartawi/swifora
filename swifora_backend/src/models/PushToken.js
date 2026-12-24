@@ -35,6 +35,10 @@ const pushTokenSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  // The last notification Google or Apple took for this phone, and the last
+  // one that failed since (services/pushResults.js).
+  lastSentAt: { type: Date, default: null },
+  lastFailedAt: { type: Date, default: null },
   createdAt: {
     type: Date,
     default: Date.now,

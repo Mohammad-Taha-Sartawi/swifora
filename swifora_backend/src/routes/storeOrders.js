@@ -33,6 +33,7 @@ const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport'
 
 const { dropoffPoint } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
+const { refuseStopped } = require('../services/partialStops');
 const { SOLD_STORE_ORDER } = require('../services/storeOrderSales');
 
 const router = express.Router();
@@ -1046,7 +1047,7 @@ router.put('/:id/content', requireRole('customer'), async (req, res) => {
 
 // The customer rates the store: 1-5 stars and an optional comment, once
 // the order is ready (also after delivery); once per order.
-router.post('/:id/rating', requireRole('customer'), async (req, res) => {
+router.post('/:id/rating', requireRole('customer'), refuseStopped('rating'), async (req, res) => {
   try {
     await storeRatings.rateStore({
       io: req.app.get('io'),

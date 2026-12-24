@@ -17,7 +17,9 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   // What the team did on an order: the open order window reads it again.
   orderevents: ['orders', 'store-orders'],
-  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences'],
+  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts'],
+  // A phone or a number blocked, or let go.
+  accountbans: ['stopped-accounts'],
   // Names and phones changed, and new names of drivers waiting.
   accountchanges: ['dashboard', 'driver-changes'],
   drivernamerequests: ['dashboard', 'driver-changes', 'drivers'],
@@ -25,7 +27,7 @@ const COLLECTION_TOPICS = Object.freeze({
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   // A store opening or closing changes the home page's stores row.
   // Its logo and cover wait for the team's review too.
-  stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'money-due', 'store-images'],
+  stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'money-due', 'store-images', 'stopped-accounts'],
   // An item picture sent, approved or refused.
   storeitems: ['store-images', 'store-deals'],
   // A store's own sections of its list (customers' store page, live).
@@ -87,6 +89,8 @@ const PHONE_REPORT_FIELDS = Object.freeze([
   'lastLatitude', 'lastLongitude', 'lastLocationUpdate', 'lastLocationMocked',
   'currentGovernorate', 'currentGovernorateAt', 'lastSeenAt', 'seenReminderAt',
   'updatedAt', '__v',
+  // Nor with a dead notifications address (services/pushResults.js).
+  'pushDroppedAt',
 ]);
 
 // Store fields customers see in the stores lists and on a store's page
