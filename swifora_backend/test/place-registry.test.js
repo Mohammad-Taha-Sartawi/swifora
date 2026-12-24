@@ -52,6 +52,15 @@ test('the list: a fixed name in its place, an added one at the end, never twice'
   assert.equal(withPlaceChanges(RAMALLAH, later).filter((city) => foldPlaceName(city.native) === foldPlaceName('خربة التجربة')).length, 1);
 });
 
+test('the governorate\'s own name is never an old name of its city', () => {
+  const city = change({ governorate: NABLUS, seedKey: 'Nablus', key: 'Nablus', native: 'مدينة نابلس', aliases: ['نابلس', 'نابلس القديمة'] });
+  setPlaceChanges([city]);
+  for (const governorate of [NABLUS, 'Nablus', '']) assert.equal(canonicalArea(governorate, NABLUS), NABLUS);
+  assert.equal(canonicalArea(NABLUS, 'Nablus'), 'Nablus');
+  assert.equal(canonicalArea(NABLUS, 'نابلس القديمة'), 'Nablus', 'another old name still means the city');
+  assert.equal(isValidAreaForGovernorate(NABLUS, NABLUS), true);
+});
+
 test('two readings that end out of order: the newer one stays', () => {
   const first = startReading();
   const second = startReading();

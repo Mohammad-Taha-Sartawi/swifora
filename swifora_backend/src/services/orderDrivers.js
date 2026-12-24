@@ -35,6 +35,7 @@ const { dayText, licenceExpired } = require('./driverLicence');
 const { reachableDriversFilter } = require('./driverReach');
 const { findAccounts } = require('./accountSearch');
 const { arabicAreaName } = require('./locationCatalog');
+const { governorateKey } = require('./registrationLocation');
 const { primaryPhoneOf } = require('./phoneNumbers');
 const { OrderActionError, saveOrderEvent } = require('./orderEvents');
 
@@ -152,7 +153,7 @@ async function driversForOrder({ orderId, q = '' }) {
         name: driver.fullName || driver.name || '',
         publicId: driver.publicId || '',
         phone: primaryPhoneOf(driver),
-        area: await arabicAreaName(driver.area),
+        area: await arabicAreaName(driver.area, { governorate: governorateKey(driver) }),
         vehicle: VEHICLE_TYPE_LABELS[driver.vehicleType] || '',
         lastSeenAt: driver.lastSeenAt || null,
         blockers: blockers.map((item) => item.text),

@@ -10,7 +10,11 @@ const PushToken = require('../src/models/PushToken');
 const User = require('../src/models/User');
 const { isoDay } = require('../src/services/displayTime');
 const { reachableDriversFilter, reasonsOf } = require('../src/services/driverReach');
+const { seedLocationCatalog } = require('../src/services/locationCatalog');
 const { announceOrderToDrivers } = require('../src/services/orderAnnouncement');
+
+const { driversForOrder } = require('../src/services/orderDrivers');
+const { fixPlace, loadPlaceChanges } = require('../src/services/placeChanges');
 
 const HOUR = 60 * 60 * 1000;
 const hoursAgo = (hours) => new Date(Date.now() - hours * HOUR);
@@ -68,6 +72,27 @@ test('what else is said: no notifications, an old app, and no place in his file'
   const reasons = await reasonsOf(await User.find({ role: 'provider' }).lean());
   assert.match(reasons.get(String(silent.id))[0].text, /ما بيستقبل إشعارات/);
   assert.deepEqual(reasons.get(String(nowhere.id)).map((reason) => reason.code), ['NO_AREA']);
+});
+
+test('«من نابلس نفسها» after the main city\'s Arabic name was fixed: no reason, sent to, and offered to the team', async () => {
+  const NABLUS = 'نابلس';
+  await seedLocationCatalog();
+  const driver = await h.account('provider', { governorate: NABLUS, area: NABLUS });
+  await phone(driver);
+  await fixPlace({ governorate: NABLUS, key: 'Nablus', seenName: 'نابلس', name: 'مدينة نابلس' });
+  try {
+    const reasons = await reasonsOf(await User.find({ role: 'provider' }).lean());
+    assert.deepEqual(reasons.get(String(driver.id)), []);
+    const order = await h.order(await h.account('customer'), { governorate: NABLUS, area: NABLUS });
+    await announceOrderToDrivers(h.world.app.get('io'), order);
+    await h.settle();
+    assert.equal(await AccountActivity.countDocuments({ type: 'order_received', orderId: order._id, providerId: driver.id }), 1);
+    const { drivers } = await driversForOrder({ orderId: order._id });
+    assert.deepEqual(drivers.map((row) => [row.id, row.area, row.warnings]), [[String(driver.id), NABLUS, []]]);
+  } finally {
+    await h.reset();
+    await loadPlaceChanges();
+  }
 });
 
 test('the list and the file show it, and the list asks once for the page', async () => {

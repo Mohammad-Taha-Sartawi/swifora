@@ -29,6 +29,7 @@ const Order = require('../src/models/Order');
 const PendingStore = require('../src/models/PendingStore');
 const PlaceChange = require('../src/models/PlaceChange');
 const PlaceStop = require('../src/models/PlaceStop');
+const PushToken = require('../src/models/PushToken');
 const StaffActivity = require('../src/models/StaffActivity');
 const Store = require('../src/models/Store');
 const StoreOrder = require('../src/models/StoreOrder');
@@ -41,6 +42,9 @@ const { invalidateLocationCache, seedLocationCatalog } = require('../src/service
 const { maintenanceGate, resetMaintenanceCacheForTesting } = require('../src/services/maintenance');
 const { loadPlaceChanges, refreshPlaces } = require('../src/services/placeChanges');
 const { resetPlaceStopsForTesting } = require('../src/services/placeStops');
+const { driversForOrder } = require('../src/services/orderDrivers');
+const { setMessagingClientForTesting } = require('../src/services/pushNotifications');
+const { deliveryOrderFields } = require('../src/services/storeOrders');
 const { restoreDeletedAccount } = require('../src/services/deletedAccounts');
 const { canonicalArea, isValidAreaForGovernorate } = require('../src/services/registrationLocation');
 const { forgetRecentForTesting } = require('../src/services/staffActivity');
@@ -58,7 +62,7 @@ let app;
 let adminUser = OWNER;
 const roomMoves = [];
 
-const MODELS = [AppFeature, DeletedAccount, Notification, Offer, Order, PendingStore, PlaceChange, PlaceStop, StaffActivity, Store, StoreOrder, StoreSection, User];
+const MODELS = [AppFeature, DeletedAccount, Notification, Offer, Order, PendingStore, PlaceChange, PlaceStop, PushToken, StaffActivity, Store, StoreOrder, StoreSection, User];
 
 before(async () => {
   replSet = await MongoMemoryReplSet.create({
@@ -353,6 +357,55 @@ test('a fixed Arabic name of a shipped place moves nothing: the stored value sta
   assert.equal(city.native, 'البيرة الجديدة');
   // Pressed twice, from a page that still shows the old name.
   await put('/admin/places', { governorate: RAMALLAH, place: 'Al-Bireh', seenName: 'البيرة', name: 'البيرة الجديدة' }).expect(409);
+});
+
+test('the main city\'s Arabic name fixed: «من نابلس نفسها» stays one place for its drivers and customers', async () => {
+  const customer = await account('customer', { governorate: NABLUS, area: NABLUS });
+  const driver = await account('provider', { governorate: NABLUS, area: NABLUS, lastSeenAt: new Date() });
+  const oldest = await account('provider', { governorate: '', area: NABLUS, lastSeenAt: new Date() });
+  await put('/admin/places', { governorate: NABLUS, place: 'Nablus', seenName: 'نابلس', name: 'مدينة نابلس' }).expect(200);
+  await put('/admin/places', { governorate: NABLUS, place: 'Nablus', seenName: 'مدينة نابلس', name: 'نابلس المدينة' }).expect(200);
+
+  const created = (await order(customer).expect(201)).body;
+  assert.equal(created.area, NABLUS);
+  for (const who of [driver, oldest]) {
+    const seen = await who.as(request(app).get('/api/provider/pending-orders')).expect(200);
+    assert.deepEqual(seen.body.map((row) => row._id), [created._id]);
+    assert.equal((await who.as(request(app).get('/api/provider/stats')).expect(200)).body.pendingOrdersCount, 1);
+  }
+  const near = await customer.as(request(app).get('/api/users/available-providers')).expect(200);
+  assert.deepEqual(near.body, { count: 2, area: NABLUS });
+  // Chosen now: stored as it always was, with the ones who chose it before.
+  const fresh = await account('customer', { area: '', governorate: '' });
+  assert.equal((await order(fresh, { governorate: NABLUS, area: NABLUS }).expect(201)).body.area, NABLUS);
+  assert.equal((await User.findById(fresh.id)).area, NABLUS);
+  assert.deepEqual((await PlaceChange.findOne().lean()).aliases, ['مدينة نابلس'], 'the governorate\'s name is not kept as an old name');
+});
+
+test('a village name two governorates have, fixed in one: the other\'s drivers and orders keep theirs', async () => {
+  await put('/admin/places', { governorate: NABLUS, place: 'Burqa', seenName: 'برقة', name: 'برقة نابلس', englishName: 'Burqa Nablus' }).expect(200);
+  const customer = await account('customer', { area: 'Burqa' });
+  const driver = await account('provider', { area: 'Burqa', lastSeenAt: new Date() });
+  const { store } = await storeAccount({ area: 'Burqa' });
+  await PushToken.create({ userId: driver.id, token: 'burqa-phone', platform: 'android', role: 'provider', appBuild: 9999 });
+  const pushed = new Promise((resolve) => {
+    setMessagingClientForTesting({
+      sendEachForMulticast: async (message) => {
+        resolve(message);
+        return { responses: message.tokens.map(() => ({ success: true })) };
+      },
+    });
+  });
+  try {
+    const created = (await order(customer).expect(201)).body;
+    assert.match(JSON.stringify(await pushed), /خبز — برقة"/);
+    const { drivers } = await driversForOrder({ orderId: created._id });
+    assert.deepEqual(drivers.map((row) => [row.id, row.area]), [[String(driver.id), 'برقة']]);
+  } finally {
+    setMessagingClientForTesting(null);
+  }
+  const fields = await deliveryOrderFields({ customerId: customer.id, description: 'خبز', goodsPrice: 10 }, store, customer.user);
+  assert.match(fields.description, /\(رام الله والبيرة - برقة\)/);
 });
 
 test('a changed key: everything stored moves, and a phone with the old list is understood', async () => {

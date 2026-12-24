@@ -43,7 +43,7 @@ class PlaceError extends Error {
   }
 }
 
-/** Reads the owner's changes into memory (server start, and now and then). */
+/** Reads the owner's changes into memory (server start, before the first request, and now and then). */
 async function loadPlaceChanges() {
   const reading = startReading();
   setPlaceChanges(await PlaceChange.find().sort({ createdAt: 1, _id: 1 }).lean(), reading);
@@ -189,8 +189,10 @@ async function fixPlace({ governorate: chosen, key, seenName, name, englishName,
   if (newKey === place.name && native === place.native) throw new PlaceError('ما غيّرت إشي بالاسم.');
 
   const before = changes.find((change) => change.key === place.name) || null;
+  // The governorate's own name is what «من نابلس نفسها» stores, not an old
+  // name of its city.
   const aliases = [...new Set([...(before?.aliases || []), place.name, place.native])]
-    .filter((alias) => alias !== newKey && alias !== native);
+    .filter((alias) => alias !== newKey && alias !== native && canonicalGovernorate(alias) !== governorate);
   const moving = (before?.moving || []).filter((move) => move.from !== newKey).map(({ from, since }) => ({ from, since }));
   if (newKey !== place.name) moving.push({ from: place.name, since: new Date() });
   const set = { key: newKey, native, nativeFold: foldPlaceName(native), aliases, moving, byName };

@@ -107,13 +107,15 @@ function legacyAreasForGovernorate(governorate) {
 /**
  * The value to store for a chosen place: an old name of a place the owner
  * renamed (an app that still has the old list) becomes its name today;
- * anything else stays as it was sent.
+ * anything else stays as it was sent. The governorate's own name («من نابلس
+ * نفسها») is never an old name of its city: accounts and orders stand on it.
  */
 function canonicalArea(governorate, area) {
-  return placeRegistry.currentArea(
-    canonicalGovernorate(governorate) || normalizeValue(governorate),
-    normalizeValue(area),
-  );
+  const canonical = canonicalGovernorate(governorate) || normalizeValue(governorate);
+  const place = normalizeValue(area);
+  const own = canonicalGovernorate(place);
+  if (own && (!canonical || own === canonical)) return place;
+  return placeRegistry.currentArea(canonical, place);
 }
 
 function isValidAreaForGovernorate(governorate, area) {

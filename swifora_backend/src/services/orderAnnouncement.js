@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const RejectedOrder = require('../models/RejectedOrder');
 const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
+const { governorateKey } = require('./registrationLocation');
 const { sendPushToUsers } = require('./pushNotifications');
 const { recordActivity } = require('./accountActivity');
 const { expiredDriverIds } = require('./driverLicence');
@@ -193,7 +194,7 @@ async function pushToDrivers(value, eligibleDrivers) {
     eligibleDrivers.map((driver) => driver._id),
     {
       title: value.byStore?.name ? `طلب جديد من متجر ${value.byStore.name}` : 'طلب جديد',
-      body: `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area)}`.trim(),
+      body: `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area, { governorate: governorateKey(value) })}`.trim(),
       data: {
         type: 'new_order',
         orderId: value._id.toString(),

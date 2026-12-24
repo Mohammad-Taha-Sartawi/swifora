@@ -142,7 +142,7 @@ async function deliveryOrderFields(storeOrder, store, customer) {
   );
   const storePlace = [
     await arabicAreaName(store.governorate),
-    await arabicAreaName(store.area),
+    await arabicAreaName(store.area, { governorate: governorateKey(store) }),
   ].filter(Boolean).filter((part, index, all) => all.indexOf(part) === index).join(' - ');
   const price = priceText(storeOrder.goodsPrice);
   const storeFee = Number(storeOrder.insuranceFee) > 0 ? Number(storeOrder.insuranceFee) : 0;

@@ -183,6 +183,19 @@ test('a place whose name is fixed keeps its messages in the history under the ne
   assert.deepEqual(await gotIt([customer]), [2]);
 });
 
+test('the main city\'s Arabic name fixed: a message to it still reaches both of its stored names', async () => {
+  const people = [await account('provider', NABLUS, NABLUS), await account('provider', NABLUS, 'Nablus'), await account('provider', '', NABLUS)];
+  await fixPlace({ governorate: NABLUS, key: 'Nablus', seenName: 'نابلس', name: 'مدينة نابلس' });
+  const city = (await request(app).get('/admin/broadcast/places').expect(200)).body.governorates
+    .find((row) => row.name === NABLUS).places.find((place) => place.name === 'مدينة نابلس');
+  for (const area of [city.key, NABLUS, 'Nablus']) {
+    assert.equal((await counts('drivers', { governorate: NABLUS, area }).expect(200)).body.all, 3, area);
+  }
+  assert.equal((await send('drivers', { governorate: NABLUS, areas: [city.key] }).expect(200)).body.count, 3);
+  assert.deepEqual(await gotIt(people), [1, 1, 1]);
+  assert.equal((await history('drivers'))[0].where, `${NABLUS}: مدينة نابلس`);
+});
+
 test('«عدّل النص»: the new text in the app, still read, still confirmed, and no new push', async () => {
   const [reader, other] = [await account('customer', NABLUS, 'Nablus'), await account('customer', RAMALLAH, 'Al-Bireh')];
   await PushToken.create({ userId: reader._id, token: 'phone-1', platform: 'android' });
