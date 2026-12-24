@@ -57,5 +57,5 @@ document.getElementById('page-refused-signups')?.addEventListener('click', (even
 
 /** On a waiting request that came back: who returned it and why it was refused (safe HTML). */
 function returnedRequestNote(returned) {
-  return `<br><small>انرفض قبل («${escapeHtml(returned.reason)}») ورجّعه ${escapeHtml(returned.byName || 'الفريق')} ${escapeHtml(formatDisplayDate(returned.at))}</small>`;
+  return `<br><small>انرفض قبل («${escapeHtml(returned.reason)}») ورجّعه ${escapeHtml(returned.byName || 'الفريق')} ${escapeHtml(formatDisplayDate(returned.at))}</small>${returned.lostFiles ? '<br><small>صوره ووثائقه انمسحت وقت الرفض: اطلبها منه من جديد.</small>' : ''}`;
 }

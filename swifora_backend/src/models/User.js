@@ -80,6 +80,8 @@ const outsideBanSchema = new mongoose.Schema({
   reason: { type: String, default: '', maxlength: 300 },
   byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   byName: { type: String, default: '', maxlength: 120 },
+  // When his switch last told him why (an older app does not say it itself).
+  toldAt: { type: Date, default: null },
 }, { _id: false });
 
 // The last day for papers he misses: which, what he was told, and since when

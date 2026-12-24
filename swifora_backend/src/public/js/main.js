@@ -8527,6 +8527,7 @@ async function uploadDriverDocument() {
     }
     resetDriverDocumentForm();
     setDriverDocumentStatus(data.message || 'تم رفع الوثيقة.', 'ok');
+    papersChanged(providerId);
     await reloadDriverDocuments();
   } catch (_) {
     setDriverDocumentStatus('تعذر رفع الوثيقة. تحقق من الاتصال وحاول مرة أخرى.', 'error');
@@ -8545,6 +8546,7 @@ async function showDriverPhoto(documentId) {
     const res = await adminFetch(driverDocumentFileUrl(providerId, documentId, '/show'), { method: 'POST' });
     const data = await res.json().catch(() => ({}));
     adminAlert(data.message || 'ما زبط. جرّب كمان مرة.');
+    papersChanged(providerId);
     await reloadDriverDocuments();
   } catch (_) {
     adminAlert('انقطع الاتصال. جرّب كمان مرة.');
@@ -8565,6 +8567,7 @@ async function deleteDriverDocument(documentId, label) {
       return;
     }
     setDriverDocumentStatus(data.message || 'تم حذف الوثيقة.', 'ok');
+    papersChanged(providerId);
     await reloadDriverDocuments();
   } catch (_) {
     adminAlert('تعذر حذف الوثيقة. تحقق من الاتصال وحاول مرة أخرى.');

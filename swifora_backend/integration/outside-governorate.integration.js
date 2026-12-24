@@ -91,7 +91,7 @@ test('forbidden: his switch refuses in Arabic with the reason, and every path le
   assert.equal((await driver.get(`/api/orders/${order._id}`)).status, 403);
   await assert.rejects(lifecycle.acceptOffer({
     offerId: offer._id, customerId: customer.id, commissionConfig: h.COMMISSION, insuranceFee: 0,
-  }), { code: 'PROVIDER_BUSY' });
+  }), { code: 'PROVIDER_UNAVAILABLE' });
   assert.equal((await User.findById(driver.id).lean()).blockedUntil ?? null, null, 'and he is not held by it');
 
   // Sent to every driver of the governorate it is picked up in: at home there.
@@ -148,4 +148,41 @@ test('the lists: who has it on, who is forbidden, found by ID; and what staff ma
   assert.equal((await none.get('/admin/drivers/outside')).status, 403);
   const customer = await h.account('customer');
   assert.equal((await owner.put(`/admin/drivers/${customer.id}/outside/ban`, { reason: REASON })).status, 404);
+});
+
+test('forbidden after his offer: the customer does not see it, and a new price says why', async () => {
+  const admin = await h.dashboard();
+  const customer = await h.account('customer');
+  const [driver, other] = [await awayDriver(), await awayDriver()];
+  const order = await awayOrder(customer, [driver, other]);
+  const offers = [];
+  for (const who of [driver, other]) offers.push((await lifecycle.submitOffer({ orderId: order._id, providerId: who.id, price: 30, estimatedTime: 20 })).offer);
+  const shown = async () => (await customer.get(`/api/offers/order/${order._id}`)).body;
+  const counted = async () => (await customer.get('/api/orders')).body.find((each) => String(each._id) === String(order._id)).offersCount;
+  assert.deepEqual([(await shown()).length, await counted()], [2, 2]);
+  await admin.put(`${driver.file}/outside/ban`, { reason: REASON });
+  const left = await shown();
+  assert.deepEqual([left.map((offer) => String(offer.providerId._id)), await counted()], [[String(other.id)], 1]);
+  const price = await driver.put(`/api/offers/${offers[0]._id}/price`, { price: 25 });
+  assert.deepEqual([price.status, price.body.code], [409, 'OUTSIDE_FORBIDDEN']);
+  assert.match(price.body.error, new RegExp(REASON));
+  // Allowed again: it is there as it was, and says nothing of all this.
+  await admin.del(`${driver.file}/outside/ban`);
+  const again = await shown();
+  assert.equal(again.length, 2);
+  assert.doesNotMatch(JSON.stringify(again), /outsideBan/);
+});
+
+test('an older app only says it did not save: a notice tells him why, not at every press', async () => {
+  const admin = await h.dashboard();
+  const driver = await awayDriver();
+  await admin.put(`${driver.file}/outside/ban`, { reason: REASON });
+  const before = (await h.notesTo(driver)).length;
+  await Promise.all([1, 2, 3].map(() => driver.put('/api/users/cross-governorate', ON)));
+  const notes = await h.notesTo(driver);
+  assert.equal(notes.length, before + 1);
+  assert.match(notes.at(-1).body, new RegExp(REASON));
+  await User.updateOne({ _id: driver.id }, { $set: { 'outsideBan.toldAt': new Date(Date.now() - 11 * 60 * 1000) } });
+  await driver.put('/api/users/cross-governorate', ON);
+  assert.equal((await h.notesTo(driver)).length, before + 2);
 });

@@ -376,7 +376,7 @@ router.post('/:id/restore', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     const archive = await DeletedAccount.findById(req.params.id)
-      .select('userId role publicId documents')
+      .select('userId role publicId documents email phones')
       .lean();
     if (!archive) return notFound(res);
     await purgeDeletedAccount(archive);

@@ -63,6 +63,15 @@ test('user changes: availability for customers, account for the user', () => {
   assert.ok(routine.adminTopics.includes('drivers'), 'the dashboard still refreshes');
 });
 
+test('a driver stopped for papers, or let go, changes who is available', () => {
+  for (const updateDescription of [
+    { updatedFields: { 'papersDue.frozenAt': new Date() }, removedFields: [] }, { updatedFields: {}, removedFields: ['papersDue'] },
+  ]) {
+    const { appEvents } = planLiveEffects(change('users', 'update', { updateDescription }));
+    assert.deepEqual(appEvents, [{ room: 'role:customer', event: 'drivers_changed' }]);
+  }
+});
+
 test('a phone reporting its place or that it is in use reloads no dashboard', () => {
   const update = (fields, removed = []) => planLiveEffects(change('users', 'update', {
     updateDescription: { updatedFields: fields, removedFields: removed },

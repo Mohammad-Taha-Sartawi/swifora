@@ -91,14 +91,18 @@ async function setDue({ io = null, id = '', day, seen, admin = null, now = new D
   const checked = checkedDay(day, now);
   const rows = await whoWouldBeTold(id, now);
   if (Number(seen) !== rows.length) refuse(409, `تغيّر العدد: هلأ ${rows.length} ناقصهم وثائق. شوف من جديد وابعت.`);
+  // A second press, or a day for all after the same one for him: who has just
+  // this day already is left as he is, and is not told again.
   const done = await Promise.all(rows.map(({ driver, missing }) => User.updateOne(
-    { _id: driver._id, ...REAL_DRIVERS },
+    { _id: driver._id, ...REAL_DRIVERS, $nor: [{ 'papersDue.day': checked, 'papersDue.kinds': missing, 'papersDue.frozenAt': null }] },
     { $set: { papersDue: { day: checked, kinds: missing, setAt: now, byName: String(admin?.fullName || '').slice(0, 120), toldAt: null, soonAt: null, frozenAt: null } } },
   )));
+  const count = done.filter((result) => result.matchedCount === 1).length;
+  if (count === 0) refuse(409, `هالموعد محطوط أصلاً${id ? ' إله' : ' لكل اللي ناقصهم'}، ووصلهم الخبر. ما بعتنا إشي جديد.`);
   rows.filter(({ driver }) => driver.papersDue?.frozenAt).forEach(({ driver }) => refreshHome(io, driver._id));
   // Told by the round, so a restart in the middle leaves nobody untold.
   runPapersRound({ io, now }).catch((error) => console.error('Papers notices failed:', error.message));
-  return { day: checked, count: done.filter((result) => result.matchedCount === 1).length };
+  return { day: checked, count };
 }
 
 /** Takes the day off one driver or all; who was stopped by it works again. */
@@ -126,10 +130,13 @@ async function tell(io, id, title, body, { pinned = false, push = true } = {}) {
     .catch((error) => console.error('Papers notice failed:', error.message));
 }
 
-/** Ends the day of one driver, and the stop it made; false when there is none any more. */
-async function endDue({ io, id, title, what, now }) {
+/**
+ * Ends the day of one driver, and the stop it made; false when there is none
+ * any more. [setAt]: only the day set then, not one the owner set meanwhile.
+ */
+async function endDue({ io, id, setAt = null, title, what, now }) {
   const before = await User.findOneAndUpdate(
-    { _id: id, 'papersDue.day': { $gt: '' } },
+    { _id: id, 'papersDue.day': { $gt: '' }, ...(setAt ? { 'papersDue.setAt': setAt } : {}) },
     { $unset: { papersDue: 1 } },
     { returnDocument: 'before' },
   ).select('status commissionBilling.frozenAt licenseExpiresOn papersDue').lean();
@@ -155,7 +162,7 @@ async function settleDue({ io = null, id = null, now = new Date() } = {}) {
   ]);
   for (const driver of drivers) {
     if (stillMissing(driver, required, now).length === 0) {
-      await endDue({ io, id: driver._id, title: TITLES.back, what: 'وثائقك المطلوبة كلها عنا. شكراً إلك.', now });
+      await endDue({ io, id: driver._id, setAt: driver.papersDue.setAt, title: TITLES.back, what: 'وثائقك المطلوبة كلها عنا. شكراً إلك.', now });
     }
   }
 }

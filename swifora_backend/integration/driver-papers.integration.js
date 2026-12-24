@@ -14,6 +14,7 @@ const request = require('supertest');
 const h = require('./orderWindowHarness');
 const AccountActivity = require('../src/models/AccountActivity');
 const ChatMessage = require('../src/models/ChatMessage');
+const Notification = require('../src/models/Notification');
 const Offer = require('../src/models/Offer');
 const Order = require('../src/models/Order');
 const StaffActivity = require('../src/models/StaffActivity');
@@ -23,7 +24,9 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { isoDay } = require('../src/services/displayTime');
 const { stoppedDriverIds } = require('../src/services/driverStops');
-const { runPapersRound } = require('../src/services/papersDue');
+const lifecycle = require('../src/services/orderLifecycle');
+const { runPapersRound, settleDue } = require('../src/services/papersDue');
+const { driversWaitingAtStore } = require('../src/services/storeBatch');
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
@@ -55,6 +58,16 @@ async function askedFor(kinds = ['vehicle_license']) {
   return { owner, driver };
 }
 
+/** The round the server started has told everybody it took (each is taken first, then told). */
+async function allTold() {
+  await runPapersRound({});
+  for (let i = 0; i < 50; i += 1) {
+    const taken = await User.countDocuments({ 'papersDue.toldAt': { $ne: null } });
+    if ((await Notification.distinct('userId', { title: 'ناقصك وثائق' })).length >= taken) return;
+    await h.settle();
+  }
+}
+
 /** The owner's day [days] from now for everybody who misses something. */
 async function setDay(owner, days = 5, extra = {}) {
   const day = isoDay(inDays(days));
@@ -62,8 +75,7 @@ async function setDay(owner, days = 5, extra = {}) {
   assert.equal(preview.status, 200, JSON.stringify(preview.body));
   const done = await owner.post(`${PAGE}/due`, { day, seen: preview.body.missing, ...extra });
   assert.equal(done.status, 200, JSON.stringify(done.body));
-  await h.settle();
-  await runPapersRound({});
+  await allTold();
   return { day, preview: preview.body };
 }
 
@@ -302,4 +314,68 @@ test('the paper from the team ends it too; the owner moves the day or cancels it
   assert.deepEqual(await stoppedDriverIds(), []);
   const logged = await StaffActivity.find({}).lean();
   assert.doesNotMatch(JSON.stringify(logged.map((row) => row.changes)), /papersDue\./);
+});
+
+test('the same day sent twice (two presses, two windows) tells nobody again', async () => {
+  const { owner, driver } = await askedFor();
+  const { day } = await setDay(owner, 5);
+  const first = (await User.findById(driver.id).lean()).papersDue;
+  const again = await owner.post(`${PAGE}/due`, { day, seen: 1 });
+  assert.equal(again.status, 409);
+  assert.match(again.body.message, /محطوط/);
+  await allTold();
+  assert.deepEqual((await User.findById(driver.id).lean()).papersDue, first);
+  assert.equal((await h.notesTo(driver)).length, 1);
+  // Another who misses one by now gets the same day; the first is left as he is.
+  const late = await h.account('provider');
+  assert.equal((await owner.post(`${PAGE}/due`, { day, seen: 2 })).status, 200);
+  await allTold();
+  assert.deepEqual([(await h.notesTo(driver)).length, (await h.notesTo(late)).length], [1, 1]);
+});
+
+test('a new day set while the old one was being ended stays', async () => {
+  const { owner, driver } = await askedFor();
+  await setDay(owner, 5);
+  await User.updateOne({ _id: driver.id }, { $push: { providerDocuments: { kind: 'vehicle_license', storageKey: 'x', contentType: 'image/jpeg', size: 1, sha256: 'a'.repeat(64) } } });
+  const newer = { day: isoDay(inDays(20)), kinds: ['driver_license'], setAt: new Date(), toldAt: null, soonAt: null, frozenAt: null };
+  // The owner's change lands right after the old day was read.
+  const { findOneAndUpdate } = User;
+  User.findOneAndUpdate = (...args) => ({
+    select: (fields) => ({
+      lean: async () => {
+        await User.collection.updateOne({ _id: driver.id }, { $set: { papersDue: newer } });
+        return findOneAndUpdate.apply(User, args).select(fields).lean();
+      },
+    }),
+  });
+  try { await settleDue({ id: driver.id }); } finally { User.findOneAndUpdate = findOneAndUpdate; }
+  assert.equal((await User.findById(driver.id).lean()).papersDue?.day, newer.day);
+});
+
+test('an app that has the page says so on its home, before he opens the page', async () => {
+  const { owner, driver } = await askedFor();
+  const old = await h.account('provider');
+  await old.get('/api/provider/stats');
+  await driver.get('/api/provider/stats?papersPage=1');
+  const { body } = await owner.get(`${PAGE}/due/preview?day=${isoDay(inDays(5))}`);
+  assert.deepEqual([body.missing, body.withoutPage], [2, 1]);
+});
+
+test('waiting at the store with its order, stopped for papers: not told about its next ones', async () => {
+  const [shop, customer, driver] = [await h.store(), await h.account('customer'), await h.account('provider')];
+  const { orderId } = await h.readyStoreOrder(customer, shop);
+  const { offer } = await lifecycle.submitOffer({ orderId, providerId: driver.id, price: 20, estimatedTime: 15, multiOrder: true });
+  await lifecycle.acceptOffer({ offerId: offer._id, customerId: customer.id, commissionConfig: h.COMMISSION, insuranceFee: 0 });
+  assert.deepEqual(await driversWaitingAtStore(shop.storeId), [String(driver.id)]);
+  await User.updateOne({ _id: driver.id }, { $set: { papersDue: { day: '2027-01-01', kinds: ['vehicle_license'], setAt: new Date(), frozenAt: new Date() } } });
+  assert.deepEqual(await driversWaitingAtStore(shop.storeId), []);
+});
+
+test('the staff log knows which driver a day was for, so his name goes with his account', async () => {
+  const { owner, driver } = await askedFor();
+  await setDay(owner, 5, { driver: String(driver.id) });
+  await owner.post(`${PAGE}/due/cancel`, { driver: String(driver.id) });
+  await h.settle();
+  const lines = await StaffActivity.find({ path: { $in: [`${PAGE}/due`, `${PAGE}/due/cancel`] } }).lean();
+  assert.deepEqual(lines.map((line) => line.target.id), [String(driver.id), String(driver.id)]);
 });

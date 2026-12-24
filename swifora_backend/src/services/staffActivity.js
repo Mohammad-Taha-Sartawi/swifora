@@ -645,9 +645,13 @@ function logOnFinish(req, res, {
     written = true;
     const cutOff = !res.writableFinished;
     const { rule, params } = matched || { rule: null, params: {} };
-    const [kind, param] = rule?.target || [];
+    const [ruleKind, param] = rule?.target || [];
+    let kind = ruleKind;
     let id = '';
     if (kind) id = param === 'created' ? createdId(responseBody) : String(params[param] || '');
+    // An address about one account or all of them: the route says which
+    // (routes/adminDriverPapers.js).
+    if (req.activityTarget) [kind, id] = req.activityTarget;
     const ok = res.statusCode < 400 && responseBody?.success !== false;
     let after = null;
     // After a change: the record as it is now. After a read: its name.

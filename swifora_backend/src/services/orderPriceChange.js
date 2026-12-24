@@ -14,6 +14,7 @@ const { isCommissionDue } = require('./commissionLedger');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { priceChangeAsked, priceChangeAnswered } = require('./orderPriceHistory');
+const { forbiddenText, heldOutside } = require('./outsideRule');
 const { minutesFrom, orderTimes } = require('./orderTimes');
 
 const ANSWER_MINUTES = 30;
@@ -89,9 +90,13 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
   if (!current) return null;
   if (Number(current.price) === price) return { samePrice: true };
   const order = await Order.findOne({ _id: current.orderId, status: { $in: ['pending', 'offered'] } })
-    .select('customerId')
+    .select('customerId crossGovernorate governorate area')
     .lean();
   if (!order) return null;
+  const driver = await User.findById(providerId).select('fullName governorate area outsideBan').lean();
+  // Forbidden to work outside his governorate since: the customer does not
+  // see this offer any more.
+  if (heldOutside(driver, order)) return { forbidden: forbiddenText(driver) };
   const updated = await Offer.findOneAndUpdate(
     { _id: current._id, providerId, status: 'pending', price: current.price },
     { $set: { price, expiresAt: minutesFrom(now, (await orderTimes()).offerMinutes) } },
@@ -110,7 +115,6 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
     answer: 'direct',
   });
 
-  const driver = await User.findById(providerId).select('fullName').lean();
   const name = driver?.fullName || 'السائق';
   if (io) {
     // The offers screen reloads (and opens) as for a new offer.

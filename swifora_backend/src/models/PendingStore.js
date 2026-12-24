@@ -61,6 +61,8 @@ const pendingStoreSchema = new mongoose.Schema({
       at: { type: Date, required: true },
       byName: { type: String, default: '' },
       reason: { type: String, default: '' },
+      // Pictures and papers it came with, deleted when it was refused.
+      lostFiles: { type: Number, default: 0 },
     }, { _id: false }),
     default: null,
   },

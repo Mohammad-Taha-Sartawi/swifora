@@ -51,7 +51,7 @@ function papersPartHtml(papers) {
   const notes = [
     due ? `${papersDueText(due)}. انطلب منه: ${due.asked.join('، ')}${due.by ? ` · حطه ${due.by}` : ''}` : '',
     papers.sentByHim ? `رفع من تطبيقه: ${papers.sentByHim}` : '',
-    papers.hasPage ? '' : 'لسا ما فتح صفحة «وثائقي» بالتطبيق: إذا نسخته قديمة بيبعت الصور للدعم وبترفعوها إنتو.',
+    papers.hasPage ? '' : 'تطبيقه لسا بدون صفحة «وثائقي» (نسخة قديمة، أو ما فتح الجديدة): بيبعت الصور للدعم وبترفعوها إنتو.',
   ].filter(Boolean).map((note) => `<p class="acct-hint">${escapeHtml(note)}</p>`).join('');
   const buttons = [
     papers.isNew ? partButton('papers-seen', {}, 'شفت اللي رفعه', 'check', 'success') : '',

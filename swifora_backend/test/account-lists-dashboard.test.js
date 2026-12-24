@@ -117,7 +117,10 @@ test('«رجّعه» asks first, sends once and reads the list again', async () 
 
 test('a request that came back says so on its card', () => {
   const { context } = listPage('refused-signups', ['refused-signups.js'], () => list([]));
-  assert.match(context.returnedRequestNote({ at: AT, byName: 'سعاد', reason: '<b>' }), /انرفض قبل \(«&#60;b&#62;»\) ورجّعه سعاد/);
+  const returned = { at: AT, byName: 'سعاد', reason: '<b>' };
+  assert.match(context.returnedRequestNote(returned), /انرفض قبل \(«&#60;b&#62;»\) ورجّعه سعاد/);
+  assert.doesNotMatch(context.returnedRequestNote(returned), /انمسحت/);
+  assert.match(context.returnedRequestNote({ ...returned, lostFiles: 2 }), /انمسحت وقت الرفض: اطلبها منه/);
 });
 
 test('the page has one query: the kinds, the 30 days and the search', () => {
@@ -153,7 +156,7 @@ test('papers of drivers: who misses what, and the owner\'s buttons only for the 
     return page;
   };
   const page = await open(true);
-  assert.match(page.rows.innerHTML, /<a driver d1>سامي &#60;b&#62;<\/a>.*ناقصه: رخصة المركبة.*آخر يوم \[2027-03-10\] \(باقي 4 أيام\).*ما فتح صفحة/s);
+  assert.match(page.rows.innerHTML, /<a driver d1>سامي &#60;b&#62;<\/a>.*ناقصه: رخصة المركبة.*آخر يوم \[2027-03-10\] \(باقي 4 أيام\).*لسا بدون صفحة/s);
   assert.match(page.chips.innerHTML, /ناقصهم \(1\).*رفعوا جديد \(0\).*إلهم موعد \(1\).*موقوفين \(0\)/s);
   const actions = (html) => [...html.matchAll(/data-papers-action="(\w+)"/g)].map((m) => m[1]).join();
   assert.equal(actions(page.summary.innerHTML), 'required,due,cancel');

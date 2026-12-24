@@ -13,6 +13,7 @@ const User = require('../src/models/User');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
+const { archiveAccount, purgeDeletedAccount } = require('../src/services/deletedAccounts');
 const { setEmailDomainLookupForTests } = require('../src/services/emailCheck');
 
 const { AREA, GOVERNORATE } = harness;
@@ -144,4 +145,28 @@ test('a refusal from before is only read; each kind needs its own permission', a
   assert.equal((await viewer.get(PAGE)).body.total, 1);
   assert.equal((await viewer.post(`${PAGE}/drivers/${row.id}/return`)).status, 403);
   assert.equal((await (await harness.dashboard(['orders.view'])).get(PAGE)).status, 403);
+});
+
+test('what was deleted at the refusal is still said on the waiting request, also after a second refusal', async () => {
+  const owner = await harness.dashboard();
+  const pending = await PendingStore.create({
+    ownerName: 'صاحب متجر', email: 'lost@example.test', password: 'hash', storeName: 'متجر الورد',
+    logoUrl: '/uploads/ads/none.jpg', phone: '0597000002', governorate: GOVERNORATE, area: AREA, location: harness.PLACE,
+  });
+  for (let i = 0; i < 2; i += 1) {
+    await owner.del(`/admin/stores/requests/${pending._id}/reject`).send({ reason: REASON }).expect(200);
+    const { _id: id } = await RejectedSignup.findOne().lean();
+    await owner.post(`${PAGE}/stores/${id}/return`).expect(200);
+    assert.equal((await owner.get('/admin/stores/requests')).body[0].returned.lostFiles, 1);
+  }
+});
+
+test('deleting an account for good takes a refused application with its phone or email along', async () => {
+  const owner = await harness.dashboard();
+  const [mine, another] = [await driverSignup(), await driverSignup()];
+  await rejectDriver(owner, mine.id);
+  await rejectDriver(owner, another.id);
+  const customer = await harness.account('customer', { phoneNumbers: [{ number: mine.phone, primary: true }] });
+  await purgeDeletedAccount(await archiveAccount(customer.id));
+  assert.deepEqual((await RejectedSignup.find().lean()).map((row) => row.phone), [another.phone]);
 });

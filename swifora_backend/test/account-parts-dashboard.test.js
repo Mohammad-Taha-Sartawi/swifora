@@ -141,7 +141,7 @@ test('his papers: each one\'s state, the day, and the owner\'s buttons only for 
   };
   const none = await show({});
   assert.match(none.html, /<chip bad>منتهية<\/chip>.*رخصة القيادة.*مطلوبة.*<chip warn>ناقصة<\/chip>.*<chip >مش موجودة<\/chip>/s);
-  assert.match(none.html, /لسا ما فتح صفحة/);
+  assert.match(none.html, /تطبيقه لسا بدون صفحة/);
   assert.equal(none.actions, 'papers-seen,papers-due');
   const due = { day: '2027-03-10', daysLeft: 4, by: 'سعاد <b>', told: true, frozenAt: null, asked: ['رخصة المركبة'] };
   const waiting = await show({ due, isNew: false, hasPage: true });

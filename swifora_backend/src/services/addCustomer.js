@@ -20,7 +20,7 @@ const { existingAccount, identityConflict, identityHold, phoneKey } = require('.
 const { newAccountEmailProblem } = require('./emailCheck');
 const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('./phoneNumbers');
 const { phoneSignInName } = require('./phoneSignIn');
-const { canonicalArea, isValidAreaForGovernorate } = require('./registrationLocation');
+const { canonicalArea, canonicalGovernorate, isValidAreaForGovernorate } = require('./registrationLocation');
 const { generatePublicId } = require('../utils/publicId');
 
 /** The new account's fields from the form, or { message } saying what is wrong. */
@@ -29,7 +29,7 @@ async function customerInput(body) {
   if (!fullName) return { message: PERSON_NAME_MESSAGE };
   const phone = normalizePhoneNumber(body.phone);
   if (!isValidPhoneNumber(phone)) return { message: INVALID_PHONE_MESSAGE };
-  const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
+  const governorate = canonicalGovernorate(typeof body.governorate === 'string' ? body.governorate.trim() : '');
   const area = canonicalArea(governorate, body.area);
   if (!isValidAreaForGovernorate(governorate, area)) return { message: 'اختر المحافظة والقرية أو المدينة.' };
   const password = typeof body.password === 'string' ? body.password : '';

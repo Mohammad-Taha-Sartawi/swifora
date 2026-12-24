@@ -46,6 +46,7 @@ const { normalizeHours, publicHours } = require('../services/storeHours');
 const { applyDriverHours } = require('../services/workHours');
 const { attachPriceChanges } = require('../services/orderPriceChange');
 const { returnStateOf } = require('../services/storeReturns');
+const { notePapersApp } = require('../services/driverPapers');
 const { STOP_FIELDS, driverStop, papersFrozen } = require('../services/driverStops');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
@@ -293,6 +294,10 @@ router.get('/stats', async (req, res) => {
       ]),
     ]);
     const t2 = Date.now();
+
+    // The app says it has «وثائقي» (?papersPage=1), so the owner knows who can
+    // send his papers himself before he sets a day.
+    if (req.query.papersPage === '1' && user.role === 'provider' && !user.papersAppAt) await notePapersApp(user._id, now);
 
     // Registered area is authoritative; GPS-detected area is a fallback only
     const qArea = user.area || req.query.area || '';

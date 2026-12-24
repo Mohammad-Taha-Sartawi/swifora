@@ -115,3 +115,10 @@ test('wrong input is refused in words, and staff need the permission', async () 
   const adder = await harness.dashboard(['users.view', 'users.add']);
   assert.equal((await adder.post('/admin/users', { ...FORM })).status, 201);
 });
+
+test('the governorate is kept by its one name, whichever way it was sent', async () => {
+  const owner = await harness.dashboard();
+  const made = await owner.post('/admin/users', { ...FORM, governorate: 'Nablus', area: 'Nablus' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.equal((await User.findById(made.body.id).lean()).governorate, 'نابلس');
+});

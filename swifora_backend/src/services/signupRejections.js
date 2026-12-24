@@ -41,7 +41,8 @@ function refusedApplication(pending) {
     phone: pending.phone || '',
     governorate: pending.governorate || '',
     area: pending.area || '',
-    lostFiles: (providerDocuments || []).length + (logoUrl ? 1 : 0),
+    // Also what it lost at an earlier refusal, when it had been put back.
+    lostFiles: (providerDocuments || []).length + (logoUrl ? 1 : 0) + (returned?.lostFiles || 0),
     kept: true,
     application,
   };

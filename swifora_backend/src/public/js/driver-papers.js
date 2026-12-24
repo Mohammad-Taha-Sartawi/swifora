@@ -21,7 +21,7 @@ function driverPapersRow(row) {
   const notes = [
     row.newAt ? `رفع جديد ${formatDisplayDateTime(row.newAt)}` : '',
     row.due ? papersDueText(row.due) : '',
-    row.hasPage ? '' : 'ما فتح صفحة «وثائقي» بتطبيقه: ممكن يبعتها واتساب وترفعوها إنتو',
+    row.hasPage ? '' : 'تطبيقه لسا بدون صفحة «وثائقي»: ممكن يبعتها واتساب وترفعوها إنتو',
   ].filter(Boolean).join(' · ');
   return `<div class="money-due-row${row.due?.frozenAt ? ' is-frozen' : ''}"><div class="money-due-who">
       <strong>${quickAccountLink('driver', row.id, row.name || 'بدون اسم')}</strong>
@@ -103,7 +103,7 @@ function papersPreviewHtml(preview, name) {
   const lines = [
     name ? `السائق ${name}` : `${preview.missing} سائق ناقصهم وثائق مطلوبة`,
     `ناقص: ${preview.kinds.map((kind) => (name ? kind.label : `${kind.label} (${kind.count})`)).join('، ')}`,
-    preview.withoutPage ? `${name ? 'ما فتح' : `${preview.withoutPage} منهم ما فتحوا`} صفحة «وثائقي» بالتطبيق (نسخة قديمة أو لسا ما دخلها): بيبعت صورها للدعم وبترفعوها إنتو` : '',
+    preview.withoutPage ? `${name ? 'تطبيقه لسا بدون' : `${preview.withoutPage} منهم تطبيقهم لسا بدون`} صفحة «وثائقي» (نسخة قديمة، أو ما فتحوا الجديدة): بيبعتوا الصور للدعم وبترفعوها إنتو` : '',
     preview.already ? `${name ? 'إله موعد' : `${preview.already} منهم إلهم موعد`} من قبل، وبيصير هالموعد بداله` : '',
     `آخر يوم ${formatDisplayDate(preview.day)}. من ${formatDisplayDate(preview.stopsFrom)} اللي لسا ناقصه بتوقف عنه الطلبات الجديدة لحد ما توصل`,
     'بيوصلهم هلأ إشعار ورسالة بالدعم، وتذكير ثاني قبل آخر يوم بيوم',

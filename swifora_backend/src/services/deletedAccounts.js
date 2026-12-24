@@ -33,13 +33,14 @@ const DriverNameRequest = require('../models/DriverNameRequest');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
 const { forgetPicturesOf } = require('./supportImages');
-const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
+const { emailHolder, identityHold, phoneForms, phoneInUse, phoneKey } = require('./accountIdentity');
 const { splitCommission } = require('./commissionLedger');
 const { MONTH_DAYS, openPeriod } = require('./billingMonth');
 const { canonicalArea } = require('./registrationLocation');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
 const Store = require('../models/Store');
 const PendingStore = require('../models/PendingStore');
+const RejectedSignup = require('../models/RejectedSignup');
 const StoreOrder = require('../models/StoreOrder');
 const StoreRating = require('../models/StoreRating');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
@@ -185,6 +186,10 @@ async function purgeDeletedAccount(archive) {
     AccountChange.deleteMany({ userId }),
     DriverNameRequest.deleteMany({ userId }),
     AdEventUser.deleteMany({ userId }),
+    // An application of the same person the team refused (30 days at most).
+    RejectedSignup.deleteMany({
+      $or: [{ email: archive.email || null }, { phone: { $in: (archive.phones || []).flatMap((phone) => phoneForms(phoneKey(phone))) } }],
+    }),
     DriverInvoice.updateMany(
       { driverId: userId },
       {
@@ -258,7 +263,7 @@ async function purgeDeletedAccount(archive) {
 /** Purges every archive past its date. Returns how many were purged. */
 async function purgeExpiredDeletedAccounts({ now = new Date() } = {}) {
   const due = await DeletedAccount.find({ purgeAt: { $lte: now } })
-    .select('userId role publicId documents')
+    .select('userId role publicId documents email phones')
     .lean();
   let purged = 0;
   for (const archive of due) {

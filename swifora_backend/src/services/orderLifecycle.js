@@ -20,7 +20,7 @@ const {
 const { driverVehicleFilter } = require('./vehicleMatch');
 const { heldOutside } = require('./outsideRule');
 const { driverStop, notStoppedFilter } = require('./driverStops');
-const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
+const { TAKES_ORDERS_FIELDS, driverTakesOrders, offerStands } = require('./driverReach');
 const { minutesAt, minutesFrom, orderTimes, unansweredFilter, unconfirmedSince } = require('./orderTimes');
 
 const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
@@ -813,12 +813,13 @@ async function acceptOffer({
           }
         }
 
-        // Switched off or frozen since the offer: it waits (hidden from the
-        // customer) and counts again if the driver comes back.
-        const driver = await User.findById(currentOffer.providerId)
-          .select(TAKES_ORDERS_FIELDS)
-          .lean();
-        if (driver && !driverTakesOrders(driver)) {
+        // Switched off, frozen or kept from this order since the offer: it
+        // waits (hidden from the customer) and counts again if that ends.
+        const [driver, order] = await Promise.all([
+          User.findById(currentOffer.providerId).select(TAKES_ORDERS_FIELDS).lean(),
+          Order.findById(currentOffer.orderId).select('crossGovernorate governorate area').lean(),
+        ]);
+        if (driver && !offerStands(driver, order)) {
           throw new LifecycleConflict('PROVIDER_UNAVAILABLE', currentOffer.orderId);
         }
       }
@@ -1657,6 +1658,7 @@ module.exports = {
   resetOrderWithOffers,
   REOFFERABLE_REJECTIONS,
   driverTakesOrders,
+  offerStands,
   cancelOrder,
   CUSTOMER_CANCEL_REASONS,
   STORE_ORDER_NOT_CANCELLABLE_MESSAGE,

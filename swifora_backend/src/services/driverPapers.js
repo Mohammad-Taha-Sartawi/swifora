@@ -62,10 +62,15 @@ function missingPapers(driver, required, now = new Date()) {
 const labelsOf = (kinds) => kinds.map((kind) => PROVIDER_DOCUMENT_LABELS[kind]);
 const ownPapers = (driver) => (driver.providerDocuments || []).filter((document) => document.byDriver === true);
 
-/** The page of driver [id]. Asking for it says his app has the page. */
+/** Notes that the driver's app has the page: it opened it, or says so on its home. */
+async function notePapersApp(id, now = new Date()) {
+  await User.updateOne({ _id: id, papersAppAt: null }, { $set: { papersAppAt: now } });
+}
+
+/** The page of driver [id]. */
 async function myPapers(id, now = new Date()) {
   const [driver, required] = await Promise.all([User.findById(id).select(PAPER_FIELDS).lean(), requiredKinds()]);
-  await User.updateOne({ _id: id, papersAppAt: null }, { $set: { papersAppAt: now } });
+  await notePapersApp(id, now);
   const owed = requiredOf(driver, required);
   const due = driver.papersDue?.day ? driver.papersDue : null;
   return {
@@ -138,5 +143,5 @@ async function sendMyPaper({ id, file, ...fields }) {
 
 module.exports = {
   DriverPapersError, PAPER_FIELDS, REQUIRABLE, REQUIRED_KEY,
-  labelsOf, missingPapers, myPaper, myPapers, ownPapers, paperState, requiredKinds, requiredOf, sendMyPaper,
+  labelsOf, missingPapers, myPaper, myPapers, notePapersApp, ownPapers, paperState, requiredKinds, requiredOf, sendMyPaper,
 };

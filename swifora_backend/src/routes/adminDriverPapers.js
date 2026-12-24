@@ -69,6 +69,7 @@ router.post('/due', answer(async (req) => {
   const id = oneDriver(req.body?.driver);
   const who = await whom(id);
   const { day, count } = await setDue({ io: req.app.get('io'), id, day: req.body?.day, seen: req.body?.seen, admin: req.adminUser });
+  if (id) req.activityTarget = ['driver', id];
   req.activityStory = {
     changes: [{ field: 'papersDue', label: 'موعد الوثائق', from: '', to: `آخر يوم ${dayText(day)}` }],
     details: [{ key: 'who', label: 'لمين', value: id ? who : `${who} (${count})` }],
@@ -80,6 +81,7 @@ router.post('/due/cancel', answer(async (req) => {
   const id = oneDriver(req.body?.driver);
   const who = await whom(id);
   const { count } = await cancelDue({ io: req.app.get('io'), id });
+  if (id) req.activityTarget = ['driver', id];
   req.activityStory = {
     changes: [{ field: 'papersDue', label: 'موعد الوثائق', from: 'إله موعد', to: 'بدون موعد' }],
     details: [{ key: 'who', label: 'لمين', value: id ? who : `كل السائقين (${count})` }],

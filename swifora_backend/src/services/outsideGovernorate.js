@@ -16,23 +16,19 @@ const { arabicAreaName } = require('./locationCatalog');
 const { createUserNotification } = require('./mobileNotifications');
 const { publicMobileUser } = require('./mobileSession');
 const { primaryPhoneOf } = require('./phoneNumbers');
-const { isForbidden } = require('./outsideRule');
+const { forbiddenText, isForbidden } = require('./outsideRule');
 
 const REASON_MIN = 3;
 const REASON_MAX = 300;
 const LISTS = Object.freeze(['on', 'forbidden']);
+const TELL_AGAIN_MS = 10 * 60 * 1000;
+const FORBIDDEN_TITLE = 'الطلبات برّا محافظتك ممنوعة عنك';
 
 class OutsideError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
   }
-}
-
-/** What his switch in the app is told while it is forbidden. */
-function forbiddenText(driver) {
-  const reason = String(driver.outsideBan.reason || '').replace(/[.。]+$/, '');
-  return `استقبال الطلبات برّا محافظتك ممنوع عنك من فريق سويفورا.${reason ? ` السبب: ${reason}.` : ''} للاستفسار تواصل مع فريق الدعم.`;
 }
 
 /** For his file. */
@@ -88,8 +84,28 @@ async function forbidOutside({ io = null, id, reason: typed, admin = null }) {
     at: new Date(), reason, byId: admin?.id || null, byName: String(admin?.fullName || admin?.email || '').slice(0, 120),
   };
   const driver = await change(id, { 'outsideBan.at': null }, { $set: { ...OFF, outsideBan } }, 'ممنوع أصلاً. حدّث الملف.');
-  await tell(io, driver, 'الطلبات برّا محافظتك ممنوعة عنك', `${forbiddenText(driver)} طلبات منطقتك بتضل توصلك عادي.`);
+  await tell(io, driver, FORBIDDEN_TITLE, `${forbiddenText(driver)} طلبات منطقتك بتضل توصلك عادي.`);
   return { driver, reason };
+}
+
+/**
+ * He pressed his switch while it is forbidden. An app from before this only
+ * says it did not save, so a notice says why: at most one in ten minutes.
+ * Returns the words.
+ */
+async function refuseSwitch({ io = null, id, now = new Date() }) {
+  const claimed = await User.findOneAndUpdate(
+    { _id: id, 'outsideBan.at': { $exists: true }, $or: [{ 'outsideBan.toldAt': null }, { 'outsideBan.toldAt': { $lte: new Date(now.getTime() - TELL_AGAIN_MS) } }] },
+    { $set: { 'outsideBan.toldAt': now } },
+    { returnDocument: 'after' },
+  );
+  if (claimed) {
+    await tell(io, claimed, FORBIDDEN_TITLE, forbiddenText(claimed));
+    return forbiddenText(claimed);
+  }
+  const driver = await User.findById(id).select('outsideBan').lean();
+  // Allowed again this very moment: he presses once more.
+  return isForbidden(driver) ? forbiddenText(driver) : 'ما انحفظ. جرّب كمان مرة.';
 }
 
 async function allowOutside({ io = null, id }) {
@@ -135,5 +151,5 @@ async function outsideDriversPage({ list = 'on', search = '', paging }) {
 }
 
 module.exports = {
-  LISTS, OutsideError, allowOutside, forbidOutside, forbiddenText, outsideDriversPage, outsideView, switchOutsideOff,
+  LISTS, OutsideError, allowOutside, forbidOutside, outsideDriversPage, outsideView, refuseSwitch, switchOutsideOff,
 };

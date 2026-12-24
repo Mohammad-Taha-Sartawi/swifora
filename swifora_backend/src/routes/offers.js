@@ -180,6 +180,7 @@ router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, asyn
       offerId: req.params.id,
       price: Math.round(price * 100) / 100,
     });
+    if (result?.forbidden) return res.status(409).json({ error: result.forbidden, code: 'OUTSIDE_FORBIDDEN' });
     if (result?.samePrice) {
       return res.status(400).json({ error: 'هذا هو سعر عرضك الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
     }
@@ -346,25 +347,26 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
     const order = await Order.findOne({
       _id: req.params.orderId,
       customerId: req.userId,
-    }).select('_id area governorate customerId providerId status completedAt storeOrderId').lean();
+    }).select('_id area governorate crossGovernorate customerId providerId status completedAt storeOrderId').lean();
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
     await lifecycle.expireStaleOffers({ orderId: order._id });
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const allOffers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt licenseExpiresOn papersDue.frozenAt')
+      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt licenseExpiresOn papersDue.frozenAt outsideBan.at')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
-    // An open offer of a driver who switched off or was frozen since is
+    // An open offer of a driver who switched off, was frozen or may not take
+    // this order since is
     // not shown (it cannot be accepted); it shows again if they come back.
     const offers = allOffers
-      .filter((offer) => offer.status !== 'pending' || lifecycle.driverTakesOrders(offer.providerId))
+      .filter((offer) => offer.status !== 'pending' || lifecycle.offerStands(offer.providerId, order))
       .map((offer) => {
         if (!offer.providerId) return offer;
         const {
-          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, licenseExpiresOn: _licence, papersDue: _papers,
+          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, licenseExpiresOn: _licence, papersDue: _papers, outsideBan: _outside,
           phoneNumbers: _phoneNumbers, ...provider
         } = offer.providerId;
         // The driver's main number: in full once the customer accepted this

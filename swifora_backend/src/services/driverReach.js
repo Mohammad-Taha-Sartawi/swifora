@@ -13,6 +13,7 @@ const { dayText, licenceExpired } = require('./driverLicence');
 const { STOP_FIELDS, driverStop, notStoppedFilter, papersFrozen } = require('./driverStops');
 const { SEEN_WINDOW_MS, recentlySeenFilter } = require('./driverPresence');
 const { placeStops, stopFor } = require('./placeStops');
+const { heldOutside } = require('./outsideRule');
 const { governorateKey, isValidAreaForGovernorate } = require('./registrationLocation');
 const { isWithinHours, publicHours } = require('./storeHours');
 
@@ -38,8 +39,13 @@ function driverTakesOrders(driver, now = new Date()) {
     && !driverStop(driver, now);
 }
 
-/** What driverTakesOrders reads (populate or select). */
-const TAKES_ORDERS_FIELDS = `status deleted isAvailable commissionBilling.frozenAt ${STOP_FIELDS}`;
+/** Whether an offer [driver] sent on [order] can still be accepted by the customer. */
+function offerStands(driver, order) {
+  return driverTakesOrders(driver) && !heldOutside(driver, order);
+}
+
+/** What the two above read of a driver (populate or select). */
+const TAKES_ORDERS_FIELDS = `status deleted isAvailable commissionBilling.frozenAt governorate area outsideBan.at ${STOP_FIELDS}`;
 
 /** Not held by an order already with them. */
 function notBusyFilter(now = new Date()) {
@@ -60,7 +66,7 @@ function reachableDriversFilter(now = new Date(), also = []) {
 }
 
 // What stopReasons reads of a driver.
-const REACH_FIELDS = `${TAKES_ORDERS_FIELDS} frozenUntil lastSeenAt blockedUntil workHours area governorate governorateLevel demoKitId codeAppAt`;
+const REACH_FIELDS = `${TAKES_ORDERS_FIELDS} frozenUntil lastSeenAt blockedUntil workHours governorateLevel demoKitId codeAppAt`;
 
 /** "3 أيام", "ساعتين"… since [date]. */
 function agoText(date, now) {
@@ -155,6 +161,7 @@ module.exports = {
   TAKES_ORDERS_FIELDS,
   driverTakesOrders,
   notBusyFilter,
+  offerStands,
   reachableDriversFilter,
   reasonsOf,
   stopReasons,

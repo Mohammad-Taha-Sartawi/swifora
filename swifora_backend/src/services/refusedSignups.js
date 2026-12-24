@@ -78,7 +78,7 @@ async function requestAgain(refusal, admin) {
     ...application,
     password: refusal.password,
     area: canonicalArea(application.governorate, application.area),
-    returned: { at: new Date(), byName: admin?.fullName || admin?.email || '', reason: refusal.reason },
+    returned: { at: new Date(), byName: admin?.fullName || admin?.email || '', reason: refusal.reason, lostFiles: refusal.lostFiles || 0 },
   };
   if (refusal.role === 'store' && request.sectionId && !await StoreSection.exists({ _id: request.sectionId })) {
     request.sectionId = null;

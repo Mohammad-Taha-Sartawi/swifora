@@ -67,7 +67,7 @@ const {
   awayDriversSummary,
 } = require('../services/crossGovernorate');
 const { isFake, noteFakePlace } = require('../services/fakePlace');
-const { forbiddenText } = require('../services/outsideGovernorate');
+const { refuseSwitch } = require('../services/outsideGovernorate');
 const { NOT_FORBIDDEN } = require('../services/outsideRule');
 const {
   isValidAreaForGovernorate,
@@ -342,7 +342,7 @@ router.put('/cross-governorate', async (req, res) => {
       { returnDocument: 'after' },
     ).select('crossGovernorateOptIn').lean();
     if (!saved) {
-      const text = forbiddenText(await User.findById(req.userId).select('outsideBan').lean());
+      const text = await refuseSwitch({ io: req.app.get('io'), id: req.userId });
       return res.status(403).json({ error: text, message: text, code: 'OUTSIDE_FORBIDDEN', enabled: false });
     }
 
