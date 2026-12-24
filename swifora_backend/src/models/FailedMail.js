@@ -4,7 +4,8 @@ const mongoose = require('mongoose');
 // services/failedMails.js): one line for each address and kind, however many
 // times it failed. Never what the email said, nor its code or link. The
 // address is needed to send it again; the page shows it masked. The line
-// goes when a later email of the kind arrives, when the account is deleted,
+// goes when a later email of the kind arrives (an answer of support: only when
+// it is sent again), when the account is deleted,
 // or two weeks after the last failure.
 const KEEP_DAYS = 14;
 

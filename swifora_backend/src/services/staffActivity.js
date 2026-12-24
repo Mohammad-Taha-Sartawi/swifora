@@ -266,6 +266,7 @@ const VALUE_LABELS = {
   all: 'الكل',
   customers: 'الزبائن',
   providers: 'السائقين',
+  stores: 'أصحاب المتاجر',
   // Requests and reports.
   approved: 'تمت الموافقة',
   declined: 'مرفوض',

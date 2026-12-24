@@ -29,6 +29,9 @@ async function move(id, role, claim, set) {
   return modifiedCount === 1;
 }
 
+/** Whether [role] was asked for a newer text since: its own notice says it. */
+const askedForNewer = (key, number, role) => LegalVersion.exists({ key, number: { $gt: number }, 'asks.role': role });
+
 async function sendOne(io, { _id, key, number }, role) {
   let claim = new Date();
   const taken = await LegalVersion.findOneAndUpdate(
@@ -46,7 +49,8 @@ async function sendOne(io, { _id, key, number }, role) {
   if (!taken) return;
   let after = taken.asks.find((ask) => ask.role === role).noticeAfter;
   for (;;) {
-    const group = await User.find({ ...askedFilter(role), ...(after ? { _id: { $gt: after } } : {}) })
+    const newer = await askedForNewer(key, number, role);
+    const group = newer ? [] : await User.find({ ...askedFilter(role), ...(after ? { _id: { $gt: after } } : {}) })
       .select('_id').sort({ _id: 1 }).limit(GROUP_SIZE).lean();
     if (group.length === 0) {
       await move(_id, role, claim, { noticeDoneAt: new Date() });

@@ -5,6 +5,7 @@ const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const harness = require('./orderWindowHarness');
+const Admin = require('../src/models/Admin');
 const DemoKit = require('../src/models/DemoKit');
 const LegalAcceptance = require('../src/models/LegalAcceptance');
 const LegalAppSeen = require('../src/models/LegalAppSeen');
@@ -71,11 +72,12 @@ test('today’s text is the first version, each changed text a new one with its 
   await staff.post('/admin/legal-versions/terms/ask', { number: 2, roles: ['customer'] }).expect(403);
 });
 
-test('a text saved before this began is the first version with its own date', async () => {
+test('a text saved before this began is the first version with its own date and who saved it', async () => {
   const at = new Date('2026-12-10T10:00:00Z');
-  await LegalDocument.create({ key: 'terms', content: 'نص قديم', updatedAt: at });
+  const { _id: updatedBy, fullName } = await Admin.findOne({ isOwner: true }).lean();
+  await LegalDocument.create({ key: 'terms', content: 'نص قديم', updatedAt: at, updatedBy });
   const { terms } = await texts();
-  assert.deepEqual([terms.current, terms.versions[0].savedAt], [1, at.toISOString()]);
+  assert.deepEqual([terms.current, terms.versions[0].savedAt, terms.versions[0].savedBy], [1, at.toISOString(), fullName]);
   await Promise.all(['أ', 'ب', 'ج'].map((content) => save(content)));
   const numbers = (await LegalVersion.find({ key: 'terms' }).sort({ number: 1 }).lean()).map((version) => version.number);
   assert.deepEqual(numbers, [1, 2, 3, 4]);
@@ -172,6 +174,18 @@ test('one notice to each who did not accept, never twice, also after a stopped s
   assert.ok(harness.world.emitted.some(({ room, event }) => room.includes?.('role:customer') && event === 'legal_changed'));
 });
 
+test('a newer version is asked for before the notice of the older one went out: one notice, not two', async () => {
+  const customer = await harness.account('customer');
+  await save('جديد');
+  await save('أجدد');
+  const asked = (number) => LegalVersion.updateOne({ key: 'terms', number }, { $push: { asks: { role: 'customer', at: new Date() } } });
+  await asked(2);
+  await asked(3);
+  await sendLegalNotices(null);
+  assert.equal(await Notification.countDocuments({ type: 'legal_update', userId: customer.id }), 1);
+  assert.equal(await LegalVersion.countDocuments({ asks: { $elemMatch: { noticeDoneAt: null } } }), 0);
+});
+
 test('who accepted and who did not, by state, with their file', async () => {
   const [yes, no, old] = [await harness.account('customer'), await harness.account('customer'), await harness.account('customer')];
   const kit = await DemoKit.collection.insertOne({ name: 'عرض' });
@@ -190,6 +204,15 @@ test('who accepted and who did not, by state, with their file', async () => {
   const { legal } = (await owner.get(`/admin/users/${yes.id}/access`).expect(200)).body;
   assert.deepEqual([legal[0].accepted.number, legal[0].owes, legal[1].accepted], [2, null, null]);
   assert.equal((await owner.get(`/admin/users/${no.id}/access`).expect(200)).body.legal[0].owes, 2);
+});
+
+test('the account is made, only its acceptance could not be written: he is signed up, not refused', async (t) => {
+  t.mock.method(LegalAcceptance, 'updateOne', async () => { throw new Error('down'); });
+  const made = await request(harness.world.app).post('/api/auth/register').set('X-Forwarded-For', '203.0.113.41').send({
+    fullName: 'سعاد علي', name: 'سعاد علي', email: 'no-record@gmail.com', phone: '0590000041', password: 'Cedar!River2026#Strong',
+    role: 'customer', area: AREA, governorate: GOVERNORATE, privacyPolicy: true,
+  });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
 });
 
 test('a sign-up is an acceptance: a customer at once, a driver when approved; it goes with the account for good', async () => {

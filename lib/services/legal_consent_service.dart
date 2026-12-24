@@ -118,7 +118,12 @@ class LegalConsentService {
       final data = await _send(token, [
         for (final text in texts) {'key': text.key, 'number': text.number},
       ]);
-      if (mine == _asked) _show(PendingLegalText.listFrom(data));
+      if (mine == _asked) {
+        _show(PendingLegalText.listFrom(data));
+      } else {
+        // Something asked meanwhile, maybe before this was saved: ask again.
+        await refresh();
+      }
       return true;
     } on DioException {
       return false;

@@ -1,5 +1,7 @@
 // New terms to accept (the owner, 2026-12-24): the window above the app, «مش
 // هلأ» with the line that brings it back, and a refused order that opens it.
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -66,6 +68,26 @@ DioException _refusal() {
 }
 
 void main() {
+  test('he accepts while the app is asking: the late answer does not bring '
+      'the window back', () async {
+    final server = _Server();
+    final accepting = Completer<Object?>();
+    final service = LegalConsentService(
+      fetch: (_) async => server.answer,
+      send: (_, _) => accepting.future,
+    );
+    service.setSession('t');
+    await pumpEventQueue();
+    expect(service.open.value, isTrue);
+    final accepted = service.accept();
+    // The app came back to the front before the answer arrived.
+    await service.refresh();
+    accepting.complete(server.answer = _nothing);
+    expect(await accepted, isTrue);
+    expect(service.open.value, isFalse);
+    expect(service.pending.value, isEmpty);
+  });
+
   testWidgets('nobody signed in, or nothing to accept: the app alone', (
     tester,
   ) async {

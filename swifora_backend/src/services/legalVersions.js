@@ -1,5 +1,6 @@
 // The versions of the terms and the privacy policy (models/LegalVersion.js).
 // A save of a changed text makes a new version and asks nobody by itself.
+const Admin = require('../models/Admin');
 const LegalDocument = require('../models/LegalDocument');
 const LegalVersion = require('../models/LegalVersion');
 const { DEFAULT_LEGAL_TEXT } = require('./legalDefaults');
@@ -20,8 +21,15 @@ async function currentVersion(key) {
   const doc = await LegalDocument.findOne({ key }).lean();
   const content = doc ? doc.content || '' : DEFAULT_LEGAL_TEXT[key];
   if (found?.content === content) return found;
+  const by = doc?.updatedBy ? await Admin.findById(doc.updatedBy).select('fullName').lean() : null;
   try {
-    await LegalVersion.create({ key, number: (found?.number || 0) + 1, content, savedAt: doc?.updatedAt || null });
+    await LegalVersion.create({
+      key,
+      number: (found?.number || 0) + 1,
+      content,
+      savedAt: doc?.updatedAt || null,
+      savedByName: String(by?.fullName || '').slice(0, 120),
+    });
   } catch (error) {
     // Another request made it at the same moment.
     if (error?.code !== 11000) throw error;

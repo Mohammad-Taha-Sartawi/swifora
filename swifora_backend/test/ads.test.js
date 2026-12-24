@@ -211,6 +211,13 @@ test('public ad payload exposes images and optional countdown dates', () => {
   assert.ok(payload.endsAt);
 });
 
+test('every audience of an ad has its Arabic name in the staff log', () => {
+  const { display } = require('../src/services/staffActivity');
+  for (const audience of Ad.schema.path('audience').options.enum) {
+    assert.doesNotMatch(display(audience, 'audience'), /[a-z]/i, audience);
+  }
+});
+
 test('ad model and routes keep public previews limited to active ads', () => {
   assert.equal(
     Ad.schema.path('title').options.maxlength,

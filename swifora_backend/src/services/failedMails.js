@@ -3,7 +3,8 @@
 // The emails that did not go out (the owner, 2026-12-24): written by the
 // mailer itself (services/passwordRecoveryMailer.js), so whichever screen
 // asked for the email it is here, and removed when a later one of the same
-// kind arrives. Recording never throws and never holds the email back.
+// kind arrives (not an answer of support, see OWN_WORDS). Recording never
+// throws and never holds the email back.
 const mongoose = require('mongoose');
 const FailedMail = require('../models/FailedMail');
 
@@ -70,8 +71,12 @@ async function noteFailure(kind, email, error) {
   if (upsertedCount) await removeOldest();
 }
 
+// Each answer of support has its own words: the next one arriving does not
+// bring the one that failed. Its line goes only when it is sent again.
+const OWN_WORDS = 'sendSupportReply';
+
 async function noteSent(kind, email) {
-  if (email && connected()) await FailedMail.deleteOne({ email: email.toLowerCase(), kind });
+  if (kind !== OWN_WORDS && email && connected()) await FailedMail.deleteOne({ email: email.toLowerCase(), kind });
 }
 
 /**

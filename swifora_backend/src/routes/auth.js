@@ -1,4 +1,5 @@
 const { sendInternalServerError } = require('../security/errorResponse');
+const { logServerError } = require('../services/errorLog');
 const express = require('express');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const bcrypt = require('bcryptjs');
@@ -98,6 +99,18 @@ const { noteDriverSeen } = require('../services/driverPresence');
 const demoKits = require('../services/demoKits');
 
 const router = express.Router();
+
+/**
+ * The account is made: a record that could not be written is logged, and does
+ * not answer him that the sign-up failed (his email would be taken next time).
+ */
+async function keepAcceptance(req, user, accepted) {
+  try {
+    await recordSignUp(user._id, accepted);
+  } catch (error) {
+    logServerError(error, { req });
+  }
+}
 
 // The two commission plans a driver or a store picks at sign-up, with the
 // values set in the dashboard (per-order fee, VAT, monthly subscription).
@@ -228,7 +241,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
     });
     await hold.release();
-    await recordSignUp(user._id, accepted);
+    await keepAcceptance(req, user, accepted);
     await noteDevices(user, device).catch(() => {});
     // The link that confirms the email; the account browses until it is opened.
     const emailVerification = user.emailVerificationRequired === true
@@ -763,7 +776,7 @@ function socialComplete(provider) {
         ...newAccountVerificationFields({ proved: true }),
         ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
       });
-      await recordSignUp(user._id, accepted);
+      await keepAcceptance(req, user, accepted);
       await noteDevices(user, device).catch(() => {});
       if (blocks) {
         alertAdmins('account-review');

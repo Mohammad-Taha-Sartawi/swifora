@@ -189,6 +189,21 @@ test('the reason of a refusal and the support answer are read again, not kept he
   assert.equal((await ContactRequest.findById(contact._id)).messages[1].emailed, true);
 });
 
+test('a support answer that did not arrive is not forgotten because the next one did', async () => {
+  await ContactRequest.create({
+    name: 'Guest', email: EMAIL, text: 'hi', messages: [{ sender: 'admin', text: 'the lost one' }],
+  });
+  await assert.rejects(getPasswordRecoveryMailer().sendSupportReply({ to: EMAIL, text: 'the lost one' }));
+  mailError = null;
+  await getPasswordRecoveryMailer().sendSupportReply({ to: EMAIL, text: 'the next one' });
+  await new Promise((done) => { setTimeout(done, 100); });
+  const [row] = (await read()).mails;
+  assert.ok(row, 'still on the page');
+  await resend(row).expect(200);
+  assert.equal(sent.at(-1).text, 'the lost one');
+  assert.deepEqual((await read()).mails, []);
+});
+
 test('an account that is deleted leaves no line, and staff open nothing here', async () => {
   await assert.rejects(getPasswordRecoveryMailer().sendRecoveryCode({ to: EMAIL, code: '1' }));
   await forgetFailedMails(EMAIL);
