@@ -45,7 +45,8 @@ function closeWaiting(userId, set, { session = null } = {}) {
  * back. Returns whether a name waits now.
  */
 async function requestName({ io = null, driver, name }) {
-  if (name === driver.fullName) {
+  // An old account's name may have spaces the app's save drops.
+  if (name === String(driver.fullName || '').replace(/\s+/g, ' ').trim()) {
     await closeWaiting(driver._id, { status: 'replaced' });
     return false;
   }

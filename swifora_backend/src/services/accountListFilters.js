@@ -124,4 +124,6 @@ async function storeListConditions(query) {
   ].filter(Boolean);
 }
 
-module.exports = { ListFilterError, customerListConditions, driverListConditions, storeListConditions };
+module.exports = {
+  ListFilterError, WRONG_VALUE, customerListConditions, driverListConditions, storeListConditions,
+};

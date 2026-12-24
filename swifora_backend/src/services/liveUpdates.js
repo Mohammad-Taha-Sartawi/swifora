@@ -64,7 +64,7 @@ const COLLECTION_TOPICS = Object.freeze({
 // User fields that change who can take orders (the customers' "drivers
 // available now" figure).
 const AVAILABILITY_FIELDS = Object.freeze([
-  'isAvailable', 'blockedUntil', 'status', 'deleted',
+  'isAvailable', 'blockedUntil', 'status', 'deleted', 'licenseExpiresOn',
   'area', 'governorate', 'governorateLevel',
   // Drivers working in other governorates (the customers' card).
   'crossGovernorateOptIn', 'currentGovernorate',

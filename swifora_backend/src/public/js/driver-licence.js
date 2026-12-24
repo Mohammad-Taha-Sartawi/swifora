@@ -94,6 +94,8 @@ function licenceRowHtml(row) {
 }
 
 let driverLicencesAsked = 0;
+// The drivers marked «جديد» on the screen: «شفتهم» is about them only.
+let driverLicencesNew = [];
 
 async function loadDriverLicences() {
   const box = document.getElementById('driverLicencesList');
@@ -108,8 +110,8 @@ async function loadDriverLicences() {
     const group = (title, rows, none) => `<h3 class="places-heading">${title} (${escapeHtml(String(rows.length))})</h3>${rows.length
       ? `<div class="money-due-list">${rows.map(licenceRowHtml).join('')}</div>`
       : `<p class="empty-state">${none}</p>`}`;
-    const fresh = [...data.expired, ...data.soon].some((row) => row.isNew);
-    box.innerHTML = `${fresh ? '<div class="acct-actions"><button type="button" class="action-btn" data-licences-seen><i class="fas fa-check" aria-hidden="true"></i> شفتهم، شيل التنبيه</button></div>' : ''}
+    driverLicencesNew = [...data.expired, ...data.soon].filter((row) => row.isNew).map((row) => row.id);
+    box.innerHTML = `${driverLicencesNew.length ? '<div class="acct-actions"><button type="button" class="action-btn" data-licences-seen><i class="fas fa-check" aria-hidden="true"></i> شفتهم، شيل التنبيه</button></div>' : ''}
       ${group('خلصت: ما بتوصلهم طلبات', data.expired, 'ما في رخص خلصانة.')}
       ${group('بتخلص خلال شهر', data.soon, 'ما في رخص بتخلص قريب.')}
       <p class="report-sub">في ${escapeHtml(String(data.unwritten))} سائق ما إلهم تاريخ مكتوب، وما بينحسب عليهم إشي. بتقدر تطلّعهم من فلترة «السائقون».</p>`;
@@ -126,7 +128,11 @@ document.addEventListener('click', async (event) => {
   const button = event.target instanceof Element ? event.target.closest('[data-licences-seen]') : null;
   if (!button || button.disabled) return;
   button.disabled = true;
-  await adminFetch('/admin/drivers/licences/seen', { method: 'POST' }).catch(() => {});
+  await adminFetch('/admin/drivers/licences/seen', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ drivers: driverLicencesNew }),
+  }).catch(() => {});
   loadDriverLicences();
   refreshDriverWaitingBadges();
 });

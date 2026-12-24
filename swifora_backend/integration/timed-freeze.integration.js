@@ -142,3 +142,38 @@ test('a store frozen for days closes, and comes back closed until its owner open
   assert.equal((await read(shop)).status, 'active');
   assert.equal((await Store.findById(shop.storeId).lean()).open, false);
 });
+
+test('who waited for the review waits again; a stopped «حساب عرض» is not told it is open', async () => {
+  const admin = await h.dashboard();
+  const [atRequest, atRound, demo] = [await h.account('customer'), await h.account('customer'), await h.account('customer')];
+  const hold = { status: 'pending', reviewHold: { at: new Date(), device: true, phone: false, sourceUserIds: [] } };
+  await User.updateMany({ _id: { $in: [atRequest.id, atRound.id] } }, { $set: hold });
+  for (const person of [atRequest, atRound, demo]) {
+    await admin.put(`/admin/users/${person.id}/status`, { status: 'blocked', days: 1 }).expect(200);
+    await runOut(person);
+  }
+  await User.updateOne({ _id: demo.id }, { $set: { status: 'inactive' } });
+  const refused = await me(atRequest);
+  assert.equal(refused.status, 403);
+  assert.match(JSON.stringify(refused.body), /قيد المراجعة/);
+  assert.equal(await endTimedFreezes({}), 3);
+  for (const [person, status] of [[atRequest, 'pending'], [atRound, 'pending'], [demo, 'inactive']]) {
+    const user = await read(person);
+    assert.deepEqual([user.status, user.frozenUntil], [status, null], person.name);
+    assert.ok((await h.notesTo(person)).every((note) => note.title !== 'تم تفعيل حسابك'), person.name);
+  }
+  assert.ok((await read(atRound)).reviewHold);
+});
+
+test('a freeze whose time is over never opens one made after it', async () => {
+  const [admin, customer] = [await h.dashboard(), await h.account('customer')];
+  const url = `/admin/users/${customer.id}/status`;
+  await admin.put(url, { status: 'blocked', days: 1 }).expect(200);
+  await runOut(customer);
+  await me(customer);
+  // Open since his request, not swept yet, and frozen again with no end.
+  await admin.put(url, { status: 'blocked', reason: 'سبب ثاني' }).expect(200);
+  assert.equal(await endTimedFreezes({}), 0);
+  const user = await read(customer);
+  assert.deepEqual([user.status, user.freezeReason, user.frozenUntil], ['blocked', 'سبب ثاني', null]);
+});

@@ -225,15 +225,21 @@ test('the licences page: who ran out, who will within a month, and «شفتهم�
   const row = (extra) => ({ id: 'd1', name: '<b>سائق</b>', publicId: '81', phone: '0590000001', day: '2027-01-01', daysLeft: -2, state: 'expired', isNew: false, ...extra });
   const list = element();
   let answer = { success: true, expired: [row()], soon: [], unwritten: 7 };
-  const { context } = page(['driver-licence.js'], { elements: { driverLicencesList: list }, adminFetch: async () => reply(answer) });
+  const sent = [];
+  const { context, document, target } = page(['driver-licence.js'], {
+    elements: { driverLicencesList: list },
+    adminFetch: async (url, options) => { if (options) sent.push([url, JSON.parse(options.body)]); return reply(answer); },
+  });
   await context.loadDriverLicences();
   assert.match(list.innerHTML, /خلصت من 2 يوم/);
   assert.match(list.innerHTML, /ما في رخص بتخلص قريب/);
   assert.match(list.innerHTML, /في 7 سائق/);
   assert.doesNotMatch(list.innerHTML, /<b>سائق|data-licences-seen/);
-  answer = { ...answer, soon: [row({ isNew: true, daysLeft: 5, state: 'soon' })] };
+  answer = { ...answer, soon: [row({ id: 'd2', isNew: true, daysLeft: 5, state: 'soon' })] };
   await context.loadDriverLicences();
   assert.match(list.innerHTML, /data-licences-seen/);
+  await document.fire('click', { target: target({ '[data-licences-seen]': element() }) });
+  assert.deepEqual(sent, [['/admin/drivers/licences/seen', { drivers: ['d2'] }]], 'only those marked new on the screen');
 });
 
 // ------------------------------------------------------------------
@@ -242,7 +248,7 @@ test('the licences page: who ran out, who will within a month, and «شفتهم�
 test('a driver\'s ratings: average, each star, the rows by page, the customer only when sent', async () => {
   const box = element({ dataset: { driverRatings: 'd1' } });
   const asked = [];
-  const rating = { id: 'r1', orderNumber: '1234', rating: 4, comment: '<i>منيح</i>', at: 'x' };
+  const rating = { id: 'r1', orderNumber: '#1234', rating: 4, comment: '<i>منيح</i>', at: 'x' };
   const { context, document, target } = page(['driver-ratings.js'], {
     adminFetch: async (url) => {
       asked.push(url);
@@ -254,7 +260,7 @@ test('a driver\'s ratings: average, each star, the rows by page, the customer on
   assert.match(box.innerHTML, /4\.5 من 5/);
   assert.match(box.innerHTML, /5★ <b>15<\/b>/);
   assert.match(box.innerHTML, /★★★★☆/);
-  assert.match(box.innerHTML, /#1234/);
+  assert.match(box.innerHTML, /[^#]#1234/, 'the number comes with its #');
   assert.doesNotMatch(box.innerHTML, /<i>/);
   assert.equal(box.innerHTML.match(/<a user:61>/g).length, 1);
   const next = element({ dataset: { ratingsPage: '2' } });

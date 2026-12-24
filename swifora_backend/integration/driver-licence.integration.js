@@ -143,10 +143,60 @@ test('the notices: a month, a week, the day and after it, once each; the page an
   assert.deepEqual([list.expired.length, list.soon.length], [1, 1]);
   assert.deepEqual([list.soon[0].name, list.soon[0].daysLeft, list.soon[0].isNew], [twin.name, 3, true]);
   assert.equal((await admin.get('/admin/drivers/waiting').expect(200)).body.licences, 2);
-  await admin.post('/admin/drivers/licences/seen').expect(200);
+  for (const drivers of [undefined, 'x', ['x'], [{ $ne: null }], { $ne: null }]) {
+    assert.equal((await admin.post('/admin/drivers/licences/seen', { drivers })).status, 400);
+  }
+  // One told after the list was read is not on it: it still rings.
+  const late = await h.account('provider', { licenseExpiresOn: dayFromNow(1), licenseNoticeOpen: true });
+  await admin.post('/admin/drivers/licences/seen', {
+    // The first driver was told on days still far from now: not on the list today.
+    drivers: [String(driver.id), ...[...list.expired, ...list.soon].filter((row) => row.isNew).map((row) => row.id)],
+  }).expect(200);
+  assert.equal((await admin.get('/admin/drivers/waiting').expect(200)).body.licences, 1);
+  await admin.post('/admin/drivers/licences/seen', { drivers: [String(late.id)] }).expect(200);
   assert.equal((await admin.get('/admin/drivers/waiting').expect(200)).body.licences, 0);
+  await User.deleteOne({ _id: late.id });
   assert.equal((await admin.get('/admin/drivers/licences')).body.soon.length, 1, 'still in the list');
   const stranger = await h.dashboard(['orders.view']);
   assert.equal((await stranger.get('/admin/drivers/licences')).status, 403);
   assert.equal(await Offer.countDocuments(), 0);
+});
+
+test('the live rooms leave him out however his old account wrote its place', async () => {
+  const expired = { licenseExpiresOn: dayFromNow(-1), governorateLevel: true };
+  const spellings = [
+    await h.account('provider', { ...expired, governorate: 'Ramallah', area: h.OTHER_AREA }),
+    await h.account('provider', { ...expired, governorate: '', area: 'رام الله' }),
+  ];
+  const order = await h.order(await h.account('customer'));
+  await announceOrderToDrivers(h.world.app.get('io'), order);
+  await h.settle();
+  const live = h.world.emitted.filter((item) => item.event === 'new_order');
+  assert.ok(live.length > 0);
+  for (const driver of spellings) assert.ok(live.every((item) => item.except.includes(`user:${driver.id}`)), driver.name);
+});
+
+test('another day ends the old notices, his open app reads its orders again, and the words say what was done', async () => {
+  const driver = await h.account('provider', { licenseExpiresOn: dayFromNow(-1) });
+  const admin = await h.dashboard();
+  const url = `/admin/drivers/${driver.id}/licence`;
+  const pinned = async () => (await h.notesTo(driver)).filter((note) => note.pinned).map((note) => note.title);
+  h.world.emitted.length = 0;
+  await runLicenceReminders({ io: h.world.app.get('io') });
+  assert.deepEqual(await pinned(), ['رخصتك خلصت']);
+  const heard = () => h.eventsTo(driver).filter((item) => item.event === 'provider_profile_updated').length;
+  assert.equal(heard(), 1, 'the open orders on his screen go');
+
+  await admin.put(url, { day: dayFromNow(20), seen: dayFromNow(-1) }).expect(200);
+  assert.deepEqual(await pinned(), [], 'nothing on top says it ran out');
+  assert.equal(heard(), 2);
+  await runLicenceReminders({});
+  assert.deepEqual(await pinned(), ['رخصتك بتخلص خلال شهر']);
+  await admin.put(url, { day: dayFromNow(-2), seen: dayFromNow(20) }).expect(200);
+  assert.equal(heard(), 3);
+
+  await admin.put(url, { day: '', seen: dayFromNow(-2) }).expect(200);
+  const last = (await h.notesTo(driver)).at(-1);
+  assert.equal(last.title, 'رجعت تستقبل الطلبات');
+  assert.doesNotMatch(last.body, /رخصتك الجديدة/, 'no new licence was written');
 });

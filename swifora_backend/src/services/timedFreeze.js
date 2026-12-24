@@ -31,9 +31,18 @@ const MAX_FREEZE_DAYS = 365;
 const DAYS_ERROR = `اكتب عدد أيام التجميد من 1 إلى ${MAX_FREEZE_DAYS}، أو اختار تجميد مفتوح.`;
 const BACK_BY_ITSELF = 'تلقائي: خلصت مدة التجميد';
 
-const OPEN_FIELDS = Object.freeze({
-  status: 'active', freezeReason: '', frozenByStaffAt: null, frozenByName: '',
-});
+// Open again. A customer the freeze found waiting for the team's review
+// (accountBans.js) goes back to waiting: that is not this freeze's to lift.
+const OPENED = [{
+  $set: {
+    status: { $cond: [{ $ne: [{ $ifNull: ['$reviewHold', null] }, null] }, 'pending', 'active'] },
+    freezeReason: '',
+    frozenByStaffAt: null,
+    frozenByName: '',
+  },
+}];
+// Mongoose 9 asks for an update pipeline by name.
+const AS_PIPELINE = { updatePipeline: true };
 
 class TimedFreezeError extends Error {
   constructor(status, message) {
@@ -71,7 +80,8 @@ async function settleTimedFreeze(user, { now = new Date(), UserModel = User } = 
   if (!isOver(user, now)) return user;
   await UserModel.updateOne(
     { _id: user._id, status: 'blocked', frozenUntil: { $ne: null, $lte: now } },
-    { $set: OPEN_FIELDS },
+    OPENED,
+    AS_PIPELINE,
   );
   const today = await UserModel.findById(user._id, 'status freezeReason frozenUntil');
   if (today) {
@@ -97,21 +107,26 @@ async function endTimedFreezes({ io = null, now = new Date() } = {}) {
   for (const user of due) {
     await User.updateOne(
       { _id: user._id, status: 'blocked', frozenUntil: user.frozenUntil },
-      { $set: OPEN_FIELDS },
+      OPENED,
+      AS_PIPELINE,
     );
-    const claimed = await User.updateOne(
+    const claimed = await User.findOneAndUpdate(
       { _id: user._id, status: { $ne: 'blocked' }, frozenUntil: user.frozenUntil },
       { $set: { frozenUntil: null } },
-    );
-    if (claimed.modifiedCount !== 1) continue;
+    ).select('status').lean();
+    if (!claimed) continue;
     await liftAccountBlocks(user._id, { fullName: BACK_BY_ITSELF }, now);
     await recordStatus(user, {
       at: now,
       by: 'system',
-      meta: { from: accountStatusLabel('blocked'), to: accountStatusLabel('active'), reason: 'خلصت مدة التجميد' },
+      meta: { from: accountStatusLabel('blocked'), to: accountStatusLabel(claimed.status), reason: 'خلصت مدة التجميد' },
     });
-    await notifyAccountStatus({ io, userId: user._id, status: 'active' })
-      .catch((error) => console.error('Freeze end notice failed:', error.message));
+    // Not «تم تفعيل حسابك» to one that still waits for the review, or that a
+    // stopped «حساب عرض» closed meanwhile.
+    if (claimed.status === 'active') {
+      await notifyAccountStatus({ io, userId: user._id, status: 'active' })
+        .catch((error) => console.error('Freeze end notice failed:', error.message));
+    }
     back += 1;
   }
   return back;

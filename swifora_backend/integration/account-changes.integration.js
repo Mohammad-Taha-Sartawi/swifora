@@ -57,6 +57,11 @@ test('a driver\'s new name: still a success, the old one stays, and the app is s
   assert.deepEqual((await rename(driver, driver.name).expect(200)).body, { message: 'Profile updated' });
   assert.equal(await waiting(driver), null);
 
+  // His present name, saved long ago with a space too many, is no new name.
+  await User.updateOne({ _id: driver.id }, { $set: { fullName: 'سائق  قديم ' } });
+  assert.deepEqual((await rename(driver, 'سائق  قديم').expect(200)).body, { message: 'Profile updated' });
+  assert.equal(await waiting(driver), null);
+
   // Two saves at once: one name waits.
   await Promise.all(['أ أ', 'ب ب', 'ج ج'].map((name) => rename(driver, name).expect(200)));
   assert.equal(await DriverNameRequest.countDocuments({ status: 'pending' }), 1);

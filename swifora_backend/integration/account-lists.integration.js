@@ -87,7 +87,7 @@ test('a value the lists do not know is refused, never read as no filter', async 
   const admin = await h.dashboard();
   for (const query of [
     'drivers?account=x', 'drivers?governorate=x', 'drivers?area=x', `drivers?governorate=${encodeURIComponent(h.GOVERNORATE)}&area=x`,
-    'drivers?licence=soon&licence=expired', 'drivers?vehicle=constructor', 'drivers?unreached=no', 'drivers?verified=yes&verified=no',
+    'drivers?licence=soon&licence=expired', 'drivers?vehicle=constructor', 'drivers?unreached=no', 'drivers?availability=x', 'drivers?verified=yes&verified=no',
     'users?joined=year', 'users?account=active&account=frozen', 'stores?section=x', 'stores?account=x',
   ]) {
     const res = await admin.get(`/admin/${query}`);
@@ -109,7 +109,7 @@ test('his ratings: the average, how many of each, the comments by page; names on
   assert.deepEqual(first.stars, { 1: 1, 2: 0, 3: 0, 4: 1, 5: 11 });
   assert.deepEqual([first.average, first.total, first.pages, first.ratings.length], [4.6, 13, 2, 10]);
   assert.deepEqual([first.ratings[0].comment, first.ratings[0].customer.name], ['<b>ممتاز</b>', customer.name]);
-  assert.match(first.ratings[0].orderNumber, /./);
+  assert.match(first.ratings[0].orderNumber, /^#[0-9a-f]{8}$/);
   assert.equal((await admin.get(`${url}?page=2`)).body.ratings.length, 3);
 
   const staff = await h.dashboard(['drivers.view']);

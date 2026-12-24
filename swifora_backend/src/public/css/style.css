@@ -1816,6 +1816,10 @@ body.side-panel-open { overflow: hidden; }
 /* القرى والمدن: js/places.js */
 .places-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; margin-bottom: 12px; }
 .places-heading { margin: 0 0 10px; color: var(--text-strong); font-size: 16px; }
+/* «أسماء وأرقام السائقين» and «رخص السائقين»: lists one after the other. */
+:is(#driverChangesContent, #driverLicencesList) :is(.places-heading:not(:first-child), .report-sub) { margin-top: 18px; }
+:is(#driverChangesContent, #driverLicencesList) > .acct-actions,
+[data-driver-ratings] > .acct-chips { margin-bottom: 12px; }
 #placesStopped, #placesWhole { margin-bottom: 16px; }
 #placesStopped:empty { display: none; }
 #placeForm > .demo-field-hint { margin: 12px 0 0; }
@@ -1963,7 +1967,7 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 /* «بلّش · صرله» and the free month (lists of drivers and stores). */
 .free-month-filter { display: flex; gap: 8px; margin: 6px 0 10px; }
 /* The filters above a list: js/list-filters.js */
-.list-filters { margin: 0 0 12px; }
+.list-filters { margin: 10px 0 12px; }
 .list-filters-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .list-filters-head [data-filter-result] { color: var(--text-strong); font-size: 14px; }
 .list-filters-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }

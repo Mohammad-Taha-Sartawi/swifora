@@ -96,6 +96,14 @@ function licenceFields(day) {
   return { licenseExpiresOn: day, licenseNoticeStage: '', licenseNoticeOpen: false };
 }
 
+/** What he was told before is over: read, and none stays on top of his list saying his licence ran out. */
+async function settleLicenceNotices(userId) {
+  await require('../models/Notification').updateMany(
+    { userId, type: 'account_status', title: { $in: STAGES.map((stage) => stage.title) } },
+    { $set: { pinned: false, read: true } },
+  );
+}
+
 /**
  * Tells every driver whose licence reached a new stage, and the team's bell.
  * Each stage is claimed on the account first, so it is told once whatever
@@ -127,6 +135,11 @@ async function runLicenceReminders({ io = null, now = new Date() } = {}) {
       { $set: { licenseNoticeStage: stage.key, licenseNoticeOpen: true } },
     );
     if (claimed.modifiedCount !== 1) continue;
+    // Only the latest stays on top of his list; and when it ran out his open
+    // app reads its (now empty) orders again.
+    await settleLicenceNotices(driver._id)
+      .catch((error) => console.error('Old licence notices not settled:', error.message));
+    if (stage.key === 'expired' && io) io.to(`user:${driver._id}`).emit('provider_profile_updated', {});
     await createUserNotification({
       io,
       userId: driver._id,
@@ -141,18 +154,15 @@ async function runLicenceReminders({ io = null, now = new Date() } = {}) {
   return told;
 }
 
-/** The ids of drivers near [order] whose licence ran out: kept out of the live rooms. */
-async function expiredDriverIds(order, now = new Date()) {
+/**
+ * The ids of the drivers whose licence ran out: kept out of the live rooms.
+ * All of them, wherever they are: an old account's place is written in other
+ * ways than its room's name (driverRooms.js), and they are few.
+ */
+async function expiredDriverIds(now = new Date()) {
   if (mongoose.connection.readyState !== 1) return [];
-  const places = [];
-  if (order.area) places.push({ area: order.area });
-  if (order.governorate) places.push({ governorate: order.governorate });
-  if (order.crossGovernorate === true) places.push({ _id: { $in: order.targetProviderIds || [] } });
-  const drivers = await require('../models/User').find({
-    role: 'provider',
-    ...expiredLicenceFilter(now),
-    ...(places.length > 0 ? { $or: places } : {}),
-  }).select('_id').lean();
+  const drivers = await require('../models/User')
+    .find({ role: 'provider', ...expiredLicenceFilter(now) }).select('_id').lean();
   return drivers.map((driver) => String(driver._id));
 }
 
@@ -170,5 +180,6 @@ module.exports = {
   licenceView,
   parseLicenceDay,
   runLicenceReminders,
+  settleLicenceNotices,
   stageFor,
 };

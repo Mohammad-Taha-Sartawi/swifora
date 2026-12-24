@@ -70,7 +70,7 @@ const { recordAccountChanges, snapshotOf } = require('../services/accountChanges
 const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests');
 const { licenceView } = require('../services/driverLicence');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
-const { ListFilterError, driverListConditions } = require('../services/accountListFilters');
+const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
 const { freezeInput } = require('../services/timedFreeze');
 const { ALREADY_FROZEN, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const PendingProvider = require('../models/PendingProvider');
@@ -353,6 +353,8 @@ router.get('/', async (req, res) => {
     } else if (availability === 'unavailable') {
       filter.status = 'active';
       filter.isAvailable = false;
+    } else if (availability) {
+      throw new ListFilterError(WRONG_VALUE);
     }
     // «بالشهر المجاني»: drivers whose free month is still on.
     if (String(req.query.free || '') === 'on') filter.freeUntil = { $gt: new Date() };

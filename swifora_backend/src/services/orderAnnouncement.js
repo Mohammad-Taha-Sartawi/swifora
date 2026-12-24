@@ -93,7 +93,7 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       // order out for these drivers already.
       ...(edited ? [] : (await releasedDriverIds(value._id)).map((id) => `user:${id}`)),
       // Nor for these: their licence ran out (services/driverLicence.js).
-      ...(edited ? [] : (await expiredDriverIds(value)).map((id) => `user:${id}`)),
+      ...(edited ? [] : (await expiredDriverIds()).map((id) => `user:${id}`)),
     ];
     if (value.demoKitId) {
       const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();

@@ -2,7 +2,7 @@
 // gather them for all drivers. Mounted inside routes/adminDrivers.js, behind
 // the admin session, CSRF and permission checks (services/adminPermissions.js).
 //   GET  /licences                       whose licence ran out or soon will
-//   POST /licences/seen                  the bell's licence notices were read
+//   POST /licences/seen                  the licence notices on the screen were read
 //   PUT  /:id/licence                    the day a licence runs out
 //   GET  /:id/ratings                    what customers said of a driver
 //   GET  /changes                        new names waiting, numbers changed
@@ -10,13 +10,14 @@
 //   GET  /waiting                        the numbers beside the two pages
 //   POST /:id/name-requests/:requestId/approve | reject
 const express = require('express');
+const mongoose = require('mongoose');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const User = require('../models/User');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { driverPhoneChanges, markPhoneChangesSeen } = require('../services/accountChanges');
 const { adminCan } = require('../services/adminPermissions');
 const {
-  dayText, licenceExpired, licenceFields, licenceSoonFilter, expiredLicenceFilter, licenceView, parseLicenceDay,
+  dayText, licenceExpired, licenceFields, licenceSoonFilter, expiredLicenceFilter, licenceView, parseLicenceDay, settleLicenceNotices,
 } = require('../services/driverLicence');
 const { NameRequestError, approveName, rejectName, waitingNames } = require('../services/driverNameRequests');
 const { driverRatings } = require('../services/driverRatings');
@@ -66,9 +67,18 @@ router.get('/licences', async (req, res) => {
   }
 });
 
+// { drivers }: those on the screen, so one told after it was read still rings.
 router.post('/licences/seen', async (req, res) => {
   try {
-    await User.updateMany({ licenseNoticeOpen: true }, { $set: { licenseNoticeOpen: false } });
+    const drivers = req.body?.drivers;
+    if (!Array.isArray(drivers) || drivers.length > 2 * LICENCES_SHOWN
+      || !drivers.every((id) => typeof id === 'string' && mongoose.isValidObjectId(id))) {
+      return fail(res, 400, 'حدّث الصفحة وجرّب مرة ثانية.');
+    }
+    await User.updateMany(
+      { _id: { $in: drivers }, role: 'provider', licenseNoticeOpen: true },
+      { $set: { licenseNoticeOpen: false } },
+    );
     return res.json({ success: true, message: 'تمام، انشالوا من التنبيهات. القائمة بتضل مثل ما هي.' });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -102,15 +112,22 @@ router.put('/:id/licence', async (req, res) => {
     const wasStopped = licenceExpired(before, now);
     const stopped = licenceExpired({ licenseExpiresOn: day }, now);
     const io = req.app.get('io');
+    // Another day: what he was told of the one before is over.
+    if (before.licenseExpiresOn && before.licenseExpiresOn !== day) {
+      await settleLicenceNotices(before._id)
+        .catch((error) => console.error('Old licence notices not settled:', error.message));
+    }
+    // His home reads the open orders again.
+    if (wasStopped !== stopped && io) io.to(`user:${before._id}`).emit('provider_profile_updated', {});
     if (wasStopped && !stopped) {
-      // His home reads the open orders again.
-      if (io) io.to(`user:${before._id}`).emit('provider_profile_updated', {});
       await createUserNotification({
         io,
         userId: before._id,
         type: 'account_status',
         title: 'رجعت تستقبل الطلبات',
-        body: 'سجّل فريق سويفورا رخصتك الجديدة، ورجعت توصلك الطلبات.',
+        body: day
+          ? 'سجّل فريق سويفورا رخصتك الجديدة، ورجعت توصلك الطلبات.'
+          : 'شال فريق سويفورا تاريخ الرخصة من ملفك، ورجعت توصلك الطلبات.',
       }).catch(() => {});
     }
     let message = `انحفظ: رخصة ${before.fullName} لحد ${dayText(day)}.`;
