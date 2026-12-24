@@ -4,6 +4,9 @@
 // every account reads it (the banner at the top of the dashboard), only
 // "settings.maintenance" changes it, and every change is in the staff
 // activity log (middleware/requireAdminPermission.js).
+//
+// Beside it, one part of the app stopped alone (services/appPauses.js), and
+// what is stopped now, places too (services/placeStops.js), for the banner.
 const express = require('express');
 const {
   DEFAULT_MESSAGE,
@@ -12,24 +15,45 @@ const {
   maintenanceState,
   setMaintenance,
 } = require('../services/maintenance');
+const { PARTS, pauseInput, pauseStates, setPause } = require('../services/appPauses');
+const { formatDateTime } = require('../services/displayTime');
+const { isOnNow, isSwitchedOn } = require('../services/pauseWindow');
+const { stoppedList } = require('../services/placeStops');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 
 const router = express.Router();
 
-function payload(state) {
+/**
+ * A stop as the page shows it: [enabled] is the switch (on, or waiting for
+ * its start), [active] is now. One that is over leaves no times behind.
+ */
+function stopPayload(state, defaultText) {
+  const enabled = isSwitchedOn(state);
   return {
-    enabled: state.enabled,
+    enabled,
+    active: isOnNow(state),
+    startsAt: enabled ? state.startsAt : null,
+    endsAt: enabled ? state.endsAt : null,
     text: state.customMessage,
-    defaultText: DEFAULT_MESSAGE,
+    defaultText,
     maxLength: MESSAGE_MAX,
     updatedAt: state.updatedAt,
   };
 }
 
+const payload = (state) => stopPayload(state, DEFAULT_MESSAGE);
+
+const partsPayload = (states) => Object.fromEntries(
+  Object.entries(PARTS).map(([part, { name, defaultMessage }]) => [part, { name, ...stopPayload(states[part], defaultMessage) }]),
+);
+
 router.get('/', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    return res.json(payload(await maintenanceState({ fresh: true })));
+    const [state, parts, places] = await Promise.all([
+      maintenanceState({ fresh: true }), pauseStates({ fresh: true }), stoppedList(),
+    ]);
+    return res.json({ ...payload(state), parts: partsPayload(parts), places });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -42,12 +66,41 @@ router.put('/', async (req, res) => {
     const before = await maintenanceState({ fresh: true });
     const state = await setMaintenance(input);
     let message = 'تم حفظ رسالة الصيانة.';
-    if (state.enabled && !before.enabled) message = 'تم تشغيل وضع الصيانة: التطبيق متوقف لكل المستخدمين.';
-    if (!state.enabled && before.enabled) message = 'تم إيقاف وضع الصيانة: التطبيق يعمل من جديد.';
+    if (isOnNow(state) && !isOnNow(before)) message = 'تم تشغيل وضع الصيانة: التطبيق متوقف لكل المستخدمين.';
+    if (isSwitchedOn(state) && !isOnNow(state)) message = `انحفظ الموعد: وضع الصيانة بيبلّش لحاله ${formatDateTime(state.startsAt)}.`;
+    if (!state.enabled && isSwitchedOn(before)) message = 'تم إيقاف وضع الصيانة: التطبيق يعمل من جديد.';
     return res.json({ success: true, ...payload(state), message });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
 });
+
+const partStopped = (name, state) => {
+  if (!isSwitchedOn(state)) return `رجعت ${name} تشتغل.`;
+  const until = state.endsAt ? ` وبترجع لحالها ${formatDateTime(state.endsAt)}` : '';
+  return isOnNow(state)
+    ? `وقفت ${name}${until}. الطلبات الجارية بتكمل عادي.`
+    : `انحفظ الموعد: بتوقف ${name} لحالها ${formatDateTime(state.startsAt)}${until}.`;
+};
+
+// PUT /admin/maintenance/stores and /orders { paused, text, startsAt, endsAt }
+for (const [part, { name }] of Object.entries(PARTS)) {
+  router.put(`/${part}`, async (req, res) => {
+    try {
+      const input = pauseInput(req.body);
+      if (input.error) return res.status(400).json({ success: false, message: input.error });
+      const before = (await pauseStates({ fresh: true }))[part];
+      const state = await setPause(part, input);
+      const changed = isSwitchedOn(state) || isSwitchedOn(before);
+      return res.json({
+        success: true,
+        parts: partsPayload(await pauseStates()),
+        message: changed ? partStopped(name, state) : 'تم حفظ الرسالة.',
+      });
+    } catch (err) {
+      return sendInternalServerFailure(res, err);
+    }
+  });
+}
 
 module.exports = router;

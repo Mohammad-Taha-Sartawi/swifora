@@ -38,6 +38,7 @@ const {
 } = require('../services/mobileSession');
 const {
   resolveRegistrationLocation,
+  canonicalArea,
   canonicalGovernorate,
   isValidAreaForGovernorate,
 } = require('../services/registrationLocation');
@@ -228,7 +229,7 @@ router.put('/:id/profile', async (req, res) => {
     const email = normalizeMobileEmail(body.email);
     const phone = normalizePhoneNumber(body.phone);
     const requestedGovernorate = String(body.governorate || '').trim();
-    const requestedArea = String(body.area || '').trim();
+    const requestedArea = canonicalArea(requestedGovernorate, body.area);
     const governorate =
       canonicalGovernorate(requestedGovernorate)
       || canonicalGovernorate(requestedArea);

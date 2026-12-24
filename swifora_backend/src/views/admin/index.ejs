@@ -95,6 +95,9 @@
     { id: 'areas', door: 'accounts', icon: 'fa-map-location-dot', name: 'حسب المنطقة', desc: 'مين مسجّل في كل بلد', tabs: [
       { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
     ] },
+    { id: 'places', door: 'accounts', icon: 'fa-map-pin', name: 'القرى والمدن', desc: 'أضف، صلّح اسم، أو وقّف منطقة', tabs: [
+      { page: 'places', name: 'القرى والمدن', about: 'قائمة قرى ومدن كل محافظة: أضف الناقص وصلّح الاسم الغلط. وبتقدر توقف الطلبات الجديدة بمحافظة كاملة أو بقرية وحدة.' },
+    ] },
 
     // ---- الفلوس ----
     { id: 'commissions', door: 'money', icon: 'fa-car-side', name: 'عمولة السائقين', desc: 'كم على كل سائق', tabs: [
@@ -145,8 +148,9 @@
     { id: 'ads', door: 'more', group: 'التطبيق', icon: 'fa-rectangle-ad', name: 'الإعلانات', desc: 'إضافتها، ومين شافها وضغطها', tabs: [
       { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر للزبائن أو السائقين في التطبيق: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
     ] },
-    { id: 'app-update', door: 'more', group: 'التطبيق', icon: 'fa-mobile-alt', name: 'تحديث التطبيق', desc: 'إشعار بنسخة جديدة', tabs: [
-      { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
+    { id: 'app-update', door: 'more', group: 'التطبيق', icon: 'fa-mobile-alt', name: 'تحديث التطبيق', desc: 'نسخة جديدة، ومين لسا على القديمة', tabs: [
+      { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية). بيوصل للزبائن والسائقين والمتاجر.' },
+      { page: 'old-apps', name: 'مين على نسخة قديمة', about: 'كم زبون وسائق ومتجر لسا على نسخة قديمة، وأسماؤهم. اضغط على الاسم لفتح ملفه.' },
     ] },
     { id: 'legal', door: 'more', group: 'التطبيق', icon: 'fa-file-contract', name: 'الشروط والخصوصية', desc: 'النصوص اللي بيقرأها المستخدم', tabs: [
       { page: 'legal', name: 'الشروط والخصوصية', about: 'نص «شروط الاستخدام» و«سياسة الخصوصية» اللي بيقرأه المستخدم في التطبيق.' },
@@ -154,14 +158,18 @@
     { id: 'email-confirm', door: 'more', group: 'التطبيق', icon: 'fa-envelope-open-text', name: 'تأكيد البريد', desc: 'للحسابات القديمة', tabs: [
       { page: 'email-confirm', name: 'تأكيد بريد الحسابات القديمة', about: 'كم حساب قديم لسا ما أكّد بريده، والموعد اللي بعده لازم يأكّده عشان يطلب.' },
     ] },
-    { id: 'maintenance', door: 'more', group: 'التطبيق', icon: 'fa-wrench', name: 'وضع الصيانة', desc: 'يوقف التطبيق للجميع مؤقتاً', tabs: [
-      { page: 'maintenance', name: 'وضع الصيانة', about: 'يوقف التطبيق لكل المستخدمين ويعرض لهم رسالتك. لوحة التحكم بتضل شغّالة.' },
+    { id: 'maintenance', door: 'more', group: 'التطبيق', icon: 'fa-wrench', name: 'وضع الصيانة', desc: 'يوقف التطبيق أو جزء منه مؤقتاً', tabs: [
+      { page: 'maintenance', name: 'وضع الصيانة', about: 'يوقف التطبيق لكل المستخدمين ويعرض لهم رسالتك، أو يوقف المتاجر أو الطلبات الجديدة لحالها. لوحة التحكم بتضل شغّالة.' },
     ] },
     { id: 'figures', door: 'more', group: 'المنصة', icon: 'fa-chart-pie', name: 'أرقام المنصة', desc: 'الحسابات والطلبات والعمولة', tabs: [
       { page: 'dashboard', name: 'أرقام المنصة', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
     ] },
   ];
   if (isOwner) {
+    // The last day of the old driver apps, beside the app update (js/code-deadline.js).
+    subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'app-update'; }) + 1, 0, { id: 'code-deadline', door: 'more', group: 'التطبيق', icon: 'fa-hourglass-half', name: 'موعد رمز الاستلام', desc: 'للسائقين على نسخة قديمة', tabs: [
+      { page: 'code-deadline', name: 'موعد رمز الاستلام', about: 'لأي يوم بيقدر السائق اللي نسخته قديمة (بدون خانة رمز الاستلام) يقدّم عروض: أجّله، أو وقّفه، أو شغّله من جديد. الطلب اللي معه بيكمله دايماً.' },
+    ] });
     subjects.push({ id: 'server', door: 'more', group: 'المنصة', icon: 'fa-server', name: 'السيرفر', desc: 'المساحة والذاكرة والمعالج', tabs: [
       { page: 'server-health', name: 'السيرفر', about: 'كم مستعمل من مساحة السيرفر وذاكرته ومعالجه، وشو أكثر إشي ماخذ مساحة.' },
     ] });
@@ -204,6 +212,13 @@
       <i class="fas fa-wrench" aria-hidden="true"></i>
       <span><strong>وضع الصيانة مفعّل:</strong> التطبيق متوقف لكل المستخدمين (الزبائن والسائقين والمتاجر). لوحة التحكم تعمل كالمعتاد.</span>
       <button type="button" class="maintenance-banner-link" data-goto-page="maintenance">إيقافه</button>
+    </div>
+    <!-- A part of the app or a place stopped, or a stop waiting for its time (js/app-pauses.js). -->
+    <div id="pausesBanner" class="maintenance-banner" role="status" hidden>
+      <i class="fas fa-ban" aria-hidden="true"></i>
+      <span id="pausesBannerText"></span>
+      <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance">الصيانة</button>
+      <button type="button" class="maintenance-banner-link" data-goto-page="places" data-perm-any="areas.view">القرى والمدن</button>
     </div>
     <% if (isOwner) { %>
     <!-- On every page while the server runs out of room (js/server-health.js). -->
@@ -743,7 +758,7 @@
 
     <!-- إشعار تحديث التطبيق -->
     <div id="page-app-update" class="page-section">
-      <div class="top-header"><h1>تحديث التطبيق <small>إشعار الزبائن والسائقين بنسخة جديدة على Google Play</small></h1></div>
+      <div class="top-header"><h1>تحديث التطبيق <small>إشعار الزبائن والسائقين والمتاجر بنسخة جديدة</small></h1></div>
       <div class="broadcast-form">
         <p class="app-update-hint">أرسل الإشعار بعد أن تظهر النسخة الجديدة للمستخدمين في Google Play، لا قبل ذلك. يصل فقط إلى الأجهزة التي عليها نسخة أقدم، وتظهر رسالة التحديث في التطبيق عند فتحه مع زر يفتح صفحة التطبيق في Google Play.</p>
         <div class="form-group"><label for="appUpdatePlatform">المنصة</label><select id="appUpdatePlatform"><option value="android">أندرويد (Google Play)</option><option value="ios">آيفون (App Store)</option></select><small>كل منصة لحالها: أرسل لآيفون بس بعد ما توافق Apple وتظهر النسخة بالـApp Store.</small></div>
@@ -758,6 +773,25 @@
         <div class="archive-header"><h3><i class="fas fa-box-archive"></i> إشعارات التحديث المرسلة</h3></div>
         <div id="appUpdateArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
+    </div>
+
+    <!-- مين لسا على نسخة قديمة (js/old-apps.js) -->
+    <div id="page-old-apps" class="page-section">
+      <div class="top-header"><h1>مين على نسخة قديمة <small>حسب آخر جوال فتح منه صاحب الحساب</small></h1></div>
+      <div id="oldAppsCounts" class="old-apps-counts"></div>
+      <form id="oldAppsForm" class="old-apps-form">
+        <p>بنقارن مع أحدث نسخة معروفة: <strong id="oldAppsNewest">...</strong>. إذا هي لسا مش بالمتجر، اكتب رقم النسخة اللي بالمتجر:</p>
+        <label for="oldApps-android">أندرويد<input type="text" id="oldApps-android" data-number inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="3202"></label>
+        <label for="oldApps-ios">آيفون<input type="text" id="oldApps-ios" data-number inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="16"></label>
+        <button type="submit" class="staff-btn">قارن</button>
+      </form>
+      <div class="status-chips" id="oldAppsRoles" role="group" aria-label="مين نعرض">
+        <button type="button" class="status-chip active" data-old-apps-role="" aria-pressed="true">الكل</button>
+        <button type="button" class="status-chip" data-old-apps-role="customer" aria-pressed="false">الزبائن</button>
+        <button type="button" class="status-chip" data-old-apps-role="provider" aria-pressed="false">السائقين</button>
+        <button type="button" class="status-chip" data-old-apps-role="store" aria-pressed="false">المتاجر</button>
+      </div>
+      <div id="oldAppsList"><p>جاري التحميل...</p></div>
     </div>
 
     <!-- الإعلانات -->
@@ -1040,6 +1074,34 @@
       <div id="areasContainer" class="areas-container"></div>
     </div>
 
+    <!-- القرى والمدن (js/places.js, services/placeChanges.js, services/placeStops.js) -->
+    <div id="page-places" class="page-section">
+      <div class="top-header"><h1>القرى والمدن <small>أضف الناقص، صلّح الاسم، أو وقّف الطلبات بمنطقة</small></h1></div>
+      <div id="placesStopped"></div>
+      <div class="places-bar">
+        <select id="placesGovernorate" aria-label="المحافظة"></select>
+        <input type="search" id="placesSearch" dir="auto" autocomplete="off" placeholder="ابحث عن قرية أو مدينة" aria-label="ابحث عن قرية أو مدينة">
+        <button type="button" class="staff-btn staff-btn-primary" id="placeAdd"><i class="fas fa-plus" aria-hidden="true"></i> أضف قرية أو مدينة</button>
+      </div>
+      <form id="placeForm" class="add-driver-form demo-kit-form" novalidate hidden>
+        <h3 id="placeFormTitle" class="places-heading"></h3>
+        <div class="form-grid">
+          <div class="form-group"><label for="placeName"><span class="required">*</span> الاسم بالعربي</label><input type="text" id="placeName" maxlength="60" dir="rtl" autocomplete="off"></div>
+          <div class="form-group" id="placeEnglishGroup"><label for="placeEnglish">الاسم بالإنجليزي (اختياري)</label><input type="text" id="placeEnglish" maxlength="60" dir="ltr" autocomplete="off"></div>
+          <div class="form-group" id="placeLocationGroup"><label for="placeLocation">موقعها (اختياري)</label><input type="text" id="placeLocation" dir="ltr" autocomplete="off" placeholder="31.90, 35.20"><small class="demo-field-hint">رابطها الطويل من خرائط Google، أو الإحداثيات. بيساعد نعرف السائق وين موجود.</small></div>
+        </div>
+        <p id="placeFormError" class="settings-message error" role="alert"></p>
+        <div class="demo-kit-form-actions">
+          <button type="submit" class="staff-btn staff-btn-primary"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button>
+          <button type="button" class="staff-btn" id="placeFormCancel">إلغاء</button>
+        </div>
+        <p class="demo-field-hint">بيشوفها الناس لما يسكّروا التطبيق ويفتحوه من جديد. والجوال اللي لسا عنده الاسم القديم بيضل يشتغل.</p>
+      </form>
+      <p id="placesStatus" class="staff-status" role="status" aria-live="polite"></p>
+      <div id="placesWhole" class="money-due-list"></div>
+      <div id="placesList" class="money-due-list"><p>جاري التحميل...</p></div>
+    </div>
+
     <!-- الفلوس ← مبلغ العمولة -->
     <div id="page-commission-amount" class="page-section">
       <div class="settings-card" data-perm-any="settings.view commissions.settings">
@@ -1107,12 +1169,49 @@
             <span>إذا تُركت فارغة تظهر الرسالة الافتراضية المكتوبة في الخانة.</span>
             <span id="maintenanceCount" dir="ltr">0 / 300</span>
           </div>
+          <div class="pause-times">
+            <label for="maintenanceStartsAt">يبلّش (اختياري)<input type="datetime-local" id="maintenanceStartsAt" data-perm-disable="settings.maintenance"></label>
+            <label for="maintenanceEndsAt">يخلص (اختياري)<input type="datetime-local" id="maintenanceEndsAt" data-perm-disable="settings.maintenance"></label>
+          </div>
+          <div class="legal-meta"><span>الوقت بتوقيت فلسطين. بدون موعد: بيوقف فوراً، وبيضل لحد ما تطفيه.</span></div>
           <div class="maintenance-actions">
-            <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ الرسالة</button>
+            <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
           </div>
           <p id="maintenanceMessage" class="settings-message" role="status"></p>
         </form>
       </section>
+      <!-- One part stopped alone (js/app-pauses.js, services/appPauses.js). -->
+      <% [
+        { part: 'stores', icon: 'fa-store', title: 'وقّف المتاجر', hint: 'الزبون ما بيتصفّح المتاجر ولا بيطلب منها. باقي التطبيق شغّال.' },
+        { part: 'orders', icon: 'fa-box', title: 'وقّف الطلبات الجديدة', hint: 'ما حدا بيعمل طلب جديد: توصيل، أو مشوار، أو من متجر. الطلبات الجارية بتكمل.' },
+      ].forEach(function (pause) { %>
+      <section class="maintenance-panel pause-panel" data-pause-part="<%= pause.part %>" data-perm-any="settings.view settings.maintenance" aria-labelledby="pauseTitle-<%= pause.part %>">
+        <div class="feature-bar" data-state="loading">
+          <span class="feature-bar-icon" aria-hidden="true"><i class="fas <%= pause.icon %>"></i></span>
+          <div class="feature-bar-text">
+            <strong id="pauseTitle-<%= pause.part %>"><%= pause.title %></strong>
+            <p class="feature-bar-message" role="status">جاري التحميل...</p>
+          </div>
+          <button type="button" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="pauseTitle-<%= pause.part %>" data-perm-disable="settings.maintenance" disabled>
+            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+            <span class="feature-switch-label">...</span>
+          </button>
+        </div>
+        <form class="maintenance-form">
+          <div class="legal-meta"><span><%= pause.hint %></span></div>
+          <label for="pauseText-<%= pause.part %>">الرسالة اللي بيشوفها الناس</label>
+          <textarea id="pauseText-<%= pause.part %>" class="maintenance-text" rows="2" maxlength="300" dir="auto" data-perm-disable="settings.maintenance"></textarea>
+          <div class="pause-times">
+            <label for="pauseStart-<%= pause.part %>">يبلّش (اختياري)<input type="datetime-local" id="pauseStart-<%= pause.part %>" name="startsAt" data-perm-disable="settings.maintenance"></label>
+            <label for="pauseEnd-<%= pause.part %>">يخلص (اختياري)<input type="datetime-local" id="pauseEnd-<%= pause.part %>" name="endsAt" data-perm-disable="settings.maintenance"></label>
+          </div>
+          <div class="maintenance-actions">
+            <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          </div>
+          <p class="settings-message" role="status"></p>
+        </form>
+      </section>
+      <% }); %>
     </div>
 
     <!-- المزيد ← تأكيد البريد (js/email-confirmation.js, services/oldAccountsEmail.js) -->
@@ -1137,6 +1236,26 @@
     </div>
 
     <% if (isOwner) { %>
+    <!-- المزيد ← موعد رمز الاستلام (js/code-deadline.js, services/codeDeadlineSettings.js) -->
+    <div id="page-code-deadline" class="page-section">
+      <section id="codeDeadlinePanel" class="email-confirm-panel" aria-label="موعد رمز الاستلام">
+        <p id="codeDeadlineCounts" class="email-confirm-counts" role="status">جاري التحميل...</p>
+        <p id="codeDeadlineState" class="email-confirm-state" data-state="off"></p>
+        <form id="codeDeadlineForm" class="email-confirm-form">
+          <label for="codeDeadlineDay">الموعد الجديد (يوم/شهر/سنة، لحد 90 يوم من اليوم)</label>
+          <input type="text" id="codeDeadlineDay" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="10/01/2027">
+          <label class="ins-check"><input type="checkbox" id="codeDeadlineTell"> خبّر السائقين اللي نسختهم قديمة بالموعد الجديد</label>
+          <button type="submit" class="maintenance-save"><i class="fas fa-clock" aria-hidden="true"></i> <span id="codeDeadlineSubmitText">أجّل الموعد</span></button>
+          <button type="button" id="codeDeadlineStop" class="email-confirm-clear" hidden><i class="fas fa-ban" aria-hidden="true"></i> أوقف الإلزام</button>
+        </form>
+        <p id="codeDeadlineMessage" class="settings-message" role="status"></p>
+        <ul class="email-confirm-how">
+          <li>«مش معروفة»: ما بنعرف نسخة تطبيقه، وما حدا بيمنعه من العروض.</li>
+          <li>الطلب اللي مع السائق بيكمله دايماً، قبل الموعد وبعده.</li>
+        </ul>
+      </section>
+    </div>
+
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
     <div id="page-server-health" class="page-section">
       <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
@@ -1391,7 +1510,10 @@
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
   <script src="/js/table-cards.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
+  <script src="/js/app-pauses.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
+  <script src="/js/places.js?v=<%= assetVersion %>"></script>
+  <script src="/js/old-apps.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
@@ -1403,5 +1525,6 @@
   <% if (isOwner) { %><script src="/js/support-voice.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

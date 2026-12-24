@@ -18,7 +18,7 @@ const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
 const { storeText, storeLocationFromText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
-const { isValidAreaForGovernorate } = require('../services/registrationLocation');
+const { canonicalArea, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const { normalizePlan, DEFAULT_PLAN } = require('../services/commissionSettings');
 const bcrypt = require('bcryptjs');
@@ -390,7 +390,7 @@ router.post('/', async (req, res) => {
       : null;
     if (!section) return fail(res, 400, 'اختر قسم المتجر.');
     const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
-    const area = typeof body.area === 'string' ? body.area.trim() : '';
+    const area = canonicalArea(governorate, body.area);
     if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
     const location = storeLocationFromText(body.location);
     if (!location) {
@@ -1338,7 +1338,7 @@ router.put('/:id/profile', async (req, res) => {
     const place = {};
     if (body.governorate !== undefined || body.area !== undefined) {
       const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
-      const area = typeof body.area === 'string' ? body.area.trim() : '';
+      const area = canonicalArea(governorate, body.area);
       if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
       place.governorate = governorate;
       place.area = area;

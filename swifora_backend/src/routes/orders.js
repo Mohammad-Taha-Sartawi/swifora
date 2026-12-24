@@ -32,6 +32,7 @@ const { MIN_OFFER_PRICE, MAX_OFFER_PRICE } = require('../services/offerPricing')
 const priceChange = require('../services/orderPriceChange');
 const {
   PRIMARY_GOVERNORATES,
+  canonicalArea,
   canonicalGovernorate,
   governorateKey,
   isValidAreaForGovernorate,
@@ -72,6 +73,7 @@ const { notificationExpiry } = require('../services/notificationWindow');
 const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 const { normalizeVehicleKind } = require('../services/vehicleMatch');
+const { newOrderRefusal } = require('../services/orderGate');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -135,10 +137,11 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
     const phone = typeof req.body?.phone === 'string'
       ? normalizePhoneNumber(req.body.phone)
       : '';
-    const area = optionalBoundedTrimmedString(req.body?.area, 100);
+    const sentArea = optionalBoundedTrimmedString(req.body?.area, 100);
     // Sent once by a customer who has not chosen a place yet (a Google
     // sign-up): the governorate and the city/village, saved on the account.
     const chosenGovernorate = optionalBoundedTrimmedString(req.body?.governorate, 100);
+    const area = sentArea === null ? null : canonicalArea(chosenGovernorate, sentArea);
     const requestedLocation = optionalBoundedTrimmedString(req.body?.location, MAX_ORDER_LOCATION);
     // An order from another governorate than the customer's own (sent only
     // to drivers of the customer's governorate who are there right now).
@@ -193,6 +196,29 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       if (existing) return res.status(200).json(existing);
     }
 
+    // A store ordering a driver for itself (the owner, 2026-12-17): its
+    // store's place sends the order, and drivers see the store.
+    let requester = null;
+    if (user.role === 'store') {
+      requester = await storeRequesterFor(user._id);
+      if (!requester) {
+        return res.status(403).json({ error: 'لا يوجد متجر لهذا الحساب.', code: 'STORE_NOT_FOUND' });
+      }
+    }
+
+    // Stopped by the owner: new orders, or the place of this one.
+    const refused = await newOrderRefusal({
+      places: [
+        requester ? requester.store : {
+          governorate: user.governorate || chosenGovernorate,
+          area: user.area || area,
+        },
+        { governorate: requestedPickupGovernorate },
+      ],
+      points: [form.fields.pickupPoint, dropoff],
+    });
+    if (refused) return res.status(refused.status).json(refused.body);
+
     // A debt from the insurance (services/insurance.js): no new order before
     // agreeing to pay a part of it (at least 2 shekels) with this one.
     let debtCharge = 0;
@@ -203,16 +229,6 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       return res.status(error.status).json({
         error: error.message, code: error.code, debt: error.debt, minPayment: error.minPayment, reasons: error.reasons,
       });
-    }
-
-    // A store ordering a driver for itself (the owner, 2026-12-17): its
-    // store's place sends the order, and drivers see the store.
-    let requester = null;
-    if (user.role === 'store') {
-      requester = await storeRequesterFor(user._id);
-      if (!requester) {
-        return res.status(403).json({ error: 'لا يوجد متجر لهذا الحساب.', code: 'STORE_NOT_FOUND' });
-      }
     }
 
     // The place this customer chose now, when the account has none yet.

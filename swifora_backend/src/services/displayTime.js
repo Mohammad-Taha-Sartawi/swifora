@@ -79,6 +79,27 @@ function dayStart(isoDate) {
   return new Date(instant);
 }
 
+/**
+ * The instant of a Palestine date and time as a dashboard form sends it
+ * ("2026-12-24T22:30"). Null for anything that is not a real one.
+ */
+function palestineMoment(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::00)?$/.exec(String(value || ''));
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const midnight = dayStart(match[0].slice(0, 10));
+  if (!midnight || hour > 23 || minute > 59) return null;
+  const wanted = Date.UTC(year, month - 1, day, hour, minute);
+  // From midnight, corrected by what the clock shows then (summer time may
+  // start or end that day).
+  let instant = midnight.getTime() + (hour * 60 + minute) * 60 * 1000;
+  for (let i = 0; i < 2; i += 1) {
+    const p = parts(new Date(instant));
+    instant += wanted - Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), p.hour, Number(p.minute));
+  }
+  return new Date(instant);
+}
+
 /** The instant the day after [isoDate] starts (the end of that day). */
 function dayEnd(isoDate) {
   const start = dayStart(isoDate);
@@ -99,5 +120,6 @@ module.exports = {
   isoDay,
   dayStart,
   dayEnd,
+  palestineMoment,
   money,
 };

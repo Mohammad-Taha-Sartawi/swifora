@@ -16,7 +16,8 @@ const Order = require('../models/Order');
 const { orderCreateLimiter, orderCreateIpLimiter } = require('../security/actionRateLimit');
 const { boundedTrimmedString, optionalBoundedTrimmedString } = require('../security/requestInput');
 const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('../services/phoneNumbers');
-const { canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
+const { canonicalArea, canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
+const { newOrderRefusal } = require('../services/orderGate');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
 const storeCart = require('../services/storeCart');
@@ -684,7 +685,8 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
         : invalid('اكتب عنوان التوصيل.', 'LOCATION_REQUIRED');
     }
     const chosenGovernorate = optionalBoundedTrimmedString(req.body?.governorate, 100);
-    const chosenArea = optionalBoundedTrimmedString(req.body?.area, 100);
+    const sentArea = optionalBoundedTrimmedString(req.body?.area, 100);
+    const chosenArea = sentArea === null ? null : canonicalArea(chosenGovernorate, sentArea);
     if (chosenGovernorate === null || chosenArea === null) return invalid('بيانات الطلب غير صالحة.', 'INVALID_ORDER_INPUT');
     const dropoff = pickup ? undefined : dropoffPoint(req.body?.dropoff);
     if (dropoff === null) {
@@ -711,6 +713,17 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
         _id: store.userId, status: 'active', deleted: { $ne: true }, demoKitId: req.authUser?.demoKitId || null,
       }).select('_id').lean()
       : null;
+    // Stopped by the owner: the stores, new orders, or a place of this one.
+    const refused = await newOrderRefusal({
+      fromStore: true,
+      places: [
+        { governorate: customer.governorate || chosenGovernorate, area: customer.area || chosenArea },
+        owner && { governorate: store.governorate, area: store.area },
+      ],
+      points: [dropoff],
+    });
+    if (refused) return res.status(refused.status).json(refused.body);
+
     // Answers when the store cannot take the order; true when it did.
     const storeRefused = () => {
       if (!store || !owner) {

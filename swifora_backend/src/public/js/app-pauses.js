@@ -1,0 +1,148 @@
+// One part of the app stopped alone («المتاجر» and «الطلبات الجديدة»), under
+// maintenance in its window, and the banner that says on every page what is
+// stopped now: a part, a place («القرى والمدن»), or maintenance that waits
+// for its time. The server: routes/adminMaintenance.js, services/appPauses.js.
+// maintenance.js reads the state and hands it over (admin:stops-state); a
+// change here or in places.js asks it to read again (admin:stops-changed).
+// Uses main.js: adminFetch, adminDialog, formatDisplayDateTime,
+// palestineInputValue.
+(function appPauses() {
+  const banner = document.getElementById('pausesBanner');
+  if (!banner) return;
+  const bannerText = document.getElementById('pausesBannerText');
+  const panels = [...document.querySelectorAll('[data-pause-part]')].map((panel) => ({
+    part: panel.dataset.pausePart,
+    panel,
+    bar: panel.querySelector('.feature-bar'),
+    toggle: panel.querySelector('.feature-switch'),
+    label: panel.querySelector('.feature-switch-label'),
+    status: panel.querySelector('.feature-bar-message'),
+    form: panel.querySelector('form'),
+    text: panel.querySelector('textarea'),
+    startsAt: panel.querySelector('[name="startsAt"]'),
+    endsAt: panel.querySelector('[name="endsAt"]'),
+    note: panel.querySelector('.settings-message'),
+    state: null,
+    saving: false,
+  }));
+
+  const until = (state) => (state.endsAt ? ` حتى ${formatDisplayDateTime(state.endsAt)}` : '');
+
+  /** "المتاجر حتى 24/12/2026 10:00 PM" for each thing stopped now. */
+  function stoppedNow(data) {
+    const parts = Object.values(data.parts || {}).filter((state) => state.active).map((state) => `${state.name}${until(state)}`);
+    const places = (data.places || []).map((place) => `${place.area ? `${place.name} (${place.governorate})` : place.name}`);
+    return [...parts, ...places];
+  }
+
+  function waiting(data) {
+    const rows = [{ ...data, name: 'وضع الصيانة' }, ...Object.values(data.parts || {})];
+    return rows.filter((state) => state.enabled && !state.active)
+      .map((state) => `${state.name} من ${formatDisplayDateTime(state.startsAt)}${until(state)}`);
+  }
+
+  function showBanner(data) {
+    const now = stoppedNow(data);
+    const later = waiting(data);
+    banner.hidden = now.length + later.length === 0;
+    bannerText.textContent = [
+      now.length ? `موقوف الآن: ${now.join('، ')}.` : '',
+      later.length ? `بيوقف بموعده: ${later.join('، ')}.` : '',
+    ].filter(Boolean).join(' ');
+    const partsStopped = Object.values(data.parts || {}).some((state) => state.enabled) || data.enabled;
+    banner.querySelector('[data-goto-page="maintenance"]').hidden = !partsStopped;
+    banner.querySelector('[data-goto-page="places"]').hidden = !(data.places || []).length;
+  }
+
+  function setNote(item, text, tone) {
+    item.note.textContent = text || '';
+    item.note.className = `settings-message${tone ? ` ${tone}` : ''}`;
+  }
+
+  function statusLine(state) {
+    if (state.active) return `موقوفة الآن${until(state)}. الطلبات الجارية بتكمل عادي.`;
+    if (state.enabled) return `بتوقف لحالها ${formatDisplayDateTime(state.startsAt)}${until(state)}.`;
+    return 'شغّالة عادي.';
+  }
+
+  function showPanel(item) {
+    const { state } = item;
+    item.bar.dataset.state = state ? (state.enabled ? 'paused' : 'off') : 'unknown';
+    item.toggle.setAttribute('aria-checked', state?.enabled ? 'true' : 'false');
+    item.toggle.disabled = !state || item.saving || item.toggle.classList.contains('perm-locked');
+    item.label.textContent = state ? (state.active ? 'موقوفة' : state.enabled ? 'إلها موعد' : 'شغّالة') : '...';
+    item.status.textContent = state ? statusLine(state) : 'تعذر معرفة الحالة. حدّث الصفحة.';
+  }
+
+  function fillForm(item) {
+    item.text.value = item.state.text;
+    item.text.placeholder = item.state.defaultText;
+    item.startsAt.value = palestineInputValue(item.state.startsAt);
+    item.endsAt.value = palestineInputValue(item.state.endsAt);
+  }
+
+  /** [fill]: also the boxes; a check behind the page leaves what is being typed. */
+  function apply(data, { fill = true } = {}) {
+    showBanner(data);
+    for (const item of panels) {
+      if (item.saving || !data.parts?.[item.part]) continue;
+      const first = !item.state;
+      item.state = data.parts[item.part];
+      showPanel(item);
+      if (fill || first) fillForm(item);
+    }
+  }
+
+  async function save(item, paused) {
+    if (item.saving || !item.state) return;
+    const { name } = item.state;
+    if (!paused && !item.state.enabled && (item.startsAt.value || item.endsAt.value)) {
+      setNote(item, 'الموعد بيشتغل لما تكبس الزر اللي فوق.', 'error');
+      return;
+    }
+    if (paused && !item.state.enabled) {
+      const sure = await adminDialog({
+        message: `بدك توقف ${name}؟ الزبائن بيشوفوا رسالتك، والطلبات الجارية بتكمل عادي.`,
+        kind: 'confirm',
+        danger: true,
+      });
+      if (!sure) return;
+    }
+    item.saving = true;
+    showPanel(item);
+    setNote(item, 'جاري الحفظ...');
+    try {
+      const response = await adminFetch(`/admin/maintenance/${item.part}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paused, text: item.text.value.trim(), startsAt: item.startsAt.value, endsAt: item.endsAt.value }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.success !== true) {
+        setNote(item, data.message || 'تعذر الحفظ', 'error');
+        return;
+      }
+      item.state = data.parts[item.part];
+      fillForm(item);
+      setNote(item, data.message || 'تم الحفظ', 'success');
+      document.dispatchEvent(new CustomEvent('admin:stops-changed'));
+    } catch (_) {
+      setNote(item, 'تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+    } finally {
+      item.saving = false;
+      showPanel(item);
+    }
+  }
+
+  for (const item of panels) {
+    item.toggle.addEventListener('click', () => {
+      if (!item.toggle.disabled && item.state) save(item, !item.state.enabled);
+    });
+    item.form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (item.state && !item.toggle.classList.contains('perm-locked')) save(item, item.state.enabled);
+    });
+  }
+
+  document.addEventListener('admin:stops-state', (event) => apply(event.detail.data, { fill: event.detail.fill }));
+}());

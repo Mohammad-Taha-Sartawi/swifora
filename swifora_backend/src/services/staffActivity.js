@@ -147,6 +147,15 @@ const FIELD_LABELS = {
   newPassword: 'كلمة المرور الجديدة',
   cycleDays: 'أيام الدورة',
   enabled: 'مفعّل',
+  // A stopped part of the app, and the places list.
+  paused: 'موقوف',
+  place: 'القرية أو المدينة',
+  seenName: 'الاسم قبل',
+  englishName: 'الاسم بالإنجليزي',
+  // The last day of the old driver apps.
+  action: 'الإجراء',
+  day: 'اليوم',
+  tell: 'إشعار للسائقين',
   commissionType: 'نوع العمولة',
   commissionValue: 'قيمة العمولة',
   // The company's tax details on invoices (services/companyDetails.js).
@@ -158,6 +167,9 @@ const FIELD_LABELS = {
 const VALUE_LABELS = {
   // نوع المركبة (services/vehicleMatch.js).
   ...require('./vehicleMatch').VEHICLE_TYPE_LABELS,
+  postpone: 'تأجيل',
+  stop: 'إيقاف',
+  start: 'تشغيل',
   active: 'نشط',
   inactive: 'مجمّد',
   blocked: 'مجمّد',
@@ -363,8 +375,8 @@ function targetLabel(kind, record, id) {
 }
 
 // Never shown: secrets, and the browser's notification address and keys
-// (meaningless to a person).
-const HIDDEN_DETAIL = /pass|token|secret|otp|csrf|twofactor|recovery|endpoint|keys|subscription|p256dh|^auth$/i;
+// (meaningless to a person), and what the screen showed before a press.
+const HIDDEN_DETAIL = /^seen$|pass|token|secret|otp|csrf|twofactor|recovery|endpoint|keys|subscription|p256dh|^auth$/i;
 
 /** What the request sent, without passwords, codes or tokens. */
 function requestDetails(body) {

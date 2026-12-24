@@ -13,6 +13,7 @@ const { attachCustomerRatings } = require('../services/customerRatings');
 const { attachStoreContacts } = require('../services/storeContacts');
 const { attachStoreRequesters } = require('../services/storeRequester');
 const auth = require('../middleware/auth');
+const { canonicalArea } = require('../services/registrationLocation');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
 const storeBatch = require('../services/storeBatch');
@@ -295,7 +296,7 @@ router.get('/stats', async (req, res) => {
     };
     const visibility = providerVisibilityFilter({
       _id: user._id,
-      area: qArea,
+      area: canonicalArea(user.governorate, qArea),
       governorate: user.governorate,
       governorateLevel: user.governorateLevel === true,
       demoKitId: user.demoKitId || null,
@@ -487,7 +488,7 @@ router.get('/pending-orders', async (req, res) => {
     };
     const visibility = providerVisibilityFilter({
       _id: user._id,
-      area: qArea,
+      area: canonicalArea(user.governorate, qArea),
       governorate: user.governorate,
       governorateLevel: user.governorateLevel === true,
       demoKitId: user.demoKitId || null,

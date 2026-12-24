@@ -36,6 +36,7 @@ const { findBlocks, holdRecord } = require('../services/accountBans');
 const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const {
   isValidAreaForGovernorate,
+  canonicalArea,
   canonicalGovernorate,
   governorateAliases,
 } = require('../services/registrationLocation');
@@ -57,6 +58,7 @@ const { withInvoiceCompany } = require('../services/companyDetails');
 const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings');
 const { openStoreOrderOf, typicalPrep } = require('../services/storeOrders');
 const { pickupAvailableFor } = require('../services/storePickup');
+const { storesOpen, storesRefusal } = require('../services/orderGate');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
 const { applyStoreHours } = require('../services/workHours');
@@ -148,7 +150,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
     if (!isValidPhoneNumber(phone)) return refuse(INVALID_PHONE_MESSAGE, 'INVALID_PHONE');
 
     const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
-    const area = typeof body.area === 'string' ? body.area.trim() : '';
+    const area = canonicalArea(governorate, body.area);
     if (!isValidAreaForGovernorate(governorate, area)) {
       return refuse('اختر المحافظة والمنطقة.', 'INVALID_AREA');
     }
@@ -297,7 +299,7 @@ async function storeCountsBySection(sectionIds) {
 // The customer's تسوّق: the stores of one section. Without a search they
 // are the stores of [governorate] (the app starts with the customer's
 // own); a search by name looks in every governorate. Open stores first.
-router.get('/list', auth, requireRole('customer'), async (req, res) => {
+router.get('/list', auth, requireRole('customer'), storesOpen, async (req, res) => {
   try {
     const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
 
@@ -342,7 +344,7 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
 // [governorate]'s stores (the stores customers can open there), biggest
 // discount first, each with its store; [sections] counts them by section
 // for the chips at the top, [count] and [maxPercent] fill the home row.
-router.get('/deals', auth, requireRole('customer'), async (req, res) => {
+router.get('/deals', auth, requireRole('customer'), storesOpen, async (req, res) => {
   try {
     const governorate = typeof req.query.governorate === 'string' ? req.query.governorate.trim() : '';
     const match = { catalogCount: { $gt: 0 } };
@@ -423,7 +425,7 @@ async function findItems(search, sectionIds, sectionNames, governorate, viewer) 
 // and every governorate (two letters at least; أ/إ/آ/ا, ة/ه and ى/ي match
 // each other). Open stores first; each says its section. The first page
 // also has the items named like it ([items], findItems above).
-router.get('/search', auth, requireRole('customer'), async (req, res) => {
+router.get('/search', auth, requireRole('customer'), storesOpen, async (req, res) => {
   try {
     const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
 
@@ -813,6 +815,9 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
     // The customer's open order there: one at a time per store, so the app
     // shows it instead of a new order form.
     const open = await openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
+    // The stores stopped by the owner: only a store they have an order with.
+    const refused = open ? null : await storesRefusal();
+    if (refused) return res.status(refused.status).json(refused.body);
     const [favorite, favoriteCount] = await Promise.all([
       User.exists({ _id: req.userId, favoriteStores: store._id }),
       favoriteCountOf(store._id),

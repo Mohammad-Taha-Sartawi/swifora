@@ -1,4 +1,4 @@
-// Dashboard: tell customers and drivers that a new version of the app is in
+// Dashboard: tell customers, drivers and stores that a new version of the app is in
 // the store (models/AppUpdateNotice.js). Sent by hand once the version is
 // live in Google Play, never automatically: a notice for a version the
 // store does not offer yet would send users to an update that is not there.
@@ -11,6 +11,8 @@ const { sendPushToTokens } = require('../services/pushNotifications');
 const { MAX_APP_BUILD, PLATFORMS, parseAppBuild, storeUrlFor } = require('../services/appUpdates');
 
 const { pageRequest, pageInfo } = require('../services/listPage');
+const { adminCan } = require('../services/adminPermissions');
+const { ROLES, newestBuilds, oldAppsPage } = require('../services/oldApps');
 
 const router = express.Router();
 
@@ -46,7 +48,7 @@ async function devicesBelow(platform, versionCode) {
   if (rows.length === 0) return [];
   const active = await User.find({
     _id: { $in: [...new Set(rows.map((row) => String(row.userId)))] },
-    role: { $in: ['customer', 'provider'] },
+    role: { $in: ROLES },
     deleted: { $ne: true },
     status: 'active',
   }).select('_id').lean();
@@ -82,6 +84,39 @@ router.get('/', async (req, res) => {
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
+  }
+});
+
+// Whose names the account may see in the list below; the numbers are for all.
+const ROLE_PERMISSIONS = Object.freeze({ customer: 'users.view', provider: 'drivers.view', store: 'stores.view' });
+
+// GET /admin/app-update/old-apps?role=&page=&android=&ios= -> how many
+// accounts are up to date, old or unknown, and the old ones. [android] and
+// [ios] compare with another build than the newest known (a phone of the
+// team may already run one that is not in the store yet).
+router.get('/old-apps', async (req, res) => {
+  try {
+    const newest = await newestBuilds();
+    const builds = { ...newest };
+    for (const platform of PLATFORMS) {
+      if (req.query[platform] === undefined || req.query[platform] === '') continue;
+      builds[platform] = parseAppBuild(req.query[platform]);
+      if (builds[platform] === null) {
+        return res.status(400).json({ success: false, message: 'رقم النسخة لازم يكون رقم، مثل 3202.' });
+      }
+    }
+    const role = String(req.query.role || '');
+    if (role && !ROLES.includes(role)) return res.status(400).json({ success: false, message: 'اختر: زبائن أو سائقين أو متاجر.' });
+    const namesOf = ROLES.filter((item) => adminCan(req.adminUser, ROLE_PERMISSIONS[item]));
+    const result = await oldAppsPage({
+      builds,
+      roles: (role ? [role] : ROLES).filter((item) => namesOf.includes(item)),
+      paging: pageRequest(req.query),
+    });
+    res.set('Cache-Control', 'no-store');
+    return res.json({ newest, builds, namesOf, ...result });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 

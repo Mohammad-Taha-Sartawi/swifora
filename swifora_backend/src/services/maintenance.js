@@ -6,8 +6,10 @@
 //
 // Read on every /api request, so it is cached for a few seconds; saving it
 // replaces the cached value at once (other server processes see it within
-// CACHE_MS).
+// CACHE_MS). It may have a start and an end time: whether it is on is asked
+// at each request, so it starts and ends by itself.
 const AppFeature = require('../models/AppFeature');
+const { dateOf, isOnNow, windowInput } = require('./pauseWindow');
 
 const KEY = 'maintenance';
 const MESSAGE_MAX = 300;
@@ -32,7 +34,7 @@ const OPEN_PATHS = Object.freeze([
   /^\/chat\/admin(?:\/|$)/i,
 ]);
 
-const OFF = Object.freeze({ enabled: false, message: DEFAULT_MESSAGE, customMessage: '', updatedAt: null });
+const OFF = Object.freeze({ enabled: false, message: DEFAULT_MESSAGE, customMessage: '', startsAt: null, endsAt: null, updatedAt: null });
 
 let cached = null; // { value, until }
 let reading = null;
@@ -55,12 +57,15 @@ function stateOf(doc) {
     enabled: doc.enabled === true,
     message: customMessage || DEFAULT_MESSAGE,
     customMessage,
+    startsAt: dateOf(doc.startsAt),
+    endsAt: dateOf(doc.endsAt),
     updatedAt: doc.updatedAt || null,
   });
 }
 
 /**
- * { enabled, message, customMessage, updatedAt }: cached CACHE_MS. When the
+ * The saved switch, { enabled, message, customMessage, startsAt, endsAt,
+ * updatedAt }, cached CACHE_MS (isOnNow says whether it is on now). When the
  * database cannot be read, the last known state (else off): a database
  * problem is answered by its own 503 (src/index.js), never by this one.
  */
@@ -68,7 +73,7 @@ async function maintenanceState({ fresh = false } = {}) {
   if (!fresh && cached && cached.until > Date.now()) return cached.value;
   if (!fresh && reading) return reading;
   const read = AppFeature.findOne({ key: KEY })
-    .select('enabled message updatedAt')
+    .select('enabled message startsAt endsAt updatedAt')
     .lean()
     .then((doc) => {
       const value = stateOf(doc);
@@ -83,7 +88,7 @@ async function maintenanceState({ fresh = false } = {}) {
   return read;
 }
 
-/** The dashboard's input, checked: { enabled, text } or { error }. */
+/** The dashboard's input, checked: { enabled, text, startsAt?, endsAt? } or { error }. */
 function maintenanceInput(body) {
   if (typeof body?.enabled !== 'boolean') return { error: 'قيمة غير صحيحة' };
   if (body.text !== undefined && body.text !== null && typeof body.text !== 'string') {
@@ -93,14 +98,19 @@ function maintenanceInput(body) {
   if (text.length > MESSAGE_MAX) {
     return { error: `رسالة الصيانة ${MESSAGE_MAX} حرف كحد أقصى.` };
   }
-  return { enabled: body.enabled, text };
+  const input = { enabled: body.enabled, text };
+  // Off needs no times; a request without them (an older dashboard page)
+  // means at once, until it is switched off.
+  if (!body.enabled || (body.startsAt === undefined && body.endsAt === undefined)) return input;
+  const times = windowInput(body);
+  return times.error ? times : { ...input, ...times };
 }
 
-/** Saves the switch and the message; the new state is used at once. */
-async function setMaintenance({ enabled, text }) {
+/** Saves the switch, the message and the times; the new state is used at once. */
+async function setMaintenance({ enabled, text, startsAt = null, endsAt = null }) {
   const doc = await AppFeature.findOneAndUpdate(
     { key: KEY },
-    { $set: { enabled: enabled === true, message: normalizeMessage(text || '').slice(0, MESSAGE_MAX), updatedAt: new Date() } },
+    { $set: { enabled: enabled === true, message: normalizeMessage(text || '').slice(0, MESSAGE_MAX), startsAt, endsAt, updatedAt: new Date() } },
     { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true },
   ).lean();
   const value = stateOf(doc);
@@ -130,7 +140,7 @@ async function maintenanceGate(req, res, next) {
   try {
     if (req.method === 'OPTIONS' || isOpenPath(req.path)) return next();
     const state = await maintenanceState();
-    if (!state.enabled) return next();
+    if (!isOnNow(state)) return next();
     return sendMaintenance(res, state);
   } catch (error) {
     return next(error);
@@ -141,11 +151,12 @@ async function maintenanceGate(req, res, next) {
 async function maintenanceStatus(req, res, next) {
   try {
     const state = await maintenanceState();
+    const on = isOnNow(state);
     res.set('Cache-Control', 'no-store');
     return res.json({
-      maintenance: state.enabled,
-      message: state.enabled ? state.message : '',
-      customMessage: state.enabled ? state.customMessage : '',
+      maintenance: on,
+      message: on ? state.message : '',
+      customMessage: on ? state.customMessage : '',
       retryAfter: RETRY_AFTER_SECONDS,
     });
   } catch (error) {

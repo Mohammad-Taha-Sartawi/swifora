@@ -14,6 +14,7 @@ const appUpdateRoutes = require('../src/routes/appUpdate');
 const adminAppUpdateRoutes = require('../src/routes/adminAppUpdate');
 const AppUpdateNotice = require('../src/models/AppUpdateNotice');
 const PushToken = require('../src/models/PushToken');
+const Store = require('../src/models/Store');
 const User = require('../src/models/User');
 const { setMessagingClientForTesting } = require('../src/services/pushNotifications');
 const { ANDROID_STORE_URL, parseAppBuild } = require('../src/services/appUpdates');
@@ -21,6 +22,7 @@ const { ANDROID_STORE_URL, parseAppBuild } = require('../src/services/appUpdates
 let mongoServer;
 let app;
 let sent;
+let staff = null;
 
 before(async () => {
   mongoServer = await MongoMemoryServer.create({
@@ -36,7 +38,7 @@ before(async () => {
   // The dashboard's session and permission checks are tested elsewhere
   // (admin-permissions.test.js); here a signed-in staff member is assumed.
   app.use('/admin/app-update', (req, _res, next) => {
-    req.adminUser = { fullName: 'موظف التجربة' };
+    req.adminUser = staff || { fullName: 'موظف التجربة', isOwner: true };
     next();
   }, adminAppUpdateRoutes);
 });
@@ -52,8 +54,10 @@ beforeEach(async () => {
     AppUpdateNotice.deleteMany({}),
     PushToken.deleteMany({}),
     User.deleteMany({}),
+    Store.deleteMany({}),
   ]);
   sent = [];
+  staff = null;
   setMessagingClientForTesting({
     async sendEachForMulticast(message) {
       sent.push(message);
@@ -258,4 +262,87 @@ test('iPhone notices: only for iPhones, with the App Store link; none when the l
   } finally {
     if (saved === undefined) delete process.env.IOS_APP_STORE_URL; else process.env.IOS_APP_STORE_URL = saved;
   }
+});
+
+test('a store on an old app hears about the update too', async () => {
+  const store = await account('store');
+  const customer = await account('customer');
+  await device(store, 'store-old', 3100);
+  await device(customer, 'customer-new', 3300);
+  await request(app).post('/admin/app-update').send({ versionCode: 3300, platform: 'android', title: 'تحديث', body: 'نسخة جديدة' }).expect(200);
+  await settle();
+  await settle();
+  assert.deepEqual(sentTokens(), ['store-old']);
+  assert.equal(sent[0].data.type, 'app_update');
+});
+
+// ---- «مين على نسخة قديمة» ----
+
+const oldApps = (query = {}) => request(app).get('/admin/app-update/old-apps').query(query);
+/** A phone last used [daysAgo] days ago. */
+async function usedPhone(user, token, appBuild, platform, daysAgo) {
+  await device(user, token, appBuild, platform);
+  await PushToken.updateOne({ token }, { $set: { updatedAt: new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000) } }, { timestamps: false });
+}
+
+test('old apps: every account by the phone it used last, counted by role', async () => {
+  const [both, oldDriver, newDriver, oldStore, web] = [
+    await account('customer', { publicId: '50001' }), await account('provider'), await account('provider'), await account('store'), await account('customer'),
+  ];
+  await account('customer'); // no phone at all
+  const frozen = await account('customer', { status: 'blocked' });
+  await Store.collection.insertOne({ userId: oldStore._id, name: 'مخبز الأمل' });
+  await usedPhone(both, 'both-old', 3100, 'android', 1);
+  await usedPhone(both, 'both-new', 3300, 'android', 9);
+  await usedPhone(oldDriver, 'driver-ios', 11, 'ios', 3);
+  await usedPhone(newDriver, 'driver-ios-new', 16, 'ios', 2);
+  await usedPhone(oldStore, 'store-none', null, 'android', 5);
+  await usedPhone(web, 'web', null, 'web', 1);
+  await usedPhone(frozen, 'frozen', 3000, 'android', 1);
+
+  const { body } = await oldApps().expect(200);
+  assert.deepEqual(body.newest, { android: 3300, ios: 16 });
+  assert.deepEqual(body.counts, {
+    customer: { new: 0, old: 1, unknown: 2 },
+    provider: { new: 1, old: 1, unknown: 0 },
+    store: { new: 0, old: 1, unknown: 0 },
+  });
+  assert.deepEqual(body.rows.map((row) => [row.id, row.role, row.platform, row.build]), [
+    [both.id, 'customer', 'android', 3100],
+    [oldDriver.id, 'provider', 'ios', 11],
+    [oldStore.id, 'store', 'android', null],
+  ]);
+  assert.equal(body.rows[0].publicId, '50001');
+  assert.equal(body.rows[2].name, 'مخبز الأمل');
+  assert.equal(body.total, 3);
+
+  const stores = (await oldApps({ role: 'store' }).expect(200)).body;
+  assert.deepEqual(stores.rows.map((row) => row.id), [oldStore.id]);
+  // The build that is in the store is older than the newest phone.
+  const compared = (await oldApps({ android: '3100' }).expect(200)).body;
+  assert.equal(compared.counts.customer.old, 0);
+  await oldApps({ role: 'admin' }).expect(400);
+  await oldApps({ android: 'abc' }).expect(400);
+});
+
+test('old apps: names only of the kinds the staff member may view', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  await usedPhone(customer, 'c', null, 'android', 1);
+  await usedPhone(driver, 'd', 3100, 'android', 1);
+  await usedPhone(await account('customer'), 'n', 3300, 'android', 1);
+  staff = { fullName: 'موظف', isOwner: false, permissions: ['appUpdate.view', 'drivers.view'] };
+  const { body } = await oldApps().expect(200);
+  assert.deepEqual(body.namesOf, ['provider']);
+  assert.deepEqual(body.rows.map((row) => row.id), [driver.id]);
+  assert.equal(body.counts.customer.old, 1);
+  assert.deepEqual((await oldApps({ role: 'customer' }).expect(200)).body.rows, []);
+});
+
+test('nothing known about any phone: everyone is unknown, nobody is called old', async () => {
+  await account('customer');
+  const { body } = await oldApps().expect(200);
+  assert.deepEqual(body.newest, { android: null, ios: null });
+  assert.deepEqual(body.counts.customer, { new: 0, old: 0, unknown: 1 });
+  assert.deepEqual(body.rows, []);
 });

@@ -157,6 +157,13 @@ const EXACT = {
     icon: 'rotate-left',
   }),
   'تشغيل أو إيقاف وضع الصيانة': (entry) => onOrOff(entry, 'وضع الصيانة'),
+  'وقف أو تشغيل المتاجر مؤقتاً': (entry) => pausedOrBack(entry, 'المتاجر في التطبيق'),
+  'وقف أو تشغيل الطلبات الجديدة مؤقتاً': (entry) => pausedOrBack(entry, 'الطلبات الجديدة'),
+  'وقف الطلبات في محافظة أو قرية': (entry) => saidByServer(entry, '', 'ban'),
+  'فتح الطلبات في محافظة أو قرية': (entry) => saidByServer(entry, '', 'toggle-on'),
+  'تغيير موعد رمز الاستلام': (entry) => saidByServer(entry, 'موعد رمز الاستلام: ', 'clock'),
+  'إضافة قرية أو مدينة': (entry) => placeNamed(entry, 'إضافة'),
+  'تصليح اسم قرية أو مدينة': (entry) => placeNamed(entry, 'تصليح اسم'),
   'تشغيل أو إيقاف المتاجر في التطبيق': (entry) => onOrOff(entry, 'المتاجر في التطبيق'),
   // The server's answer names the driver and the amount (routes/adminCommissions.js).
   'التراجع عن دفع أو تصفير': (entry) => {
@@ -181,6 +188,30 @@ const EXACT = {
     };
   },
 };
+
+/** "وقف المتاجر في التطبيق" or "تشغيل ...", from what was sent. */
+function pausedOrBack(entry, thing) {
+  const paused = valueOf(entry, 'paused');
+  if (paused === undefined) return null;
+  return isYes(paused)
+    ? { what: `وقف ${thing}`, icon: 'toggle-off' }
+    : { what: `تشغيل ${thing}`, icon: 'toggle-on' };
+}
+
+/** The first sentence of the server's answer: it names the place, or the new day. */
+function saidByServer(entry, prefix, icon) {
+  const said = String(entry.message || '').split(/\.(?:\s|$)/)[0];
+  if (!said || entry.success === false || entry.denied) return null;
+  return { what: `${prefix}${said}`, icon };
+}
+
+/** The place's name and its governorate, from what was sent. */
+function placeNamed(entry, done) {
+  const name = detailOf(entry, 'name')?.value;
+  if (!name) return null;
+  const governorate = detailOf(entry, 'governorate')?.value;
+  return { what: `${done} قرية أو مدينة: «${name}»`, note: governorate ? `المحافظة: ${governorate}` : '', icon: 'map-location-dot' };
+}
 
 /** "تشغيل وضع الصيانة" or "إيقاف وضع الصيانة", from what was sent. */
 function onOrOff(entry, thing) {
