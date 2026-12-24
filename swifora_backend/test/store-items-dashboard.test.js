@@ -13,9 +13,15 @@ const SRC = path.join(__dirname, '..', 'src');
 const SCRIPT = fs.readFileSync(path.join(SRC, 'public/js/store-items.js'), 'utf8');
 
 /** The page's functions, with main.js's helpers standing in. */
-function load() {
+function load(extra = {}) {
+  const bodyClasses = new Set();
   const context = {
-    document: { addEventListener() {}, getElementById: () => null },
+    bodyClasses,
+    document: {
+      addEventListener() {},
+      getElementById: () => null,
+      body: { classList: { toggle: (name, on) => (on ? bodyClasses.add(name) : bodyClasses.delete(name)) } },
+    },
     window: {},
     crypto: globalThis.crypto,
     Uint8Array,
@@ -23,9 +29,10 @@ function load() {
     shekels: (value) => `${Number(value)} ₪`,
     formatDisplayDateTime: (value) => `D(${value})`,
     accountActionButton: (action, args, label) => `<button data-admin-action="${action}">${label}</button>`,
+    ...extra,
   };
   vm.createContext(context);
-  vm.runInContext(`${SCRIPT}\n;Object.assign(globalThis, { storeItemsView, storeItemsShown, storeItemsListHtml, storeItemChipsHtml, storeItemDetailsHtml, storeItemFormHtml, storeItemChanges, storeItemNumber, newStoreItemId, STORE_ITEM_ACTIONS });`, context);
+  vm.runInContext(`${SCRIPT}\n;Object.assign(globalThis, { storeItemsView, storeItemsShown, storeItemsListHtml, storeItemChipsHtml, storeItemDetailsHtml, storeItemFormHtml, storeItemChanges, storeItemNumber, newStoreItemId, storeItemGroupsOf, storeItemsStep, saveStoreItemForm });`, context);
   return context;
 }
 
@@ -163,4 +170,79 @@ test('the form: the store\'s sections and limits; «بالوزن» only where th
   assert.equal(storeItemNumber(' ٣٫٥ '), '3.5');
   assert.equal(storeItemNumber('12,25'), '12.25');
   assert.match(newStoreItemId(), /^[a-f0-9]{24}$/);
+});
+
+/** A question of the form as the browser holds it. */
+function questionElement({ max, count, many, options }) {
+  const input = (value) => ({ value });
+  return {
+    dataset: { max: String(max), count: String(count) },
+    querySelector: (selector) => input(selector === '[data-group-many]' ? (many ? '1' : '') : 'إضافات'),
+    querySelectorAll: () => options.map(([name, price]) => ({
+      querySelector: (selector) => input(selector === '[data-option-name]' ? name : price),
+    })),
+  };
+}
+
+test('«لحد 2» set by the store stays when the team adds or removes a choice', () => {
+  const { storeItemGroupsOf } = load();
+  const maxOf = (question) => storeItemGroupsOf({ querySelectorAll: () => [questionElement(question)] })[0].max;
+  const options = [['زعتر', '1'], ['جبنة', '٢'], ['بيض', ''], ['بندورة', '1,5']];
+  assert.equal(maxOf({ max: 2, count: 3, many: true, options }), 2);
+  assert.equal(maxOf({ max: 2, count: 3, many: true, options: options.slice(0, 1) }), 1);
+  // Any of them: any of them still, the new one too.
+  assert.equal(maxOf({ max: 3, count: 3, many: true, options }), 4);
+  assert.equal(maxOf({ max: 1, count: 2, many: true, options }), 4);
+  assert.equal(maxOf({ max: 2, count: 3, many: false, options }), 1);
+  const [group] = plain(storeItemGroupsOf({ querySelectorAll: () => [questionElement({ max: 1, count: 2, many: false, options: [...options, ['', '']] })] }));
+  assert.deepEqual(group.options.map((option) => option.price), ['1', '2', 0, '1.5']);
+});
+
+test('one step at a time: another press waits visibly, and a failed step frees the buttons', async () => {
+  const { storeItemsStep, bodyClasses } = load();
+  const done = [];
+  let finish;
+  const first = storeItemsStep(async () => { await new Promise((resolve) => { finish = resolve; }); done.push('first'); });
+  assert.ok(bodyClasses.has('store-items-busy'));
+  await storeItemsStep(async () => { done.push('second'); });
+  finish();
+  await first;
+  assert.deepEqual(done, ['first']);
+  assert.equal(bodyClasses.size, 0);
+  await assert.rejects(storeItemsStep(async () => { throw new Error('x'); }), /x/);
+  await storeItemsStep(async () => { done.push('third'); });
+  assert.deepEqual(done, ['first', 'third']);
+});
+
+test('saving without «stores.items»: the form does not say it failed under the request sent to the owner', async () => {
+  const alerts = [];
+  let sent;
+  const answer = (status, body) => async (url, init) => {
+    sent = JSON.parse(init.body);
+    return { ok: status < 400, status, json: async () => body };
+  };
+  const message = { textContent: '', className: '' };
+  const form = {
+    querySelector: (selector) => (selector === '#storeItemMsg' ? message : { value: 'x', disabled: false }),
+    querySelectorAll: () => [],
+  };
+  const popup = { dataset: {}, classList: { remove() {}, contains: () => true } };
+  const page = load({
+    FormData: class {},
+    adminAlert: async (text) => { alerts.push(text); },
+    adminFetch: answer(403, { success: false, code: 'ADMIN_PERMISSION_DENIED', message: 'أنت غير مخوّل' }),
+  });
+  page.document.getElementById = () => popup;
+  page.storeItemsView.data = { ...catalog(), categories: [{ id: 'x', name: 'معجنات', items: [] }] };
+  await page.saveStoreItemForm(form);
+  // The owner reads the section's name, not its id only.
+  assert.deepEqual([sent.categoryId, sent.categoryName], ['x', 'معجنات']);
+  // main.js skips this one alert after its own words about the request.
+  assert.deepEqual(alerts, ['أنت غير مخوّل']);
+  assert.equal(message.textContent, '');
+  assert.equal(popup.dataset.dirty, '1');
+  page.adminFetch = answer(400, { success: false, message: 'اسم الصنف مطلوب' });
+  await page.saveStoreItemForm(form);
+  assert.equal(message.textContent, 'اسم الصنف مطلوب');
+  assert.equal(alerts.length, 1);
 });

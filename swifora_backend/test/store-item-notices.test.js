@@ -37,7 +37,7 @@ test('several changes of one item read as one sentence, from the first value to 
     { field: 'picture', from: '', to: 'added' },
     { field: 'picture', from: '', to: 'added' },
   ];
-  assert.equal(noticeWords(facts, 'كعك').body, 'عدّل فريق Swifora «كعك»: السعر صار 7 ₪ (كان 5 ₪)، وصار «نفد»، وانضاف صورتين.');
+  assert.equal(noticeWords(facts, 'كعك').body, 'عدّل فريق Swifora «كعك»: السعر صار 7 ₪ (كان 5 ₪)، وصار «نفد»، وانضافت صورتين.');
   // Under the name the store knows.
   assert.match(noticeWords([{ field: 'name', from: 'كعك', to: 'كعك القدس' }], 'كعك القدس').body, /«كعك»: الاسم صار «كعك القدس»/);
   // Changed and changed back.
@@ -52,6 +52,6 @@ test('a new item changed in its first minutes is still one «added», as it is n
   ];
   assert.deepEqual(noticeWords(facts, 'كعك'), {
     title: 'أضفنا صنفاً لقائمتك',
-    body: 'أضاف فريق Swifora «كعك» لقسم «معجنات» بسعر 6 ₪، وانضاف صورة.',
+    body: 'أضاف فريق Swifora «كعك» لقسم «معجنات» بسعر 6 ₪، وانضافت صورة.',
   });
 });

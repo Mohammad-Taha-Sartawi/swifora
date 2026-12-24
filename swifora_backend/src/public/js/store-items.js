@@ -30,7 +30,6 @@ const STORE_ITEM_PICTURE_TYPES = 'image/jpeg,image/png,image/webp';
 // What the popups show: the store, its list as the server sent it, and the
 // item that is open (its id).
 const storeItemsView = { storeId: '', data: null, filter: 'all', query: '', openId: '' };
-// One change at a time: a second press while it is sent does nothing.
 let storeItemsBusy = false;
 
 // ---- Reading an item ----
@@ -168,7 +167,10 @@ function renderStoreItemsList() {
   const isLong = storeItemsAll().length >= STORE_ITEMS_LONG_LIST;
   overlay.querySelector('.store-items-tools').hidden = false;
   overlay.querySelector('.store-items-search').hidden = !isLong;
-  if (!isLong) Object.assign(storeItemsView, { filter: 'all', query: '' });
+  if (!isLong) {
+    Object.assign(storeItemsView, { filter: 'all', query: '' });
+    overlay.querySelector('.store-items-search').value = '';
+  }
   overlay.querySelector('.store-items-chips').innerHTML = isLong ? storeItemChipsHtml() : '';
   overlay.querySelector('.store-items-list').innerHTML = storeItemsListHtml();
 }
@@ -313,10 +315,27 @@ function zoomStoreItemPicture(url) {
 
 // ---- Changes ----
 
-/** Sends one change; the server's answer, or null when nothing was sent. */
+/**
+ * One step at a time, from its press (its question too) until the list is
+ * read again: another press meanwhile does nothing, and the buttons show
+ * it. So a step the team said yes to is never dropped in silence.
+ */
+async function storeItemsStep(work) {
+  if (storeItemsBusy) return;
+  const show = (busy) => {
+    storeItemsBusy = busy;
+    document.body.classList.toggle('store-items-busy', busy);
+  };
+  show(true);
+  try {
+    await work();
+  } finally {
+    show(false);
+  }
+}
+
+/** Sends one change; the server's answer. */
 async function sendStoreItem(path, method, body) {
-  if (storeItemsBusy) return null;
-  storeItemsBusy = true;
   try {
     const isForm = body instanceof FormData;
     const res = await adminFetch(`/admin/store-items/${encodeURIComponent(storeItemsView.storeId)}${path}`, {
@@ -329,8 +348,6 @@ async function sendStoreItem(path, method, body) {
     return { ok: false, code: data.code || '', message: data.message || 'ما زبط التغيير. جرّب كمان مرة.' };
   } catch (_) {
     return { ok: false, code: '', message: 'ما في اتصال بالخادم. جرّب كمان مرة.' };
-  } finally {
-    storeItemsBusy = false;
   }
 }
 
@@ -342,10 +359,8 @@ function seenStoreItem(item) {
 /** A change of [item] from the popups; the list is read again after it. */
 async function changeStoreItem(item, path, method, body = {}) {
   const result = await sendStoreItem(`/items/${encodeURIComponent(item.id)}${path}`, method, { ...seenStoreItem(item), ...body });
-  if (!result) return false;
   if (!result.ok) await adminAlert(result.message);
   await reloadStoreItems();
-  return result.ok;
 }
 
 async function deleteStoreItem(item) {
@@ -361,7 +376,6 @@ async function addStoreItemPicture(id, file) {
   for (const [key, value] of Object.entries(seenStoreItem(item))) form.append(key, value);
   form.append('image', file);
   const result = await sendStoreItem(`/items/${encodeURIComponent(id)}/pictures`, 'POST', form);
-  if (!result) return;
   if (!result.ok) await adminAlert(result.message);
   await reloadStoreItems();
 }
@@ -389,7 +403,8 @@ function storeItemOptionRowHtml(option, limits) {
 }
 
 function storeItemGroupHtml(group, limits) {
-  // [data-max], [data-count]: «لحد 2» set by the store stays as it was.
+  // [data-max], [data-count]: «لحد 2» set by the store stays as it was,
+  // also when a choice is added or taken away.
   return `<div class="store-item-group-edit" data-max="${group.max}" data-count="${group.options.length}">
       <div class="store-item-group-head">
         <input type="text" data-group-name maxlength="${limits.optionName}" value="${escapeHtml(group.name)}" placeholder="السؤال (مثلاً: الحجم)" aria-label="اسم السؤال">
@@ -457,10 +472,11 @@ function storeItemGroupsOf(form) {
       .filter((option) => option.name || option.price)
       .map((option) => ({ name: option.name, price: option.price === '' ? 0 : option.price }));
     const many = element.querySelector('[data-group-many]').value === '1';
-    const kept = Number(element.dataset.max) > 1 && Number(element.dataset.count) === options.length;
+    const most = Number(element.dataset.max);
+    const limited = most > 1 && most < Number(element.dataset.count);
     return {
       name: element.querySelector('[data-group-name]').value.trim(),
-      max: many ? (kept ? Number(element.dataset.max) : Math.max(options.length, 1)) : 1,
+      max: many ? Math.max(limited ? Math.min(most, options.length) : options.length, 1) : 1,
       options,
     };
   });
@@ -517,6 +533,9 @@ async function saveStoreItemForm(form) {
   const fields = storeItemFormFields(form);
   const changes = item ? storeItemChanges(item, fields) : fields;
   if (item && !Object.keys(changes).length) { closeStoreItemForm(); return; }
+  // Its name too: the owner reads it when a staff member asks for this.
+  const section = storeItemsView.data.categories.find((category) => category.id === changes.categoryId);
+  if (section) changes.categoryName = section.name;
   const button = form.querySelector('[type="submit"]');
   storeItemFormMessage(form, '');
   button.disabled = true;
@@ -524,10 +543,12 @@ async function saveStoreItemForm(form) {
     ? await sendStoreItem(`/items/${encodeURIComponent(item.id)}`, 'PUT', { ...seenStoreItem(item), ...changes })
     : await sendStoreItem('/items', 'POST', { ...changes, newId });
   button.disabled = false;
-  if (!result?.ok) {
+  if (!result.ok) {
     // Still not saved: closing asks first (popup-close.js).
     storeItemFormPopup().dataset.dirty = '1';
-    if (!result) return;
+    // No permission: adminFetch already offered to ask the owner and said
+    // what became of it (this alert is then skipped).
+    if (result.code === 'ADMIN_PERMISSION_DENIED') { await adminAlert(result.message); return; }
     storeItemFormMessage(form, result.message);
     if (!['ITEM_CHANGED', 'ITEM_NOT_FOUND', 'ITEM_ALREADY_ADDED'].includes(result.code)) return;
     // What the form was opened on is gone: the item as it is now shows.
@@ -548,7 +569,6 @@ async function addStoreItemCategory(form) {
   const name = String(answer ?? '').trim();
   if (!name) return;
   const result = await sendStoreItem('/categories', 'POST', { name, newId: newStoreItemId() });
-  if (!result) return;
   if (!result.ok) { await adminAlert(result.message); return; }
   storeItemsView.data.categories.push({ ...result.category, items: [] });
   const select = form.querySelector('#storeItemCategory');
@@ -582,10 +602,8 @@ async function thenReloadStoreItems(step) {
   await reloadStoreItems();
 }
 
-// What each button does: (item, button).
+// What each button that changes an item does: (item, button).
 const STORE_ITEM_ACTIONS = Object.freeze({
-  open: (item) => openStoreItem(item.id),
-  edit: (item) => openStoreItemForm(item),
   delete: (item) => deleteStoreItem(item),
   stock: (item, button) => changeStoreItem(item, '/status', 'PUT', { status: button.dataset.status }),
   main: (item, button) => changeStoreItem(item, '/pictures/main', 'PUT', { url: button.dataset.url }),
@@ -608,7 +626,7 @@ document.addEventListener('click', (event) => {
     storeItemsView.filter = button.dataset.filter;
     renderStoreItemsList();
   } else if (form) {
-    if (what === 'new-category') addStoreItemCategory(form);
+    if (what === 'new-category') storeItemsStep(() => addStoreItemCategory(form));
     if (what === 'add-group') addStoreItemGroup(form);
     if (what === 'add-option') addStoreItemOption(button);
     if (what === 'remove-group') button.closest('.store-item-group-edit').remove();
@@ -616,7 +634,10 @@ document.addEventListener('click', (event) => {
     storeItemFormPopup().dataset.dirty = '1';
   } else {
     const item = storeItemById(button.dataset.item);
-    if (item) STORE_ITEM_ACTIONS[what]?.(item, button);
+    if (!item) return;
+    if (what === 'open') openStoreItem(item.id);
+    else if (what === 'edit') openStoreItemForm(item);
+    else storeItemsStep(() => STORE_ITEM_ACTIONS[what](item, button));
   }
 });
 
@@ -634,12 +655,14 @@ document.addEventListener('change', (event) => {
   if (pictureOf) {
     const [file] = event.target.files;
     event.target.value = '';
-    addStoreItemPicture(pictureOf, file);
+    storeItemsStep(() => addStoreItemPicture(pictureOf, file));
   }
 });
 
 document.addEventListener('submit', (event) => {
   if (!event.target.classList?.contains('store-item-form')) return;
   event.preventDefault();
-  saveStoreItemForm(event.target);
+  // popup-close.js takes a sent form as saved; this one waits, unsaved.
+  if (storeItemsBusy) { storeItemFormPopup().dataset.dirty = '1'; return; }
+  storeItemsStep(() => saveStoreItemForm(event.target));
 });

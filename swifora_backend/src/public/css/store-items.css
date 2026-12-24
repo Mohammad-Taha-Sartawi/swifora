@@ -25,6 +25,9 @@
 /* Quiet buttons: the coloured ones are the main step and the deleting one. */
 .store-items-popup .action-btn:not(.info):not(.success):not(.danger):not(.delete) { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
 .store-items-popup .action-btn:hover { transform: none; }
+/* A change is being saved: the next one waits for it. */
+.store-items-busy .store-items-popup .action-btn, .store-items-busy .store-items-popup .btn-submit-driver { opacity: 0.6; cursor: wait; }
+.store-items-busy .store-item-add-picture { pointer-events: none; }
 
 .store-item-note { margin: 8px 0; color: var(--text-muted); line-height: 1.7; }
 .store-item-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }

@@ -582,7 +582,7 @@ test('pictures by the team: shown at once, up to 3, the main one chosen, an appr
 
   // One notification for all of it.
   assert.deepEqual((await notices(user)).map((notice) => notice.body),
-    ['عدّل فريق Swifora «فطيرة جبنة»: انضاف 3 صور، وانحذف صورة، وتغيّرت الصورة الرئيسية.']);
+    ['عدّل فريق Swifora «فطيرة جبنة»: انضافت 3 صور، وانحذفت صورة، وتغيّرت الصورة الرئيسية.']);
   assert.match((await logged('حذف صورة لصنف متجر')).headline, /^حذف صورة «فطيرة جبنة» من أصناف متجر/);
 });
 
@@ -664,6 +664,17 @@ test('staff: seeing needs «stores.view», changing «stores.items»; without it
   assert.equal(pictured.body.request.status, 'used', pictured.text);
   assert.equal(imageFiles().length, 1);
   assert.equal((await notices(user)).length, 1);
+
+  // Moving it: the owner reads the section's name, and it must be the real one.
+  const [{ version: fresh }] = (await listed(viewer, id)).items;
+  const other = (await listed(viewer, id)).categories[1];
+  const move = { version: fresh, itemName: name, categoryId: other.id };
+  const wrongName = await owner.put(url).send({ ...move, categoryName: 'قسم ثاني' }).expect(409);
+  assert.equal(wrongName.body.code, 'CATEGORY_CHANGED');
+  const asked = await viewer.put(url, ask).send({ ...move, categoryName: other.name }).expect(202);
+  assert.match(asked.body.request.summary, /القسم \(categoryName\): حلويات/);
+  await owner.post(`/admin/staff-requests/${asked.body.request.id}/approve`).expect(200);
+  assert.equal(String((await StoreItem.findById(pie.id).lean()).categoryId), other.id);
 
   // Asked on an item that has changed since: approved, and still refused.
   const old = await viewer.put(url, ask).send({ version, itemName: name, price: 11 }).expect(202);

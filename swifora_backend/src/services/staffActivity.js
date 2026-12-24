@@ -155,6 +155,7 @@ const FIELD_LABELS = {
   companyAddress: 'عنوان الشركة',
   // An item of a store (routes/adminStoreItems.js).
   itemName: 'الصنف',
+  categoryName: 'القسم',
   unit: 'وحدة البيع',
   sellBy: 'طريقة البيع',
   optionGroups: 'الخيارات',

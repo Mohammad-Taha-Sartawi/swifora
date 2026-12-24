@@ -7,6 +7,7 @@
 //  - a picture the team puts shows at once, no review;
 //  - each change comes back with its facts, for the store's notification and
 //    the activity log (services/storeItemNotices.js).
+const mongoose = require('mongoose');
 const StoreCategory = require('../models/StoreCategory');
 const StoreItem = require('../models/StoreItem');
 const StoreSection = require('../models/StoreSection');
@@ -57,6 +58,20 @@ async function seenItem(storeId, itemId, body) {
   return { before: await namedCategory(item), version };
 }
 
+/**
+ * The section's name when sent beside its id (the owner reads it in a staff
+ * request): it must be that section's.
+ */
+async function checkCategoryName(storeId, body) {
+  if (body?.categoryName === undefined) return;
+  const category = mongoose.isValidObjectId(body.categoryId)
+    ? await StoreCategory.findOne({ _id: body.categoryId, storeId }).select('name').lean()
+    : null;
+  if (category && category.name !== body.categoryName) {
+    throw new CatalogError(409, 'CATEGORY_CHANGED', `اسم القسم تغيّر. ${STALE_PAGE}`);
+  }
+}
+
 /** The id the dashboard chose for a new record; undefined when none. */
 function newIdOf(body) {
   const id = body?.newId;
@@ -92,6 +107,7 @@ async function addCategory(storeId, body) {
 
 async function addItem(storeId, body) {
   const id = newIdOf(body);
+  await checkCategoryName(storeId, body);
   const { doc, again } = await createOnce(StoreItem, storeId, id, () => catalog.addItem(storeId, body, { id }));
   const item = await namedCategory(doc);
   // The first press went through though its answer was lost, and the form
@@ -120,6 +136,7 @@ async function changed(before, doc) {
 
 async function editItem(storeId, itemId, body) {
   const { before, version } = await seenItem(storeId, itemId, body);
+  await checkCategoryName(storeId, body);
   const fields = { ...body };
   // By the kilo the unit is «كيلو» whatever else was sent.
   if (fields.sellBy === undefined && before.sellBy === 'weight') delete fields.unit;

@@ -99,8 +99,8 @@ function pictureWords(facts) {
   const count = (what) => facts.filter((fact) => fact.field === 'picture' && fact.to === what).length;
   const [added, removed, main] = ['added', 'removed', 'main'].map(count);
   return [
-    added ? `انضاف ${pictureCount(added)}` : '',
-    removed ? `انحذف ${pictureCount(removed)}` : '',
+    added ? `انضافت ${pictureCount(added)}` : '',
+    removed ? `انحذفت ${pictureCount(removed)}` : '',
     main ? 'تغيّرت الصورة الرئيسية' : '',
   ].filter(Boolean);
 }
