@@ -29,6 +29,8 @@ const { overdueOrdersFilter } = require('../services/overdueOrders');
 const { storeDeliveryEvent } = require('../services/storeHandover');
 
 const router = express.Router();
+// The order window's team actions, file and notes (routes/adminOrderTeam.js).
+router.use(require('./adminOrderTeam').orderRoutes);
 
 // A dashboard cancellation needs a short reason, kept for the team.
 const CANCEL_REASON_MIN = 3;

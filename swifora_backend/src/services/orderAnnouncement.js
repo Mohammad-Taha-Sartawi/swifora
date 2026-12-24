@@ -1,5 +1,7 @@
 const User = require('../models/User');
 const Order = require('../models/Order');
+const mongoose = require('mongoose');
+const RejectedOrder = require('../models/RejectedOrder');
 const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { sendPushToUsers } = require('./pushNotifications');
@@ -44,6 +46,32 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
   await pushOrderToDrivers(io, value);
 }
 
+/** What the drivers' apps get of an order they may price. */
+function orderPayload(value) {
+  return {
+    _id: value._id,
+    type: value.type,
+    description: value.description,
+    area: value.area,
+    governorate: value.governorate,
+    governorateLevel: value.governorateLevel,
+    location: value.location,
+    // The new form's answers (2026-12-18); never the exact points.
+    details: value.details ?? null,
+    pickup: value.pickup || '',
+    passengers: value.passengers ?? null,
+    vehicleKind: value.vehicleKind ?? null,
+    goodsSize: value.goodsSize ?? null,
+    loadingHelp: value.loadingHelp ?? null,
+    shopName: value.shopName || '',
+    status: value.status,
+    createdAt: value.createdAt,
+    phoneMasked: maskedPhone(value.phone),
+    // A store ordering for itself: who it is from (2026-12-17).
+    byStore: value.byStore ? { name: value.byStore.name, sectionName: value.byStore.sectionName } : null,
+  };
+}
+
 /**
  * The live `new_order` event for the drivers who can see [value] (their
  * apps read their open orders again); [edited] when the customer changed
@@ -53,31 +81,17 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
   if (io) {
     const payload = {
       ...(edited ? { edited: true } : {}),
-      _id: value._id,
-      type: value.type,
-      description: value.description,
-      area: value.area,
-      governorate: value.governorate,
-      governorateLevel: value.governorateLevel,
-      location: value.location,
-      // The new form's answers (2026-12-18); never the exact points.
-      details: value.details ?? null,
-      pickup: value.pickup || '',
-      passengers: value.passengers ?? null,
-      vehicleKind: value.vehicleKind ?? null,
-      goodsSize: value.goodsSize ?? null,
-      loadingHelp: value.loadingHelp ?? null,
-      shopName: value.shopName || '',
-      status: value.status,
-      createdAt: value.createdAt,
-      phoneMasked: maskedPhone(value.phone),
-      // A store ordering for itself: who it is from (2026-12-17).
-      byStore: value.byStore ? { name: value.byStore.name, sectionName: value.byStore.sectionName } : null,
+      ...orderPayload(value),
     };
     const areaRoom = `area:${value.area || ''}`;
     // A people order: the cars the customer did not ask for never hear of it
     // (services/vehicleMatch.js); their own rooms are left out.
-    const excluded = value.type === 'people' ? await vehicleExcludedRooms(value) : [];
+    const excluded = [
+      ...(value.type === 'people' ? await vehicleExcludedRooms(value) : []),
+      // An edit only makes the apps read their lists again, which leave the
+      // order out for these drivers already.
+      ...(edited ? [] : (await releasedDriverIds(value._id)).map((id) => `user:${id}`)),
+    ];
     if (value.demoKitId) {
       const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();
       for (const driver of drivers) {
@@ -101,6 +115,16 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       (excluded.length > 0 ? areaDrivers.except(excluded) : areaDrivers).emit('new_order', payload);
     }
   }
+}
+
+/**
+ * Drivers the team took off this order (services/orderDrivers.js): it is not
+ * sent to them again.
+ */
+async function releasedDriverIds(orderId) {
+  if (mongoose.connection.readyState !== 1) return [];
+  const ids = await RejectedOrder.find({ orderId, reason: 'released_by_team' }).distinct('providerId');
+  return ids.map(String);
 }
 
 /** The `user:<id>` rooms of drivers whose vehicle may not take [value]. */
@@ -147,6 +171,7 @@ async function pushOrderToDrivers(io, value) {
   })
     .select('_id')
     .lean();
+  const released = new Set(await releasedDriverIds(value._id));
   // A store order: drivers waiting at that store with fewer than 3 of its
   // orders, none picked up, are told too (services/storeBatch.js).
   if (value.storeOrderId && !value.demoKitId) {
@@ -155,13 +180,18 @@ async function pushOrderToDrivers(io, value) {
     const waiting = storeId ? await storeBatch.driversWaitingAtStore(storeId).catch(() => []) : [];
     const known = new Set(eligibleDrivers.map((driver) => String(driver._id)));
     for (const driverId of waiting) {
-      if (known.has(driverId)) continue;
+      if (known.has(driverId) || released.has(driverId)) continue;
       known.add(driverId);
       eligibleDrivers.push({ _id: driverId });
       if (io) io.to(`user:${driverId}`).emit('new_order', { _id: value._id, type: value.type, status: value.status });
     }
   }
 
+  await pushToDrivers(value, eligibleDrivers.filter((driver) => !released.has(String(driver._id))));
+}
+
+/** The push about [value], and its line on each driver's statement. */
+async function pushToDrivers(value, eligibleDrivers) {
   // The order reached these drivers (counted on their statements and invoices).
   const receivedAt = new Date();
   await recordActivity(eligibleDrivers.map((driver) => ({
@@ -186,6 +216,15 @@ async function pushOrderToDrivers(io, value) {
   );
 }
 
+/** [order] to [drivers] ({ _id }) alone: live in the app and by push. */
+async function announceOrderTo(io, order, drivers) {
+  if (io) {
+    const payload = orderPayload(order);
+    for (const driver of drivers) io.to(`user:${driver._id}`).emit('new_order', payload);
+  }
+  await pushToDrivers(order, drivers);
+}
+
 /**
  * The customer changed what [order] asks for before any offer (the owner,
  * 2026-12-20): the drivers who see it read it again, without a new push.
@@ -204,6 +243,7 @@ async function announceOrderEdit(io, order) {
 
 module.exports = {
   announceOrderEdit,
+  announceOrderTo,
   announceOrderToDrivers,
   maskedPhone,
 };

@@ -216,6 +216,17 @@ const STORE_NOTICES = {
     title: 'اعتذر السائق',
     body: 'اعتذر السائق عن توصيل الطلبية قبل استلامها، ونبحث عن سائق آخر.',
   }),
+  // The dashboard's «شيل السائق» and «عيّن سائق» (services/orderDrivers.js).
+  team_released: () => ({
+    type: 'store_driver_released',
+    title: 'تغيّر السائق',
+    body: 'شال فريق سويفورا السائق عن الطلبية قبل الاستلام. نبحث عن سائق آخر، فلا تعطِ الطلبية ولا رمز التسليم للسائق السابق.',
+  }),
+  team_assigned: ({ driver }) => ({
+    type: 'store_driver_accepted',
+    title: 'سائق في الطريق إليك',
+    body: `عيّن فريق سويفورا السائق${driver?.name ? ` ${driver.name}` : ''} لهذه الطلبية، وهو في الطريق لاستلامها. أعطه وحده رمز التسليم الظاهر على الطلب عند الاستلام.`,
+  }),
   picked_up: ({ storeOrder }) => ({
     type: 'store_order_picked_up',
     title: 'استلم السائق الطلبية',
@@ -297,7 +308,7 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
     await emitStoreDeliveryChanged(io, { _id: delivery._id, storeOrderId: delivery.storeOrderId });
     const notice = STORE_NOTICES[event];
     if (!notice) return;
-    const driver = event === 'driver_accepted'
+    const driver = event === 'driver_accepted' || event === 'team_assigned'
       ? (await driversOfOrders([delivery])).get(String(delivery._id))
       : null;
     const { type, title, body } = notice({ storeOrder, driver, reasonText });

@@ -7,7 +7,9 @@
 // permissions (services/adminPermissions.js MONEY_PERMISSIONS).
 const { adminCan } = require('./adminPermissions');
 
-const ORDER_MONEY_FIELDS = Object.freeze(['platformCommission', 'providerEarning', 'commissionWaivedAt']);
+const ORDER_MONEY_FIELDS = Object.freeze([
+  'platformCommission', 'commissionVat', 'commissionVatPercent', 'providerEarning', 'commissionWaivedAt',
+]);
 
 const DRIVER_MONEY_FIELDS = Object.freeze([
   'commissionDue',

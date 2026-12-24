@@ -17,6 +17,9 @@ test('whoever may open a file reads, writes and removes its notes', () => {
     ['/admin/drivers', 'drivers.view', 'driver'],
     ['/admin/users', 'users.view', 'user'],
     ['/admin/stores', 'stores.view', 'store'],
+    ['/admin/orders', 'orders.view', 'order'],
+    ['/admin/stores/orders', 'stores.view', 'storeOrder'],
+    ['/admin/reports', 'reports.view', 'report'],
   ]) {
     for (const [method, url] of [['GET', `${base}/${ID}/notes`], ['POST', `${base}/${ID}/notes`], ['DELETE', `${base}/${ID}/notes/${NOTE}`]]) {
       const matched = ruleFor(method, url);
@@ -26,7 +29,7 @@ test('whoever may open a file reads, writes and removes its notes', () => {
       if (method !== 'GET') assert.deepEqual(matched.rule.target, [target, 'id']);
     }
   }
-  assert.throws(() => accountNotesRoutes('order'), /unknown note kind/);
+  assert.throws(() => accountNotesRoutes('invoice'), /unknown note kind/);
 });
 
 test('a note is trimmed text of at most 1000 characters; its writer or the owner removes it', () => {

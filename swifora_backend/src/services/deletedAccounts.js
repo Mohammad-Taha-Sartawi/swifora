@@ -28,6 +28,8 @@ const AdEventUser = require('../models/AdEventUser');
 const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
+const { forgetTeamRecordsOf } = require('./orderTeamPurge');
+const { removeOrphanReportNotes } = require('./accountNotes');
 const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
 const { splitCommission } = require('./commissionLedger');
 const { MONTH_DAYS, openPeriod } = require('./billingMonth');
@@ -208,6 +210,8 @@ async function purgeDeletedAccount(archive) {
     ));
   }
   await Promise.all(steps);
+  // The team's notes and actions on its orders (services/orderTeamPurge.js).
+  await forgetTeamRecordsOf(userId);
 
   if (archive.role === 'store') {
     // A store approved before pictures were dropped may still have one.
@@ -255,6 +259,8 @@ function startDeletedAccountsPurge({ isConnected = () => true } = {}) {
     try {
       const purged = await purgeExpiredDeletedAccounts();
       if (purged) console.log(`Deleted accounts purged: ${purged}`);
+      // Reports past their year are removed by MongoDB; their notes here.
+      await removeOrphanReportNotes();
     } catch (error) {
       console.error('Deleted accounts purge failed:', error.message);
     }

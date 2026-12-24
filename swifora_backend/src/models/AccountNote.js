@@ -1,14 +1,15 @@
-// A note the dashboard team wrote on a driver, a customer or a store, for
-// colleagues who open the same file later. Internal only: never sent to the
-// apps.
+// A note the dashboard team wrote on a driver, a customer, a store, an order
+// (a delivery or a store's) or a report, for colleagues who open the same
+// file later. Internal only: never sent to the apps.
 const mongoose = require('mongoose');
 
-const NOTE_KINDS = Object.freeze(['driver', 'user', 'store']);
+const NOTE_KINDS = Object.freeze(['driver', 'user', 'store', 'order', 'storeOrder', 'report']);
 const NOTE_MAX_LENGTH = 1000;
 
 const accountNoteSchema = new mongoose.Schema({
   kind: { type: String, enum: NOTE_KINDS, required: true },
-  // The User (driver or customer) or the Store the note is about.
+  // The User (driver or customer), the Store, the Order, the StoreOrder or
+  // the Report the note is about.
   subject: { type: mongoose.Schema.Types.ObjectId, required: true },
   text: { type: String, required: true, trim: true, maxlength: NOTE_MAX_LENGTH },
   authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },

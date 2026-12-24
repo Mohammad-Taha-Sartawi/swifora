@@ -82,6 +82,7 @@ const TYPE_LABELS = {
   offer_rejected_by_admin: { customer: 'رفضت الإدارة عرض سائق', driver: 'رفضت الإدارة عرض السعر' },
   order_rejected_by_driver: { customer: 'رفض سائق الطلب', driver: 'رفض الطلب' },
   acceptance_revoked: { customer: 'إلغاء قبول العرض', driver: 'ألغى الزبون قبول العرض' },
+  driver_removed_by_team: { customer: 'أزالت الإدارة السائق عن الطلب', driver: 'أزالتك الإدارة عن الطلب قبل الاستلام' },
   delivery_returned: { customer: 'أعاد السائق الطلب لعدم قدرته على التوصيل', driver: 'إعادة الطلب: لا أستطيع التوصيل' },
   delivery_issue_reported: { customer: 'أبلغ السائق عن مشكلة في التوصيل', driver: 'الإبلاغ عن مشكلة في التوصيل' },
   delivery_started: { customer: 'بدأ السائق التوصيل', driver: 'بدء التوصيل' },
@@ -357,6 +358,8 @@ async function rebuiltEntries(role, userId) {
     }
     for (const offer of offers) entries.push(...offerEntries(offer, orders.get(idString(offer.orderId))));
     for (const rejection of rejections) {
+      // The team took him off it: the log says so ('driver_removed_by_team').
+      if (rejection.reason === 'released_by_team') continue;
       const order = orders.get(idString(rejection.orderId));
       entries.push({
         type: rejection.reason === 'offer_expired' ? 'offer_expired' : 'order_rejected_by_driver',

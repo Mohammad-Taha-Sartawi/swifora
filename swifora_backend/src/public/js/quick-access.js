@@ -174,8 +174,12 @@ function quickOrderLink(id, label) {
     return overlay;
   }
 
+  // The order asked for last: an answer that comes after it is not drawn.
+  let storeOrderTurn = 0;
   async function openStoreOrderPopup(id) {
     if (!id) return;
+    storeOrderTurn += 1;
+    const turn = storeOrderTurn;
     const overlay = storeOrderPopup();
     const body = overlay.querySelector('.quick-store-order');
     body.innerHTML = '<p class="quick-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> جاري فتح الطلب…</p>';
@@ -185,12 +189,16 @@ function quickOrderLink(id, label) {
       const res = await adminFetch(`/admin/stores/orders?id=${encodeURIComponent(id)}`);
       const data = await res.json();
       const order = Array.isArray(data.orders) ? data.orders[0] : null;
+      if (turn !== storeOrderTurn) return;
       if (!res.ok || !order) {
         body.innerHTML = `<div class="not-found">${escapeHtml(data.message || data.error || 'الطلب غير موجود')}</div>`;
         return;
       }
-      body.innerHTML = quickStoreOrderHtml(order);
+      const parts = orderWindowParts('storeOrder', String(order.id));
+      body.innerHTML = quickStoreOrderHtml(order) + parts.top + parts.more;
+      openOrderWindow(body);
     } catch (_) {
+      if (turn !== storeOrderTurn) return;
       body.innerHTML = '<div class="not-found">ما قدرنا نفتح الطلب</div>';
     }
   }
@@ -221,6 +229,7 @@ function quickOrderLink(id, label) {
     }
     return `
       <h2><i class="fas fa-bag-shopping" aria-hidden="true"></i> طلب من ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</h2>
+      <div class="order-message-row"><span data-order-message="customer"></span><span data-order-message="driver"></span><span data-order-message="store"></span></div>
       <p class="sub">طلب ${escapeHtml(String(order.id).slice(-8))} · ${statusText}</p>
       ${row('الزبون', order.customerPublicId ? quickAccountLink('user', order.customerPublicId, order.customerName || 'زبون') : escapeHtml(order.customerName || '—'))}
       ${row('جوال الزبون', order.phone ? `<a href="tel:${escapeHtml(String(order.phone).replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}

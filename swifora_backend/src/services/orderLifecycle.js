@@ -480,13 +480,15 @@ async function finalizeExpiredOrders({ orderId, io = null } = {}) {
   return expiredLog.length;
 }
 
-async function logAcceptance(result) {
+// [adminId]: the team gave the order to this driver (services/orderDrivers.js).
+async function logAcceptance(result, { by = 'customer', adminId = null } = {}) {
   const at = result.acceptedAt || new Date();
   await recordActivity([
     {
       type: 'offer_accepted',
       at,
-      by: 'customer',
+      by,
+      adminId,
       orderId: result.orderId,
       offerId: result.offerId,
       customerId: result.customerId,
@@ -498,7 +500,8 @@ async function logAcceptance(result) {
     ...(result.competingOffers || []).map((competing) => ({
       type: 'offer_not_selected',
       at,
-      by: 'customer',
+      by,
+      adminId,
       reason: 'another_driver_selected',
       orderId: result.orderId,
       offerId: competing.offerId,
@@ -532,11 +535,29 @@ function driverTakesOrders(driver) {
     && !driver.commissionBilling?.frozenAt;
 }
 
+/** What follows an acceptance once it is saved: the log, and the orders the driver left. */
+async function afterAcceptance(result, actor) {
+  await logAcceptance(result, actor);
+  // The driver's offers on other orders were cancelled (they are busy
+  // now); an order left without any open offer goes back to 'pending'.
+  for (const affected of result.unavailableOffers || []) {
+    await reopenIfNoLiveOffer(affected.orderId).catch(() => {});
+  }
+}
+
+/**
+ * [byTeam]: the dashboard gives the order to a driver
+ * (services/orderDrivers.js), inside its own transaction [byTeam.session]:
+ * the driver may have "receiving orders" off, and the caller runs
+ * [afterAcceptance] once everything is saved.
+ */
 async function acceptOffer({
   offerId, customerId, commissionConfig, vatPercent = 0, seenPrice = null, insuranceFee = 0, seenInsuranceFee = null,
+  byTeam = null,
 }) {
   try {
-    const result = await inTransaction(async (session) => {
+    const run = byTeam ? (work) => work(byTeam.session) : inTransaction;
+    const result = await run(async (session) => {
       const offer = await Offer.findOne({ _id: offerId })
         .populate('orderId')
         .session(session)
@@ -594,7 +615,7 @@ async function acceptOffer({
         role: 'provider',
         status: 'active',
         deleted: { $ne: true },
-        isAvailable: { $ne: false },
+        ...(byTeam ? {} : { isAvailable: { $ne: false } }),
         'commissionBilling.frozenAt': null,
         ...freeUnlessJoining(batch),
       };
@@ -760,14 +781,10 @@ async function acceptOffer({
         unavailableOffers,
       };
     });
-    await logAcceptance(result);
-    // The driver's offers on other orders were cancelled (they are busy
-    // now); an order left without any open offer goes back to 'pending'.
-    for (const affected of result.unavailableOffers || []) {
-      await reopenIfNoLiveOffer(affected.orderId).catch(() => {});
-    }
+    if (!byTeam) await afterAcceptance(result);
     return result;
   } catch (error) {
+    if (byTeam) throw error;
     if (error instanceof LifecycleConflict && error.code === 'PROVIDER_BUSY') {
       const currentOffer = await Offer.findOne({ _id: offerId }).lean();
 
@@ -1088,10 +1105,15 @@ async function revokeAcceptance({ orderId, customerId }) {
   return result;
 }
 
-async function revokeAcceptanceTransaction({ orderId, customerId }) {
-  return inTransaction(async (session) => {
+/**
+ * [byTeam]: the dashboard takes [byTeam.providerId] off the order inside its
+ * own transaction [byTeam.session] (services/orderDrivers.js).
+ */
+async function revokeAcceptanceTransaction({ orderId, customerId, byTeam = null }) {
+  const run = byTeam ? (work) => work(byTeam.session) : inTransaction;
+  return run(async (session) => {
     const before = await Order.findOneAndUpdate(
-      { _id: orderId, customerId, status: 'accepted' },
+      { _id: orderId, customerId, status: 'accepted', ...(byTeam ? { providerId: byTeam.providerId } : {}) },
       {
         $set: {
           status: 'pending',
@@ -1632,6 +1654,8 @@ module.exports = {
   submitOffer,
   withdrawOffer,
   revokeAcceptance,
+  revokeAcceptanceTransaction,
+  afterAcceptance,
   expireStaleOffers,
   suspendIfUnanswered,
   reopenIfNoLiveOffer,

@@ -1,4 +1,5 @@
-// Team notes on a driver's, a customer's or a store's file in the dashboard.
+// Team notes on a driver's, a customer's or a store's file in the dashboard,
+// and on an order or a report.
 // Whoever may open the file reads its notes and adds one; a note is removed
 // by the one who wrote it or by the owner. A removed note goes to the file's
 // notes archive (who removed it and when), which whoever may open the file
@@ -9,6 +10,9 @@ const mongoose = require('mongoose');
 const AccountNote = require('../models/AccountNote');
 const User = require('../models/User');
 const Store = require('../models/Store');
+const Order = require('../models/Order');
+const StoreOrder = require('../models/StoreOrder');
+const Report = require('../models/Report');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { sendInternalServerError } = require('../security/errorResponse');
 const { formatDateTime } = require('./displayTime');
@@ -20,11 +24,16 @@ const SUBJECT_MISSING = Object.freeze({
   driver: 'السائق غير موجود',
   user: 'الزبون غير موجود',
   store: 'المتجر غير موجود',
+  order: 'الطلب غير موجود',
+  storeOrder: 'الطلب غير موجود',
+  report: 'البلاغ غير موجود',
 });
+// The kinds that are a record of their own, not an account.
+const RECORDS = Object.freeze({ store: Store, order: Order, storeOrder: StoreOrder, report: Report });
 
-/** Whether the driver, customer or store the note would be about exists. */
+/** Whether what the note would be about exists. */
 async function subjectExists(kind, id) {
-  if (kind === 'store') return Boolean(await Store.exists({ _id: id }));
+  if (RECORDS[kind]) return Boolean(await RECORDS[kind].exists({ _id: id }));
   const role = kind === 'driver' ? 'provider' : 'customer';
   return Boolean(await User.exists({ _id: id, role, deleted: { $ne: true } }));
 }
@@ -100,9 +109,27 @@ async function listArchivedNotes(kind, subject, adminUser) {
   };
 }
 
+/** The notes go with what they were about (the archived ones too). */
+function removeNotesOf(kind, subjects) {
+  return AccountNote.deleteMany({ kind, subject: { $in: subjects } });
+}
+
+/**
+ * Notes on reports that are gone: a closed report is removed by its expiry
+ * date after a year (services/dataRetention.js), with nothing to tell us.
+ */
+async function removeOrphanReportNotes() {
+  const subjects = await AccountNote.distinct('subject', { kind: 'report' });
+  if (subjects.length === 0) return 0;
+  const kept = new Set((await Report.distinct('_id', { _id: { $in: subjects } })).map(String));
+  const gone = subjects.filter((id) => !kept.has(String(id)));
+  if (gone.length === 0) return 0;
+  return (await removeNotesOf('report', gone)).deletedCount || 0;
+}
+
 /**
  * GET / POST /:id/notes and DELETE /:id/notes/:noteId, for one kind of file.
- * Mounted on the drivers', the customers' and the stores' dashboard routes.
+ * Mounted on the dashboard routes of what the notes are about.
  */
 function accountNotesRoutes(kind) {
   if (!AccountNote.NOTE_KINDS.includes(kind)) throw new Error(`unknown note kind: ${kind}`);
@@ -189,4 +216,6 @@ module.exports = {
   listArchivedNotes,
   noteText,
   canRemove,
+  removeNotesOf,
+  removeOrphanReportNotes,
 };

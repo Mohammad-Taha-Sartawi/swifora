@@ -557,6 +557,7 @@ test('admin Helmet boundary emits strict CSP and existing safe headers', async (
       [
         "'self'",
         'data:',
+        'https://tile.openstreetmap.org',
       ],
     ],
     [

@@ -24,6 +24,7 @@ const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
 const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
 const { currentFee } = require('./insurance');
+const { priceChangeAsked, priceChangeAnswered } = require('./orderPriceHistory');
 const { isPickup } = require('./storePickup');
 const {
   PRIMARY_GOVERNORATES,
@@ -558,6 +559,18 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
       { returnDocument: 'after' },
     ).lean();
   if (!updated) return null;
+  await priceChangeAsked({
+    kind: 'storeOrder',
+    subject: updated._id,
+    customerId: updated.customerId,
+    stage: 'goods',
+    askedBy: storeUserId,
+    oldPrice: current.goodsPrice,
+    newPrice: goodsPrice,
+    note,
+    askedAt: now,
+    answer: current.status === 'priced' ? 'direct' : 'waiting',
+  });
 
   const store = await Store.findById(updated.storeId).select('name').lean();
   const storeName = store?.name || 'المتجر';
@@ -602,6 +615,12 @@ async function answerStoreOrderPriceChange({ io, customerId, storeOrderId, accep
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
+  await priceChangeAnswered({
+    kind: 'storeOrder',
+    subject: updated._id,
+    askedAt: current.pendingPriceAt,
+    answer: accept ? 'agreed' : 'refused',
+  });
   if (accept) await rebookStoreCommission(updated, { previousPrice: current.goodsPrice, now });
   emitChanged(io, updated);
   notify(io, accept ? {
@@ -636,6 +655,9 @@ async function cancelStoreOrderOverPriceChange({ io, customerId, storeOrderId })
     { by: 'customer', reason: 'ألغى الزبون الطلب بعد تعديل السعر' },
   );
   if (!updated) return null;
+  await priceChangeAnswered({
+    kind: 'storeOrder', subject: updated._id, askedAt: current.pendingPriceAt, answer: 'cancelled',
+  });
   emitChanged(io, updated);
   notify(io, {
     userId: updated.storeUserId,

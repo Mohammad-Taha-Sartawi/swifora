@@ -85,6 +85,8 @@ const { forgetOtherPhones } = require('../services/pushDevices');
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
+// A store order's file, details and notes (routes/adminOrderTeam.js).
+router.use('/orders', require('./adminOrderTeam').storeOrderRoutes);
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('store'));
 rejectInvalidObjectIdParams(router, ['id']);

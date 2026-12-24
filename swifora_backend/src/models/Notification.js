@@ -4,6 +4,9 @@ const notificationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
   type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'customer_rated', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'order_no_drivers', 'delivery_returned', 'delivery_issue', 'store_billing_changed', 'store_closed', 'store_catalog', 'account_deletion_declined', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent',
+    // The team changed the order's address, number or notes
+    // (services/orderEdit.js): shown as a message, opens no screen.
+    'order_edited',
     // A driver who has not opened the app for 22 hours (services/driverPresence.js).
     'availability_expiring',
     // The team's answer on a store's «اطلب تغيير بيانات المتجر».
