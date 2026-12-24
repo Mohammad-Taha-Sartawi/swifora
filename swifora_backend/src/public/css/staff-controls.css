@@ -1,0 +1,10 @@
+/* The owner's controls of staff accounts (js/staff-*.js, js/approval-rules.js). */
+.staff-templates { border-top: 1px solid var(--border-subtle); padding: 12px 0; }
+.staff-templates h3 { margin: 0 0 8px; font-size: 17px; color: var(--text-strong); }
+.staff-template-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-template small { color: var(--text-muted); }
+.staff-template-more { margin-top: 10px; }
+.staff-template-more summary { min-height: 44px; display: flex; align-items: center; color: var(--primary-text); font-weight: 700; cursor: pointer; }
+.staff-template-own { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.staff-template-own b { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; color: var(--text-strong); }
+.staff-template-more > .staff-btn { margin-top: 10px; }

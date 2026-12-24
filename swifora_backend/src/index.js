@@ -115,6 +115,7 @@ const adminCustomerRefundRoutes = require('./routes/adminCustomerRefunds');
 const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
+const adminStaffTemplateRoutes = require('./routes/adminStaffTemplates');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
@@ -885,6 +886,7 @@ app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPerm
 // Staff accounts and their activity log (the owner only).
 app.use('/admin/staff-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRequestRoutes);
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
+app.use('/admin/staff-templates', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffTemplateRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // The places list, and stopping the work in a place (services/placeStops.js).
 app.use('/admin/places', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPlaceRoutes);

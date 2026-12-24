@@ -155,6 +155,8 @@
       state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
       state.groups = Array.isArray(data.groups) ? data.groups : [];
       state.permissionsVersion = data.permissionsVersion;
+      // For the parts of the page kept in files of their own (js/staff-*.js).
+      document.dispatchEvent(new CustomEvent('admin:staff-loaded', { detail: data }));
       renderAccounts();
       if (state.openId) {
         const account = accountById(state.openId);

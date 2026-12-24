@@ -14,6 +14,7 @@ const { PERMISSIONS_VERSION, expandPermissions, permissionsOf } = require('../se
 const { dayStart, dayEnd } = require('../services/displayTime');
 const adminPresence = require('../services/adminPresence');
 const { staffAccountStory } = require('../services/staffAccountStory');
+const { listTemplates } = require('../services/permissionTemplates');
 const { unseenStaffActivityFilter } = require('../services/adminAttention');
 const { presentActivity } = require('../services/staffActivity');
 const { SUBJECT_TYPES, notQuietFilter, subjectOf } = require('../services/activitySentence');
@@ -90,6 +91,7 @@ router.get('/', async (req, res) => {
       accounts: admins.map((admin) => accountView(admin, presence.get(String(admin._id)))),
       groups: PERMISSION_GROUPS,
       permissionsVersion: PERMISSIONS_VERSION,
+      templates: await listTemplates(),
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

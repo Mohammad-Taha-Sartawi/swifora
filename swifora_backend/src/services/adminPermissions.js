@@ -739,6 +739,9 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/staff/:id/unfreeze', 'owner', 'إلغاء تجميد حساب موظف', { target: ['staff', 'id'] }),
   R('POST', '/admin/staff/:id/reset-password', 'owner', 'إعادة تعيين كلمة مرور موظف', { target: ['staff', 'id'] }),
   R('DELETE', '/admin/staff/:id', 'owner', 'حذف حساب موظف', { target: ['staff', 'id'] }),
+  R('POST', '/admin/staff-templates', 'owner', 'إضافة قالب صلاحيات'),
+  R('PUT', '/admin/staff-templates/:id', 'owner', 'تغيير قالب صلاحيات'),
+  R('DELETE', '/admin/staff-templates/:id', 'owner', 'حذف قالب صلاحيات'),
 ].map((rule) => {
   const names = [];
   const pattern = rule.path
