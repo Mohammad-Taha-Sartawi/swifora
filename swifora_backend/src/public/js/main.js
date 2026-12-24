@@ -979,6 +979,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   closeStoreNow: 'stores.status',
   pinStore: 'stores.pin',
   unpinStore: 'stores.pin',
+  hideRating: 'ratings.hide',
+  restoreRating: 'ratings.hide',
   clearStoreOldPhones: 'stores.edit',
   cancelStoreOrderByAdmin: 'stores.cancelOrder',
   changeStorePassword: 'stores.password',
@@ -2726,6 +2728,8 @@ const adminActionHandlers = Object.freeze({
   closeStoreNow,
   pinStore,
   unpinStore,
+  hideRating,
+  restoreRating,
   clearStoreOldPhones,
   cancelStoreOrderByAdmin,
   changeStorePassword,
@@ -4743,6 +4747,13 @@ function renderUserResultFromDB(user) {
           accountActionButton('viewUserOrdersViaDB', [id], 'تقرير الطلبات', 'list-check'),
           accountActionButton('openAccountStatement', ['user', id], 'كشف الحساب', 'file-invoice-dollar', 'statement'),
         ],
+      }),
+      accountSection({
+        key: 'driverRatings',
+        icon: 'star',
+        title: 'تقييمات السائقين له',
+        note: 'آخر 20 تقييماً',
+        fields: ratingRows('customer', id, user.ratings, 'ما قيّمه أي سائق بعد.'),
       }),
       profileReportsSection(user.profileStatus, 'user', id),
       typeof storeRefusalsSection === 'function' ? storeRefusalsSection(user) : '',
@@ -11489,7 +11500,7 @@ function renderStoreFile(store) {
         icon: 'star',
         title: 'تقييمات الزبائن',
         note: 'آخر 20 تقييماً',
-        fields: storeRatingsHtml(store.ratings),
+        fields: storeRatingsHtml(store.ratings, id),
       }),
       accountSection({
         key: 'owner',
@@ -11571,16 +11582,12 @@ function storeRatingText(ratings) {
 }
 
 /** The store's latest ratings in its file: stars per value, then each one. */
-function storeRatingsHtml(ratings) {
+function storeRatingsHtml(ratings, storeId) {
   const list = Array.isArray(ratings?.ratings) ? ratings.ratings : [];
   if (!list.length) return '<p class="muted">لم يقيّم أي زبون هذا المتجر بعد.</p>';
   const stars = ratings.stars || {};
   const spread = [5, 4, 3, 2, 1].map((n) => `${n}★: ${escapeHtml(stars[n] || 0)}`).join(' · ');
-  const rows = list.map((item) => `<div class="order-offer-row">
-      <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
-      <div class="line"><span>${item.customerPublicId ? quickAccountLink('user', item.customerPublicId, item.customerName || 'زبون') : escapeHtml(item.customerName || 'زبون')}${item.customerPublicId ? ` <small dir="ltr">(ID ${escapeHtml(item.customerPublicId)})</small>` : ''}</span></div>
-      ${item.comment ? `<div class="line"><span>${escapeHtml(item.comment)}</span></div>` : ''}
-    </div>`).join('');
+  const rows = ratingRows('store', storeId, list.map((item) => ({ ...item, raterName: item.customerName, raterPublicId: item.customerPublicId })));
   return `<p><strong>${storeRatingText(ratings)}</strong><br><small>${spread}</small></p>${rows}`;
 }
 
@@ -11637,6 +11644,10 @@ async function closeStoreNow(id) {
 // «ثبّته أول القائمة»: js/store-pin.js.
 function pinStore(id, name, until) { openStorePin(id, name, until); }
 function unpinStore(id, name) { removeStorePin(id, name); }
+
+// «اخفِ التقييم» and «رجّعه» on a rating's row: js/ratings.js.
+function hideRating(kind, accountId, id) { openHideRating(kind, accountId, id); }
+function restoreRating(kind, accountId, id) { putRatingBack(kind, accountId, id); }
 
 // «مسح الجوالات القديمة» (services/storePickup.js): the store's phone on an
 // old app is gone, so «استلام من المحل» is not held back by it any more.

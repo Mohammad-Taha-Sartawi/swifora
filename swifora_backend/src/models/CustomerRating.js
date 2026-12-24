@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const hiddenRatingFields = require('./hiddenRatingFields');
 
 // A driver's rating of the customer on a completed order (the mirror of
 // Rating, where the customer rates the driver). One per order.
@@ -34,6 +35,7 @@ const customerRatingSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  ...hiddenRatingFields,
 });
 
 customerRatingSchema.index({ customerId: 1, createdAt: -1 });

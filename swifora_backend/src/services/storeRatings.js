@@ -11,7 +11,9 @@ const StoreRating = require('../models/StoreRating');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
+const { VISIBLE, hiddenView, recountStore } = require('./ratingVisibility');
 const { deliveryStage } = require('./storeHandover');
+const { executeTransaction } = require('./transaction');
 
 const MAX_COMMENT = 500;
 const RATEABLE_STATUSES = Object.freeze(['ready']);
@@ -56,18 +58,6 @@ function ratingSummary(store) {
   return { average: averageOf(store), count: store?.ratingCount || 0 };
 }
 
-/** Recounts a store's ratings into Store.ratingSum / ratingCount. */
-async function recount(storeId) {
-  const [row] = await StoreRating.aggregate([
-    { $match: { storeId: new mongoose.Types.ObjectId(String(storeId)) } },
-    { $group: { _id: null, sum: { $sum: '$rating' }, count: { $sum: 1 } } },
-  ]);
-  await Store.updateOne(
-    { _id: storeId },
-    { $set: { ratingSum: row?.sum || 0, ratingCount: row?.count || 0 } },
-  );
-}
-
 /** The customer rates the store of [storeOrderId]; the saved rating. */
 async function rateStore({ io = null, customerId, storeOrderId, rating, comment }) {
   const stars = starsOf(rating);
@@ -91,19 +81,25 @@ async function rateStore({ io = null, customerId, storeOrderId, rating, comment 
   }
   let saved;
   try {
-    saved = await StoreRating.create({
-      storeOrderId: order._id,
-      storeId: order.storeId,
-      storeUserId: order.storeUserId,
-      customerId,
-      rating: stars,
-      comment: text,
+    saved = await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        const [rated] = await StoreRating.create([{
+          storeOrderId: order._id,
+          storeId: order.storeId,
+          storeUserId: order.storeUserId,
+          customerId,
+          rating: stars,
+          comment: text,
+        }], { session });
+        await recountStore(order.storeId, session);
+        return rated;
+      },
     });
   } catch (error) {
     if (error?.code === 11000) throw new StoreRatingError('RATING_EXISTS', 409, 'قيّمت المتجر على هذا الطلب من قبل.');
     throw error;
   }
-  await recount(order.storeId);
   createUserNotification({
     io,
     userId: order.storeUserId,
@@ -126,14 +122,15 @@ async function ratingsOfOrders(storeOrderIds) {
 /**
  * A store's ratings, newest first: summary, how many of each star, and one
  * page of them with the customer's first name (for the store) or full name
- * and ID (for the team, [forTeam]).
+ * and ID (for the team, [forTeam]). A rating the team hid is only in the
+ * team's list, and never counted.
  */
 async function storeRatings(storeId, { skip = 0, limit = 30, forTeam = false } = {}) {
   const id = new mongoose.Types.ObjectId(String(storeId));
   const [store, stars, rows] = await Promise.all([
     Store.findById(id).select('ratingSum ratingCount').lean(),
-    StoreRating.aggregate([{ $match: { storeId: id } }, { $group: { _id: '$rating', n: { $sum: 1 } } }]),
-    StoreRating.find({ storeId: id }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    StoreRating.aggregate([{ $match: { storeId: id, ...VISIBLE } }, { $group: { _id: '$rating', n: { $sum: 1 } } }]),
+    StoreRating.find({ storeId: id, ...(forTeam ? {} : VISIBLE) }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
   ]);
   const customers = await User.find({ _id: { $in: rows.map((row) => row.customerId) } })
     .select('fullName publicId').lean();
@@ -151,7 +148,7 @@ async function storeRatings(storeId, { skip = 0, limit = 30, forTeam = false } =
         comment: row.comment || '',
         createdAt: row.createdAt,
         customerName: forTeam ? name : (name.split(/\s+/)[0] || ''),
-        ...(forTeam ? { customerPublicId: customer.publicId || '' } : {}),
+        ...(forTeam ? { customerPublicId: customer.publicId || '', hidden: hiddenView(row) } : {}),
       };
     }),
   };
@@ -164,7 +161,6 @@ module.exports = {
   rateStore,
   ratingSummary,
   ratingsOfOrders,
-  recount,
   starsOf,
   storeRatings,
 };

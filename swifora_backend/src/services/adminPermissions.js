@@ -166,6 +166,13 @@ const PERMISSION_GROUPS = Object.freeze([
     ],
   },
   {
+    key: 'ratings',
+    label: 'التقييمات',
+    permissions: [
+      ['ratings.hide', 'إخفاء تقييم متجر أو سائق أو زبون وإرجاعه'],
+    ],
+  },
+  {
     key: 'storeBilling',
     label: 'حسابات المتاجر مع المنصة',
     permissions: [
@@ -440,6 +447,10 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/stores/:id/close', 'stores.status', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/pin', 'stores.pin', 'تثبيت متجر أول القائمة', { target: ['store', 'id'] }),
   R('DELETE', '/admin/stores/:id/pin', 'stores.pin', 'إلغاء تثبيت متجر أول القائمة', { target: ['store', 'id'] }),
+  // One rating, by whose it is (routes/adminRatings.js).
+  R('PUT', '/admin/ratings/store/:account/:id', 'ratings.hide', 'إخفاء أو إرجاع تقييم متجر', { target: ['store', 'account'] }),
+  R('PUT', '/admin/ratings/driver/:account/:id', 'ratings.hide', 'إخفاء أو إرجاع تقييم سائق', { target: ['driver', 'account'] }),
+  R('PUT', '/admin/ratings/customer/:account/:id', 'ratings.hide', 'إخفاء أو إرجاع تقييم زبون', { target: ['user', 'account'] }),
   R('DELETE', '/admin/stores/:id/pickup-app/old-phones', 'stores.edit', 'مسح الجوالات القديمة لمتجر (استلام من المحل)', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/account-verified', 'stores.verify', 'تغيير شارة توثيق متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/password', 'stores.password', 'تغيير كلمة مرور متجر', { target: ['store', 'id'] }),

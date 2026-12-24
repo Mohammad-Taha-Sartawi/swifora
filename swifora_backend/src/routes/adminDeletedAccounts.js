@@ -21,6 +21,7 @@ const CustomerRating = require('../models/CustomerRating');
 const Report = require('../models/Report');
 const CommissionPayment = require('../models/CommissionPayment');
 const { pageRequest, pageInfo } = require('../services/listPage');
+const { VISIBLE } = require('../services/ratingVisibility');
 const { isPickup, pickupStage } = require('../services/storePickup');
 const { escapeRegex, looseNamePattern, phoneCore } = require('../services/accountSearch');
 const { normalizePhoneNumber } = require('../services/phoneNumbers');
@@ -219,11 +220,11 @@ router.get('/:id', async (req, res) => {
     const own = ordersFilter(archive);
     const ratingsOf = isStore
       ? StoreRating.aggregate([
-        { $match: { storeUserId: archive.userId } },
+        { $match: { storeUserId: archive.userId, ...VISIBLE } },
         { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
       ])
       : (isDriver ? Rating : CustomerRating).aggregate([
-        { $match: isDriver ? { providerId: archive.userId } : { customerId: archive.userId } },
+        { $match: { [isDriver ? 'providerId' : 'customerId']: archive.userId, ...VISIBLE } },
         { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
       ]);
 

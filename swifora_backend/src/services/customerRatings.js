@@ -2,6 +2,7 @@
 // the dashboard.
 const mongoose = require('mongoose');
 const CustomerRating = require('../models/CustomerRating');
+const { VISIBLE } = require('./ratingVisibility');
 
 /**
  * Returns Map<customerId string, { average, count, positiveCount }> for
@@ -17,7 +18,7 @@ async function customerRatingSummaries(customerIds) {
   if (ids.length === 0) return new Map();
 
   const rows = await CustomerRating.aggregate([
-    { $match: { customerId: { $in: ids } } },
+    { $match: { customerId: { $in: ids }, ...VISIBLE } },
     {
       $group: {
         _id: '$customerId',

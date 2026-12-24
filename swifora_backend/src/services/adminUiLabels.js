@@ -126,6 +126,8 @@ const ACTIONS = Object.freeze({
   closeStoreNow: ['إغلاق متجر مفتوح', 'stores.status'],
   pinStore: ['تثبيت متجر أول القائمة', 'stores.pin'],
   unpinStore: ['إلغاء تثبيت متجر أول القائمة', 'stores.pin'],
+  hideRating: ['إخفاء تقييم', 'ratings.hide'],
+  restoreRating: ['إرجاع تقييم مخفي', 'ratings.hide'],
   clearStoreOldPhones: ['مسح الجوالات القديمة لمتجر', 'stores.edit'],
   cancelStoreOrderByAdmin: ['إلغاء طلب زبون من متجر', 'stores.cancelOrder'],
   changeStorePassword: ['تغيير كلمة مرور متجر', 'stores.password'],

@@ -47,6 +47,8 @@ const storeSchema = new mongoose.Schema({
   // the average is ratingSum / ratingCount (services/storeRatings.js).
   ratingSum: { type: Number, default: 0 },
   ratingCount: { type: Number, default: 0 },
+  // Goes up with every recount (services/ratingVisibility.js).
+  ratingChanges: { type: Number, default: 0 },
   // What the store pays the platform and its collection
   // (services/storeBilling.js): the plan chosen in the dashboard, then the
   // cycle, the grace after a notice and the freeze, as for drivers.

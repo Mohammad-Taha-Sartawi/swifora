@@ -184,6 +184,9 @@ const EXACT = {
   'تجميد أو تفعيل متجر': freezeOrActivate,
   'تثبيت متجر أول القائمة': pinned,
   'إلغاء تثبيت متجر أول القائمة': pinned,
+  'إخفاء أو إرجاع تقييم متجر': ratingHidden,
+  'إخفاء أو إرجاع تقييم سائق': ratingHidden,
+  'إخفاء أو إرجاع تقييم زبون': ratingHidden,
   'إضافة صنف لمتجر': storeItem('إضافة', 'plus', 'لأصناف'),
   'تعديل صنف لمتجر': storeItem('تعديل', 'pen'),
   'تغيير صنف لمتجر إلى «نفد» أو «متوفر»': storeItem('تغيير حالة', 'pen'),
@@ -263,6 +266,18 @@ function pinned(entry, subject) {
   const before = /\d/.test(until.from) ? `كان لحد ${until.from}` : '';
   if (!/\d/.test(until.to)) return { what: `إلغاء تثبيت ${store} أول القائمة`, note: before, icon: 'rotate-left' };
   return { what: `تثبيت ${store} أول القائمة`, note: `لحد ${until.to}${before && ` (${before})`}`, icon: 'thumbtack' };
+}
+
+/** "إخفاء تقييم 1 من 5 للسائق أحمد", with its order and why. */
+function ratingHidden(entry, subject) {
+  const change = changeOf(entry, 'ratingHidden');
+  if (!change || !subject.noun) return null;
+  const hides = change.to === 'مخفي';
+  return {
+    what: `${hides ? 'إخفاء' : 'إرجاع'} تقييم ${detailOf(entry, 'stars')?.value || ''} ${withLam(subject.noun.replace(/^متجر: /, 'متجر '))}`,
+    note: [`الطلب ${detailOf(entry, 'orderNumber')?.value || ''}`, reasonNote(entry)].filter(Boolean).join('، '),
+    icon: hides ? 'eye-slash' : 'rotate-left',
+  };
 }
 
 /** The store's step done for it (services/storeOrderByTeam.js), on which order. */

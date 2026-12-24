@@ -849,6 +849,8 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-offer-row { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .order-offer-row .line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--text); font-size: 13px; }
 .order-offer-row .line .muted { color: var(--text-muted); }
+.order-offer-row.rating-hidden .line { color: var(--text-muted); }
+.order-offer-row.rating-hidden { background: var(--surface-2); border-style: dashed; }
 
 /* Order details: summary, people, offers table, chat (owner, 2026-12-16) */
 #orderDetailsSub .order-status-badge { vertical-align: middle; }
