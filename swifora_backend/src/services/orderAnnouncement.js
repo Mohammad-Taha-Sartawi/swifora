@@ -5,6 +5,7 @@ const RejectedOrder = require('../models/RejectedOrder');
 const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { governorateKey } = require('./registrationLocation');
+const { townFilter, townRooms } = require('./samePlace');
 const { sendPushToUsers } = require('./pushNotifications');
 const { recordActivity } = require('./accountActivity');
 const { expiredDriverIds } = require('./driverLicence');
@@ -85,7 +86,9 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       ...(edited ? { edited: true } : {}),
       ...orderPayload(value),
     };
-    const areaRoom = `area:${value.area || ''}`;
+    const areaRooms = townRooms(value);
+    const inTown = () => areaRooms.reduce((target, room) => target.to(room), io);
+    const governorate = governorateKey(value);
     // A people order: the cars the customer did not ask for never hear of it
     // (services/vehicleMatch.js); their own rooms are left out.
     const excluded = [
@@ -107,15 +110,17 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
         if (excluded.includes(`user:${driverId}`)) continue;
         io.to(`user:${driverId}`).emit('new_order', payload);
       }
-    } else if (value.governorate) {
+    } else if (governorate) {
       // Governorate-level drivers sit in the governorate room; reach them
       // too, without sending the same-village drivers a duplicate.
-      const governorateRoom = `governorate:${value.governorate}`;
-      io.to(areaRoom).except(excluded.length > 0 ? [governorateRoom, ...excluded] : governorateRoom).emit('new_order', payload);
+      const governorateRoom = `governorate:${governorate}`;
+      if (areaRooms.length > 0) {
+        inTown().except(excluded.length > 0 ? [governorateRoom, ...excluded] : governorateRoom).emit('new_order', payload);
+      }
       const governorateDrivers = io.to(governorateRoom);
       (excluded.length > 0 ? governorateDrivers.except(excluded) : governorateDrivers).emit('new_order', payload);
-    } else {
-      const areaDrivers = io.to(areaRoom);
+    } else if (areaRooms.length > 0) {
+      const areaDrivers = inTown();
       (excluded.length > 0 ? areaDrivers.except(excluded) : areaDrivers).emit('new_order', payload);
     }
   }
@@ -142,7 +147,7 @@ async function vehicleExcludedRooms(value) {
   const excluded = excludedDriverFilter(value);
   if (!excluded) return [];
   const or = [];
-  if (value.area) or.push({ area: value.area });
+  if (value.area) or.push(townFilter(value));
   if (value.governorate) or.push({ governorate: value.governorate });
   if (value.crossGovernorate === true) or.push({ _id: { $in: value.targetProviderIds || [] } });
   const drivers = await User.find({

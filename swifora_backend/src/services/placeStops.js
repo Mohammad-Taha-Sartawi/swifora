@@ -8,7 +8,7 @@ const { MESSAGE_MAX, normalizeMessage } = require('./maintenance');
 const { createLiveSetting } = require('./liveSetting');
 const { getGovernorates, nearestPlace } = require('./locationCatalog');
 const { PlaceError, placesOf, wantedGovernorate } = require('./placeChanges');
-const { canonicalArea, canonicalGovernorate, governorateKey } = require('./registrationLocation');
+const { governorateKey, townKey } = require('./registrationLocation');
 
 const setting = createLiveSetting({
   read: () => PlaceStop.find().sort({ since: -1, _id: 1 }).lean(),
@@ -18,26 +18,17 @@ const setting = createLiveSetting({
 /** The stopped governorates and places, the newest stop first. */
 const placeStops = setting.get;
 
-/**
- * One name for a place in the stops: the governorate's own city is known by
- * two values («الخليل» and «Hebron»), kept here as the governorate's.
- */
-function stopArea(governorate, area) {
-  const place = canonicalArea(governorate, area);
-  return canonicalGovernorate(place) === governorate ? governorate : place;
-}
-
 /** The places people of [governorate] may be on: its list, and the city itself when the list has none. */
 async function stoppablePlaces(governorate) {
   const places = await placesOf(governorate);
-  if (places.some((place) => canonicalGovernorate(place.name) === governorate)) return places;
+  if (places.some((place) => townKey(governorate, place.name) === governorate)) return places;
   return [{ name: governorate, native: `${governorate} نفسها`, itself: true }, ...places];
 }
 
 async function placeName(governorate, area) {
   if (!area) return `محافظة ${governorate}`;
-  const today = stopArea(governorate, area);
-  const place = (await stoppablePlaces(governorate)).find((item) => stopArea(governorate, item.name) === today);
+  const today = townKey(governorate, area);
+  const place = (await stoppablePlaces(governorate)).find((item) => townKey(governorate, item.name) === today);
   return place?.native || area;
 }
 
@@ -47,9 +38,9 @@ function stopFor(stops, record) {
   if (!governorate) return null;
   const here = stops.filter((stop) => stop.governorate === governorate);
   if (here.length === 0) return null;
-  const area = stopArea(governorate, record.area || '');
+  const area = townKey(governorate, record.area || '');
   // The stop's place by its name today too: it may have been fixed a moment ago.
-  return (area && here.find((stop) => stop.area && stopArea(governorate, stop.area) === area)) || here.find((stop) => !stop.area) || null;
+  return (area && here.find((stop) => stop.area && townKey(governorate, stop.area) === area)) || here.find((stop) => !stop.area) || null;
 }
 
 /** The places an order touches: those it names, and the nearest to its map points. */
@@ -89,7 +80,7 @@ async function wantedPlace({ governorate: chosen, place }) {
   const known = typeof place === 'string'
     && (await stoppablePlaces(governorate)).find((item) => item.name === place);
   if (!known) throw new PlaceError('القرية أو المدينة غير موجودة بهالمحافظة. حدّث الصفحة.');
-  return { governorate, area: stopArea(governorate, place), name: `«${known.native}»` };
+  return { governorate, area: townKey(governorate, place), name: `«${known.native}»` };
 }
 
 /** Stops new orders in a governorate or one place of it. */
@@ -137,7 +128,6 @@ module.exports = {
   placeStops,
   resetPlaceStopsForTesting: setting.reset,
   stopFor,
-  stopArea,
   stopPlace,
   stoppablePlaces,
   stoppedList,

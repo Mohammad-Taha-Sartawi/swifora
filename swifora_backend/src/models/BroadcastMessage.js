@@ -15,7 +15,7 @@ const broadcastMessageSchema = new mongoose.Schema({
   audience: { type: String, enum: ['all', 'verified', 'unverified'], default: 'all' },
   // Where (the owner, 2026-12-24): '' is everywhere (every message from
   // before); a governorate alone is all of it, else only [areas], its
-  // villages and cities by the keys of services/placeStops.js stopArea.
+  // villages and cities by the keys of services/registrationLocation.js townKey.
   governorate: { type: String, default: '' },
   areas: { type: [String], default: [] },
   title: { type: String, required: true, maxlength: 150 },

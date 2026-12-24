@@ -1,14 +1,16 @@
 const { governorateKey } = require('./registrationLocation');
+const { townRooms } = require('./samePlace');
 
 /**
  * The rooms a driver's open connection listens on for new orders: their own
- * area, and their governorate when "كل المحافظة" is on. The same rule the
- * socket uses when it connects (src/index.js).
+ * town, and their governorate when "كل المحافظة" is on. Used when the app
+ * connects (src/index.js) and when the place changes.
  */
 function driverOrderRooms(user = {}) {
-  const rooms = [];
-  const area = typeof user.area === 'string' ? user.area : '';
-  if (area) rooms.push(`area:${area}`);
+  // «حساب عرض» (services/demoKits.js): only its kit's orders, sent to the
+  // driver's own room.
+  if (user.demoKitId) return [];
+  const rooms = townRooms(user);
   const governorate = governorateKey(user);
   if (governorate && user.governorateLevel === true) rooms.push(`governorate:${governorate}`);
   return rooms;

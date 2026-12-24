@@ -29,6 +29,7 @@ const {
 const {
   resolveRegistrationLocation,
 } = require('../services/registrationLocation');
+const { sameTown } = require('../services/samePlace');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -442,12 +443,12 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
       )
       : new Map();
 
-    const orderArea = (order.area || '').trim();
     // The insurance the customer pays on top of each price, if accepted now.
     const { fee: insuranceFee } = await feeForOrder(order);
     res.json(offers.map((offer) => {
       const provider = offer.providerId || {};
       const providerArea = (provider.area || '').trim();
+      const orderArea = (order.area || '').trim();
       const providerLocation = resolveRegistrationLocation(provider);
       const rating = ratingByProvider.get(
         provider._id?.toString() || '',
@@ -462,7 +463,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
         outsideArea: Boolean(
           orderArea
           && providerArea
-          && orderArea !== providerArea,
+          && !sameTown(order, provider),
         ),
         providerArea,
         providerCity: providerLocation.city,

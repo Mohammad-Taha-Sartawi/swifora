@@ -49,6 +49,7 @@ router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('drive
 router.use(require('../services/accountAccessRoutes').accountAccessRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { applyAccountBlocks } = require('../services/accountBans');
+const { driverOrderRooms } = require('../services/driverRooms');
 const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
@@ -1148,13 +1149,7 @@ router.put('/:id/profile', async (req, res) => {
           }
         }
 
-        // A «حساب عرض» driver stays out of the area rooms (demoKits.js).
-        if (!updated.demoKitId) {
-          socket.join(`area:${updated.area || ''}`);
-          if (updated.governorateLevel && updated.governorate) {
-            socket.join(`governorate:${updated.governorate}`);
-          }
-        }
+        for (const room of driverOrderRooms(updated)) socket.join(room);
 
         socket.emit('provider_profile_updated', payload);
       }

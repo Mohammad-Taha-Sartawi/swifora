@@ -1,7 +1,5 @@
-const {
-  governorateKey,
-  legacyAreasForGovernorate,
-} = require('./registrationLocation');
+const { governorateKey } = require('./registrationLocation');
+const { placesOfGovernorate, sameTown, townFilter } = require('./samePlace');
 const {
   vehicleAllows,
   orderVehicleFilter,
@@ -36,13 +34,13 @@ function providerVisibilityConditions(provider = {}) {
     return [];
   }
 
-  const conditions = [{ area }];
+  const conditions = [townFilter(provider)];
   const governorate = governorateKey(provider);
 
   if (governorate && provider.governorateLevel === true) {
     conditions.push({ governorate });
     // Older orders may lack a stored governorate; match their village.
-    conditions.push({ area: { $in: legacyAreasForGovernorate(governorate) } });
+    conditions.push(...placesOfGovernorate(governorate));
   } else if (governorate) {
     // An order sent wider (a store order nobody offered on in time)
     // reaches every driver of its governorate.
@@ -86,7 +84,7 @@ function canProviderSeeOrder(provider = {}, order = {}) {
   const orderArea = normalizeArea(order.area);
 
   if (!providerArea) return true;
-  if (!orderArea || orderArea === providerArea) return true;
+  if (!orderArea || sameTown(provider, order)) return true;
 
   if (provider.governorateLevel !== true && order.sentWider !== true) {
     return false;
@@ -108,19 +106,19 @@ function orderResponderConditions(order = {}) {
   const area = normalizeArea(order.area);
   if (!area) return [];
 
-  const conditions = [{ area }];
+  const conditions = [townFilter(order)];
   const governorate = governorateKey(order);
 
   if (governorate && order.sentWider === true) {
     // Sent wider: every driver of the governorate.
     conditions.push({ governorate });
-    conditions.push({ area: { $in: legacyAreasForGovernorate(governorate) } });
+    conditions.push(...placesOfGovernorate(governorate));
   } else if (governorate) {
     conditions.push({
       governorateLevel: true,
       $or: [
         { governorate },
-        { area: { $in: legacyAreasForGovernorate(governorate) } },
+        ...placesOfGovernorate(governorate),
       ],
     });
   }
@@ -150,7 +148,7 @@ function customerProviderVisibilityFilter(customer = {}) {
   const area = normalizeArea(customer.area);
   if (!area) return { $or: [{ demoKitId: kit }] };
 
-  const conditions = [{ area, demoKitId: kit }];
+  const conditions = [{ ...townFilter(customer), demoKitId: kit }];
   const governorate = governorateKey(customer);
 
   if (governorate) {
@@ -159,7 +157,7 @@ function customerProviderVisibilityFilter(customer = {}) {
       demoKitId: kit,
       $or: [
         { governorate },
-        { area: { $in: legacyAreasForGovernorate(governorate) } },
+        ...placesOfGovernorate(governorate),
       ],
     });
   }

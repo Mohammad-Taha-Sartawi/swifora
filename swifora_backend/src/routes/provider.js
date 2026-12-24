@@ -15,6 +15,7 @@ const { attachStoreContacts } = require('../services/storeContacts');
 const { attachStoreRequesters } = require('../services/storeRequester');
 const auth = require('../middleware/auth');
 const { canonicalArea } = require('../services/registrationLocation');
+const { inDriversWords } = require('../services/samePlace');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
 const storeBatch = require('../services/storeBatch');
@@ -524,7 +525,7 @@ router.get('/pending-orders', async (req, res) => {
     await attachStoreContacts(orders);
     // A store ordering for itself: its photo and stars.
     await attachStoreRequesters(orders);
-    res.json(orders.map(maskedOrder));
+    res.json(orders.map((order) => maskedOrder(inDriversWords(user, order))));
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -551,7 +552,7 @@ router.get('/offered-orders', async (req, res) => {
     offers.forEach(o => { offerMap[o.orderId.toString()] = { id: o._id, price: o.price, estimatedTime: o.estimatedTime || 0 }; });
 
     const masked = orders.map(o => ({
-      ...maskedOrder(o),
+      ...maskedOrder(inDriversWords(req.authUser, o)),
       // The driver may change its price while it waits (PUT /api/offers/:id/price).
       offerId: offerMap[o._id.toString()]?.id || null,
       offeredPrice: offerMap[o._id.toString()]?.price || 0,
