@@ -14,11 +14,12 @@
 // the wall clock in Palestine are services/storeHours.js's.
 const User = require('../models/User');
 const Store = require('../models/Store');
-const { isWithinHours } = require('./storeHours');
+const { isWithinHours, nextOpening } = require('./storeHours');
 const { isCommissionFrozen } = require('./commissionBilling');
 
 const SWEEP_INTERVAL_MS = 60 * 1000;
 const FIRST_SWEEP_MS = 20 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function driverMayWork(driver, now) {
   if (driver.deleted === true || driver.status !== 'active') return false;
@@ -70,6 +71,36 @@ async function applyStoreHours(store, now = new Date()) {
   );
   if (result.matchedCount !== 1) return null;
   return set.open ?? null;
+}
+
+/**
+ * Whether one of the hours' starts came between [from] and [to]. A day or more
+ * always counts: the hours that were running then are over.
+ */
+function startedBetween(hours, from, to) {
+  if (!from || to - new Date(from) >= DAY_MS) return true;
+  const [before, after] = [nextOpening(hours, new Date(from)), nextOpening(hours, to)];
+  return Boolean(before && after)
+    && (before.day !== after.day || before.time !== after.time || after.daysAhead > before.daysAhead);
+}
+
+/**
+ * The team's freeze of [user] ({ _id, role }) is over: a start that came since
+ * [frozenAt] was counted without switching him on, so it is forgotten and the
+ * next round applies the hours he is in. With no start since, whoever stopped
+ * early (or the freeze closed) stays off until the next one, as always.
+ */
+async function resumeWorkHours(user, { frozenAt = null, now = new Date() } = {}) {
+  const side = {
+    provider: { Model: User, match: { _id: user._id, 'workHours.auto': true }, last: 'workHours.lastAuto', hoursOf: (driver) => driver.workHours.hours },
+    store: { Model: Store, match: { userId: user._id, 'autoOpen.enabled': true }, last: 'autoOpen.lastAuto', hoursOf: (store) => store.hours },
+  }[user.role];
+  if (!side) return false;
+  const counted = { ...side.match, [side.last]: true };
+  const account = await side.Model.findOne(counted).select('hours workHours.hours').lean();
+  if (!account || !startedBetween(side.hoursOf(account), frozenAt, now)) return false;
+  const result = await side.Model.updateOne(counted, { $set: { [side.last]: null } });
+  return result.modifiedCount === 1;
 }
 
 /**
@@ -142,6 +173,7 @@ module.exports = {
   SWEEP_INTERVAL_MS,
   applyDriverHours,
   applyStoreHours,
+  resumeWorkHours,
   runWorkHoursSweep,
   startWorkHoursSweep,
   stopWorkHoursSweep,

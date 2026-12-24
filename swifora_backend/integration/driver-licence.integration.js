@@ -200,3 +200,25 @@ test('another day ends the old notices, his open app reads its orders again, and
   assert.equal(last.title, 'رجعت تستقبل الطلبات');
   assert.doesNotMatch(last.body, /رخصتك الجديدة/, 'no new licence was written');
 });
+
+test('a new day does not promise orders while something else still stops him', async () => {
+  const admin = await h.dashboard();
+  const renew = async (fields, day = dayFromNow(200)) => {
+    const driver = await h.account('provider');
+    await User.updateOne({ _id: driver.id }, { $set: { licenseExpiresOn: dayFromNow(-3), ...fields } });
+    await admin.put(`/admin/drivers/${driver.id}/licence`, { day, seen: dayFromNow(-3) }).expect(200);
+    const note = (await h.notesTo(driver)).at(-1);
+    return `${note.title} | ${note.body}`;
+  };
+  assert.match(await renew({}), /^رجعت تستقبل الطلبات \| .*ورجعت توصلك الطلبات\.$/);
+  for (const [fields, left] of [
+    [{ 'commissionBilling.frozenAt': new Date() }, /مستحقات للمنصة/],
+    [{ status: 'blocked' }, /حسابك لسا مجمّد/],
+  ]) {
+    for (const day of [dayFromNow(200), '']) {
+      const text = await renew(fields, day);
+      assert.match(text, left);
+      assert.doesNotMatch(text, /رجعت/);
+    }
+  }
+});

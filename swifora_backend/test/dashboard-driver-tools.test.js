@@ -385,6 +385,7 @@ test('the file says since when, until when and by whom; the end is changed with 
   });
   assert.equal(context.freezeTimeFields({ freeze: null }).length, 0);
   assert.equal(context.freezeEndButton('driver', 'd1', 'سائق', { freeze: null }), '');
+  assert.equal(context.freezeEndButton('driver', 'd1', 'سائق', { freeze: { until: null, canChange: false } }), '', 'stopped the old way: opened by hand only');
   const rows = context.freezeTimeFields({ freeze: { at: 'A', until: 'U', by: '<ميس>' } }).map((row) => row.join(' ')).join('\n');
   assert.match(rows, /مجمّد من \[A\] · &#60;ميس/);
   assert.match(rows, /التجميد لحد \[U\]/);

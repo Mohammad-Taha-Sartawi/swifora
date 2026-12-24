@@ -428,7 +428,7 @@ function targetLabel(kind, record, id) {
 
 // Never shown: secrets, and the browser's notification address and keys
 // (meaningless to a person), and what the screen showed before a press.
-const HIDDEN_DETAIL = /^seen$|pass|token|secret|otp|csrf|twofactor|recovery|endpoint|keys|subscription|p256dh|^auth$/i;
+const HIDDEN_DETAIL = /^seen(Status)?$|pass|token|secret|otp|csrf|twofactor|recovery|endpoint|keys|subscription|p256dh|^auth$/i;
 
 // «kind» of a payment, which is a document's kind elsewhere.
 const PAYMENT_KINDS = { full: 'كل اللي عليه', partial: 'جزء منه' };

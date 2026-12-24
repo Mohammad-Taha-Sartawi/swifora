@@ -13,6 +13,7 @@ const StoreBillingEntry = require('../src/models/StoreBillingEntry');
 const StoreCategory = require('../src/models/StoreCategory');
 const StoreItem = require('../src/models/StoreItem');
 const StoreOrder = require('../src/models/StoreOrder');
+const User = require('../src/models/User');
 const { presentActivity } = require('../src/services/staffActivity');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -249,4 +250,31 @@ test('an order without stored lines keeps its text', async () => {
   assert.equal((await fileOf(staff, id)).invoice, null);
   const delivery = await harness.order(all.customer);
   assert.equal((await staff.get(`/admin/orders/${delivery._id}/file`).expect(200)).body.file.invoice, null);
+});
+
+test('a store the team froze cannot give the hand-over code: its order is only refused', async () => {
+  const all = await people();
+  const staff = await harness.dashboard(PERMISSIONS);
+  const owner = await harness.dashboard();
+  const [first, second] = [await textOrder(all), await textOrder({ ...all, customer: await harness.account('customer') })];
+  // Frozen for its dues alone it still opens its app.
+  await Store.updateOne({ _id: all.shop.storeId }, { $set: { 'billing.frozenAt': new Date() } });
+  await act(staff, first, 'accept', { goodsPrice: 30 }).expect(200);
+  await StoreOrder.updateOne({ _id: first }, { $set: { status: 'preparing', agreedAt: new Date() } });
+
+  await owner.put(`/admin/stores/${all.shop.storeId}/status`, { status: 'blocked', days: 3 }).expect(200);
+  assert.deepEqual((await fileOf(staff, first)).storeSteps, { frozen: true });
+  assert.deepEqual((await fileOf(staff, second)).storeSteps, { frozen: true, refuse: true });
+  for (const [id, step, body] of [[first, 'ready', {}], [second, 'accept', { goodsPrice: 30 }]]) {
+    const refused = await act(staff, id, step, body).expect(409);
+    assert.equal(refused.body.code, 'STORE_FROZEN');
+    assert.match(refused.body.message, /المتجر مجمّد/);
+  }
+  assert.deepEqual([(await StoreOrder.findById(first).lean()).status, (await StoreOrder.findById(second).lean()).status], ['preparing', 'pending']);
+  await act(staff, second, 'refuse', { reason: 'المتجر مسكّر' }).expect(200);
+
+  // Its days are over, though no round has passed yet.
+  await User.updateOne({ _id: all.shop.id }, { $set: { frozenUntil: new Date(Date.now() - 1000) } });
+  assert.equal((await fileOf(staff, first)).storeSteps.ready, true);
+  await act(staff, first, 'ready').expect(200);
 });

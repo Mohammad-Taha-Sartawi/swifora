@@ -33,6 +33,7 @@ const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const { SEEN_WINDOW_MS } = require('./driverPresence');
 const { dayText, licenceExpired } = require('./driverLicence');
 const { reachableDriversFilter } = require('./driverReach');
+const { reasonTextsForAdmin } = require('./moneyVisibility');
 const { findAccounts } = require('./accountSearch');
 const { arabicAreaName } = require('./locationCatalog');
 const { governorateKey } = require('./registrationLocation');
@@ -128,9 +129,9 @@ async function lastAcceptedPrice(order) {
 
 /**
  * The drivers to choose from: those found by [q] (name, phone or ID), or,
- * with nothing typed, the ones who can take the order now.
+ * with nothing typed, the ones who can take the order now. [adminUser]: who asks.
  */
-async function driversForOrder({ orderId, q = '' }) {
+async function driversForOrder({ orderId, q = '', adminUser = null }) {
   const order = await Order.findById(orderId).lean();
   assertChangeable(order);
   const scope = { role: 'provider', deleted: { $ne: true }, demoKitId: order.demoKitId || null };
@@ -157,7 +158,7 @@ async function driversForOrder({ orderId, q = '' }) {
         area: await arabicAreaName(driver.area, { governorate: governorateKey(driver) }),
         vehicle: VEHICLE_TYPE_LABELS[driver.vehicleType] || '',
         lastSeenAt: driver.lastSeenAt || null,
-        blockers: blockers.map((item) => item.text),
+        blockers: reasonTextsForAdmin(adminUser, blockers),
         warnings: warnings.map((item) => item.text),
       };
     }));
@@ -301,7 +302,7 @@ function checkedMinutes(value) {
  * [force]: the staff member saw the warnings and goes on.
  */
 async function assignDriver({
-  io, orderId, driverId, price: askedPrice, estimatedTime: askedMinutes, expectedDriverId, reason = '', force = false, actor,
+  io, orderId, driverId, price: askedPrice, estimatedTime: askedMinutes, expectedDriverId, reason = '', force = false, actor, adminUser = null,
 }) {
   if (!mongoose.isValidObjectId(driverId)) throw new OrderActionError(400, 'DRIVER_REQUIRED', 'اختار السائق أول.');
   const price = await checkedPrice(askedPrice);
@@ -323,7 +324,7 @@ async function assignDriver({
     if (!driver) throw new OrderActionError(404, 'DRIVER_NOT_FOUND', 'السائق غير موجود');
     const { blockers, warnings, multiOrder } = await driverFit(order, driver, { session });
     if (blockers.length > 0) {
-      throw new OrderActionError(409, 'DRIVER_CANNOT', `ما بينفع تعطيه الطلب: ${blockers.map((item) => item.text).join('، ')}.`);
+      throw new OrderActionError(409, 'DRIVER_CANNOT', `ما بينفع تعطيه الطلب: ${reasonTextsForAdmin(adminUser, blockers).join('، ')}.`);
     }
     if (warnings.length > 0 && !force) {
       throw new OrderActionError(409, 'DRIVER_WARNINGS', 'انتبه قبل ما تعطيه الطلب.', { warnings: warnings.map((item) => item.text) });

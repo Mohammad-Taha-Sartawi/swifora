@@ -8,9 +8,9 @@ router.use(require('../services/accountNotes').accountNotesRoutes('user'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'));
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
-const { freezeInput } = require('../services/timedFreeze');
+const { TimedFreezeError, freezeInput, freezeOpenly } = require('../services/timedFreeze');
 const { ListFilterError, customerListConditions } = require('../services/accountListFilters');
-const { ALREADY_FROZEN, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
+const { daysRefusal, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../services/accountEmailChange');
 const { forgetOtherPhones } = require('../services/pushDevices');
@@ -407,9 +407,13 @@ router.put('/:id/status', async (req, res) => {
     }
     const statusChanged =
       user.status !== newStatus;
-    if (!statusChanged && freeze.until) {
-      return res.status(409).json({ success: false, message: ALREADY_FROZEN });
+    const refusedDays = daysRefusal(user.status, freeze);
+    if (refusedDays) {
+      return res.status(409).json({ success: false, message: refusedDays });
     }
+    // Before any block is added: those of a freeze for some days are lifted with it.
+    const openedUp = newStatus === 'blocked'
+      && await freezeOpenly({ io: req.app.get('io'), user: user, reason: freeze.reason, admin: req.adminUser });
 
     if (statusChanged) {
       const rotationFilter =
@@ -492,10 +496,11 @@ router.put('/:id/status', async (req, res) => {
     res.json({
       success: true,
       status: newStatus,
-      freezeReason: statusChanged ? freeze.reason : (user.freezeReason || ''),
+      freezeReason: statusChanged || openedUp ? freeze.reason : (user.freezeReason || ''),
       blocks,
     });
   } catch (err) {
+    if (err instanceof TimedFreezeError) return res.status(err.status).json({ success: false, message: err.message });
     sendInternalServerFailure(res, err);
   }
 });

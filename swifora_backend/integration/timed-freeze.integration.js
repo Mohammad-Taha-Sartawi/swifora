@@ -10,9 +10,12 @@ const StaffActivity = require('../src/models/StaffActivity');
 const Store = require('../src/models/Store');
 const User = require('../src/models/User');
 const { formatDateTime } = require('../src/services/displayTime');
+const { reportTimeZone } = require('../src/services/commissionReport');
 const { endTimedFreezes, keepFrozen } = require('../src/services/timedFreeze');
+const { runWorkHoursSweep } = require('../src/services/workHours');
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 before(() => h.start('swifora_timed_freeze'));
 beforeEach(() => h.reset());
@@ -176,4 +179,133 @@ test('a freeze whose time is over never opens one made after it', async () => {
   assert.equal(await endTimedFreezes({}), 0);
   const user = await read(customer);
   assert.deepEqual([user.status, user.freezeReason, user.frozenUntil], ['blocked', 'سبب ثاني', null]);
+});
+
+test('«مفتوح» on an account frozen for days makes it open, with the new reason and blocks that stay', async () => {
+  const [admin, driver, customer, shop] = [await h.dashboard(), await h.account('provider'), await h.account('customer'), await h.store()];
+  for (const [person, url] of [
+    [driver, `/admin/drivers/${driver.id}/status`],
+    [customer, `/admin/users/${customer.id}/status`],
+    [shop, `/admin/stores/${shop.storeId}/status`],
+  ]) {
+    await admin.put(url, { status: 'blocked', days: 2, reason: 'خفيف' }).expect(200);
+    await admin.put(url, { status: 'blocked', reason: 'احتيال', blockPhone: true }).expect(200);
+    const held = await read(person);
+    assert.deepEqual([held.status, held.freezeReason, held.frozenUntil, held.frozenByName], ['blocked', 'احتيال', null, 'صاحب المنصة'], url);
+    const notes = (await h.notesTo(person)).filter((note) => note.title === 'تم تجميد حسابك');
+    assert.equal(notes.length, 2, url);
+    assert.match(notes.at(-1).body, /^تم تجميد حسابك\. السبب: احتيال/);
+    assert.equal(notes[0].read, true, 'the old one is over');
+    assert.equal(await endTimedFreezes({ now: new Date(Date.now() + 90 * DAY) }), 0);
+    assert.equal((await read(person)).status, 'blocked');
+    assert.equal(await AccountBan.countDocuments({ sourceUserId: person.id, active: true }), 1, url);
+    // Open already: a second press changes nothing, as before.
+    await admin.put(url, { status: 'blocked', reason: 'ثالث' }).expect(200);
+    assert.equal((await read(person)).freezeReason, 'احتيال');
+  }
+});
+
+/** Every day, from two hours before now to two hours after it. */
+function hoursAroundNow() {
+  const clock = (at) => new Intl.DateTimeFormat('en-GB', { timeZone: reportTimeZone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+  return Array.from({ length: 7 }, () => [{ from: clock(Date.now() - 2 * HOUR), to: clock(Date.now() + 2 * HOUR) }]);
+}
+
+test('a freeze over in the middle of the automatic hours: the next round switches them on', async () => {
+  const hours = hoursAroundNow();
+  const [admin, driver, shop, byHand] = [
+    await h.dashboard(), await h.account('provider', { workHours: { hours, auto: true, lastAuto: true } }), await h.store(), await h.store(),
+  ];
+  await Store.updateOne({ _id: shop.storeId }, { $set: { hours, autoOpen: { enabled: true, lastAuto: true } } });
+  await freeze(admin, driver, { days: 1 }).expect(200);
+  for (const one of [shop, byHand]) await admin.put(`/admin/stores/${one.storeId}/status`, { status: 'blocked', days: 1 }).expect(200);
+  const at = (hoursLater) => new Date(Date.now() + hoursLater * HOUR);
+  const on = async () => [(await read(driver)).isAvailable, (await Store.findById(shop.storeId).lean()).open];
+  await runWorkHoursSweep({ now: at(3) });
+  await runWorkHoursSweep({ now: at(23) });
+  assert.deepEqual(await on(), [false, false], 'frozen: the start does not switch them on');
+  assert.equal(await endTimedFreezes({ now: at(24.1) }), 3);
+  await runWorkHoursSweep({ now: at(24.2) });
+  assert.deepEqual(await on(), [true, true]);
+  // Without automatic hours nothing opens it, and its owner is told so.
+  assert.equal((await Store.findById(byHand.storeId).lean()).open, false);
+  assert.match((await h.notesTo(byHand)).at(-1).body, /متجرك لسا مسكّر: افتحه من التطبيق/);
+  assert.doesNotMatch((await h.notesTo(shop)).at(-1).body, /مسكّر/);
+});
+
+test('activated by hand: a start missed while frozen counts again; who had stopped early stays off', async () => {
+  const workHours = { hours: hoursAroundNow(), auto: true, lastAuto: true };
+  const [admin, missed, stopped] = [
+    await h.dashboard(), await h.account('provider', { workHours, isAvailable: false }), await h.account('provider', { workHours, isAvailable: false }),
+  ];
+  for (const person of [missed, stopped]) await freeze(admin, person, {}).expect(200);
+  await User.updateOne({ _id: missed.id }, { $set: { frozenByStaffAt: new Date(Date.now() - 5 * HOUR) } });
+  for (const person of [missed, stopped]) await admin.put(`/admin/drivers/${person.id}/status`, { status: 'active' }).expect(200);
+  await runWorkHoursSweep({});
+  assert.deepEqual([(await read(missed)).isAvailable, (await read(stopped)).isAvailable], [true, false]);
+});
+
+test('the edit form around a freeze that ends by itself: no new freeze, and he is not switched off', async () => {
+  const [admin, driver] = [await h.dashboard(), await h.account('provider')];
+  const user = await read(driver);
+  const save = (body) => admin.put(`/admin/drivers/${driver.id}/profile`, {
+    publicId: user.publicId, fullName: user.fullName, email: user.email, phone: user.phoneNumbers[0].number,
+    governorate: h.GOVERNORATE, area: h.AREA, isAvailable: true, ...body,
+  });
+  await freeze(admin, driver, { days: 1 }).expect(200);
+  const frozen = { status: 'blocked', seenStatus: 'blocked' };
+  assert.equal((await save({ ...frozen, vehiclePlate: '11-111' }).expect(200)).body.success, true);
+  const saved = await read(driver);
+  assert.deepEqual([saved.vehiclePlate, saved.status, saved.isAvailable], ['11-111', 'blocked', true]);
+  assert.ok(saved.frozenUntil, 'still for his days');
+
+  await runOut(driver);
+  await endTimedFreezes({});
+  const late = await save({ ...frozen, vehiclePlate: '22-222' });
+  assert.equal(late.status, 409);
+  assert.match(late.body.message, /حدّث الصفحة/);
+  const back = await read(driver);
+  assert.deepEqual([back.status, back.isAvailable, back.vehiclePlate], ['active', true, '11-111']);
+  // Frozen on purpose from the form, and a page that does not say what it saw: as before.
+  await save({ status: 'blocked', seenStatus: 'active' }).expect(200);
+  assert.equal((await read(driver)).status, 'blocked');
+  await save({ status: 'active' }).expect(200);
+  assert.equal((await read(driver)).status, 'active');
+});
+
+test('open again while something else still stops him: the notice says what', async () => {
+  const [admin, driver, shop] = [await h.dashboard(), await h.account('provider'), await h.store()];
+  await User.updateOne({ _id: driver.id }, { $set: { 'commissionBilling.frozenAt': new Date(), licenseExpiresOn: '2020-01-01' } });
+  await Store.updateOne({ _id: shop.storeId }, { $set: { 'billing.frozenAt': new Date() } });
+  await freeze(admin, driver, { days: 1 }).expect(200);
+  await admin.put(`/admin/stores/${shop.storeId}/status`, { status: 'blocked', days: 1 }).expect(200);
+  await endTimedFreezes({ now: new Date(Date.now() + 2 * DAY) });
+  for (const person of [driver, shop]) {
+    const note = (await h.notesTo(person)).at(-1);
+    assert.equal(note.title, 'تم تفعيل حسابك');
+    assert.match(note.body, /مستحقات للمنصة/);
+    assert.doesNotMatch(note.body, /بشكل طبيعي/);
+  }
+  assert.match((await h.notesTo(driver)).at(-1).body, /رخصتك خلصت يوم 01\/01\/2020/);
+});
+
+test('an account stopped the old way is not frozen for days, and its file does not offer to change the end', async () => {
+  const [admin, driver, customer, shop] = [await h.dashboard(), await h.account('provider'), await h.account('customer'), await h.store()];
+  await freeze(admin, driver, { days: 2 }).expect(200);
+  const fileOf = async () => (await admin.get(`/admin/drivers/search?id=${driver.publicId}`)).body.driver;
+  assert.equal((await fileOf()).freeze.canChange, true);
+  await User.updateMany({ _id: { $in: [driver.id, customer.id, shop.id] } }, { $set: { status: 'inactive', frozenUntil: null } });
+  assert.equal((await fileOf()).freeze.canChange, false);
+  for (const [person, url] of [
+    [driver, `/admin/drivers/${driver.id}/status`],
+    [customer, `/admin/users/${customer.id}/status`],
+    [shop, `/admin/stores/${shop.storeId}/status`],
+  ]) {
+    const refused = await admin.put(url, { status: 'blocked', days: 1 });
+    assert.equal(refused.status, 409, url);
+    assert.match(refused.body.message, /موقوف أصلاً/);
+    assert.deepEqual([(await read(person)).status, (await read(person)).frozenUntil], ['inactive', null]);
+  }
+  await freeze(admin, driver, {}).expect(200);
+  assert.equal((await read(driver)).status, 'blocked');
 });

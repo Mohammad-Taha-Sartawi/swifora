@@ -7,6 +7,15 @@ const { formatDateTime } = require('./displayTime');
 const { TimedFreezeError, changeFreezeEnd } = require('./timedFreeze');
 
 const ALREADY_FROZEN = 'الحساب مجمّد أصلاً. افتح ملفه وغيّر مدة التجميد من هناك.';
+const STOPPED_ALREADY = 'الحساب موقوف أصلاً، فما بينفع تجمّده لعدد أيام.';
+
+/** Why an account whose status is [status] cannot be frozen with [freeze], or ''. */
+function daysRefusal(status, freeze) {
+  if (!freeze.until) return '';
+  if (status === 'blocked') return ALREADY_FROZEN;
+  // It would open by itself: a stopped «حساب عرض» stays stopped.
+  return status === 'inactive' ? STOPPED_ALREADY : '';
+}
 
 /** What a freeze adds to its line on the statement: the reason and the end. */
 function statusReason({ reason = '', until = null }) {
@@ -40,4 +49,4 @@ function freezeEndRoute(role, ownerOf = async (id) => id) {
   };
 }
 
-module.exports = { ALREADY_FROZEN, freezeEndRoute, statusReason };
+module.exports = { daysRefusal, freezeEndRoute, statusReason };

@@ -13,11 +13,15 @@
 // once: the blocks the freeze made, the statement and the notice. Until it has,
 // frozenUntil stays on the account as its mark.
 const mongoose = require('mongoose');
+const Store = require('../models/Store');
 const User = require('../models/User');
 const { formatDateTime } = require('./displayTime');
 const { accountStatusLabel, recordActivity } = require('./accountActivity');
 const {
+  ACTIVATED_MESSAGE,
   FROZEN_TITLE,
+  REACTIVATED,
+  freezeFields,
   frozenMessage,
   normalizeFreezeReason,
   notifyAccountStatus,
@@ -25,10 +29,13 @@ const {
 } = require('./accountFreeze');
 const { liftAccountBlocks } = require('./accountBans');
 const { createUserNotification } = require('./mobileNotifications');
+const { remainingStops } = require('./remainingStops');
+const { resumeWorkHours } = require('./workHours');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_FREEZE_DAYS = 365;
 const DAYS_ERROR = `اكتب عدد أيام التجميد من 1 إلى ${MAX_FREEZE_DAYS}، أو اختار تجميد مفتوح.`;
+const CHANGED = 'الحساب مش مجمّد هلأ، أو تغيّر تجميده قبل شوي. حدّث الصفحة.';
 const BACK_BY_ITSELF = 'تلقائي: خلصت مدة التجميد';
 
 // Open again. A customer the freeze found waiting for the team's review
@@ -99,6 +106,23 @@ function recordStatus(user, entry) {
   return recordActivity({ type: 'account_status_changed', ...whose, ...entry });
 }
 
+/** What somebody reads when his days are over: what else still stops him, if anything. */
+async function backMessage(user, now) {
+  const store = user.role === 'store'
+    ? await Store.findOne({ userId: user._id }).select('billing.frozenAt autoOpen.enabled').lean()
+    : null;
+  const left = remainingStops({
+    status: user.status,
+    duesFrozenAt: store ? store.billing?.frozenAt : user.commissionBilling?.frozenAt,
+    licenseExpiresOn: user.licenseExpiresOn,
+  }, now);
+  if (left.length > 0) return [REACTIVATED, ...left].join(' ');
+  // The freeze closed it, and without automatic hours nothing opens it.
+  return store && store.autoOpen?.enabled !== true
+    ? `${ACTIVATED_MESSAGE} متجرك لسا مسكّر: افتحه من التطبيق حتى ترجع توصلك الطلبات.`
+    : ACTIVATED_MESSAGE;
+}
+
 /** One round: every freeze whose time is over. Returns how many came back. */
 async function endTimedFreezes({ io = null, now = new Date() } = {}) {
   const due = await User.find({ frozenUntil: { $ne: null, $lte: now }, deleted: { $ne: true } })
@@ -113,7 +137,7 @@ async function endTimedFreezes({ io = null, now = new Date() } = {}) {
     const claimed = await User.findOneAndUpdate(
       { _id: user._id, status: { $ne: 'blocked' }, frozenUntil: user.frozenUntil },
       { $set: { frozenUntil: null } },
-    ).select('status').lean();
+    ).select('role status commissionBilling.frozenAt licenseExpiresOn').lean();
     if (!claimed) continue;
     await liftAccountBlocks(user._id, { fullName: BACK_BY_ITSELF }, now);
     await recordStatus(user, {
@@ -124,7 +148,8 @@ async function endTimedFreezes({ io = null, now = new Date() } = {}) {
     // Not «تم تفعيل حسابك» to one that still waits for the review, or that a
     // stopped «حساب عرض» closed meanwhile.
     if (claimed.status === 'active') {
-      await notifyAccountStatus({ io, userId: user._id, status: 'active' })
+      await resumeWorkHours(claimed, { now });
+      await notifyAccountStatus({ io, userId: user._id, status: 'active', activated: await backMessage(claimed, now) })
         .catch((error) => console.error('Freeze end notice failed:', error.message));
     }
     back += 1;
@@ -142,6 +167,33 @@ async function keepFrozen(userId, fields) {
     { $set: { frozenByStaffAt: null, frozenByName: '', ...fields, frozenUntil: null } },
   );
   return kept.modifiedCount === 1;
+}
+
+/**
+ * «تجميد مفتوح» pressed on [user], frozen already for some days (an old
+ * screen, or a request the owner approved later): it is open from now, with
+ * the new reason. False when he is not so frozen, and the freeze is the
+ * caller's to make; 409 when that one ended this moment.
+ */
+async function freezeOpenly({ io = null, user, reason = '', admin = null, now = new Date() }) {
+  if (user.status !== 'blocked' || !user.frozenUntil) return false;
+  if (!await keepFrozen(user._id, freezeFields('blocked', reason, { admin, now }))) {
+    throw new TimedFreezeError(409, CHANGED);
+  }
+  await recordStatus(user, {
+    at: now,
+    by: 'admin',
+    adminId: admin?.id,
+    meta: {
+      from: accountStatusLabel('blocked'),
+      to: accountStatusLabel('blocked'),
+      reason: ['التجميد صار مفتوح', reason].filter(Boolean).join(' · '),
+    },
+  });
+  await settleFreezeNotices(user._id, now);
+  await notifyAccountStatus({ io, userId: user._id, status: 'blocked', reason })
+    .catch((err) => console.error('Freeze change notice failed:', err.message));
+  return true;
 }
 
 /**
@@ -163,7 +215,7 @@ async function changeFreezeEnd({ io = null, userId, role, days, seen, admin = nu
       { returnDocument: 'after' },
     ).select('fullName role freezeReason').lean()
     : null;
-  if (!user) throw new TimedFreezeError(409, 'الحساب مش مجمّد هلأ، أو تغيّر تجميده قبل شوي. حدّث الصفحة.');
+  if (!user) throw new TimedFreezeError(409, CHANGED);
   await recordStatus(user, {
     at: now,
     by: 'admin',
@@ -192,6 +244,7 @@ module.exports = {
   endTimedFreezes,
   freezeEnd,
   freezeInput,
+  freezeOpenly,
   keepFrozen,
   settleTimedFreeze,
 };

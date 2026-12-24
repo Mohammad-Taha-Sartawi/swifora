@@ -39,6 +39,16 @@ function omit(object, fields) {
   return copy;
 }
 
+/**
+ * Why a driver gets no orders ({ code, text } each, driverReach.js and
+ * orderDrivers.js) in words for [adminUser]: that he is stopped is for all,
+ * that he did not pay is money.
+ */
+function reasonTextsForAdmin(adminUser, reasons) {
+  const seesMoney = canSeeMoney(adminUser);
+  return reasons.map(({ code, text }) => (code === 'FROZEN' && !seesMoney ? 'خدمته موقوفة: اسأل المدير' : text));
+}
+
 /** [order] as [adminUser] may see it. */
 function orderForAdmin(adminUser, order) {
   return canSeeMoney(adminUser) ? order : omit(order, ORDER_MONEY_FIELDS);
@@ -70,4 +80,5 @@ module.exports = {
   canSeeMoney,
   driverAnswerForAdmin,
   orderForAdmin,
+  reasonTextsForAdmin,
 };

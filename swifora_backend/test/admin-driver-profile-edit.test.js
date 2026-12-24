@@ -54,6 +54,9 @@ test('inline driver editor exposes editable fields and save flow', () => {
   assert.match(script, /inlineDriverName/);
   assert.match(script, /inlineDriverStatus/);
   assert.match(script, /inlineDriverCommissionDue/);
+  // With the status it was opened with, so an old form never undoes a freeze's end.
+  assert.match(script, /id="inlineDriverSeenStatus" value="\$\{status\}"/);
+  assert.match(script, /seenStatus: document\.getElementById\('inlineDriverSeenStatus'\)\.value/);
   assert.match(script, /\/profile/);
   assert.match(script, /openInlineDriverEdit/);
   assert.match(script, /inlineDriverForm/);

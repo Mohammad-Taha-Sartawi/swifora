@@ -110,7 +110,7 @@ async function orderFile({ kind, id, adminUser }) {
     },
     widen: widenView(order, events),
     // The store's next step, when the team may do it for the store.
-    storeSteps: kind === 'storeOrder' ? storeSteps(storeOrder) : null,
+    storeSteps: kind === 'storeOrder' ? await storeSteps(storeOrder) : null,
     // The place itself is asked for under orders.view (GET /:id/location):
     // whoever sees stores only is not offered a map that would be refused.
     map: RUNNING.includes(order?.status) && adminCan(adminUser, 'orders.view'),

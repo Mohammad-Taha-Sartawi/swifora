@@ -25,7 +25,8 @@ const { formatDateTime } = require('./displayTime');
 const FREEZE_REASON_MAX = 300;
 const FROZEN_TITLE = 'تم تجميد حسابك';
 const ACTIVATED_TITLE = 'تم تفعيل حسابك';
-const ACTIVATED_MESSAGE = 'تم إعادة تفعيل حسابك. يمكنك الآن استخدام التطبيق بشكل طبيعي.';
+const REACTIVATED = 'تم إعادة تفعيل حسابك.';
+const ACTIVATED_MESSAGE = `${REACTIVATED} يمكنك الآن استخدام التطبيق بشكل طبيعي.`;
 const SUPPORT_SENTENCE = 'للاستفسار تواصل مع فريق الدعم.';
 
 /** The reason as stored: one line, trimmed; `error` when it is too long. */
@@ -84,13 +85,18 @@ function freezeFields(status, reason, { until = null, admin = null, now = new Da
     : { freezeReason: '', frozenByStaffAt: null, frozenUntil: null, frozenByName: '' };
 }
 
-/** The freeze of an account for its file: since when, until when, and by whom; null when it is not frozen. */
+/**
+ * The freeze of an account for its file: since when, until when, and by whom; null when it is not frozen.
+ * [canChange]: its end can be changed. An 'inactive' account (a stopped «حساب
+ * عرض», or one from before) is opened by hand only.
+ */
 function freezeView(user) {
   if (!['blocked', 'inactive'].includes(user?.status)) return null;
   return {
     at: user.frozenByStaffAt || null,
     until: user.frozenUntil || null,
     by: user.frozenByName || '',
+    canChange: user.status === 'blocked',
   };
 }
 
@@ -118,8 +124,11 @@ async function settleFreezeNotices(userId, now = new Date()) {
   );
 }
 
-/** Tells the user: the notice in the list, a push and the unread count. */
-async function notifyAccountStatus({ io, userId, status, reason = '', until = null }) {
+/**
+ * Tells the user: the notice in the list, a push and the unread count.
+ * [activated]: what he reads when his account is open again.
+ */
+async function notifyAccountStatus({ io, userId, status, reason = '', until = null, activated = ACTIVATED_MESSAGE }) {
   if (status === 'active') {
     await settleFreezeNotices(userId);
     return createUserNotification({
@@ -127,7 +136,7 @@ async function notifyAccountStatus({ io, userId, status, reason = '', until = nu
       userId,
       type: 'account_status',
       title: ACTIVATED_TITLE,
-      body: ACTIVATED_MESSAGE,
+      body: activated,
     });
   }
   // The open app: why, before the dashboard closes the connection.
@@ -148,6 +157,7 @@ module.exports = {
   ACTIVATED_TITLE,
   FREEZE_REASON_MAX,
   FROZEN_TITLE,
+  REACTIVATED,
   freezeFields,
   freezeView,
   frozenMessage,
