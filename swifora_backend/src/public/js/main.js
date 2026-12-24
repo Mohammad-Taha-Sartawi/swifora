@@ -576,6 +576,7 @@ const pages = {
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
   'staff-requests': document.getElementById('page-staff-requests'),
+  'staff-approvals': document.getElementById('page-staff-approvals'),
   'demo-kits': document.getElementById('page-demo-kits'),
   'server-health': document.getElementById('page-server-health'),
   'code-deadline': document.getElementById('page-code-deadline'),
@@ -885,6 +886,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   staff: ['owner'],
   'staff-activity': ['owner'],
   'staff-requests': ['owner'],
+  'staff-approvals': ['owner'],
   'demo-kits': ['owner'],
   'server-health': ['owner'],
   'code-deadline': ['owner'],
@@ -6029,15 +6031,21 @@ async function askForEmailApproval(data, targetId, to) {
 
 /** This staff member's latest request for this driver or store (or action). */
 async function myApprovalFor(kind, match) {
+  return (await myApprovalNow(kind, match)).request;
+}
+
+/** The same, and whether the owner lets this staff member do it without asking (free). */
+async function myApprovalNow(kind, match) {
   try {
     const res = await adminFetch('/admin/staff-requests/mine');
     const data = await res.json();
+    const free = (data.free || []).includes(kind);
     const latest = (data.requests || []).find((request) => request.kind === kind
       && request.target?.id === String(match.targetId)
       && (!match.actionId || request.details?.actionId === String(match.actionId)));
-    return latest && ['pending', 'approved', 'rejected'].includes(latest.status) ? latest : null;
+    return { free, request: latest && ['pending', 'approved', 'rejected'].includes(latest.status) ? latest : null };
   } catch (_) {
-    return null;
+    return { free: false, request: null };
   }
 }
 
@@ -6082,17 +6090,18 @@ async function requestOwnerApproval(kind, match, what, previous = null) {
 }
 
 /**
- * Before a sensitive action. false: go on (the owner, or a staff member the
- * owner approved). true: stop here (the request was sent, or still waits).
+ * Before a sensitive action. false: go on (the owner, a staff member the
+ * owner approved, or one who need not ask: «شو بده موافقتك»). true: stop here (the request was sent, or still waits).
  */
 async function askOwnerFirst(kind, match, what) {
   if (adminAccount.isOwner) return false;
-  const latest = await myApprovalFor(kind, match);
+  const { free, request: latest } = await myApprovalNow(kind, match);
   if (latest?.status === 'approved') return false;
   if (latest?.status === 'pending') {
     await offerWithdrawMyRequest(latest);
     return true;
   }
+  if (free) return false;
   await requestOwnerApproval(kind, match, what, latest);
   return true;
 }
@@ -14030,7 +14039,9 @@ function permissionRequestFacts(request) {
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
     ['يطلب', request.kind === 'view' ? 'أن يرى (قراءة فقط، لمدة 24 ساعة)' : (details.action || request.kindLabel)],
-    ['الصلاحية التي لا يملكها', request.permissionLabel || request.permission],
+    request.byRule
+      ? ['ليش بيستنى', 'إنت حاطه بقائمة «شو بده موافقتك»']
+      : ['الصلاحية التي لا يملكها', request.permissionLabel || request.permission],
   ];
   if (request.target?.label) rows.push(['على', request.target.label]);
   if (details.page) rows.push(['الصفحة', details.page]);

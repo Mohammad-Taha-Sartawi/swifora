@@ -170,6 +170,9 @@ const EXACT = {
   'تسجيل خروج كل الأجهزة من اللوحة': asAnswered,
   'تغيير قالب صلاحيات': asAnswered,
   'حذف قالب صلاحيات': asAnswered,
+  'تغيير شو بده موافقة المدير': asAnswered,
+  'ترجيع قائمة الموافقات للعادي': asAnswered,
+  'استثناء موظف من موافقة المدير': asAnswered,
   'تغيير متى الطلب بيعتبر طوّل': asAnswered,
   'تغيير حد «لا أستطيع التوصيل»': asAnswered,
   'تأجيل تجميد سائق أو إلغاء التأجيل': asAnswered,
@@ -465,7 +468,11 @@ function describeActivity(entry, { needs = '' } = {}) {
   const tone = entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok';
   let note = exact?.note || '';
   const message = String(entry.message || '');
-  if (tone === 'denied') {
+  // Sent to the owner, who has not answered yet (services/permissionRequests.js).
+  const asked = entry.statusCode === 202 && tone === 'ok';
+  if (asked) {
+    note = clip(message);
+  } else if (tone === 'denied') {
     note = needs ? `ليس لديه صلاحية: ${needs}` : 'هذا للمدير فقط';
   } else if (tone === 'failed') {
     note = message && ARABIC.test(message) ? `السبب: ${clip(message)}` : 'لم ينجح';
@@ -479,9 +486,9 @@ function describeActivity(entry, { needs = '' } = {}) {
     }
   }
   return {
-    headline: tone === 'denied' ? `حاول: ${what}` : tone === 'failed' ? `${what} — لم ينجح` : what,
+    headline: asked ? `طلب موافقة المدير: ${what}` : tone === 'denied' ? `حاول: ${what}` : tone === 'failed' ? `${what} — لم ينجح` : what,
     note,
-    icon: tone === 'denied' ? 'ban' : exact?.icon || iconFor(action),
+    icon: asked ? 'hand' : tone === 'denied' ? 'ban' : exact?.icon || iconFor(action),
     tone,
     subject: { key: subject.key, type: subject.type, label: subject.label },
   };

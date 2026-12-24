@@ -17,6 +17,8 @@ const Admin = require('../models/Admin');
 const { requestFiles } = require('./permissionRequests');
 const emptyBody = require('../middleware/emptyBody');
 const requireAdminPermission = require('../middleware/requireAdminPermission');
+const { ruleFor } = require('./adminPermissions');
+const { staleBecause } = require('./staleRequests');
 const { outsideWork } = require('./staffWorkTime');
 const { expandPermissions, permissionsOf } = require('./permissionVersions');
 
@@ -52,6 +54,7 @@ const ADMIN_ROUTES = Object.freeze([
   ['/admin/staff', 'adminStaff'],
   ['/admin/staff-access', 'adminStaffAccess'],
   ['/admin/staff-templates', 'adminStaffTemplates'],
+  ['/admin/approval-rules', 'adminApprovalRules'],
   ['/admin/activity', 'adminActivity'],
   ['/admin/maintenance', 'adminMaintenance'],
   ['/admin/code-deadline', 'adminCodeDeadline'],
@@ -226,6 +229,10 @@ async function runApprovedAction(app, request) {
   const path = String(request.call?.path || '');
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || !/^\/(admin|api\/chat\/admin)\//.test(path)) {
     return { ok: false, statusCode: 0, message: 'لا يمكن تنفيذ هذا الطلب.' };
+  }
+  if (request.byRule) {
+    const stale = await staleBecause(request, ruleFor(method, path));
+    if (stale) return { ok: false, statusCode: 409, message: stale };
   }
   let form = null;
   if (request.details?.upload === true) {

@@ -237,6 +237,7 @@
     ] });
     subjects.push({ id: 'staff', door: 'more', group: 'الموظفون', split: true, icon: 'fa-user-shield', name: 'الموظفون', desc: 'حساباتهم وطلباتهم وسجلّهم', tabs: [
       { page: 'staff-requests', name: 'طلبات الموظفين', icon: 'fa-hand', desc: 'بدهم موافقتك', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل ما يطلبه موظف وليس من صلاحياته: من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض. الإجراء العادي يُنفَّذ فور موافقتك كما طلبه بالضبط؛ وطلب العرض يسمح له بالقراءة 24 ساعة؛ والإجراء الحساس (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز) أو الذي فيه رفع ملف يستطيع تنفيذه بنفسه مرة واحدة خلال 24 ساعة. وكل شيء يُسجَّل في سجل الحركات.' },
+      { page: 'staff-approvals', name: 'شو بده موافقتك', icon: 'fa-user-lock', desc: 'اختار شو ما بيصير إلا بإذنك', about: 'كل إشي بيقدر الموظف يعمله، وأي واحد منهم بده موافقتك كل مرة. زيد عليهم أو شيل، واستثني موظف بتثق فيه من اللي بدك إياه.' },
       { page: 'staff', name: 'حسابات الموظفين', icon: 'fa-user-shield', desc: 'مين هم وشو مسموح لهم', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
       { page: 'staff-activity', name: 'سجل حركات الموظفين', icon: 'fa-clock-rotate-left', desc: 'كل ما عمله كل موظف', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
     ] });
@@ -1748,6 +1749,9 @@
       <div id="staffRequestsList" class="staff-requests-list"></div>
     </div>
 
+    <!-- شو بده موافقتك (المدير فقط): js/approval-rules.js -->
+    <div id="page-staff-approvals" class="page-section"><div id="approvalRules"></div></div>
+
     <!-- سجل الحركات (المدير فقط) -->
     <div id="page-staff-activity" class="page-section">
       <div class="top-header"><h1>سجل الحركات <small>كل ما فعلته الحسابات، ومنها حسابك. تُحفظ كل حركة 60 يوماً ثم تُحذف</small></h1></div>
@@ -1903,6 +1907,7 @@
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-templates.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/approval-rules.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-devices.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-alerts.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-work-time.js?v=<%= assetVersion %>"></script><% } else { %><script src="/js/work-time.js?v=<%= assetVersion %>"></script><% } %>

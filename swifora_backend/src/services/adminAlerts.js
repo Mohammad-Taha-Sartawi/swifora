@@ -235,7 +235,7 @@ function staffRequestAlertText(request) {
   let text;
   if (request?.kind === 'view') {
     text = `${who} ما عنده صلاحية ${details.page ? `عرض «${details.page}»` : 'العرض'}، وبدو يشوفها.`;
-  } else if (request?.kind === 'action') {
+  } else if (request?.kind === 'action' && !request.byRule) {
     const permission = permissionLabel(request.permission) || request.permission || '';
     text = `${who} ما عنده صلاحية «${permission}»، وبدو: ${details.action || 'إجراء'}${target}.`;
   } else {

@@ -100,6 +100,9 @@ const adminSchema = new mongoose.Schema(
     // in which nothing rings { from, to, critical }: services/alertRecipients.js.
     alertsOff: { type: [String], default: [] },
     quietHours: { type: mongoose.Schema.Types.Mixed, default: null },
+    // The actions the owner lets this staff member do without asking him each
+    // time (services/approvalRules.js).
+    approvalExempt: { type: [String], default: [] },
     // Frozen by the owner (status "inactive"): sign-in is refused with a
     // message saying so.
     frozenAt: { type: Date, default: null },

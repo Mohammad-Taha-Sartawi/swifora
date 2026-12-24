@@ -119,6 +119,7 @@ const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminStaffTemplateRoutes = require('./routes/adminStaffTemplates');
+const adminApprovalRuleRoutes = require('./routes/adminApprovalRules');
 const adminStaffAccessRoutes = require('./routes/adminStaffAccess');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
@@ -905,6 +906,7 @@ app.use('/admin/staff-requests', requireAdminSession, adminCsrfProtection, requi
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
 app.use('/admin/staff-access', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffAccessRoutes);
 app.use('/admin/staff-templates', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffTemplateRoutes);
+app.use('/admin/approval-rules', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApprovalRuleRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // The places list, and stopping the work in a place (services/placeStops.js).
 app.use('/admin/places', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPlaceRoutes);

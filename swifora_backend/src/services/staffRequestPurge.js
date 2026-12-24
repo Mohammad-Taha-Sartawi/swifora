@@ -25,6 +25,9 @@ async function forgetLogLines(request) {
   const said = [{ path: { $regex: `^/admin/staff-requests/${request._id}(/|$)` } }];
   // Sending it has no id in its address: found by what it said. (A long
   // summary is cut in the log, so its beginning is enough.)
+  if (request.kind === 'action' && request.call?.path) {
+    said.push({ path: request.call.path.split('?')[0], actorId: request.adminId, statusCode: 202 });
+  }
   if (request.summary) {
     said.push({ path: '/admin/staff-requests', actorId: request.adminId, message: { $regex: escapeRegex(request.summary.slice(0, 80)) } });
   }
@@ -33,10 +36,14 @@ async function forgetLogLines(request) {
 
 /** [targets]: the ids of the records the requests were about. */
 async function forgetStaffRequestsAbout(targets) {
-  const about = { 'target.id': { $in: targets } };
+  // An action whose rule names no record (deleting the archive for good) says it in its address.
+  const ids = new Set(targets.map(String));
+  const nameless = await StaffRequest.find({ kind: 'action', 'target.id': null }).select('call.path').lean();
+  const byAddress = nameless.filter((request) => String(request.call?.path).split(/[/?]/).some((part) => ids.has(part)));
+  const about = { $or: [{ 'target.id': { $in: targets } }, { _id: { $in: byAddress.map((request) => request._id) } }] };
   // One still waiting has nothing left to change: withdrawn.
   await StaffRequest.updateMany({ ...about, status: 'pending' }, { $set: { status: 'cancelled' } });
-  const requests = await StaffRequest.find(about).select('adminId summary details').lean();
+  const requests = await StaffRequest.find(about).select('adminId kind summary details call.path').lean();
   await StaffRequestFile.deleteMany({ requestId: { $in: requests.map((request) => request._id) } });
   for (const request of requests) {
     // eslint-disable-next-line no-await-in-loop
@@ -46,6 +53,7 @@ async function forgetStaffRequestsAbout(targets) {
       $set: {
         reason: '', summary: '', decisionNote: '', 'target.label': '', 'call.body': '', result: null, details: figuresOnly(request.details),
       },
+      $unset: { seen: 1 },
     });
   }
 }

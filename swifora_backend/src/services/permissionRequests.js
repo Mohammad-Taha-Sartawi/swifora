@@ -37,6 +37,7 @@ const {
   snapshot,
   targetLabel,
 } = require('./staffActivity');
+const { seenBy } = require('./staleRequests');
 
 const OWNER_REQUEST_HEADER = 'x-owner-request';
 const OWNER_REQUEST_REASON_HEADER = 'x-owner-request-reason';
@@ -48,7 +49,9 @@ const PATH_MAX = 500;
 const FILE_MAX_BYTES = 10 * 1024 * 1024;
 const FILES_MAX = 10;
 const REASON_MAX = 1000;
-const BODY_MAX = 50000;
+// As much as the server reads: what it takes from the staff member it can
+// also keep for the owner.
+const BODY_MAX = 100 * 1024;
 const OPEN_MAX = 30;
 const GRANT_CACHE_MS = 15 * 1000;
 
@@ -273,9 +276,11 @@ function uploadErrorMessage(error) {
 
 /**
  * Keeps the change this request makes, with any file it attaches, for the
- * owner to approve: { request, existing } or { error: message }.
+ * owner to approve: { request, existing } or { error: message }. [byRule]:
+ * the staff member has the permission, but the action is on the owner's
+ * list (services/approvalRules.js): then it also keeps what it was asked over.
  */
-async function captureAction(req, res, { matched, permission }) {
+async function captureAction(req, res, { matched, permission, byRule = false }) {
   const admin = req.adminUser;
   const method = String(req.method || '').toUpperCase();
   const path = pathOf(req);
@@ -315,6 +320,7 @@ async function captureAction(req, res, { matched, permission }) {
     adminName: admin.fullName || '',
     adminEmail: admin.email || '',
     kind: 'action',
+    ...(byRule ? { byRule, seen: await seenBy(matched, JSON.parse(body)) } : {}),
     permission,
     permissionsVersion: PERMISSIONS_VERSION,
     target: described.target,
@@ -400,13 +406,13 @@ function refuse(req, res, status, message, code, extra = {}) {
 }
 
 /** Whether a staff member may send this refused request to the owner. */
-function canAskOwner(req, { matched, permission }) {
+function canAskOwner(req, { matched, permission, byRule = false }) {
   const admin = req.adminUser;
   if (!admin || admin.isOwner || req.staffRun) return false;
   if (admin.mustChangePassword || admin.mustSetupTwoFactor) return false;
   if (!requestablePermission(permission)) return false;
   // The sensitive actions have their own request (services/staffRequests.js).
-  if (matched?.rule?.approval) return false;
+  if (matched?.rule?.approval && !byRule) return false;
   if (!isChange(req.method)) return VIEW_SET.has(permission);
   return true;
 }
@@ -415,14 +421,18 @@ function canAskOwner(req, { matched, permission }) {
  * Refuses a request the account has no permission for. A staff member may
  * ask the owner instead: the answer says so (requestable), and the same
  * request sent again with OWNER_REQUEST_HEADER is kept for the owner.
- * [message]: the refusal, when not the usual one.
+ * [message]: the refusal, when not the usual one. [byRule]: as captureAction.
  */
-async function denyOrAsk(req, res, { matched, permission, message = DENIED_MESSAGE }) {
-  const requestable = canAskOwner(req, { matched, permission });
+async function denyOrAsk(req, res, {
+  matched, permission, message = DENIED_MESSAGE, byRule = false,
+}) {
+  const requestable = canAskOwner(req, { matched, permission, byRule });
   const change = isChange(req.method);
   if (requestable && change && req.get?.(OWNER_REQUEST_HEADER) === '1') {
-    const { request, existing, error } = await captureAction(req, res, { matched, permission });
+    const { request, existing, error } = await captureAction(req, res, { matched, permission, byRule });
     if (error) return refuse(req, res, 400, error, 'OWNER_REQUEST_INVALID');
+    // The log says what was asked, not that it happened.
+    if (byRule) req.activityStory = { changes: [], details: [] };
     const tell = req.app?.get?.('io');
     if (!existing) {
       // The owner hears of it at once: the open dashboard, and the phone.
@@ -447,7 +457,8 @@ async function denyOrAsk(req, res, { matched, permission, message = DENIED_MESSA
     requestable: true,
     change,
     permission,
-    permissionLabel: permissionLabel(permission),
+    // The permission he lacks; by the owner's list he has it.
+    permissionLabel: byRule ? '' : permissionLabel(permission),
     action: matched?.rule?.action || '',
   } : {});
 }

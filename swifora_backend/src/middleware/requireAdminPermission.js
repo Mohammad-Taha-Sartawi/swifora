@@ -8,6 +8,7 @@ const {
   requiredPermission,
   ruleFor,
 } = require('../services/adminPermissions');
+const { NEEDS_YES_MESSAGE, actionNeedsYes, kindNeedsYes } = require('../services/approvalRules');
 const { logOnFinish, snapshot } = require('../services/staffActivity');
 const { StaffRequestError, matchFor, requireApproval } = require('../services/staffRequests');
 const {
@@ -65,9 +66,12 @@ async function requireAdminPermission(req, res, next) {
     req.adminPermission = { matched, permission };
 
     // A sensitive action: a staff member needs the owner's approval of this
-    // exact action (services/staffRequests.js); the owner goes on.
+    // exact action (services/staffRequests.js), while it is on his list
+    // (services/approvalRules.js); the owner goes on. (One he just approved
+    // runs as req.staffRun.)
     const approval = matched?.rule?.approval;
-    if (approval && !admin.isOwner) {
+    const asksOwner = !admin.isOwner && !req.staffRun;
+    if (approval && asksOwner && await kindNeedsYes(admin, approval, () => matchFor(approval, req, matched.params || {}))) {
       let match;
       try {
         match = await matchFor(approval, req, matched.params || {});
@@ -76,6 +80,11 @@ async function requireAdminPermission(req, res, next) {
         return res.status(error.status).json({ success: false, message: error.message, code: error.code });
       }
       if (!await requireApproval(req, res, approval, match)) return undefined;
+    }
+    // An action the owner added to that list: the press becomes a request.
+    if (changes && !approval && asksOwner && await actionNeedsYes(admin, matched, { method: req.method, path: req.originalUrl })) {
+      if (req.get?.(OWNER_REQUEST_HEADER) === '1') logOnFinish(req, res, { matched, permission, before: null, asked: true });
+      return denyOrAsk(req, res, { matched, permission, message: NEEDS_YES_MESSAGE, byRule: true });
     }
 
     if ((changes && !matched?.rule?.quiet) || matched?.rule?.log) {

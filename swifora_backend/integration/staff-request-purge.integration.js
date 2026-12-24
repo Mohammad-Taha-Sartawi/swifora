@@ -23,7 +23,7 @@ test('every kind of request about a purged account loses its words and keeps its
   const other = await h.user('provider', { fullName: 'سائق باقي' });
   const staff = await h.staffAccount();
   const archive = await DeletedAccount.create({
-    userId: driver._id, role: 'provider', fullName: driver.fullName, publicId: driver.publicId, deletedAt: new Date(), purgeAt: new Date(),
+    userId: driver._id, role: 'provider', fullName: driver.fullName, publicId: driver.publicId, account: driver.toObject(), deletedAt: new Date(), purgeAt: new Date(),
   });
   const deletion = await AccountDeletionRequest.create({ userId: driver._id, role: 'provider', fullName: driver.fullName, email: driver.email });
   const ask = (kind, target, details = { amount: 12.5, note: 'أبو ليلى' }) => StaffRequest.create({
@@ -79,6 +79,6 @@ test('the staff log forgets the asking, the answer and an approved purge', async
   assert.equal((await StaffRequest.findById(purge.id).lean()).status, 'used');
   assert.ok(await h.logged({ action: 'قبول طلب موظف' }));
   assert.ok(await h.logged({ action: 'حذف حساب نهائياً', denied: false }));
-  const log = JSON.stringify(await StaffActivity.find().lean()) + JSON.stringify(await StaffRequest.find().lean());
-  for (const said of ['ليان', 'layan']) assert.ok(!log.includes(said), said);
+  const kept = [...await StaffActivity.find().lean(), ...await StaffRequest.find().lean()].map((row) => JSON.stringify(row));
+  assert.deepEqual(kept.filter((row) => /ليان|layan/.test(row)), []);
 });

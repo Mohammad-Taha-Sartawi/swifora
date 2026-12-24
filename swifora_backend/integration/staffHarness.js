@@ -49,6 +49,8 @@ function fakeIo() {
     in: () => room(name),
     fetchSockets: async () => [],
     disconnectSockets: () => world.disconnected.push(name),
+    socketsJoin: () => {},
+    socketsLeave: () => {},
   });
   return { to: room, in: room, except: room, emit: (event, data) => world.emitted.push(['*', event, data]), fetchSockets: async () => [] };
 }

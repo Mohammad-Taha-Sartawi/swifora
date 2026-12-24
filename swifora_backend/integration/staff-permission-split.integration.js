@@ -16,7 +16,7 @@ beforeEach(h.clean);
 
 async function anOrder() {
   const [customer, driver] = [await h.user('customer'), await h.user('provider')];
-  return Order.create({
+  return Order.create({ type: 'product',
     customerId: customer._id, providerId: driver._id, description: 'كتاب', location: 'الشارع', phone: '0590000011', area: 'Al-Bireh',
     governorate: 'رام الله والبيرة', serviceType: 'product', status: 'accepted', price: 20,
   });

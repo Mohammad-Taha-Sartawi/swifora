@@ -62,6 +62,7 @@ const PAGES = Object.freeze({
   staff: ['حسابات الموظفين', ['owner']],
   'staff-activity': ['سجل حركات الموظفين', ['owner']],
   'staff-requests': ['طلبات الموظفين', ['owner']],
+  'staff-approvals': ['شو بده موافقتك', ['owner']],
   'demo-kits': ['حساب عرض', ['owner']],
   'server-health': ['السيرفر', ['owner']],
   'payment-contact': ['رقم وطريقة الدفع', ['owner']],

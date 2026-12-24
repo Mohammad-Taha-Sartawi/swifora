@@ -747,6 +747,10 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/staff-templates', 'owner', 'إضافة قالب صلاحيات'),
   R('PUT', '/admin/staff-templates/:id', 'owner', 'تغيير قالب صلاحيات'),
   R('DELETE', '/admin/staff-templates/:id', 'owner', 'حذف قالب صلاحيات'),
+  R('GET', '/admin/approval-rules', 'owner', 'عرض شو بده موافقة المدير'),
+  R('PUT', '/admin/approval-rules', 'owner', 'تغيير شو بده موافقة المدير'),
+  R('POST', '/admin/approval-rules/reset', 'owner', 'ترجيع قائمة الموافقات للعادي'),
+  R('PUT', '/admin/approval-rules/staff/:id', 'owner', 'استثناء موظف من موافقة المدير', { target: ['staff', 'id'] }),
 ].map((rule) => {
   const names = [];
   const pattern = rule.path

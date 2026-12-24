@@ -444,6 +444,7 @@ function present(request, now = new Date()) {
     kindLabel: (KINDS[request.kind] || GENERIC_KINDS[request.kind])?.label || request.kind,
     permission: request.permission || '',
     permissionLabel: permissionLabel(request.permission),
+    byRule: request.byRule === true,
     result: request.result || null,
     admin: { id: String(request.adminId), name: request.adminName, email: request.adminEmail },
     target: { kind: request.target?.kind, id: String(request.target?.id || ''), label: request.target?.label || '' },

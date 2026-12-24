@@ -20,7 +20,7 @@ test('four ready ones at first, and the owner saves, renames, changes and delete
 
   const saved = await boss.post('/admin/staff-templates', { name: ' دعم  المسا ', permissions: ['stores.view', 'chat.view'], permissionsVersion }).expect(200);
   const { id } = saved.body;
-  assert.deepEqual(own(saved.body), [{ id, name: 'دعم المسا', permissions: ['stores.view', 'chat.view'], ready: false }]);
+  assert.deepEqual(own(saved.body), [{ id, name: 'دعم المسا', permissions: ['chat.view', 'stores.view'], ready: false }]);
 
   // An account made from it stays as it is when the template changes or goes.
   const account = await boss.post('/admin/staff', {
@@ -32,7 +32,7 @@ test('four ready ones at first, and the owner saves, renames, changes and delete
   assert.match((await h.logged({ action: 'تغيير قالب صلاحيات' })).message, /«دعم الليل»: فيه 1 صلاحية \(كان 2\)/);
   await boss.del(`/admin/staff-templates/${id}`).expect(200);
   assert.deepEqual(own(await list(boss)), []);
-  assert.deepEqual([...(await Admin.findById(account.body.account.id).lean()).permissions], ['stores.view', 'chat.view']);
+  assert.deepEqual([...(await Admin.findById(account.body.account.id).lean()).permissions], ['chat.view', 'stores.view']);
   assert.equal((await boss.del(`/admin/staff-templates/${id}`)).status, 404);
 });
 
