@@ -149,6 +149,11 @@ test('a driver’s rating: his own figures and what customers see on his offer',
   const bad = await Rating.findOne({ rating: 1 }).lean();
   await change(staff, 'driver', driver.id, bad._id, { hidden: true }).expect(200);
   assert.deepEqual(await figures(), [5, 2, 10, 5, 2]);
+  // His file: the same average, and the hidden one is still there to put back.
+  const viewer = await harness.dashboard(['drivers.view']);
+  const file = (await viewer.get(`/admin/drivers/${driver.id}/ratings`).expect(200)).body;
+  assert.deepEqual([file.average, file.count, file.total, file.stars[1]], [5, 2, 3, 0]);
+  assert.deepEqual(file.ratings.map((row) => [row.rating, Boolean(row.hidden)]), [[1, true], [5, false], [5, false]]);
   await change(staff, 'driver', driver.id, bad._id, { hidden: false }).expect(200);
   assert.deepEqual(await figures(), [3.7, 3, 11, 3.7, 3]);
 });

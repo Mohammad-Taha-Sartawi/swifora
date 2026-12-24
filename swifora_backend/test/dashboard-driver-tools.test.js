@@ -249,15 +249,24 @@ test('a driver\'s ratings: average, each star, the rows by page, the customer on
   const box = element({ dataset: { driverRatings: 'd1' } });
   const asked = [];
   const rating = { id: 'r1', orderNumber: '#1234', rating: 4, comment: '<i>منيح</i>', at: 'x' };
-  const { context, document, target } = page(['driver-ratings.js'], {
+  const hidden = { at: 'x', by: 'سامي', reason: '<b>كلام</b>' };
+  const { context, document, target } = page(['ratings.js', 'driver-ratings.js'], {
+    accountActionButton: (action, args, label) => `<button ${action}:${args.join(':')}>${label}</button>`,
+    formatDisplayDateTime: String,
     adminFetch: async (url) => {
       asked.push(url);
-      return reply({ success: true, total: 21, average: 4.5, stars: { 5: 15, 4: 3, 3: 0, 2: 1, 1: 2 }, page: 1, pages: 2, ratings: [rating, { ...rating, id: 'r2', customer: { name: 'زبون', publicId: '61' } }] });
+      return reply({ success: true, total: 22, count: 21, average: 4.5, stars: { 5: 15, 4: 3, 3: 0, 2: 1, 1: 2 }, page: 1, pages: 2, ratings: [rating, { ...rating, id: 'r2', hidden, customer: { name: 'زبون', publicId: '61' } }] });
     },
   });
   context.loadDriverRatings(element({ querySelector: () => box }));
   await settle();
   assert.match(box.innerHTML, /4\.5 من 5/);
+  assert.match(box.innerHTML, /21 تقييم/, 'the hidden one is not counted');
+  assert.match(box.innerHTML, /hideRating:driver:d1:r1/);
+  assert.match(box.innerHTML, /restoreRating:driver:d1:r2/);
+  assert.equal(box.innerHTML.match(/rating-hidden/g).length, 1);
+  assert.match(box.innerHTML, /أخفاه سامي/);
+  assert.doesNotMatch(box.innerHTML, /<b>كلام/);
   assert.match(box.innerHTML, /5★ <b>15<\/b>/);
   assert.match(box.innerHTML, /★★★★☆/);
   assert.match(box.innerHTML, /[^#]#1234/, 'the number comes with its #');

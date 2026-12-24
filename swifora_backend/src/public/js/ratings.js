@@ -7,6 +7,17 @@
 // quickAccountLink, searchDriverById, searchUserById; order-window.js:
 // openActionPopup.
 
+/** Who hid it, when and why, and «اخفِ التقييم» or «رجّعه» (also in driver-ratings.js). */
+function ratingHiding(kind, accountId, { id, hidden }) {
+  const said = hidden
+    ? `<div class="line"><span class="muted">مخفي عن الكل وما بينحسب بالمعدل · أخفاه ${escapeHtml(hidden.by || 'الفريق')} ${escapeHtml(formatDisplayDateTime(hidden.at))}${hidden.reason ? ` · السبب: ${escapeHtml(hidden.reason)}` : ''}</span></div>`
+    : '';
+  const button = hidden
+    ? accountActionButton('restoreRating', [kind, accountId, id], 'رجّعه', 'rotate-left')
+    : accountActionButton('hideRating', [kind, accountId, id], 'اخفِ التقييم', 'eye-slash');
+  return `${said}<div class="acct-actions">${button}</div>`;
+}
+
 /**
  * [kind]: whose file: 'store', 'driver' or 'customer'; [accountId]: its id.
  * [item]: `{ id, rating, comment, createdAt, raterName, raterPublicId,
@@ -20,10 +31,7 @@ function ratingRow(kind, accountId, item) {
       <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
       <div class="line"><span>${item.raterPublicId ? `${quickAccountLink(rater[0], item.raterPublicId, name)} <small dir="ltr">(ID ${escapeHtml(item.raterPublicId)})</small>` : escapeHtml(name)}</span></div>
       ${item.comment ? `<div class="line"><span>${escapeHtml(item.comment)}</span></div>` : ''}
-      ${hidden ? `<div class="line"><span class="muted">مخفي عن الكل وما بينحسب بالمعدل · أخفاه ${escapeHtml(hidden.by || 'الفريق')} ${escapeHtml(formatDisplayDateTime(hidden.at))}${hidden.reason ? ` · السبب: ${escapeHtml(hidden.reason)}` : ''}</span></div>` : ''}
-      <div class="acct-actions">${hidden
-    ? accountActionButton('restoreRating', [kind, accountId, item.id], 'رجّعه', 'rotate-left')
-    : accountActionButton('hideRating', [kind, accountId, item.id], 'اخفِ التقييم', 'eye-slash')}</div>
+      ${ratingHiding(kind, accountId, item)}
     </div>`;
 }
 
