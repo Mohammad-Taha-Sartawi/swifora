@@ -243,21 +243,26 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
   const store = await Store.findById(updated.storeId).select('name').lean();
   const storeName = store?.name || 'المتجر';
   const price = storeOrders.priceText(goodsPrice);
-  const fee = insuranceFee > 0 ? ` وتأمين ${storeOrders.priceText(insuranceFee)} ₪` : '';
-  const discount = updated.discount > 0 ? ` (خصم ${storeOrders.priceText(updated.discount)} ₪ من المتجر)` : '';
+  const parts = {
+    المتجر: storeName,
+    السعر: price,
+    تأمين: insuranceFee > 0 ? `وتأمين ${storeOrders.priceText(insuranceFee)} ₪` : '',
+    الخصم: updated.discount > 0 ? `(خصم ${storeOrders.priceText(updated.discount)} ₪ من المتجر)` : '',
+    موعد_الجاهزية: prepMinutes ? `، جاهز تقريباً خلال ${prepMinutes} دقيقة` : '',
+  };
   storeOrders.emitChanged(io, updated);
   storeOrders.notify(io, straight ? {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_confirmed',
-    title: `${storeName} أكّد طلبك`,
-    body: `ثمن البضاعة ${price} ₪${fee}${discount}. المتجر بيحضّره الآن${prepMinutes ? `، جاهز تقريباً خلال ${prepMinutes} دقيقة` : ''}.`,
+    notice: 'store_order_confirmed',
+    parts,
   } : {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_priced',
-    title: `${storeName} عدّل طلبك`,
-    body: `صار ثمن البضاعة ${price} ₪${fee}. وافق على السعر ليبدأ المتجر بالتحضير.`,
+    notice: 'store_cart_priced',
+    parts,
   });
   return updated;
 }
@@ -317,8 +322,8 @@ async function editCartOrder({ io, storeUserId = null, customerId = null, storeO
       userId: updated.storeUserId,
       storeOrder: updated,
       type: 'store_order_customer_edited',
-      title: `الزبون عدّل طلبه • ${storeOrders.priceText(listTotal)} ₪`,
-      body: updated.description.slice(0, 300),
+      notice: 'store_order_customer_edited_list',
+      parts: { المبلغ: storeOrders.priceText(listTotal), الطلبية: updated.description },
     });
     return updated;
   }
@@ -327,8 +332,12 @@ async function editCartOrder({ io, storeUserId = null, customerId = null, storeO
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_edited',
-    title: `${store?.name || 'المتجر'} عدّل أصناف طلبك`,
-    body: `المجموع الآن ${storeOrders.priceText(listTotal)} ₪.${listTotal > updated.customerTotal ? ' إذا أكّده المتجر بهذا السعر بنطلب موافقتك.' : ''}`,
+    notice: 'store_list_edited',
+    parts: {
+      المتجر: store?.name || 'المتجر',
+      المبلغ: storeOrders.priceText(listTotal),
+      بنطلب_موافقتك: listTotal > updated.customerTotal ? 'إذا أكّده المتجر بهذا السعر بنطلب موافقتك.' : '',
+    },
   });
   return updated;
 }

@@ -455,13 +455,15 @@ async function afterUndo({ io, plan, actor, now }) {
   const { order, storeOrder, customer, undone, to, keeps, answered } = plan;
   const orderId = (order || storeOrder)._id;
   const text = String((order || storeOrder).description || '').replace(/\s+/g, ' ').slice(0, 80);
-  const what = text ? ` «${text}»` : '';
-  const ended = undone === 'completed' ? 'كان مسجّل إنه اكتمل بالغلط' : 'انلغى بالغلط';
-  const next = (order ? WAITS_TEXT : STORE_WAITS_TEXT)[to];
+  const parts = {
+    وصف_الطلب: text ? `«${text}»` : '',
+    شو_صار: undone === 'completed' ? 'كان مسجّل إنه اكتمل بالغلط' : 'انلغى بالغلط',
+    وين_صار: (order ? WAITS_TEXT : STORE_WAITS_TEXT)[to],
+  };
   const newDelivery = keeps && to === 'fulfilling' && order.deliveryCodeRequired === true;
   const goodsBack = keeps && undone === 'cancelled' && isReturning(storeOrder, plan.closedByStore);
-  const tell = (userId, type, title, body) => createUserNotification({
-    io, userId, orderId, type, title, body, expireAt: notificationExpiry(),
+  const tell = (userId, type, notice, more = {}) => createUserNotification({
+    io, userId, orderId, type, notice, parts: { ...parts, ...more }, expireAt: notificationExpiry(),
   }).catch((error) => console.error('Order undo notification failed:', error.message));
 
   if (order) {
@@ -502,19 +504,22 @@ async function afterUndo({ io, plan, actor, now }) {
     } else emitChanged(io, { ...storeOrder, status: to });
   }
   const notices = [
-    tell(customer._id, order ? 'order_pending' : 'store_order_edited', 'رجع طلبك',
-      `رجّع فريق سويفورا طلبك${what} لأنه ${ended}، ${next}${newDelivery ? ' إلك رمز استلام جديد بصفحة الطلب، ولا تعطيه للسائق إلا بعد ما تستلم.' : ''}${plan.released ? ' وحسابك رجع شغّال.' : ''}`),
+    tell(customer._id, order ? 'order_pending' : 'store_order_edited', 'order_undone_customer', {
+      رمز_جديد: newDelivery ? 'إلك رمز استلام جديد بصفحة الطلب، ولا تعطيه للسائق إلا بعد ما تستلم.' : '',
+      الحساب: plan.released ? 'وحسابك رجع شغّال.' : '',
+    }),
   ];
   if (keeps) {
-    notices.push(tell(order.providerId, 'offer_accepted', 'رجعلك طلب',
-      `رجّع فريق سويفورا الطلب${what} إلك لأنه ${ended}. ${to === 'fulfilling' ? `افتحه وكمّله${newDelivery || goodsBack ? '، والرمز القديم ما عاد يزبط' : ''}.` : 'افتحه وشوف التفاصيل.'}`));
+    notices.push(tell(order.providerId, 'offer_accepted', 'order_undone_driver', {
+      شو_يعمل: to === 'fulfilling' ? `افتحه وكمّله${newDelivery || goodsBack ? '، والرمز القديم ما عاد يزبط' : ''}.` : 'افتحه وشوف التفاصيل.',
+    }));
   } else if (answered) {
-    notices.push(tell(order.providerId, 'acceptance_revoked', 'انشال عنك طلب',
-      `الطلب${what} ${ended}، فرجع لسائقين ثانيين وما عليك عمولة عنه.`));
+    notices.push(tell(order.providerId, 'acceptance_revoked', 'order_undone_taken'));
   }
   if (storeOrder) {
-    notices.push(tell(storeOrder.storeUserId, order ? 'store_driver_accepted' : 'store_order_agreed', 'رجع طلب عندك',
-      `رجّع فريق سويفورا الطلب${what} لأنه ${ended}، ${next}${goodsBack ? ' السائق راجعلك بالبضاعة، وإلك رمز استرجاع جديد.' : ''}`));
+    notices.push(tell(storeOrder.storeUserId, order ? 'store_driver_accepted' : 'store_order_agreed', 'store_order_undone', {
+      البضاعة: goodsBack ? 'السائق راجعلك بالبضاعة، وإلك رمز استرجاع جديد.' : '',
+    }));
   }
   await Promise.all(notices);
   if (order && to === 'pending') {

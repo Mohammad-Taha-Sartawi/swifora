@@ -47,7 +47,9 @@ test('resending an order broadcasts it to drivers again', () => {
   assert.match(offers, /await notifyOffersClosedByResend\(\{ io, order, closedOffers \}\);\s*announceOrderToDrivers\(io, order\)/);
   assert.match(announcement, /emit\('new_order'/);
   assert.match(announcement, /governorate:\$\{value\.governorate\}/);
-  assert.match(announcement, /sendPushToUsers/);
+  // Its words come from the notices' one list (services/noticeRegistry.js).
+  assert.match(announcement, /await pushNotice\(\s*eligibleDrivers/);
+  assert.match(source('src/services/noticePush.js'), /sendPushToUsers\(userIds, payload\)/);
 });
 
 test('order, offer and report activity creates persisted notifications', () => {

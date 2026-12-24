@@ -51,7 +51,7 @@ function dashboard({ files = [], functions = [], overlays = [], activePage = '',
   const elements = { ...popups };
   const document = Object.assign(new Element(), {
     readyState: 'complete',
-    body: new Element(),
+    body: Object.assign(new Element(), { dataset: { freezeNotice: 'تم تجميد حسابك {لحد_متى}. {السبب_بجملة}' } }),
     createElement: () => new Element(),
     querySelectorAll: (selector) => {
       if (selector === '.modal-overlay') return Object.values(popups);

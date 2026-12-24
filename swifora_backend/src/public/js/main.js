@@ -591,6 +591,7 @@ const pages = {
   'order-types': document.getElementById('page-order-types'),
   'late-orders': document.getElementById('page-late-orders'),
   'cannot-deliver-limit': document.getElementById('page-cannot-deliver-limit'),
+  'notice-texts': document.getElementById('page-notice-texts'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -899,6 +900,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'order-types': ['owner'],
   'late-orders': ['owner'],
   'cannot-deliver-limit': ['owner'],
+  'notice-texts': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -7965,10 +7967,13 @@ const FREEZE_KINDS = {
 /** The notice the owner receives (the server words it the same way). [until]: when it ends by itself. */
 function frozenNoticeText(reason, until = '') {
   const text = String(reason || '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
-  const frozen = until ? `تم تجميد حسابك لحد ${until}، وبعدها بيرجع يشتغل لحاله.` : 'تم تجميد حسابك.';
-  return text
-    ? `${frozen} السبب: ${text}. للاستفسار تواصل مع فريق الدعم.`
-    : `${frozen} للاستفسار تواصل مع فريق الدعم.`;
+  const parts = {
+    لحد_متى: until ? `لحد ${until}، وبعدها بيرجع يشتغل لحاله` : '',
+    السبب_بجملة: text ? `السبب: ${text}.` : '',
+  };
+  // The owner's words of this notice, or the usual ones (services/noticeTexts.js).
+  return document.body.dataset.freezeNotice
+    .replace(/( *)\{([^{}]*)\}/g, (_, space, name) => (parts[name] ? space + parts[name] : '')).trim();
 }
 
 function openFreezeWindow(kind, id, who) {

@@ -20,7 +20,7 @@ const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreOrderChatImage = require('../models/StoreOrderChatImage');
 const { retentionEnd } = require('./dataRetention');
 const { publicMessage } = require('./chatMessageView');
-const { sendPushToUser } = require('./pushNotifications');
+const { pushNotice } = require('./noticePush');
 const { OrderChatError, imageType, MAX_TEXT_LENGTH, MAX_IMAGE_BYTES } = require('./orderChat');
 
 const STORE_CHAT_OPEN_STATUSES = Object.freeze(['pending', 'priced', 'preparing']);
@@ -130,9 +130,9 @@ async function sendMessage({ io = null, storeOrderId, userId, role, text, image 
     io.to(`user:${userId}`).emit('store_order_chat_message', payload);
   }
   const preview = body ? (body.length > 120 ? `${body.slice(0, 117)}...` : body) : '📷 صورة';
-  sendPushToUser(otherId, {
-    title: role === 'store' ? 'رسالة من المتجر' : 'رسالة من الزبون',
-    body: preview,
+  pushNotice([otherId], {
+    notice: role === 'store' ? 'chat_from_store' : 'chat_to_store',
+    parts: { الرسالة: preview },
     data: { type: 'store_order_chat', orderId: String(order._id) },
   }).catch(() => {});
 

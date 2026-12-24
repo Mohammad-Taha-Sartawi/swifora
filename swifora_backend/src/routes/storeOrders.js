@@ -864,10 +864,10 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       userId: store.userId,
       storeOrder: created,
       type: 'store_new_order',
-      title: pickup
-        ? (cart ? `طلب جديد من قائمتك • استلام من المحل • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد • استلام من المحل')
-        : (cart ? `طلب جديد من قائمتك • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد'),
-      body: created.description.slice(0, 300),
+      notice: pickup
+        ? (cart ? 'store_new_order_list_pickup' : 'store_new_order_pickup')
+        : (cart ? 'store_new_order_list' : 'store_new_order'),
+      parts: { المبلغ: cart ? storeOrders.priceText(cart.total) : '', الطلبية: created.description },
     });
     return res.status(201).json({ order: (await withStores([created.toObject()]))[0] });
   } catch (err) {
@@ -1042,8 +1042,8 @@ router.put('/:id/content', requireRole('customer'), async (req, res) => {
           userId: updated.storeUserId,
           storeOrder: updated,
           type: 'store_order_customer_edited',
-          title: 'الزبون عدّل طلبه',
-          body: description.slice(0, 300),
+          notice: 'store_order_customer_edited',
+          parts: { الطلبية: description },
         });
       }
     }

@@ -332,6 +332,9 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/late-orders', 'owner', 'تغيير متى الطلب بيعتبر طوّل'),
   R('GET', '/admin/money-settings/cannot-deliver-limit', 'owner', 'عرض حد «لا أستطيع التوصيل»'),
   R('PUT', '/admin/money-settings/cannot-deliver-limit', 'owner', 'تغيير حد «لا أستطيع التوصيل»'),
+  // The owner's texts (routes/adminTexts.js).
+  R('GET', '/admin/texts/notices', 'owner', 'عرض نصوص الإشعارات التلقائية'),
+  R('PUT', '/admin/texts/notices/:key', 'owner', 'تغيير نص إشعار تلقائي أو رنّته'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
 

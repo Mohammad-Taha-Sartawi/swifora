@@ -69,6 +69,14 @@ function inTransaction(work) {
   return executeTransaction({ startSession: () => mongoose.startSession(), work });
 }
 
+/** The customer's notice of a driver who cannot finish: by whose doing, and what waits. */
+function issueNotice({ reason, waits, fromStore }) {
+  if (reason === 'customer_refused') return 'issue_refused';
+  if (reason !== 'customer_unreachable') return 'issue_other';
+  if (!waits) return 'issue_unreachable';
+  return fromStore ? 'issue_unreachable_store' : 'issue_unreachable_wait';
+}
+
 function orderLabel(order) {
   return order?.description ? ` «${String(order.description).slice(0, 80)}»` : '';
 }
@@ -265,8 +273,8 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
       userId: customerId,
       orderId: order._id,
       type: 'delivery_returned',
-      title: 'السائق لا يستطيع توصيل طلبك',
-      body: `أبلغ السائق أنه لا يستطيع توصيل طلبك${what} (${reasonText})، فعاد طلبك مفتوحاً لعروض جديدة من سائقين آخرين. هل وصلك الطلب رغم ذلك؟ أجب من «طلباتي».`,
+      notice: 'driver_cannot_deliver',
+      parts: { وصف_الطلب: what.trim(), السبب: reasonText },
       expireAt: notificationExpiry(),
     }).catch(() => {});
     announceOrderToDrivers(io, order.reopened).catch(() => {});
@@ -287,16 +295,12 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
       userId: customerId,
       orderId: order._id,
       type: 'delivery_issue',
-      title: 'مشكلة في توصيل طلبك',
-      body: reason === 'customer_refused'
-        ? `أبلغ السائق أنك رفضت استلام طلبك${what}. إن كان ذلك خطأ تواصل مع الدعم فوراً. ${refusalRule(await freezeLimit())}`
-        : reason === 'customer_unreachable' && returnDoc.waitUntil
-        ? (order.storeOrderId
-          ? `السائق وصل لتوصيل طلبك${what} ولم يتمكن من الوصول إليك. ردّ على هاتفك أو راسله من محادثة الطلب خلال 10 دقائق، وإلا سيعيد الطلبية للمتجر ويُسجَّل ذلك على حسابك.`
-          : `السائق وصل لتوصيل طلبك${what} ولم يتمكن من الوصول إليك. ردّ على هاتفك أو راسله من محادثة الطلب خلال 10 دقائق، وإلا يتابع فريق سويفورا الطلب.`)
-        : reason === 'customer_unreachable'
-        ? `حاول السائق الوصول إليك لتوصيل طلبك${what} ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.`
-        : `أبلغ السائق أنه لا يستطيع إكمال توصيل طلبك${what} (${reasonText}). فريق سويفورا يتابع الموضوع ويتواصل معك.`,
+      notice: issueNotice({ reason, waits: Boolean(returnDoc.waitUntil), fromStore: Boolean(order.storeOrderId) }),
+      parts: {
+        وصف_الطلب: what.trim(),
+        السبب: reasonText,
+        التحذير: reason === 'customer_refused' ? refusalRule(await freezeLimit()) : '',
+      },
       expireAt: notificationExpiry(),
     }).catch(() => {});
     // A report about the delivery, from the driver: the team can reply to
@@ -478,8 +482,8 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       userId: driverId,
       orderId: completed._id,
       type: 'delivery_confirmed',
-      title: 'أكد الزبون استلام الطلب',
-      body: `أكد الزبون أن الطلب${what} وصله رغم أنك أبلغت أنك لا تستطيع توصيله، فاكتمل الطلب باسمك وأُضيفت عمولته. تواصلت الإدارة بالأمر.`,
+      notice: 'arrived_after_all',
+      parts: { وصف_الطلب: what.trim() },
       expireAt: notificationExpiry(),
     }).catch(() => {});
   }

@@ -113,10 +113,10 @@ async function refreshScreens(io, { order }) {
   if (order.storeOrderId) await emitStoreDeliveryChanged(io, order);
 }
 
-function tell(io, userId, order, type, title, body) {
+function tell(io, userId, order, type, notice, parts) {
   if (!userId) return Promise.resolve();
   return createUserNotification({
-    io, userId, orderId: order._id, type, title, body, expireAt: notificationExpiry(),
+    io, userId, orderId: order._id, type, notice, parts, expireAt: notificationExpiry(),
   }).catch((error) => console.error('Order code notification failed:', error.message));
 }
 
@@ -130,8 +130,7 @@ async function unlockCode({ io = null, orderId, which, actor, now = new Date() }
   );
   if (matchedCount === 0) throw new OrderActionError(409, 'CODE_NOT_LOCKED', `${code.name} مش مقفول هلأ.`);
   await saveOrderEvent(eventOf('code_unlocked', which, { order, actor, now }));
-  await tell(io, order.providerId, order, 'order_pending', `انفتح ${code.name}`,
-    `فتح فريق سويفورا ${code.name} لهذا الطلب. تأكد من الرمز واكتبه من جديد.`);
+  await tell(io, order.providerId, order, 'order_pending', 'code_unlocked', { اسم_الرمز: code.name });
   await refreshScreens(io, found);
   return `انفك قفل ${code.name}، والسائق بيقدر يكتبه هلأ.`;
 }
@@ -161,10 +160,10 @@ async function renewCode({ io = null, orderId, which, actor, now = new Date() })
   });
   const byStore = ownerIsStore(which, order);
   await Promise.all([
-    tell(io, code.ownerOf(order, storeOrder), order, code.noticeType, `صار إلك ${code.name} جديد`,
-      `بعتلك فريق سويفورا ${code.name} جديد لهذا الطلب، والقديم ما عاد يزبط. افتح الطلب بالتطبيق لتشوفه، ولا تعطيه إلا للسائق ${which === 'delivery' ? 'بعد ما تستلم' : 'لما يوصل عندك'}.`),
-    tell(io, order.providerId, order, 'order_pending', `تغيّر ${code.name}`,
-      `بعت فريق سويفورا ${code.name} جديد ${byStore ? 'للمتجر' : 'للزبون'}. خذه منه واكتبه، القديم ما عاد يزبط.`),
+    tell(io, code.ownerOf(order, storeOrder), order, code.noticeType, 'order_code_renewed',
+      { اسم_الرمز: code.name, متى_يعطيه: which === 'delivery' ? 'بعد ما تستلم' : 'لما يوصل عندك' }),
+    tell(io, order.providerId, order, 'order_pending', 'code_changed_driver',
+      { اسم_الرمز: code.name, لمين: byStore ? 'للمتجر' : 'للزبون' }),
   ]);
   await refreshScreens(io, found);
   return `انبعت ${code.name} جديد ${byStore ? 'للمتجر' : 'للزبون'} على تطبيقه، والقديم ما عاد يزبط.`;

@@ -112,6 +112,7 @@ async function start(name) {
   app.use('/admin/maintenance', ...gate, require('../src/routes/adminMaintenance'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.use('/admin/ratings', ...gate, require('../src/routes/adminRatings'));
+  app.use('/admin/texts', ...gate, require('../src/routes/adminTexts'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
       page: 'dashboard',

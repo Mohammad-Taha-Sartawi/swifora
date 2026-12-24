@@ -20,6 +20,7 @@ const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { quotedText } = require('../services/noticeTexts');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
@@ -314,17 +315,15 @@ router.post('/:id/cancel', async (req, res) => {
       }
     }
     await storeDeliveryEvent(io, order._id, 'admin_cancelled');
-    // " «description»", or nothing for an order without one.
-    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
-    const why = showReason ? ` السبب: ${reason}.` : '';
+    const parts = { وصف_الطلب: quotedText(order.description), السبب_بجملة: showReason ? `السبب: ${reason}.` : '' };
     const notices = [
       createUserNotification({
         io,
         userId: order.customerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'تم إلغاء طلبك',
-        body: `ألغت إدارة سويفورا طلبك${what}.${why} للاستفسار تواصل مع الدعم.`,
+        notice: 'cancelled_by_team_customer',
+        parts,
       }),
     ];
     if (order.providerId) {
@@ -333,8 +332,8 @@ router.post('/:id/cancel', async (req, res) => {
         userId: order.providerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'تم إلغاء طلب',
-        body: `ألغت إدارة سويفورا الطلب${what}.${why} لا حاجة لتوصيله.`,
+        notice: 'cancelled_by_team_driver',
+        parts,
       }));
     }
     const offered = new Set(openOffers.map((offer) => String(offer.providerId)));
@@ -346,8 +345,8 @@ router.post('/:id/cancel', async (req, res) => {
         userId: providerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'أُغلق عرضك',
-        body: `ألغت إدارة سويفورا طلباً قدّمت عليه عرضاً${what}، فأُغلق عرض سعرك عليه.`,
+        notice: 'offered_order_cancelled_by_team',
+        parts,
       }));
     }
     await Promise.allSettled(notices);
@@ -553,8 +552,8 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       userId: offer.providerId,
       orderId: offer.orderId,
       type: 'offer_not_selected',
-      title: 'رفض فريق Swifora عرض السعر',
-      body: `رفض فريق الدعم عرضك على هذا الطلب (${Number(offer.price).toFixed(2)} ₪). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
+      notice: 'offer_refused_by_team',
+      parts: { السعر: Number(offer.price).toFixed(2) },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

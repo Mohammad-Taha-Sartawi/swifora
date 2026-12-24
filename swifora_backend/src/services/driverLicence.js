@@ -13,6 +13,7 @@
 // days written so compare in their own order.
 const mongoose = require('mongoose');
 const { dayStart, formatDate, isoDay } = require('./displayTime');
+const { originalWords } = require('./noticeTexts');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_YEARS_AHEAD = 30;
@@ -64,7 +65,7 @@ function licenceSoonFilter(now = new Date(), days = 30) {
 
 /** What the driver reads when an order or an offer is refused for it. */
 function licenceExpiredMessage(day) {
-  return `رخصتك خلصت يوم ${dayText(day)}، فوقفت عنك الطلبات والعروض الجديدة. ابعت صورة الرخصة الجديدة للدعم وبترجع تشتغل. الطلب اللي معك كمّله عادي.`;
+  return originalWords('licence_expired', { اليوم: dayText(day) }).body;
 }
 
 /** For the dashboard: { day, daysLeft, state: 'expired' | 'soon' | 'ok' }, or null when none is written. */
@@ -79,10 +80,11 @@ function licenceView(driver, now = new Date()) {
 // The latest first: a day written late (3 days left) gets the week's notice
 // alone, not the month's too.
 const STAGES = Object.freeze([
-  { key: 'expired', until: -1, title: 'رخصتك خلصت', body: licenceExpiredMessage },
-  { key: 'day', until: 0, title: 'رخصتك بتخلص اليوم', body: () => 'اليوم آخر يوم برخصتك. من بكرا بتوقف عنك الطلبات والعروض الجديدة لحد ما نسجّل الرخصة الجديدة. ابعت صورتها للدعم.' },
-  { key: 'week', until: 7, title: 'رخصتك قرّبت تخلص', body: (day) => `رخصتك بتخلص يوم ${dayText(day)}. جدّدها وابعت صورتها للدعم حتى ما توقف عنك الطلبات.` },
-  { key: 'month', until: 30, title: 'رخصتك بتخلص خلال شهر', body: (day) => `رخصتك بتخلص يوم ${dayText(day)}. جدّدها وابعت صورتها للدعم قبل هاليوم حتى ما توقف عنك الطلبات.` },
+  // [title]: of its notices from before noticeKey.
+  { key: 'expired', until: -1, notice: 'licence_expired', title: 'رخصتك خلصت' },
+  { key: 'day', until: 0, notice: 'licence_day', title: 'رخصتك بتخلص اليوم' },
+  { key: 'week', until: 7, notice: 'licence_week', title: 'رخصتك قرّبت تخلص' },
+  { key: 'month', until: 30, notice: 'licence_month', title: 'رخصتك بتخلص خلال شهر' },
 ]);
 const STAGE_ORDER = ['', ...STAGES.map((stage) => stage.key).reverse()];
 
@@ -99,7 +101,14 @@ function licenceFields(day) {
 /** What he was told before is over: read, and none stays on top of his list saying his licence ran out. */
 async function settleLicenceNotices(userId) {
   await require('../models/Notification').updateMany(
-    { userId, type: 'account_status', title: { $in: STAGES.map((stage) => stage.title) } },
+    {
+      userId,
+      type: 'account_status',
+      $or: [
+        { noticeKey: { $in: STAGES.map((stage) => stage.notice) } },
+        { title: { $in: STAGES.map((stage) => stage.title) } },
+      ],
+    },
     { $set: { pinned: false, read: true } },
   );
 }
@@ -112,6 +121,7 @@ async function settleLicenceNotices(userId) {
 async function runLicenceReminders({ io = null, now = new Date() } = {}) {
   const User = require('../models/User');
   const { createUserNotification } = require('./mobileNotifications');
+const { originalWords } = require('./noticeTexts');
   const { alertAdmins } = require('./adminAlerts');
   const drivers = await User.find({
     role: 'provider',
@@ -144,8 +154,8 @@ async function runLicenceReminders({ io = null, now = new Date() } = {}) {
       io,
       userId: driver._id,
       type: 'account_status',
-      title: stage.title,
-      body: stage.body(driver.licenseExpiresOn),
+      notice: stage.notice,
+      parts: { اليوم: dayText(driver.licenseExpiresOn) },
       pinned: true,
     }).catch((error) => console.error('Licence notice failed:', error.message));
     told += 1;

@@ -17,8 +17,6 @@ const SEEN_WRITE_EVERY_MS = 10 * 60 * 1000;
 const REMINDER_BEFORE_MS = 2 * 60 * 60 * 1000;
 const REMINDER_SWEEP_MS = 10 * 60 * 1000;
 const REMINDER_LIFE_MS = 24 * 60 * 60 * 1000;
-const REMINDER_TITLE = 'افتح التطبيق لتستمر الطلبات';
-const REMINDER_BODY = 'لم تستخدم التطبيق منذ قرابة 22 ساعة. إن لم تفتحه خلال ساعتين تقريباً، تتوقف الطلبات الجديدة عن الوصول إليك حتى تفتحه.';
 
 /** Drivers who used the app in the last 24 hours before [now]. */
 function recentlySeenFilter(now = new Date()) {
@@ -95,8 +93,7 @@ async function sendSeenReminders({ now = new Date(), io = null, UserModel = User
         io,
         userId: driver._id,
         type: 'availability_expiring',
-        title: REMINDER_TITLE,
-        body: REMINDER_BODY,
+        notice: 'availability_expiring',
         expireAt: new Date(now.getTime() + REMINDER_LIFE_MS),
       });
       warned += 1;

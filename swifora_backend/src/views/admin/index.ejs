@@ -229,6 +229,10 @@
     subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'legal'; }) + 1, 0, { id: 'contact-links', door: 'more', group: 'التطبيق', icon: 'fa-address-book', name: 'تواصل معنا', desc: 'أرقامك وروابطك بالتطبيق', tabs: [
       { page: 'contact-links', name: 'تواصل معنا', about: 'أرقام الواتساب والهاتف وصفحاتكم على فيسبوك وإنستغرام وغيرها، زي ما بتظهر بصفحة «تواصل معنا» بالتطبيق. اللي بتتركه فاضي ما بيظهر.' },
     ] });
+    // The owner's texts: js/text-settings.js.
+    subjects.push({ id: 'notice-texts', door: 'support', icon: 'fa-bell', name: 'الإشعارات التلقائية', desc: 'نص كل إشعار ورنّته', tabs: [
+      { page: 'notice-texts', name: 'الإشعارات التلقائية', about: 'كل إشعار بيبعته السيرفر لحاله: لمين، ومتى، وشو مكتوب فيه. غيّر الكلام أو طفّي الرنّة، وبأي وقت بترجّعه للأصلي.' },
+    ] });
     // «حساب عرض» (the owner, 2026-12-18): js/demo-kits.js.
     subjects.push({ id: 'demo', door: 'more', group: 'المنصة', icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'لشخص بيشرح التطبيق', tabs: [
       { page: 'demo-kits', name: 'حساب عرض', about: 'اسم مستخدم وكلمة سر وحدة بتفتح زبون وسائق ومتجر، وفوق بالتطبيق شريط للتبديل بينهم. مسكّر على حاله: طلباته ما بتوصل لحدا غيره، ومتجره ما بيشوفه غيره. بتوقفه وبتشغّله من هون، وبيوقف لحاله لما تخلص مدته.' },
@@ -257,7 +261,7 @@
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
-<body data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+<body data-freeze-notice="<%= locals.freezeNotice || '' %>" data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <%- include('partials/sidebar', { doors }) %>
@@ -1478,6 +1482,13 @@
       </div>
     </div>
 
+    <div id="page-notice-texts" class="page-section" data-texts="notices">
+      <div class="settings-card text-settings">
+        <p><strong>طفّيت إشعار؟</strong> بيوقف رنين الجوال بس. السطر بصفحة الإشعارات جوّا التطبيق بيضل ينكتب. اللي مكتوب جنبه «رنّة بس» ما إله سطر هناك: رسالة المحادثة بتضل بمحادثتها، بس صاحبها ما بيرنّ جواله.</p>
+        <p><i class="fas fa-lock" aria-hidden="true"></i> المقفول إشعار مهم (طلب جديد، رمز، فلوس، تجميد، أمان الحساب): بتغيّر كلامه بس ما بينطفي. تنبيهات الفريق بهاي اللوحة إلها إعداداتها من الجرس.</p>
+        <div class="text-settings-body"></div>
+      </div>
+    </div>
     <div id="page-order-times" class="page-section">
       <div class="settings-card">
         <p>بالدقائق. العرض أو الطلب اللي ماشي هلأ بيضل على وقته القديم، والأرقام الجديدة بتمشي على الجديد بس.</p>
@@ -1896,5 +1907,6 @@
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/text-settings.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

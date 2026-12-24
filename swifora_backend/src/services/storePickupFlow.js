@@ -76,8 +76,8 @@ async function handOverPickup({ io, storeUserId, storeOrderId, now = new Date() 
     userId: storeOrder.customerId,
     storeOrder,
     type: 'store_pickup_done',
-    title: 'تم تسليم طلبك',
-    body: `استلمت طلبك من ${storeName}. شكراً لك، ويمكنك تقييم المتجر.`,
+    notice: 'pickup_done',
+    parts: { المتجر: storeName },
   });
   return storeOrder;
 }
@@ -165,8 +165,8 @@ async function pickupNoShow({ io, storeUserId, storeOrderId, now = new Date() })
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_pickup_no_show',
-    title: 'أُلغي طلبك لأنك لم تستلمه',
-    body: `انتظرك ${storeName} أكثر من ساعة بعد جاهزية الطلب ولم تحضر لاستلامه، فأُلغي.`,
+    notice: 'pickup_no_show',
+    parts: { المتجر: storeName },
   });
   return updated;
 }
@@ -188,20 +188,19 @@ async function cancelReadyPickupByAdmin({ io, storeOrderId, reason, now = new Da
   });
   if (!updated) return null;
   emitChanged(io, updated);
-  const body = `السبب: ${reason}`.slice(0, 300);
   notify(io, {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_cancelled_customer',
-    title: 'ألغت إدارة سويفورا طلبك من المتجر',
-    body,
+    notice: 'store_order_cancelled_by_team_customer',
+    parts: { السبب: reason },
   });
   notify(io, {
     userId: updated.storeUserId,
     storeOrder: updated,
     type: 'store_order_cancelled',
-    title: 'ألغت إدارة سويفورا طلباً لديك',
-    body,
+    notice: 'store_order_cancelled_by_team',
+    parts: { السبب: reason },
   });
   return updated;
 }
@@ -278,8 +277,7 @@ async function remindStoresOfWaitingPickups(io, now) {
       userId: storeOrder.storeUserId,
       storeOrder,
       type: 'store_pickup_waiting',
-      title: 'الزبون لم يستلم طلبه بعد',
-      body: 'مرّت ساعة على جاهزية طلب استلام من المحل. إن استلمه الزبون اضغط «تم التسليم»، وإن لم يأتِ اضغط «الزبون ما إجا».',
+      notice: 'store_pickup_waiting',
     });
   }
   return reminded;
@@ -313,15 +311,14 @@ async function closeUnconfirmedPickups(io, now, autoCloseMs) {
         userId: updated.customerId,
         storeOrder: updated,
         type: 'store_order_cancelled_customer',
-        title: `أُغلق طلبك من ${storeName}`,
-        body: 'لم يؤكّد المتجر تسليم الطلب خلال 24 ساعة فأُغلق. إن كنت استلمته أو دفعت شيئاً فتواصل مع الدعم.',
+        notice: 'pickup_closed_customer',
+        parts: { المتجر: storeName },
       });
       notify(io, {
         userId: updated.storeUserId,
         storeOrder: updated,
         type: 'store_order_cancelled',
-        title: 'أُغلق طلب استلام لم تؤكّد تسليمه',
-        body: 'مرّت 24 ساعة على جاهزية الطلب بدون «تم التسليم» أو «الزبون ما إجا»، فأُغلق ولم تُحسب عمولته. إن كنت سلّمته للزبون فتواصل مع الدعم.',
+        notice: 'store_pickup_closed',
       });
     } catch (error) {
       // One that failed stays open for the next run; the others still close.

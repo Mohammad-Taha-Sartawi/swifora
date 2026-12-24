@@ -821,8 +821,8 @@ router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStoppe
       userId: order.providerId,
       orderId: order._id,
       type: 'new_rating',
-      title: 'تقييم جديد',
-      body: `قيّم الزبون خدمتك بـ ${rating} من 5.`,
+      notice: 'new_rating',
+      parts: { النجوم: rating },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -894,8 +894,8 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), refuseStopped
       orderId: order._id,
       // The customer's own type: new_rating opens the driver's order screen.
       type: 'customer_rated',
-      title: 'تقييم جديد',
-      body: `قيّمك السائق بـ ${rating} من 5 على طلبك.`,
+      notice: 'customer_rated',
+      parts: { النجوم: rating },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1030,10 +1030,8 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), codeEntryLimiter, a
       userId: order.customerId,
       orderId: order._id,
       type: 'order_pending',
-      title: deliveryCode ? 'السائق في الطريق إليك' : 'طلبك قيد التنفيذ',
-      body: deliveryCode
-        ? `رمز الاستلام: ${deliveryCode}. أعطِه للسائق فقط بعد ما تستلم طلبك وتتأكد منه.`
-        : 'بدأ السائق العمل على طلبك.',
+      notice: deliveryCode ? 'delivery_started_code' : 'delivery_started',
+      parts: { الرمز: deliveryCode },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1086,8 +1084,7 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
         userId: order.customerId,
         orderId: order._id,
         type: 'order_completed',
-        title: 'اكتمل طلبك',
-        body: 'سلّمك السائق الطلب وأكّده برمز الاستلام. شكراً لك!',
+        notice: 'delivered_by_code',
         expireAt: notificationExpiry(),
       }).catch(() => {});
       return res.json(order);
@@ -1115,12 +1112,8 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
       userId: order.customerId,
       orderId: order._id,
       type: 'delivery_confirmation',
-      title: 'السائق يطلب تأكيد التسليم',
-      body: mustConfirm
-        ? 'قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. الطلب ما بيكتمل بدون تأكيدك.'
-        : withoutCode
-        ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} يكتمل الطلب تلقائياً.`
-        : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} يكتمل الطلب تلقائياً.`,
+      notice: mustConfirm ? 'confirm_delivery_must' : withoutCode ? 'confirm_delivery_no_code' : 'confirm_delivery',
+      parts: { المدة: minutes },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1160,8 +1153,7 @@ router.put('/:id/confirm-delivery', auth, requireRole(...ORDER_OWNER_ROLES), asy
       userId: order.providerId,
       orderId: order._id,
       type: 'delivery_confirmed',
-      title: 'تم تأكيد التسليم',
-      body: 'أكد الزبون استلام الطلب وتم إكماله بنجاح.',
+      notice: 'delivery_confirmed',
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1195,10 +1187,8 @@ router.put('/:id/reject-delivery', auth, requireRole(...ORDER_OWNER_ROLES), asyn
       userId: order.providerId,
       orderId: order._id,
       type: 'delivery_rejected',
-      title: 'الزبون لم يوافق على التسليم',
-      body: order.deliveryRejectionReason
-        ? `سبب الرفض: ${order.deliveryRejectionReason}`
-        : 'يرجى التواصل مع الزبون وإعادة تأكيد التسليم.',
+      notice: order.deliveryRejectionReason ? 'delivery_rejected_why' : 'delivery_rejected',
+      parts: { السبب: order.deliveryRejectionReason },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

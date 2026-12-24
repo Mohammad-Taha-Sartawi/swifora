@@ -56,8 +56,8 @@ router.post('/:id/categories', forStore(async (req, res, store) => {
       io: req.app.get('io'),
       userId: store.userId,
       type: 'store_catalog',
-      title: 'أضفنا قسماً لقائمتك',
-      body: `أضاف فريق Swifora قسم «${category.name}» لقائمتك.`,
+      notice: 'store_category_added',
+      parts: { القسم: category.name },
       push: false,
     }).catch(noticeFailed);
   }
@@ -80,8 +80,8 @@ router.delete('/:id/items/:itemId', forStore(async (req, res, store) => {
     io: req.app.get('io'),
     userId: store.userId,
     type: 'store_catalog',
-    title: 'حذفنا صنفاً من قائمتك',
-    body: `حذف فريق Swifora «${item.name}» من قائمتك.`,
+    notice: 'store_item_deleted',
+    parts: { الصنف: item.name },
   }).catch(noticeFailed);
   return res.json({ success: true });
 }));

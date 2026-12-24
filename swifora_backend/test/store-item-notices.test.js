@@ -3,7 +3,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { itemFacts, logChanges, newItemChanges, noticeWords, shekels } = require('../src/services/storeItemNotices');
+const { itemFacts, logChanges, newItemChanges, noticeOf, shekels } = require('../src/services/storeItemNotices');
+const { originalWords } = require('../src/services/noticeTexts');
+
+/** What the store reads of [facts] about the item called [name]. */
+function noticeWords(facts, name) {
+  const { notice, parts } = noticeOf(facts, name);
+  return originalWords(notice, parts);
+}
 
 const item = (over = {}) => ({
   name: 'كعك', price: 5, categoryName: 'معجنات', status: 'available', sellBy: 'piece', unit: '', description: '', optionGroups: [], ...over,

@@ -14,9 +14,9 @@ const STOPS = Object.freeze({
     // What the app shows in the conversation, and what the notice says.
     refused: 'المحادثة بالطلبات موقوفة عنك',
     stillAllowed: 'بتقدر تقرأ الرسائل وتتصل بالطرف الثاني.',
-    stoppedTitle: 'وقفت عنك المحادثة',
-    backTitle: 'رجعت لك المحادثة',
-    back: 'بتقدر تبعت رسائل بمحادثات الطلبات من هلأ.',
+    // Its notices, and their titles from before noticeKey (accountStops.js).
+    notices: { stopped: 'chat_stopped', back: 'chat_back', backFrozen: 'chat_back_frozen' },
+    oldTitles: ['وقفت عنك المحادثة', 'رجعت لك المحادثة'],
     // The answers to the staff member.
     nowStopped: 'المحادثة صارت ممنوعة',
     nowBack: 'المحادثة رجعت مسموحة',
@@ -26,9 +26,8 @@ const STOPS = Object.freeze({
     code: 'RATING_STOPPED',
     refused: 'التقييم موقوف عنك',
     stillAllowed: 'طلباتك ماشية عادي بدون تقييم.',
-    stoppedTitle: 'وقف عنك التقييم',
-    backTitle: 'رجع لك التقييم',
-    back: 'بتقدر تقيّم طلباتك من هلأ.',
+    notices: { stopped: 'rating_stopped', back: 'rating_back', backFrozen: 'rating_back_frozen' },
+    oldTitles: ['وقف عنك التقييم', 'رجع لك التقييم'],
     nowStopped: 'التقييم صار ممنوع',
     nowBack: 'التقييم رجع مسموح',
   },
@@ -45,14 +44,18 @@ function activeStop(user, what, now = new Date()) {
 }
 
 /** «المحادثة بالطلبات موقوفة عنك لحد …. السبب: …», as the person reads it. */
-function stopText(what, { until = null, reason = '' }) {
+function stopText(what, stop) {
+  const { لحد_متى: until, السبب_بجملة: reason } = stopParts(stop);
   const words = STOPS[what];
-  return [
-    `${words.refused}${until ? ` لحد ${formatDateTime(until)}` : ''}.`,
-    reason && `السبب: ${reason.replace(/[.。]+$/, '')}.`,
-    words.stillAllowed,
-    SUPPORT,
-  ].filter(Boolean).join(' ');
+  return [`${words.refused}${until ? ` ${until}` : ''}.`, reason, words.stillAllowed, SUPPORT].filter(Boolean).join(' ');
+}
+
+/** What the notice of a stop names. */
+function stopParts({ until = null, reason = '' }) {
+  return {
+    لحد_متى: until ? `لحد ${formatDateTime(until)}` : '',
+    السبب_بجملة: reason ? `السبب: ${reason.replace(/[.。]+$/, '')}.` : '',
+  };
 }
 
 /** What is still stopped, in a short sentence each: for «رجع حسابك» notices. */
@@ -96,6 +99,7 @@ module.exports = {
   activeStop,
   partialStopSentences,
   refuseStopped,
+  stopParts,
   stopText,
   stopsView,
 };

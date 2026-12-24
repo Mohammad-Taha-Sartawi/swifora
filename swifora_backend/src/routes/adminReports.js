@@ -185,8 +185,8 @@ router.put('/:id/status', async (req, res) => {
       io,
       userId: report.reporterId,
       type: 'report_reply',
-      title: 'تحديث حالة البلاغ',
-      body: `أصبحت حالة بلاغك: ${statusLabel}.`,
+      notice: 'report_status',
+      parts: { الحالة: statusLabel },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

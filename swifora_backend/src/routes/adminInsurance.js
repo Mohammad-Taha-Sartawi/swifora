@@ -173,8 +173,8 @@ router.post('/cases/:id/decide', async (req, res) => {
         userId: decided.customerId,
         orderId: decided.orderId,
         type: 'account_status',
-        title: 'مبلغ تأمين عليك',
-        body: `راجع فريق سويفورا بلاغ عدم استلام طلبك، وسُجّل عليك ${decided.total} ₪ تعويضاً لمن تضرّر. السبب: ${decided.decisionReason}. يُخصم من رصيدك أولاً، والباقي يُدفع مع طلباتك القادمة.`,
+        notice: 'insurance_charged',
+        parts: { المبلغ: decided.total, السبب: decided.decisionReason },
       }).catch(() => {});
       if (decided.suspended) suspended = await suspendCustomer({ io, customerId: decided.customerId });
     }
@@ -252,8 +252,8 @@ router.post('/cases/:id/forgive', async (req, res) => {
       userId: done.case.customerId,
       orderId: done.case.orderId,
       type: 'account_status',
-      title: 'شُطب دين التأمين',
-      body: `شطب فريق سويفورا الباقي من دين التأمين عليك (${done.forgiven} ₪). السبب: ${done.case.forgivenReason}.`,
+      notice: 'insurance_forgiven',
+      parts: { المبلغ: done.forgiven, السبب: done.case.forgivenReason },
     }).catch(() => {});
     return res.json({
       success: true,

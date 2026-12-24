@@ -126,6 +126,7 @@ const adminInsuranceRoutes = require('./routes/adminInsurance');
 const adminDemoKitRoutes = require('./routes/adminDemoKits');
 const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
+const { templateOf } = require('./services/noticeTexts');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
 const { startServerHealthChecks, stopServerHealthChecks } = require('./services/serverHealth');
@@ -894,6 +895,8 @@ app.use('/admin/code-deadline', requireAdminSession, adminCsrfProtection, requir
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 // The owner's money settings (services/ownerSettings.js).
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
+// The owner's texts: the automatic notices (services/noticeTexts.js).
+app.use('/admin/texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminTexts'));
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
@@ -903,8 +906,11 @@ app.use('/admin/commission-exemptions', requireAdminSession, adminCsrfProtection
 app.use('/admin/customer-refunds', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCustomerRefundRoutes);
 app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDemoKitRoutes);
 
-app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
+app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, async (req, res) => {
+  // As the owner worded it, for the preview in the freeze window.
+  const freezeNotice = await templateOf('account_frozen');
   res.render('index', {
+    freezeNotice,
     page: 'dashboard',
     adminTimeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
     // A saved device, and when this session ends: the page signs itself

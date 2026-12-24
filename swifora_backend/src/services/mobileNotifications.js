@@ -1,6 +1,7 @@
 const Notification = require('../models/Notification');
 const { sendPushToUser } = require('./pushNotifications');
 const { notificationExpiry, visibleUnreadCount } = require('./notificationWindow');
+const { noticeWords } = require('./noticeTexts');
 
 async function emitUnreadNotificationCount(io, userId) {
   if (!io || !userId) return;
@@ -9,13 +10,19 @@ async function emitUnreadNotificationCount(io, userId) {
   io.to(`user:${userId}`).emit('notification_count', { unreadCount });
 }
 
+/**
+ * One automatic notice: a line in the app's notifications, and the phone's
+ * ring. [notice]: its key in services/noticeRegistry.js, [parts]: what its
+ * text names. The words are the owner's, or the usual ones (noticeTexts.js);
+ * a notice he switched off keeps its line and does not ring.
+ */
 async function createUserNotification({
   io,
   userId,
   orderId = null,
   type,
-  title,
-  body,
+  notice,
+  parts = {},
   pinned = false,
   expireAt = null,
   push = true,
@@ -25,12 +32,14 @@ async function createUserNotification({
 }) {
   if (!userId) return null;
 
+  const { title, body, silent } = await noticeWords(notice, parts);
   const notification = await Notification.create({
     userId,
     ...(orderId ? { orderId } : {}),
     type,
     title,
     body,
+    noticeKey: notice,
     pinned,
     // Deleted once it can no longer be shown (30 days), unless the caller
     // gives a shorter life (pinned messages, account notices).
@@ -50,7 +59,7 @@ async function createUserNotification({
       body,
     });
   }
-  if (push) {
+  if (push && !silent) {
     // 'wait': the caller needs it sent before it goes on.
     const sent = sendPushToUser(userId, {
       title,

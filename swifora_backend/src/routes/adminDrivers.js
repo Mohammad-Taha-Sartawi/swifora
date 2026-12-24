@@ -73,7 +73,7 @@ const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests')
 const { licenceView } = require('../services/driverLicence');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
 const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
-const { TimedFreezeError, backMessage, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { TimedFreezeError, backSentences, freezeInput, freezeOpenly } = require('../services/timedFreeze');
 const { daysRefusal, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const PendingProvider = require('../models/PendingProvider');
 const {
@@ -1288,7 +1288,7 @@ router.put('/:id/status', async (req, res) => {
           status: newStatus,
           reason: freeze.reason,
           until: freeze.until,
-          ...(newStatus === 'active' ? { activated: await backMessage({ ...driver.toObject(), status: newStatus }) } : {}),
+          ...(newStatus === 'active' ? { back: await backSentences({ ...driver.toObject(), status: newStatus }) } : {}),
         });
       }
     } finally {
