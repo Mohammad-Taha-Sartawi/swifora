@@ -132,8 +132,8 @@ router.put('/:id/licence', async (req, res) => {
         io,
         userId: before._id,
         type: 'account_status',
-        title: left.length > 0 ? 'تحدّثت رخصتك بملفك' : 'رجعت تستقبل الطلبات',
-        body: left.length > 0 ? `${what}. ${left.join(' ')}` : `${what}، ورجعت توصلك الطلبات.`,
+        notice: left.length > 0 ? 'licence_renewed_stopped' : 'licence_renewed',
+        parts: { شو_صار: what, شو_ضل: left.join(' ') },
       }).catch(() => {});
     }
     // The licence may be the paper he still owed (services/papersDue.js).

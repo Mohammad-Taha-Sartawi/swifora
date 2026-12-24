@@ -14,9 +14,9 @@ const { PRIMARY_GOVERNORATES, governorateKey, townKey } = require('./registratio
 
 // By the dashboard's target (stores: audit 2026-12-10).
 const BROADCAST_AUDIENCES = Object.freeze({
-  drivers: { role: 'provider', label: 'سائق' },
-  users: { role: 'customer', label: 'مستخدم' },
-  stores: { role: 'store', label: 'متجر' },
+  drivers: { role: 'provider', label: 'سائق', to: 'للسائقين' },
+  users: { role: 'customer', label: 'مستخدم', to: 'للزبائن' },
+  stores: { role: 'store', label: 'متجر', to: 'للمتاجر' },
 });
 
 // Who among them: «موثّق» is the blue badge an admin gives an account

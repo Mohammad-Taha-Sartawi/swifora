@@ -26,6 +26,7 @@ const User = require('../src/models/User');
 const ChatMessage = require('../src/models/ChatMessage');
 const Counter = require('../src/models/Counter');
 const ContactRequest = require('../src/models/ContactRequest');
+const OwnerSetting = require('../src/models/OwnerSetting');
 const SupportVoice = require('../src/models/SupportVoice');
 const StaffActivity = require('../src/models/StaffActivity');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
@@ -33,6 +34,8 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
+const { resetOwnerSettingsCacheForTesting } = require('../src/services/ownerSettings');
+const { DEFAULT } = require('../src/services/supportNames');
 const { setEmailDomainLookupForTests } = require('../src/services/emailCheck');
 
 const OWNER_EMAIL = 'owner@example.test';
@@ -71,6 +74,7 @@ before(async () => {
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
   app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));
+  app.use('/admin/money-settings', ...gate, require('../src/routes/adminMoneySettings'));
   app.use('/admin/chat', ...gate, require('../src/routes/adminChat'));
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/chat', require('../src/routes/chat'));
@@ -101,8 +105,9 @@ beforeEach(async () => {
     Admin.collection.deleteMany({}), User.collection.deleteMany({}),
     ChatMessage.collection.deleteMany({}), StaffActivity.collection.deleteMany({}),
     Counter.collection.deleteMany({}), SupportVoice.collection.deleteMany({}),
-    ContactRequest.collection.deleteMany({}),
+    ContactRequest.collection.deleteMany({}), OwnerSetting.collection.deleteMany({}),
   ]);
+  resetOwnerSettingsCacheForTesting();
   await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
   assert.equal(await ensureAdminOwner({ env: {} }), OWNER_EMAIL);
 });
@@ -271,6 +276,39 @@ test('«تم الحل للكل» solves every listed conversation at once; one w
   const open = (await owner.get('/api/chat/admin/conversations').expect(200)).body.map((c) => c.userId);
   assert.deepEqual(open, [String(two.user._id)]);
   assert.ok(!open.includes(guestKey));
+});
+
+test('the owner\'s own names: the new conversations take them, an open one keeps what it began with', async () => {
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const url = '/admin/money-settings/support-names';
+  assert.deepEqual((await owner.get(url).expect(200)).body.value, DEFAULT);
+  await (await staff(owner)).get(url).expect(403);
+
+  const running = await customer(1);
+  const say = (person, text) => request(app).post('/api/chat/send').set('Authorization', `Bearer ${person.token}`).send({ text }).expect(201);
+  await say(running, 'مشكلة');
+  const voice = (person, mode) => owner.put(`/api/chat/admin/voice/${person.user._id}`, { mode }).expect(200);
+  assert.equal((await owner.get(`/api/chat/admin/voice/${running.user._id}`).expect(200)).body.staffName, 'ريم');
+
+  const body = { ...DEFAULT, names: ['سما'], staffTitle: 'مسؤولة دعم', managerName: 'أبو علي', aiName: 'نور', aiMore: 'من سويفورا', endText: 'خلصنا، وبأي وقت احكي معنا.' };
+  assert.match((await owner.put(url, { ...body, names: [], version: 0 }).expect(400)).body.message, /واحد على الأقل/);
+  const saved = (await owner.put(url, { ...body, version: 0 }).expect(200)).body;
+  assert.match(saved.message, /اسم المدير من «المدير» إلى «أبو علي»/);
+  assert.equal((await owner.put(url, { ...body, names: ['غيرها'], version: 0 }).expect(409)).body.code, 'SETTING_CHANGED');
+
+  assert.deepEqual((await voice(running, 'manager')).body.signature, { title: 'فريق سويفورا', name: 'المدير' });
+  assert.deepEqual((await voice(running, 'ai')).body.signature, { title: 'مساعدة ذكاء اصطناعي', name: 'ميرنا' });
+  assert.deepEqual((await voice(running, 'staff')).body.signature, { title: 'موظفة', name: 'ريم' });
+  // The sentence is the one of now, in the voice it was.
+  await owner.del(`/api/chat/admin/resolve/${running.user._id}`).expect(200);
+  const end = await ChatMessage.findOne({ userId: running.user._id, kind: 'end' }).lean();
+  assert.deepEqual([end.text, end.signature], ['خلصنا، وبأي وقت احكي معنا.', { title: 'موظفة', name: 'ريم' }]);
+
+  await say(running, 'مشكلة جديدة');
+  assert.deepEqual((await owner.get(`/api/chat/admin/voice/${running.user._id}`)).body.signature, { title: 'مسؤولة دعم', name: 'سما' });
+  assert.deepEqual((await voice(running, 'ai')).body.signature, { title: 'مساعدة ذكاء اصطناعي من سويفورا', name: 'نور' });
+  await owner.post(`/api/chat/admin/reply/${running.user._id}`, { text: 'أهلين' }).expect(201);
+  assert.deepEqual((await historyOf(running.token)).at(-1).signature, { title: 'مساعدة ذكاء اصطناعي من سويفورا', name: 'نور' });
 });
 
 test('«تم الحل للكل» needs the right to solve chats', async () => {

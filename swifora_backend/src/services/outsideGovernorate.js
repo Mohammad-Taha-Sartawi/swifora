@@ -16,13 +16,12 @@ const { arabicAreaName } = require('./locationCatalog');
 const { createUserNotification } = require('./mobileNotifications');
 const { publicMobileUser } = require('./mobileSession');
 const { primaryPhoneOf } = require('./phoneNumbers');
-const { forbiddenText, isForbidden } = require('./outsideRule');
+const { forbiddenText, isForbidden, reasonSentence } = require('./outsideRule');
 
 const REASON_MIN = 3;
 const REASON_MAX = 300;
 const LISTS = Object.freeze(['on', 'forbidden']);
 const TELL_AGAIN_MS = 10 * 60 * 1000;
-const FORBIDDEN_TITLE = 'الطلبات برّا محافظتك ممنوعة عنك';
 
 class OutsideError extends Error {
   constructor(status, message) {
@@ -56,14 +55,14 @@ async function change(id, filter, update, moved) {
   throw new OutsideError(404, 'السائق غير موجود');
 }
 
-/** His open app shows the switch as it is now, and a notice says why. */
-async function tell(io, driver, title, body) {
+/** His open app shows the switch as it is now, and [notice] (services/noticeRegistry.js) says why. */
+async function tell(io, driver, notice) {
   if (io) {
     io.to(`user:${driver._id}`).emit('provider_profile_updated', {
       user: publicMobileUser(driver), isAvailable: driver.isAvailable !== false, status: driver.status,
     });
   }
-  await createUserNotification({ io, userId: driver._id, type: 'account_status', title, body })
+  await createUserNotification({ io, userId: driver._id, type: 'account_status', notice, parts: isForbidden(driver) ? { السبب_بجملة: reasonSentence(driver) } : {} })
     .catch((error) => console.error('Outside notice failed:', error.message));
 }
 
@@ -71,7 +70,7 @@ const OFF = Object.freeze({ crossGovernorateOptIn: false, currentGovernorate: ''
 
 async function switchOutsideOff({ io = null, id }) {
   const driver = await change(id, { crossGovernorateOptIn: true }, { $set: OFF }, 'مسكّر أصلاً. حدّث الملف.');
-  await tell(io, driver, 'تسكّر استقبال الطلبات برّا محافظتك', 'سكّره فريق سويفورا. طلبات منطقتك بتضل توصلك عادي، وبتقدر ترجّعه من التطبيق متى ما بدك.');
+  await tell(io, driver, 'outside_switched_off');
   return driver;
 }
 
@@ -84,7 +83,7 @@ async function forbidOutside({ io = null, id, reason: typed, admin = null }) {
     at: new Date(), reason, byId: admin?.id || null, byName: String(admin?.fullName || admin?.email || '').slice(0, 120),
   };
   const driver = await change(id, { 'outsideBan.at': null }, { $set: { ...OFF, outsideBan } }, 'ممنوع أصلاً. حدّث الملف.');
-  await tell(io, driver, FORBIDDEN_TITLE, `${forbiddenText(driver)} طلبات منطقتك بتضل توصلك عادي.`);
+  await tell(io, driver, 'outside_forbidden');
   return { driver, reason };
 }
 
@@ -100,7 +99,7 @@ async function refuseSwitch({ io = null, id, now = new Date() }) {
     { returnDocument: 'after' },
   );
   if (claimed) {
-    await tell(io, claimed, FORBIDDEN_TITLE, forbiddenText(claimed));
+    await tell(io, claimed, 'outside_still_forbidden');
     return forbiddenText(claimed);
   }
   const driver = await User.findById(id).select('outsideBan').lean();
@@ -110,7 +109,7 @@ async function refuseSwitch({ io = null, id, now = new Date() }) {
 
 async function allowOutside({ io = null, id }) {
   const driver = await change(id, { 'outsideBan.at': { $exists: true } }, { $unset: { outsideBan: 1 } }, 'مسموح أصلاً. حدّث الملف.');
-  await tell(io, driver, 'رجع مسموح تشتغل برّا محافظتك', 'إذا بدك طلبات برّا محافظتك، شغّلها من التطبيق.');
+  await tell(io, driver, 'outside_allowed');
   return driver;
 }
 

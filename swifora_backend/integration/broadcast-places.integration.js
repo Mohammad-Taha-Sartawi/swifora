@@ -18,6 +18,7 @@ const request = require('supertest');
 const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 
 const BroadcastMessage = require('../src/models/BroadcastMessage');
+const BroadcastRecipient = require('../src/models/BroadcastRecipient');
 const Notification = require('../src/models/Notification');
 const PlaceChange = require('../src/models/PlaceChange');
 const PushToken = require('../src/models/PushToken');
@@ -37,7 +38,7 @@ const OWNER = { id: id(), fullName: 'صاحب المنصة', email: 'owner@examp
 const SENDER = { id: id(), fullName: 'موظف الرسائل', email: 'sender@example.test', isOwner: false, permissions: ['broadcast.users', 'broadcast.view'] };
 const VIEWER = { id: id(), fullName: 'موظف', email: 'viewer@example.test', isOwner: false, permissions: ['broadcast.view'] };
 const MESSAGE = { title: 'تنبيه من سويفورا', body: 'الطريق مسكّرة اليوم.' };
-const MODELS = [BroadcastMessage, Notification, PlaceChange, PushToken, StaffActivity, Store, User];
+const MODELS = [BroadcastMessage, BroadcastRecipient, Notification, PlaceChange, PushToken, StaffActivity, Store, User];
 
 let replSet;
 let app;
@@ -82,6 +83,13 @@ after(async () => {
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   if (replSet) await replSet.stop();
 });
+
+/** The pushes go after the answer: waits for [count] phones, 5 seconds at most. */
+async function phones(count) {
+  for (let i = 0; i < 250 && pushes.flatMap((push) => push.tokens).length < count; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
 
 let n = 0;
 async function account(role, governorate, area, extra = {}) {
@@ -200,7 +208,7 @@ test('«عدّل النص»: the new text in the app, still read, still confirme
   const [reader, other] = [await account('customer', NABLUS, 'Nablus'), await account('customer', RAMALLAH, 'Al-Bireh')];
   await PushToken.create({ userId: reader._id, token: 'phone-1', platform: 'android' });
   const { archiveId } = (await send('users').expect(200)).body;
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await phones(1);
   assert.equal(pushes.length, 1);
 
   const mine = (await reader.app('get', '/').expect(200)).body[0];
@@ -356,6 +364,7 @@ test('changed in the middle of sending: everyone has the new text, once, and the
   assert.equal(res.body.count, 1100);
   assert.equal(await Notification.countDocuments(), 1100);
   assert.equal(await Notification.countDocuments({ title: 'المصحّح', body: 'النص الصحيح' }), 1100);
+  await phones(2);
   assert.deepEqual([...new Set(pushes.map((push) => push.notification.title))], ['المصحّح']);
   assert.equal(pushes.flatMap((push) => push.tokens).length, 2);
 });

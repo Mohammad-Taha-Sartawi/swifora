@@ -226,8 +226,8 @@ async function afterRelease({ io, order, released, actor, reasonShown = '', repl
     userId: released.providerId,
     orderId: order._id,
     type: 'acceptance_revoked',
-    title: 'الطلب ما عاد معك',
-    body: `${replaced ? 'أعطى فريق سويفورا الطلب لسائق ثاني' : 'شالك فريق سويفورا عن الطلب'}${what(order)} قبل الاستلام.${reasonShown ? ` السبب: ${reasonShown}.` : ''} لا تروح تستلمه، وما عليك عمولة عنه.`,
+    notice: replaced ? 'driver_replaced' : 'driver_removed',
+    parts: { وصف_الطلب: what(order), السبب_بجملة: reasonShown ? `السبب: ${reasonShown}.` : '' },
     expireAt: notificationExpiry(),
   }).catch(() => {});
 }
@@ -276,8 +276,8 @@ async function removeDriver({ io, orderId, expectedDriverId, reason, showReason 
     orderId: order._id,
     // Opens the customer's open orders, as when a driver gives one back.
     type: 'delivery_returned',
-    title: 'بندوّر لطلبك على سائق ثاني',
-    body: `شال فريق سويفورا السائق عن طلبك${what(order)} قبل ما يستلمه.${showReason ? ` السبب: ${reason}.` : ''} طلبك رجع للسائقين وبتوصلك عروض أسعار جديدة.`,
+    notice: 'driver_removed_customer',
+    parts: { وصف_الطلب: what(order), السبب_بجملة: showReason ? `السبب: ${reason}.` : '' },
     expireAt: notificationExpiry(),
   }).catch(() => {});
   announceOrderToDrivers(io, released.order).catch(() => {});
@@ -402,8 +402,8 @@ async function assignDriver({
     userId: driver._id,
     orderId: order._id,
     type: 'offer_accepted',
-    title: 'أعطاك فريق سويفورا طلباً',
-    body: `عليك طلب توصيل${what(order)} بسعر ${priceText(price)} ₪. افتحه وشوف التفاصيل وبلّش.`,
+    notice: 'driver_assigned',
+    parts: { وصف_الطلب: what(order), السعر: priceText(price) },
     expireAt: notificationExpiry(),
   }).catch(() => {});
   await createUserNotification({
@@ -412,8 +412,13 @@ async function assignDriver({
     orderId: order._id,
     // Opens the customer's orders in progress.
     type: 'order_pending',
-    title: released ? 'تغيّر سائق طلبك' : 'صار لطلبك سائق',
-    body: `عيّن فريق سويفورا السائق ${driver.fullName || ''} لطلبك${what(order)}. أجرة التوصيل ${priceText(price)} ₪${insurance.fee > 0 ? ` وتأمين ${priceText(insurance.fee)} ₪` : ''}. إذا ما ناسبك بتقدر تلغي القبول قبل ما يبدأ التوصيل.`,
+    notice: released ? 'driver_replaced_customer' : 'driver_assigned_customer',
+    parts: {
+      السائق: driver.fullName || '',
+      وصف_الطلب: what(order),
+      السعر: priceText(price),
+      تأمين: insurance.fee > 0 ? `وتأمين ${priceText(insurance.fee)} ₪` : '',
+    },
     expireAt: notificationExpiry(),
   }).catch(() => {});
   await notifyLeftOut(io, accepted);

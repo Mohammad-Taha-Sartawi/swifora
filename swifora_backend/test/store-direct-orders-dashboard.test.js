@@ -13,6 +13,7 @@ function page({ confirm = true, saved = true } = {}) {
   const form = {
     elements: { reason: { value: '  طلبات وهمية ' } },
     querySelector: () => state.button,
+    prepend: (node) => { state.reasons = node; },
     addEventListener: (type, run) => { form.submit = () => run({ preventDefault() {} }); },
   };
   const context = vm.createContext({
@@ -20,6 +21,7 @@ function page({ confirm = true, saved = true } = {}) {
     formatDisplayDateTime: (value) => `[${value}]`,
     accountActionButton: (action, args, label) => `<${action}|${args.join(',')}|${label}>`,
     adminConfirm: async () => confirm,
+    readyReasonButtons: (list) => (list === 'direct-orders' ? 'ready' : null),
     storeRequest: async (id, url, options) => { state.sent.push([id, url, options.method, options.body]); return saved; },
     openActionPopup: (title, body) => {
       state.popup = { title, body, closed: false, content: { querySelector: () => form }, close: () => { state.popup.closed = true; } };
@@ -42,6 +44,7 @@ test('the reason is sent once, and the window stays when the server refuses', as
   const { context, state, form } = page();
   context.openStoreDirectOrdersBlock('s1', '<b>الزيتون');
   assert.match(state.popup.body, /بيوصل للمتجر/);
+  assert.equal(state.reasons, 'ready');
   assert.doesNotMatch(state.popup.body, /<b>الزيتون/);
   await Promise.all([form.submit(), form.submit()]);
   assert.deepEqual(state.sent, [['s1', '/direct-orders-block', 'PUT', '{"reason":"طلبات وهمية"}']]);

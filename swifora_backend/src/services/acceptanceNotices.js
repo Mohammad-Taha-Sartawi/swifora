@@ -18,8 +18,8 @@ async function notifyOfferNotSelected(io, providerId, orderId, price) {
     userId: providerId,
     orderId,
     type: 'offer_not_selected',
-    title: 'تم اختيار سائق آخر',
-    body: `تم قبول عرض سائق آخر لهذا الطلب بقيمة ${Number(price).toFixed(2)} ₪.`,
+    notice: 'offer_not_selected',
+    parts: { السعر: Number(price).toFixed(2) },
     expireAt: notificationExpiry(),
   }).catch(() => {});
 }
@@ -38,9 +38,7 @@ async function notifyDriverTaken(io, customerId, orderId, offerId, providerId) {
     userId: customerId,
     orderId,
     type: 'driver_taken',
-    title: 'السائق لم يعد متاحاً',
-    body:
-      'هذا السائق استلم طلباً آخر، لذلك أُلغي عرض سعره. يمكنك إعادة إرسال الطلب مرة أخرى لسائق آخر متاح، أو قبول عرض سائق آخر.',
+    notice: 'driver_taken',
     expireAt: notificationExpiry(),
   }).catch(() => {});
 }

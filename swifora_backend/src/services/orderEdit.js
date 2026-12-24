@@ -236,13 +236,13 @@ async function tellEveryone({ io, order, storeOrder, changes }) {
   if (storeOrder) emitChanged(io, storeOrder);
   if (order && ['pending', 'offered'].includes(order.status)) announceOrderEdit(io, order).catch(() => {});
 
-  const notify = (userId, title, body) => createUserNotification({
-    io, userId, orderId: about, type: 'order_edited', title, body: `${body}.`, expireAt: notificationExpiry(),
+  const notify = (userId, notice, what) => createUserNotification({
+    io, userId, orderId: about, type: 'order_edited', notice, parts: { التغييرات: what }, expireAt: notificationExpiry(),
   }).catch(() => {});
   const text = changesText(changes);
-  await notify(customerId, 'تعدّل طلبك', `عدّل فريق سويفورا طلبك: ${text}`);
-  if (driverId) await notify(driverId, 'تعدّل الطلب اللي معك', `عدّل فريق سويفورا الطلب: ${text}`);
-  if (storeOrder) await notify(storeOrder.storeUserId, 'تعدّلت طلبية زبون', `عدّل فريق سويفورا الطلبية. ${storeChangesText(changes)}`);
+  await notify(customerId, 'order_edited_customer', text);
+  if (driverId) await notify(driverId, 'order_edited_driver', text);
+  if (storeOrder) await notify(storeOrder.storeUserId, 'store_order_edited_by_team', storeChangesText(changes));
 }
 
 /**

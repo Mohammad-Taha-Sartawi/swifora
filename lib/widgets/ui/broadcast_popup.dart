@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../models/notification_model.dart';
+import '../../services/api_config.dart';
+import '../../services/app_link_opener.dart';
 import '../../services/localization_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/theme_service.dart';
@@ -15,24 +17,92 @@ const broadcastConfirmDelay = Duration(seconds: 5);
 /// Shows a message sent from the dashboard (to all drivers or customers) as a
 /// pop-up on the home screen. It cannot be dismissed by tapping outside or
 /// with the back button; the confirm button unlocks after
-/// [broadcastConfirmDelay]. Returns once the user confirmed.
-Future<void> showBroadcastPopup(
+/// [broadcastConfirmDelay], and with it the message's own button when
+/// [buttonLabel] is given. Returns once the user confirmed: true when it was
+/// by the message's own button.
+Future<bool> showBroadcastPopup(
   BuildContext context, {
   required String title,
   required String body,
-}) {
-  return showDialog<void>(
+  String image = '',
+  String buttonLabel = '',
+}) async {
+  final opened = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _BroadcastDialog(title: title, body: body),
+    builder: (_) => _BroadcastDialog(
+      title: title,
+      body: body,
+      image: image,
+      buttonLabel: buttonLabel,
+    ),
   );
+  return opened ?? false;
+}
+
+/// The picture of a group message (when it has one) over its text.
+class BroadcastContent extends StatelessWidget {
+  final String image;
+  final String body;
+  final TextStyle? style;
+
+  const BroadcastContent({
+    super.key,
+    required this.image,
+    required this.body,
+    this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(body, style: style);
+    if (image.isEmpty) return text;
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          // Its place is kept while it loads: the text does not jump.
+          child: AspectRatio(
+            aspectRatio: 1200 / 540,
+            child: ColoredBox(
+              color: scheme.surfaceContainerHighest,
+              child: Image.network(
+                ApiConfig.resolveMediaUrl(image),
+                fit: BoxFit.contain,
+                semanticLabel: AppLocalization.get(
+                  context,
+                  'broadcast_picture',
+                ),
+                errorBuilder: (_, _, _) => Icon(
+                  Icons.image_not_supported_outlined,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        text,
+      ],
+    );
+  }
 }
 
 class _BroadcastDialog extends StatefulWidget {
   final String title;
   final String body;
+  final String image;
+  final String buttonLabel;
 
-  const _BroadcastDialog({required this.title, required this.body});
+  const _BroadcastDialog({
+    required this.title,
+    required this.body,
+    required this.image,
+    required this.buttonLabel,
+  });
 
   @override
   State<_BroadcastDialog> createState() => _BroadcastDialogState();
@@ -91,18 +161,33 @@ class _BroadcastDialogState extends State<_BroadcastDialog> {
             maxHeight: MediaQuery.sizeOf(context).height * 0.45,
           ),
           child: SingleChildScrollView(
-            child: Text(
-              widget.body,
+            child: BroadcastContent(
+              image: widget.image,
+              body: widget.body,
               style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
             ),
           ),
         ),
         actions: [
+          if (widget.buttonLabel.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  key: const Key('broadcastOpenButton'),
+                  onPressed: locked
+                      ? null
+                      : () => Navigator.of(context).pop(true),
+                  child: Text(widget.buttonLabel, textAlign: TextAlign.center),
+                ),
+              ),
+            ),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               key: const Key('broadcastConfirmButton'),
-              onPressed: locked ? null : () => Navigator.of(context).pop(),
+              onPressed: locked ? null : () => Navigator.of(context).pop(false),
               child: Text(
                 locked
                     ? AppLocalization.get(context, 'broadcast_confirm_in')
@@ -133,6 +218,10 @@ mixin BroadcastPopupHost<T extends StatefulWidget> on State<T> {
   /// wait, or they would cover it (the home calls them after
   /// [onBroadcastsConfirmed]).
   bool get isBroadcastDialogShowing => _broadcastDialogShowing;
+
+  /// What a message's button can open from this home; without it, messages
+  /// show no button.
+  AppLinkOpener? get broadcastLinks => null;
 
   /// Called after the user confirmed one or more pop-ups (e.g. to refresh
   /// the notifications badge).
@@ -169,18 +258,36 @@ mixin BroadcastPopupHost<T extends StatefulWidget> on State<T> {
 
         for (final message in pending) {
           if (!mounted) return;
+          final links = broadcastLinks;
+          final canOpen =
+              message.buttonLabel.isNotEmpty &&
+              (links?.canOpen(message.link) ?? false);
+          final bool opened;
           _broadcastDialogShowing = true;
           try {
-            await showBroadcastPopup(
+            opened = await showBroadcastPopup(
               context,
               title: message.title,
               body: message.body,
+              image: message.image,
+              buttonLabel: canOpen ? message.buttonLabel : '',
             );
           } finally {
             _broadcastDialogShowing = false;
           }
           _confirmedBroadcasts.add(message.id);
           confirmedAny = true;
+          if (opened && mounted) {
+            unawaited(
+              _broadcastService
+                  .acknowledge(token, message.id)
+                  .catchError((Object _) {}),
+            );
+            // What it opens covers the home: the messages after it wait for
+            // the next check.
+            links?.open(message.link);
+            return;
+          }
           try {
             await _broadcastService.acknowledge(token, message.id);
           } catch (_) {

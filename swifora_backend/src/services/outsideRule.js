@@ -12,10 +12,15 @@ const NOT_FORBIDDEN = Object.freeze({ 'outsideBan.at': null });
 
 const isForbidden = (driver) => Boolean(driver?.outsideBan?.at);
 
+/** «السبب: ...», as he reads it; '' without one. */
+function reasonSentence(driver) {
+  const reason = String(driver.outsideBan.reason || '').replace(/[.。]+$/, '');
+  return reason ? `السبب: ${reason}.` : '';
+}
+
 /** What he is told where it is refused. */
 function forbiddenText(driver) {
-  const reason = String(driver.outsideBan.reason || '').replace(/[.。]+$/, '');
-  return `استقبال الطلبات برّا محافظتك ممنوع عنك من فريق سويفورا.${reason ? ` السبب: ${reason}.` : ''} للاستفسار تواصل مع فريق الدعم.`;
+  return ['استقبال الطلبات برّا محافظتك ممنوع عنك من فريق سويفورا.', reasonSentence(driver), 'للاستفسار تواصل مع فريق الدعم.'].filter(Boolean).join(' ');
 }
 
 /** Whether [order] is kept from [driver] because he may not work outside. */
@@ -34,4 +39,4 @@ function outsideOrdersOf(driver) {
   return isForbidden(driver) ? { governorate: governorateKey(driver) } : {};
 }
 
-module.exports = { NOT_FORBIDDEN, forbiddenText, heldOutside, isForbidden, mayTakeOutside, outsideOrdersOf };
+module.exports = { NOT_FORBIDDEN, forbiddenText, heldOutside, isForbidden, mayTakeOutside, outsideOrdersOf, reasonSentence };

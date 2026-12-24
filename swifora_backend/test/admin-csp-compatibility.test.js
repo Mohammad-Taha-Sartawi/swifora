@@ -191,7 +191,8 @@ test('delegated browser actions replace legacy inline handlers', () => {
     // -2: «حل» on a report is built by reportStatusButtons (2026-12-23).
     // +2: «ابدأ العدّ من صفر» and «رجّع الرقم القديم» on the commissions page (2026-12-23).
     // +1: «خليها تبيّن للزبون» on a photo the driver sent himself (2026-12-24).
-    104,
+    // +3: «افتح بلاغ» on the three reports pages (2026-12-24).
+    107,
   );
 
   assert.equal(

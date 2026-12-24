@@ -107,7 +107,7 @@ function emitChanged(io, storeOrder, { isNew = false } = {}) {
   if (isNew) io.to(`user:${storeOrder.storeUserId}`).emit('store_order_new', payload);
 }
 
-function notify(io, { userId, storeOrder, orderId, type, title, body }) {
+function notify(io, { userId, storeOrder, orderId, type, notice, parts }) {
   return createUserNotification({
     io,
     userId,
@@ -115,8 +115,8 @@ function notify(io, { userId, storeOrder, orderId, type, title, body }) {
     // ready, the delivery order's (the customer opens its offers).
     orderId: orderId || storeOrder._id,
     type,
-    title,
-    body,
+    notice,
+    parts,
   }).catch((error) => {
     console.error('Store order notification failed:', error.message);
   });
@@ -217,39 +217,41 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
     if (!updated) continue;
     ended += 1;
     const store = await Store.findById(updated.storeId).select('name').lean();
-    const storeName = store?.name || 'المتجر';
-    const what = updated.description.slice(0, 200);
-    const time = minutesText(waitingFor === 'store' ? storeMinutesOf(updated) : customerMinutesOf(updated));
+    const parts = {
+      المتجر: store?.name || 'المتجر',
+      الطلبية: updated.description.slice(0, 200),
+      المدة: minutesText(waitingFor === 'store' ? storeMinutesOf(updated) : customerMinutesOf(updated)),
+    };
     emitChanged(io, updated);
     if (waitingFor === 'store') {
       notify(io, {
         userId: updated.customerId,
         storeOrder: updated,
         type: 'store_order_expired',
-        title: `${storeName} لم يرد على طلبك`,
-        body: `مرّت ${time} دون رد المتجر فأُلغي الطلب. يمكنك الطلب من متجر آخر.`,
+        notice: 'store_no_answer_customer',
+        parts,
       });
       notify(io, {
         userId: updated.storeUserId,
         storeOrder: updated,
         type: 'store_order_expired_store',
-        title: 'أُلغي طلب لم ترد عليه',
-        body: `لم ترد خلال ${time} على: ${what}`,
+        notice: 'store_missed_order',
+        parts,
       });
     } else {
       notify(io, {
         userId: updated.customerId,
         storeOrder: updated,
         type: 'store_order_expired',
-        title: 'انتهت مهلة الموافقة على السعر',
-        body: `لم توافق على سعر ${storeName} خلال ${time} فأُلغي الطلب. يمكنك الطلب من جديد.`,
+        notice: 'price_not_agreed_customer',
+        parts,
       });
       notify(io, {
         userId: updated.storeUserId,
         storeOrder: updated,
         type: 'store_order_expired_store',
-        title: 'لم يوافق الزبون على السعر',
-        body: `مرّت ${time} دون موافقة الزبون فأُلغي الطلب: ${what}`,
+        notice: 'store_price_not_agreed',
+        parts,
       });
     }
   }
@@ -286,10 +288,12 @@ async function priceStoreOrder({
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_priced',
-    title: `${store?.name || 'المتجر'} حدّد السعر`,
-    body: insuranceFee > 0
-      ? `ثمن البضاعة ${priceText(goodsPrice)} ₪ وتأمين ${priceText(insuranceFee)} ₪. وافق على السعر ليبدأ المتجر بالتحضير.`
-      : `ثمن البضاعة ${priceText(goodsPrice)} ₪. وافق على السعر ليبدأ المتجر بالتحضير.`,
+    notice: insuranceFee > 0 ? 'store_priced_insured' : 'store_priced',
+    parts: {
+      المتجر: store?.name || 'المتجر',
+      السعر: priceText(goodsPrice),
+      التأمين: insuranceFee > 0 ? priceText(insuranceFee) : '',
+    },
   });
   return updated;
 }
@@ -308,8 +312,8 @@ async function refuseStoreOrder({ io, storeUserId, storeOrderId, reason = '', re
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_refused',
-    title: `${store?.name || 'المتجر'} اعتذر عن طلبك`,
-    body: reason || 'لم يستطع المتجر تلبية طلبك. يمكنك الطلب من متجر آخر.',
+    notice: reason ? 'store_refused_why' : 'store_refused',
+    parts: { المتجر: store?.name || 'المتجر', السبب: reason },
   });
   return updated;
 }
@@ -346,8 +350,8 @@ async function agreeToStoreOrder({ io, customerId, storeOrderId, seenPrice = nul
     userId: updated.storeUserId,
     storeOrder: updated,
     type: 'store_order_agreed',
-    title: 'وافق الزبون على السعر',
-    body: `ابدأ بتحضير الطلب: ${updated.description}`.slice(0, 300),
+    notice: 'store_order_agreed',
+    parts: { الطلبية: updated.description },
   });
   return updated;
 }
@@ -365,8 +369,8 @@ async function cancelStoreOrder({ io, customerId, storeOrderId }) {
     userId: updated.storeUserId,
     storeOrder: updated,
     type: 'store_order_cancelled',
-    title: 'ألغى الزبون الطلب',
-    body: updated.description.slice(0, 300),
+    notice: 'store_order_cancelled',
+    parts: { الطلبية: updated.description },
   });
   return updated;
 }
@@ -402,8 +406,8 @@ async function cancelStoreOrdersOfDeletedCustomer({ io = null, customerId }) {
       userId: updated.storeUserId,
       storeOrder: updated,
       type: 'store_order_cancelled',
-      title: 'أُلغي الطلب',
-      body: `حُذف حساب الزبون، فأُلغي طلبه: ${updated.description.slice(0, 250)}`,
+      notice: 'store_order_account_deleted',
+      parts: { الطلبية: updated.description.slice(0, 250) },
     });
   }
   return cancelled;
@@ -449,8 +453,8 @@ async function storeCancelStoreOrder({ io, storeUserId, storeOrderId, reason }) 
     // The customer's own type: it opens their order, not the store's
     // orders (audit 2026-12-10).
     type: 'store_order_cancelled_customer',
-    title: `${store?.name || 'المتجر'} اعتذر عن إكمال طلبك`,
-    body: `السبب: ${reason}. يمكنك الطلب من متجر آخر.`.slice(0, 300),
+    notice: 'store_cancelled_customer',
+    parts: { المتجر: store?.name || 'المتجر', السبب: reason },
   });
   return updated;
 }
@@ -468,20 +472,19 @@ async function adminCancelStoreOrder({ io, storeOrderId, reason }) {
   if (!updated) return null;
   await priceChangeDropped({ kind: 'storeOrder', subject: updated._id, askedBy: updated.storeUserId });
   emitChanged(io, updated);
-  const body = `السبب: ${reason}`.slice(0, 300);
   notify(io, {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_cancelled_customer',
-    title: 'ألغت إدارة سويفورا طلبك من المتجر',
-    body,
+    notice: 'store_order_cancelled_by_team_customer',
+    parts: { السبب: reason },
   });
   notify(io, {
     userId: updated.storeUserId,
     storeOrder: updated,
     type: 'store_order_cancelled',
-    title: 'ألغت إدارة سويفورا طلباً لديك',
-    body,
+    notice: 'store_order_cancelled_by_team',
+    parts: { السبب: reason },
   });
   return updated;
 }
@@ -589,21 +592,26 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
   });
 
   const store = await Store.findById(updated.storeId).select('name').lean();
-  const storeName = store?.name || 'المتجر';
-  const change = `من ${priceText(current.goodsPrice)} إلى ${priceText(goodsPrice)} ₪${note ? ` (${note})` : ''}`;
+  const parts = {
+    المتجر: store?.name || 'المتجر',
+    السعر_القديم: priceText(current.goodsPrice),
+    السعر: priceText(goodsPrice),
+    ملاحظة: note ? `(${note})` : '',
+    المدة: minutesText(customerAnswerMinutes),
+  };
   emitChanged(io, updated);
   notify(io, current.status === 'priced' ? {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_priced',
-    title: `${storeName} عدّل السعر`,
-    body: `${change}. وافق على السعر ليبدأ المتجر بالتحضير.`,
+    notice: 'store_repriced',
+    parts,
   } : {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_price_change',
-    title: `${storeName} غيّر السعر مرة أخرى`,
-    body: `${change}. وافق على السعر الجديد أو ناقشه مع المتجر خلال ${minutesText(customerAnswerMinutes)}، وإلا بقي السعر المتفق عليه.`,
+    notice: 'store_price_change',
+    parts,
   });
   return updated;
 }
@@ -643,14 +651,14 @@ async function answerStoreOrderPriceChange({ io, customerId, storeOrderId, accep
     userId: updated.storeUserId,
     storeOrder: updated,
     type: 'store_order_price_accepted',
-    title: 'وافق الزبون على السعر الجديد',
-    body: `السعر الآن ${priceText(updated.goodsPrice)} ₪. أكمل التحضير.`,
+    notice: 'store_price_accepted',
+    parts: { السعر: priceText(updated.goodsPrice) },
   } : {
     userId: updated.storeUserId,
     storeOrder: updated,
     type: 'store_order_price_refused',
-    title: 'رفض الزبون تعديل السعر',
-    body: `يبقى السعر ${priceText(updated.goodsPrice)} ₪. أكمل تحضير الطلب كما اتُّفق عليه.`,
+    notice: 'store_price_refused',
+    parts: { السعر: priceText(updated.goodsPrice) },
   });
   return updated;
 }
@@ -679,19 +687,22 @@ async function cancelStoreOrderOverPriceChange({ io, customerId, storeOrderId })
     userId: updated.storeUserId,
     storeOrder: updated,
     type: 'store_order_cancelled',
-    title: 'ألغى الزبون الطلب بعد تعديل السعر',
-    body: `لم يوافق على ${priceText(current.pendingGoodsPrice)} ₪: ${updated.description}`.slice(0, 300),
+    notice: 'store_order_cancelled_price',
+    parts: { السعر: priceText(current.pendingGoodsPrice), الطلبية: updated.description },
   });
   return updated;
 }
 
-/** What the customer of a ready pickup is told: where to go and what to pay. */
-function pickupReadyBody(storeOrder, storeName) {
+/** What the customer of a ready pickup is told: what to pay, and for what. */
+function pickupPaysParts(storeOrder) {
   const goods = Number(storeOrder.goodsPrice) || 0;
   const fee = Number(storeOrder.insuranceFee) > 0 ? Number(storeOrder.insuranceFee) : 0;
   const debt = Number(storeOrder.debtCharge) > 0 ? Number(storeOrder.debtCharge) : 0;
   const total = Math.round((goods + fee + debt) * 100) / 100;
-  return `طلبك من ${storeName} جاهز. استلمه من المحل وادفع للمتجر ${priceText(total)} ₪ (ثمن البضاعة ${priceText(goods)} ₪${fee > 0 ? ` + تأمين ${priceText(fee)} ₪` : ''}${debt > 0 ? ` + دين تأمين سابق ${priceText(debt)} ₪` : ''}).`.slice(0, 300);
+  return {
+    المبلغ: priceText(total),
+    تفاصيل_المبلغ: `(ثمن البضاعة ${priceText(goods)} ₪${fee > 0 ? ` + تأمين ${priceText(fee)} ₪` : ''}${debt > 0 ? ` + دين تأمين سابق ${priceText(debt)} ₪` : ''})`,
+  };
 }
 
 /**
@@ -746,8 +757,8 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = 
       userId: updated.customerId,
       storeOrder: updated,
       type: 'store_pickup_ready',
-      title: 'طلبك جاهز للاستلام',
-      body: pickupReadyBody(updated, pickupStore?.name || 'المتجر'),
+      notice: 'pickup_ready',
+      parts: { المتجر: pickupStore?.name || 'المتجر', ...pickupPaysParts(updated) },
     });
     return { storeOrder: updated, order: null };
   }
@@ -807,8 +818,8 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = 
     storeOrder,
     orderId: order._id,
     type: 'store_order_ready',
-    title: 'طلبيتك جاهزة للتسليم',
-    body: `أرسلناها للسائقين، وستصلك عروضهم للتوصيل من ${store.name}.`,
+    notice: 'store_order_ready',
+    parts: { المتجر: store.name },
   });
   return { storeOrder, order };
 }

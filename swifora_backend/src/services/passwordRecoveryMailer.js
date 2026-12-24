@@ -4,6 +4,7 @@ const {
   loadPasswordRecoveryMailConfig,
 } = require('../config');
 const { isPhoneSignIn } = require('./phoneSignIn');
+const { emailWords } = require('./emailTexts');
 
 function createPasswordRecoveryMailer({
   config =
@@ -58,140 +59,33 @@ function createPasswordRecoveryMailer({
     return isPhoneSignIn(mail.to) ? null : transporter.sendMail(mail);
   }
 
-  async function sendRecoveryCode({
-    to,
-    code,
-  }) {
-    return deliver({
-      from: smtpFrom,
-      to,
-      subject:
-        'Swifora password recovery code',
-      text:
-        `Your Swifora password recovery code is ${code}.\n\n`
-        + 'This code expires in 10 minutes and can be used only once.\n\n'
-        + 'If you did not request a password reset, ignore this email.',
-    });
+  /** To a user: the words of emailTexts.js, with [parts] written in. */
+  async function sendWords(to, key, parts) {
+    return deliver({ from: smtpFrom, to, ...await emailWords(key, parts) });
   }
 
-  async function sendPasswordChangedNotice({
-    to,
-  }) {
-    return deliver({
-      from: smtpFrom,
-      to,
-      subject:
-        'Swifora password changed',
-      text:
-        'Your Swifora password was changed using the password recovery flow.\n\n'
-        + 'If you did not perform this action, contact support immediately.',
-    });
-  }
+  const sendRecoveryCode = ({ to, code }) => sendWords(to, 'recovery_code', { الرمز: code });
 
-  async function sendSupportReply({
-    to,
-    name,
-    text,
-  }) {
-    return deliver({
-      from: smtpFrom,
-      to,
-      subject:
-        'رد فريق دعم Swifora',
-      text:
-        `مرحباً ${name || ''}،\n\n${text}\n\n`
-        + 'يمكنك متابعة المحادثة من نافذة "التواصل مع الدعم" في تطبيق Swifora.\n\n'
-        + 'فريق Swifora',
-    });
-  }
+  const sendPasswordChangedNotice = ({ to }) => sendWords(to, 'password_changed', {});
+
+  const sendSupportReply = ({ to, name, text }) => sendWords(to, 'support_reply', { الاسم: name, الرد: text });
 
   // A driver's or store's sign-up the team refused, with the reason.
-  async function sendSignupRejected({
-    to,
-    name,
-    kind,
-    reason,
-  }) {
-    const what = kind === 'store' ? 'طلب تسجيل متجرك' : 'طلب تسجيلك كسائق';
-    return deliver({
-      from: smtpFrom,
-      to,
-      subject:
-        'طلب التسجيل في Swifora',
-      text:
-        `مرحباً ${name || ''}،\n\n`
-        + `نأسف، لم تتم الموافقة على ${what} في Swifora.\n`
-        + `السبب: ${reason}\n\n`
-        + 'يمكنك التسجيل من جديد من التطبيق بعد معالجة السبب.\n\n'
-        + 'فريق Swifora',
-    });
-  }
+  const sendSignupRejected = ({ to, name, kind, reason }) => sendWords(
+    to, kind === 'store' ? 'signup_rejected_store' : 'signup_rejected_driver', { الاسم: name, السبب: reason },
+  );
 
   // A driver's or store's sign-up the team accepted: they can sign in now.
-  async function sendSignupApproved({
-    to,
-    name,
-    kind,
-  }) {
-    const what = kind === 'store' ? 'طلب تسجيل متجرك' : 'طلب تسجيلك كسائق';
-    const next = kind === 'store'
-      ? 'سجّل دخولك في تطبيق Swifora بنفس البريد وكلمة المرور، ثم افتح متجرك لتبدأ باستقبال الطلبات.'
-      : 'سجّل دخولك في تطبيق Swifora بنفس البريد وكلمة المرور، ثم شغّل «استقبال الطلبات» لتبدأ.';
-    return deliver({
-      from: smtpFrom,
-      to,
-      subject:
-        'تم قبول تسجيلك في Swifora',
-      text:
-        `مرحباً ${name || ''}،\n\n`
-        + `يسعدنا إخبارك بأنه تم قبول ${what} في Swifora.\n`
-        + `${next}\n\n`
-        + 'فريق Swifora',
-    });
-  }
+  const sendSignupApproved = ({ to, name, kind }) => sendWords(
+    to, kind === 'store' ? 'signup_approved_store' : 'signup_approved_driver', { الاسم: name },
+  );
 
   // The link that confirms a new account's email (services/emailVerification.js).
-  async function sendEmailVerification({
-    to,
-    name,
-    link,
-  }) {
-    return deliver({
-      from: smtpFrom,
-      to,
-      subject:
-        'أكّد بريدك الإلكتروني في Swifora',
-      text:
-        `مرحباً ${name || ''}،\n\n`
-        + 'شكراً لتسجيلك في Swifora. لتأكيد أن هذا البريد لك، افتح الرابط التالي:\n\n'
-        + `${link}\n\n`
-        + 'الرابط صالح لمدة 24 ساعة ويعمل مرة واحدة فقط.\n'
-        + 'إن لم تسجّل في Swifora فتجاهل هذه الرسالة.\n\n'
-        + 'فريق Swifora',
-    });
-  }
+  const sendEmailVerification = ({ to, name, link }) => sendWords(to, 'email_verification', { الاسم: name, الرابط: link });
 
   // The link that confirms a deletion request sent from the web page
   // /delete-account (services/webDeletion.js).
-  async function sendDeletionConfirmation({
-    to,
-    name,
-    link,
-  }) {
-    return deliver({
-      from: smtpFrom,
-      to,
-      subject:
-        'تأكيد طلب حذف حسابك في Swifora',
-      text:
-        `مرحباً ${name || ''}،\n\n`
-        + 'وصلنا طلب لحذف حسابك في Swifora من صفحة الموقع. لتأكيد أنك صاحب الطلب، افتح الرابط التالي واضغط «تأكيد طلب الحذف»:\n\n'
-        + `${link}\n\n`
-        + 'الرابط صالح لمدة 24 ساعة ويعمل مرة واحدة فقط. بعد التأكيد يراجع فريق Swifora الطلب ثم يُحذف الحساب.\n'
-        + 'إن لم تطلب حذف حسابك فتجاهل هذه الرسالة، ولن يتغير شيء.\n\n'
-        + 'فريق Swifora',
-    });
-  }
+  const sendDeletionConfirmation = ({ to, name, link }) => sendWords(to, 'deletion_confirmation', { الاسم: name, الرابط: link });
 
   // «نسيت كلمة المرور؟» on the dashboard, for the owner
   // (services/adminPasswordReset.js).
@@ -232,7 +126,8 @@ function createPasswordRecoveryMailer({
     });
   }
 
-  // Notices to whoever runs the server (for example a failed backup).
+  // Notices to whoever runs the server (for example a failed backup), and
+  // the owner's trial of an email he is writing (routes/adminTexts.js).
   async function sendOperatorAlert({
     to,
     subject,

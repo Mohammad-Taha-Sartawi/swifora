@@ -33,6 +33,7 @@ const { sameTown } = require('../services/samePlace');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
+const { quotedText } = require('../services/noticeTexts');
 const {
   getCommissionConfig,
   getPlanSettings,
@@ -143,8 +144,8 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
       userId: result.customerId,
       orderId,
       type: 'new_offer',
-      title: 'عرض سعر جديد',
-      body: `قدم ${result.providerName} عرض سعر بقيمة ${Number(price).toFixed(2)} ₪.`,
+      notice: 'new_offer',
+      parts: { السائق: result.providerName ?? '', السعر: Number(price).toFixed(2) },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -243,8 +244,8 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole(...ORDER_OWNER_ROLE
         userId: driverId,
         orderId: result.orderId,
         type: 'acceptance_revoked',
-        title: 'ألغى الزبون قبول عرض السعر',
-        body: `ألغى الزبون قبول عرض سعرك (${Number(result.price).toFixed(2)} ₪) لهذا الطلب قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك. عاد الطلب مفتوحاً ويمكنك تقديم عرض جديد عليه.`,
+        notice: 'acceptance_revoked',
+        parts: { السعر: Number(result.price).toFixed(2) },
         expireAt: notificationExpiry(),
       }).catch(() => {});
     }
@@ -291,7 +292,7 @@ router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (
     });
 
     const io = req.app.get('io');
-    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
+    const parts = { وصف_الطلب: quotedText(order.description) };
     const notices = [];
     if (assignedProviderId) {
       // The driver whose offer was accepted: free again, nothing to deliver.
@@ -304,8 +305,8 @@ router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (
         userId: assignedProviderId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'ألغى الزبون الطلب',
-        body: `ألغى الزبون الطلب${what} قبل بدء التوصيل. لا حاجة لتوصيله، ويمكنك استقبال طلبات جديدة.`,
+        notice: 'cancelled_by_customer_driver',
+        parts,
         expireAt: notificationExpiry(),
       }));
     }
@@ -317,8 +318,8 @@ router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (
         userId: providerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'أُلغي طلب قدّمت عليه عرضاً',
-        body: `ألغى الزبون الطلب${what}، فأُغلق عرض سعرك عليه.`,
+        notice: 'offered_order_cancelled',
+        parts,
         expireAt: notificationExpiry(),
       }));
     }
@@ -525,8 +526,7 @@ router.post('/:id/accept', auth, requireRole(...ORDER_OWNER_ROLES), async (req, 
       userId: result.providerId,
       orderId: result.orderId,
       type: 'offer_accepted',
-      title: 'تم قبول عرضك',
-      body: 'قبل الزبون عرض السعر الخاص بك. يمكنك بدء تنفيذ الطلب.',
+      notice: 'offer_accepted',
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

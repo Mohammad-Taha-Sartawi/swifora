@@ -126,8 +126,11 @@ const adminInsuranceRoutes = require('./routes/adminInsurance');
 const adminDemoKitRoutes = require('./routes/adminDemoKits');
 const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
+const { templateOf } = require('./services/noticeTexts');
+const { offered: readyTextsOffered } = require('./services/readyTexts');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
+const { startBroadcastSchedule, stopBroadcastSchedule } = require('./services/broadcastSchedule');
 const { startServerHealthChecks, stopServerHealthChecks } = require('./services/serverHealth');
 const {
   startDeletedAccountsPurge,
@@ -320,6 +323,8 @@ const OrderEvent = require('./models/OrderEvent');
 const OrderPriceChange = require('./models/OrderPriceChange');
 const AccountChange = require('./models/AccountChange');
 const DriverNameRequest = require('./models/DriverNameRequest');
+const BroadcastRecipient = require('./models/BroadcastRecipient');
+const ScheduledBroadcast = require('./models/ScheduledBroadcast');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
@@ -380,6 +385,8 @@ async function ensureMongoIndexes() {
     OrderPriceChange.createIndexes(),
     AccountChange.createIndexes(),
     DriverNameRequest.createIndexes(),
+    BroadcastRecipient.createIndexes(),
+    ScheduledBroadcast.createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -518,6 +525,11 @@ async function connectMongo() {
   // Working hours that act: drivers' availability and stores' open switch
   // at each start and end, for those who turned it on.
   startWorkHoursSweep({
+    isConnected: () => mongoose.connection.readyState === 1,
+    getIo: () => app.get('io') || null,
+  });
+  // Group messages with a day and a time, sent when it comes.
+  startBroadcastSchedule({
     isConnected: () => mongoose.connection.readyState === 1,
     getIo: () => app.get('io') || null,
   });
@@ -885,6 +897,11 @@ app.use('/admin/code-deadline', requireAdminSession, adminCsrfProtection, requir
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 // The owner's money settings (services/ownerSettings.js).
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
+// The owner's texts: the automatic notices (services/noticeTexts.js) and the
+// emails (services/emailTexts.js).
+app.use('/admin/texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminTexts'));
+// The dashboard's ready reasons and messages (services/readyTexts.js).
+app.use('/admin/ready-texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminReadyTexts'));
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
@@ -894,8 +911,13 @@ app.use('/admin/commission-exemptions', requireAdminSession, adminCsrfProtection
 app.use('/admin/customer-refunds', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCustomerRefundRoutes);
 app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDemoKitRoutes);
 
-app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
+app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, async (req, res) => {
+  // As the owner worded it, for the preview in the freeze window.
+  const [freezeNotice, readyTexts] = await Promise.all([templateOf('account_frozen'), readyTextsOffered()]);
   res.render('index', {
+    freezeNotice,
+    // What the refusal, freeze and cancel windows offer (js/ready-texts.js).
+    readyTexts: JSON.stringify(readyTexts),
     page: 'dashboard',
     adminTimeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
     // A saved device, and when this session ends: the page signs itself
@@ -1007,6 +1029,7 @@ const shutdown = createGracefulShutdown({
     { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
     { name: 'driver reminders', stop: stopSeenReminders },
     { name: 'work hours', stop: stopWorkHoursSweep },
+    { name: 'scheduled messages', stop: stopBroadcastSchedule },
     { name: 'server health', stop: stopServerHealthChecks },
     {
       name: 'live updates',

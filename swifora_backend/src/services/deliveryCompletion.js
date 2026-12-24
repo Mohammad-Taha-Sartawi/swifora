@@ -3,13 +3,10 @@ const { notifyAdmins } = require('./adminAlerts');
 const lifecycle = require('./orderLifecycle');
 const { unconfirmedFilter } = require('./overdueOrders');
 const { createUserNotification } = require('./mobileNotifications');
+const { quotedText } = require('./noticeTexts');
 const { notificationExpiry } = require('./notificationWindow');
 const { storeDeliveryEvent } = require('./storeHandover');
 const { minutesText } = require('./orderTimes');
-
-function orderLabel(order) {
-  return order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
-}
 
 /**
  * Tells both sides that an order the customer did not confirm is completed:
@@ -20,8 +17,8 @@ async function notifyOrderCompleted({ io = null, order, by }) {
   const orderId = order._id.toString();
   const customerId = order.customerId?.toString();
   const driverId = order.providerId?.toString();
-  const what = orderLabel(order);
   const automatic = by === 'system';
+  const parts = { وصف_الطلب: quotedText(order.description), المدة: automatic ? minutesText(order.waitedMinutes) : '' };
 
   if (io) {
     if (customerId) io.to(`user:${customerId}`).emit('order_status_changed', { orderId, status: 'completed' });
@@ -39,10 +36,8 @@ async function notifyOrderCompleted({ io = null, order, by }) {
       userId: customerId,
       orderId: order._id,
       type: 'order_completed',
-      title: 'اكتمل طلبك',
-      body: automatic
-        ? `لم يصلنا ردّك على طلب تأكيد الاستلام خلال ${minutesText(order.waitedMinutes)}، فاكتمل الطلب${what} تلقائياً. إذا لم يصلك الطلب تواصل مع الدعم.`
-        : `أكملت الإدارة الطلب${what}. إذا كانت لديك مشكلة فيه تواصل مع الدعم.`,
+      notice: automatic ? 'completed_by_itself' : 'completed_by_team',
+      parts,
       expireAt: notificationExpiry(),
     }).catch(() => {}));
   }
@@ -52,10 +47,8 @@ async function notifyOrderCompleted({ io = null, order, by }) {
       userId: driverId,
       orderId: order._id,
       type: 'delivery_confirmed',
-      title: 'اكتمل الطلب',
-      body: automatic
-        ? `لم يردّ الزبون على طلب تأكيد الاستلام خلال ${minutesText(order.waitedMinutes)}، فاكتمل الطلب${what} تلقائياً.`
-        : `أكملت الإدارة الطلب${what}.`,
+      notice: automatic ? 'completed_by_itself_driver' : 'completed_by_team_driver',
+      parts,
       expireAt: notificationExpiry(),
     }).catch(() => {}));
   }

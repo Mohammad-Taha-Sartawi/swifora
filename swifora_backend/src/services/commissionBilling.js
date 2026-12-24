@@ -776,11 +776,8 @@ async function confirmCode({ driverId, code, io, now }) {
     io,
     userId: driver._id,
     type: 'commission_confirmed',
-    title: 'تم تأكيد دفع المستحقات',
-    body: [
-      `تم تأكيد دفع عمولة المنصة${reopened ? ' وإعادة تفعيل حسابك' : ''}. شكراً لك.`,
-      ...stillStopped,
-    ].join(' '),
+    notice: 'driver_paid',
+    parts: { التفعيل: reopened ? 'وإعادة تفعيل حسابك' : '', شو_ضل: stillStopped.join(' ') },
     push: false,
   }).catch(() => {});
 
@@ -975,17 +972,19 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now, byHand 
   const stillStopped = unfrozen ? leftForDriver(driver, now) : [];
   const reopened = unfrozen && stillStopped.length === 0;
   const rest = remaining > 0
-    ? ` المتبقي عليك ${round2(remaining).toFixed(2)} ₪${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
+    ? `المتبقي عليك ${round2(remaining).toFixed(2)} ₪${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
     : '';
   await createUserNotification({
     io,
     userId: driver._id,
     type: 'commission_confirmed',
-    title: 'تم تأكيد دفعة من المستحقات',
-    body: [
-      `تم تأكيد دفع ${round2(paid).toFixed(2)} ₪ من عمولة المنصة${reopened ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
-      ...stillStopped,
-    ].join(' '),
+    notice: 'driver_paid_part',
+    parts: {
+      المبلغ: round2(paid).toFixed(2),
+      التفعيل: reopened ? 'وإعادة تفعيل حسابك' : '',
+      الباقي_عليه: rest,
+      شو_ضل: stillStopped.join(' '),
+    },
     push: false,
   }).catch(() => {});
 
@@ -1034,16 +1033,16 @@ async function recordPartialPayment(driverId, {
 function dueNotice(amount, graceEndsAt) {
   return {
     type: 'commission_due',
-    title: 'عمولة المنصة مستحقة',
-    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪) قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
+    notice: 'driver_dues',
+    parts: { المبلغ: round2(amount).toFixed(2), الموعد: formatDeadline(graceEndsAt) },
   };
 }
 
 function frozenNotice(amount) {
   return {
     type: 'commission_frozen',
-    title: 'تم تجميد الحساب',
-    body: `تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة (${round2(amount).toFixed(2)} ₪). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع من شاشة «ادفع الآن».`,
+    notice: 'driver_dues_frozen',
+    parts: { المبلغ: round2(amount).toFixed(2) },
   };
 }
 

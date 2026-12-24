@@ -3,6 +3,7 @@ const Order = require('../models/Order');
 const lifecycle = require('./orderLifecycle');
 const { minutesText } = require('./orderTimes');
 const { createUserNotification } = require('./mobileNotifications');
+const { quotedText } = require('./noticeTexts');
 const { notificationExpiry } = require('./notificationWindow');
 
 /** How long the customer still has to resend an order, in words. */
@@ -25,14 +26,13 @@ async function endUnansweredOrdersAndNotify({ io = null, now = new Date() } = {}
         status: 'pending',
       });
     }
-    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     await createUserNotification({
       io,
       userId: customerId,
       orderId: order._id,
       type: 'order_no_offers',
-      title: 'لم تصل عروض على طلبك',
-      body: `لم يقدّم أي سائق عرضاً على طلبك${what} خلال ${minutesText(order.waitedMinutes)}. أعد إرساله للسائقين خلال ${timeToResend(order, now)} أو ألغِه، وإلا يُغلق الطلب.`,
+      notice: 'order_no_offers',
+      parts: { وصف_الطلب: quotedText(order.description), المدة: minutesText(order.waitedMinutes), المهلة: timeToResend(order, now) },
       expireAt: notificationExpiry(),
     }).catch(() => {});
   }
@@ -77,14 +77,13 @@ async function notifyOrdersWithoutDrivers({ io = null, now = new Date(), orderId
         status: 'pending',
       });
     }
-    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     await createUserNotification({
       io,
       userId: customerId,
       orderId: order._id,
       type: 'order_no_drivers',
-      title: 'لا يوجد سائقون متاحون لطلبك',
-      body: `لا يوجد الآن سائق متاح يمكنه توصيل طلبك${what}. أعد إرساله للسائقين خلال ${timeToResend(candidate, now)} أو ألغِه، وإلا يُغلق الطلب.`,
+      notice: 'order_no_drivers',
+      parts: { وصف_الطلب: quotedText(order.description), المهلة: timeToResend(candidate, now) },
       expireAt: notificationExpiry(),
     }).catch(() => {});
   }

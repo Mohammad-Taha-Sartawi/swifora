@@ -56,9 +56,11 @@ function reasonTextsForAdmin(adminUser, reasons) {
 // write others like it.
 const ABOUT_MONEY = /عمول|مستحق|مديون|(?:^|[^\u0600-\u06FF])(?:ال)?(?:دين|ديون|مصاري|فلوس)(?![\u0600-\u06FF])|دفع|سد(?:د|اد)|تسديد|شيكل|شيقل|₪/;
 
+const aboutMoney = (reason) => ABOUT_MONEY.test(String(reason || ''));
+
 /** A reason somebody wrote, for [seesMoney]: that it is about money is said, not what. */
 function reasonForStaff(reason, seesMoney) {
-  return !seesMoney && ABOUT_MONEY.test(String(reason || '')) ? 'السبب مالي: اسأل المدير' : reason;
+  return !seesMoney && aboutMoney(reason) ? 'السبب مالي: اسأل المدير' : reason;
 }
 
 /** [order] as [adminUser] may see it. */
@@ -89,6 +91,7 @@ module.exports = {
   DRIVER_ANSWER_MONEY_FIELDS,
   DRIVER_MONEY_FIELDS,
   ORDER_MONEY_FIELDS,
+  aboutMoney,
   canSeeMoney,
   driverAnswerForAdmin,
   orderForAdmin,

@@ -41,6 +41,8 @@ const KINDS = Object.freeze({
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
+  // Handed to one staff member (services/reportHolders.js), who alone is told.
+  'report-given': { title: 'بلاغ صار معك', body: 'زميلك سلّمك بلاغ لتتابعه.', page: 'driver-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
   // A customer signed up (routes/auth.js); the body names them.
@@ -61,6 +63,8 @@ const KINDS = Object.freeze({
   // A staff member asks the owner (services/permissionRequests.js,
   // services/staffRequests.js); the body says who and what (alertStaffRequest).
   'staff-request': { title: 'طلب من موظف بانتظار قرارك', body: 'طلب موظف إجراءً لا يملك صلاحيته. افتح «طلبات الموظفين» لتوافق أو ترفض.', page: 'staff-requests' },
+  // One that was scheduled (services/broadcastSchedule.js); the body says which and why.
+  'broadcast-missed': { title: 'رسالة مجدولة ما انبعتت', body: 'في رسالة جماعية كان إلها موعد وما انبعتت. افتح صفحة الرسائل.', page: 'dashboard' },
   // The disk, memory or processor is running out (services/serverHealth.js);
   // the body says which, and how much is left.
   'server-health': { title: 'تنبيه من السيرفر', body: 'أحد موارد السيرفر يقترب من الامتلاء. افتح المزيد ← السيرفر.', page: 'server-health' },
@@ -86,6 +90,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
   'store-report': 'reports.view',
+  'report-given': 'reports.view',
   'deletion-request': 'deletionRequests.view',
   feedback: 'feedback.view',
   'new-customer': 'users.view',
@@ -99,6 +104,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'staff-request': 'owner',
   'password-reset': 'owner',
   'server-health': 'owner',
+  'broadcast-missed': 'owner',
   test: 'self',
 });
 
@@ -171,10 +177,10 @@ function defaultSender() {
  * Tells every active admin's subscribed devices (or only [adminId]'s) that
  * an item of [kind] arrived. Never throws; callers do not wait for it.
  */
-async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '' } = {}) {
+async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '', page = '' } = {}) {
   const base = KINDS[kind];
   if (!base) return { sent: 0 };
-  const message = body ? { ...base, body } : base;
+  const message = { ...base, ...(body ? { body } : {}), ...(page ? { page } : {}) };
   const send = sender || defaultSender();
   if (!send) return { sent: 0 };
   // A request names itself (tag): two requests close together are two alerts.

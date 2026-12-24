@@ -67,15 +67,10 @@ async function checkedAmount(value) {
 
 async function noticeOf(value, driver, now) {
   const { vatPercent } = await getPlanSettings();
-  const vatText = vatPercent > 0 ? `، وعليها ضريبة ${vatPercent}%` : '';
-  if (value === null) {
-    return { title: 'رجعت عمولتك للعادي', body: `عمولة المنصة على كل طلب جديد بتقبله صارت العمولة العادية: ${amountText(await amountWithoutOwn(driver, now))}${vatText}. الطلبات القديمة ما بيتغيّر عليها إشي.` };
-  }
+  const amount = value === null ? await amountWithoutOwn(driver, now) : value;
   return {
-    title: 'صار إلك عمولة خاصة',
-    body: value === 0
-      ? 'من هلأ ما في عمولة للمنصة على الطلبات الجديدة اللي بتاخذها. الطلبات القديمة ما بيتغيّر عليها إشي.'
-      : `عمولة المنصة عليك صارت ${amountText(value)} على كل طلب جديد${vatText}. الطلبات القديمة ما بيتغيّر عليها إشي.`,
+    notice: value === null ? 'own_commission_over' : value === 0 ? 'own_commission_none' : 'own_commission',
+    parts: { المبلغ: amountText(amount), الضريبة: vatPercent > 0 ? `، وعليها ضريبة ${vatPercent}%` : '' },
   };
 }
 

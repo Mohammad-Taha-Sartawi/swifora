@@ -12,6 +12,7 @@ import '../bloc/notification/notification_event.dart';
 import '../models/user_model.dart';
 import '../widgets/demo_switch_bar.dart';
 import 'store_mirror_screen.dart';
+import '../services/app_link_opener.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/list_screen_navigation.dart';
@@ -107,6 +108,16 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   bool? _open;
   bool _saving = false;
 
+  /// What a group message's button can open from here.
+  late final AppLinkOpener _links = AppLinkOpener(
+    screens: {
+      'my_orders': () => unawaited(_openOrders(StoreOrderTab.newOrders)),
+      'support': () => unawaited(_openSupport()),
+      'notifications': () =>
+          unawaited(openSwiforaNotifications(context, widget.token)),
+    },
+  );
+
   /// How many orders wait on each step; null until known.
   StoreOrderList? _counts;
 
@@ -119,6 +130,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   @override
   void initState() {
     super.initState();
+    AppLinkOpener.home = _links;
     _load();
     _loadCounts();
     // The tour of this screen's buttons, once per account (the owner,
@@ -187,6 +199,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
 
   @override
   void dispose() {
+    if (AppLinkOpener.home == _links) AppLinkOpener.home = null;
     for (final sub in _subs) {
       sub.cancel();
     }
@@ -208,6 +221,9 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   @override
   Future<void> refreshLive() =>
       Future.wait([_loadCounts(), _load(silent: true), _loadSupportUnread()]);
+
+  @override
+  AppLinkOpener get broadcastLinks => _links;
 
   @override
   void onBroadcastsConfirmed() => _loadNotifications();

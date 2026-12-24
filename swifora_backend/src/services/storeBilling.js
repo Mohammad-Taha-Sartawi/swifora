@@ -429,16 +429,16 @@ async function notifyStore(io, store, notice, { pinned = true, expireAt = null }
 function dueNotice(amount, graceEndsAt) {
   return {
     type: 'store_billing_due',
-    title: 'مستحقات المنصة',
-    body: `عليك دفع مستحقات المنصة (${round2(amount)} ₪) قبل ${formatDeadline(graceEndsAt)}، وإلا يُغلق متجرك ولا يستقبل طلبات حتى الدفع.`,
+    notice: 'store_dues',
+    parts: { المبلغ: round2(amount), الموعد: formatDeadline(graceEndsAt) },
   };
 }
 
 function frozenNotice(amount) {
   return {
     type: 'store_billing_frozen',
-    title: 'أُغلق متجرك مؤقتاً',
-    body: `أُغلق متجرك لعدم دفع مستحقات المنصة (${round2(amount)} ₪). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع من «حسابي مع المنصة». الطلبات التي عندك تُكمل كالمعتاد.`,
+    notice: 'store_dues_frozen',
+    parts: { المبلغ: round2(amount) },
   };
 }
 
@@ -1345,13 +1345,13 @@ async function recordStorePaymentClaimed({
   const stillStopped = owner ? remainingStops({ status: owner.status }, now) : [];
   await notifyStore(io, store, {
     type: 'store_billing_confirmed',
-    title: 'تم تأكيد الدفع',
-    body: [
-      partial
-        ? `استلمنا دفعة ${paid} ₪ من مستحقات المنصة. الباقي ${remaining} ₪.`
-        : `استلمنا مستحقات المنصة (${paid} ₪). ${remaining > 0 ? `بقي ${remaining.toFixed(2)} ₪ للمرة الجاية. ` : ''}شكراً لك.`,
-      ...stillStopped,
-    ].join(' '),
+    notice: partial ? 'store_paid_part' : 'store_paid',
+    parts: {
+      المبلغ: paid,
+      الباقي: remaining,
+      الباقي_عليه: remaining > 0 ? `بقي ${remaining.toFixed(2)} ₪ للمرة الجاية.` : '',
+      شو_ضل: stillStopped.join(' '),
+    },
   }, { pinned: false });
   // Paid after the month ended: the next month starts, and is charged.
   if (!partial) await chargeStoreSubscription(store._id, { now });

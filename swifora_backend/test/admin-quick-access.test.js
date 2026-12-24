@@ -119,8 +119,8 @@ test('the reports lists: what is open first; chips with counts', () => {
   const main = read('src/public/js/main.js');
   const start = main.indexOf('const REPORT_OPEN_STATUSES');
   const code = main.slice(start, main.indexOf('async function loadStoreReports()', start));
-  const context = vm.createContext({ escapeHtml: (value) => String(value).replace(/[&<>"']/g, ''), document: { addEventListener: () => {} } });
-  vm.runInContext(`${code}\nthis.sortReportsForAttention = sortReportsForAttention; this.reportRowOpen = reportRowOpen;`, context);
+  const context = vm.createContext({ escapeHtml: (value) => String(value).replace(/[&<>"']/g, ''), document: { addEventListener: () => {} }, isMyReport: (report) => report.holderId === 'me' });
+  vm.runInContext(`${code}\nthis.REPORT_CHIPS = REPORT_CHIPS; this.sortReportsForAttention = sortReportsForAttention; this.reportRowOpen = reportRowOpen;`, context);
   const reports = [
     { reportId: 1, status: 'resolved', category: 'x' },
     { reportId: 2, status: 'in-review', category: 'x' },
@@ -131,6 +131,10 @@ test('the reports lists: what is open first; chips with counts', () => {
   assert.deepEqual([...context.sortReportsForAttention(reports)].map((report) => report.reportId), [2, 3, 1, 4]);
   assert.equal(context.reportRowOpen(reports[2]), '<tr data-report-status="in-progress">');
   assert.equal(context.reportRowOpen(reports[3]), '<tr data-report-status="rejected">');
+  // «بلاغاتي»: the open ones that are mine (2026-12-24).
+  assert.equal(context.reportRowOpen({ status: 'in-review', holderId: 'me' }), '<tr data-report-status="in-review" data-report-mine>');
+  const [, , mine] = context.REPORT_CHIPS.find(([key]) => key === 'mine');
+  assert.deepEqual([mine('in-review', true), mine('in-review', false), mine('resolved', true)], [true, false, false]);
   // Every list (drivers, customers, stores) is ordered and gets its chips.
   assert.equal((main.match(/sortReportsForAttention\(data\.reports\)/g) || []).length, 3);
   assert.equal((main.match(/addReportChips\(document\.getElementById\(/g) || []).length, 3);

@@ -3,6 +3,7 @@
 // line, the dashboard as a grey line in the middle.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { DEFAULT } = require('../src/services/supportNames');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -54,8 +55,9 @@ test('the account page thread and the archive pass the marker; the line is escap
 test('the server: one end line before the conversation is archived, for users and guests', () => {
   // The guest and user «تم الحل», shared by one and «تم الحل للكل».
   const resolve = chat.slice(chat.indexOf('async function resolveContactConversation('), chat.indexOf("router.delete('/admin/resolve/:userId'"));
-  assert.match(resolve, /\$push: \{ messages: \{ sender: 'admin', text: SUPPORT_END_TEXT, kind: 'end' \} \}/);
+  assert.match(resolve, /\$push: \{ messages: \{ sender: 'admin', text, kind: 'end' \} \}/);
   assert.ok(resolve.indexOf("kind: 'end',") < resolve.indexOf('await ChatMessage.updateMany('), 'sent before archiving, so it is archived with it');
   assert.match(resolve, /if \(await ChatMessage\.exists\(\{ userId, resolvedAt: null \}\)\)/);
-  assert.match(chat, /const SUPPORT_END_TEXT = 'تم إنهاء المحادثة من فريق الدعم\. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة\.';/);
+  assert.match(chat, /const supportEndText = async \(\) => \(await supportNames\(\)\)\.endText;/);
+  assert.equal(DEFAULT.endText, 'تم إنهاء المحادثة من فريق الدعم. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة.');
 });

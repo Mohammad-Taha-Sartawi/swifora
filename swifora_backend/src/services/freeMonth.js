@@ -137,20 +137,20 @@ function formatDay(date) {
  * texts do not call it one.
  */
 function freeSoonNotice(freeUntil, role, { month = true } = {}) {
-  const what = role === 'store' ? 'العمولة أو الاشتراك حسب خطة متجرك' : 'عمولة المنصة حسب خطتك';
   return {
     type: 'account_status',
-    title: month ? 'شهرك المجاني قرّب يخلص' : 'أيامك المجانية قرّبت تخلص',
-    body: `${month ? 'شهرك المجاني بسويفورا بيخلص' : 'أيامك المجانية بسويفورا بتخلص'} يوم ${formatDay(freeUntil)}. من بعده بتنحسب ${what}.`,
+    notice: month ? 'free_month_soon' : 'free_days_soon',
+    parts: { اليوم: formatDay(freeUntil), شو_بينحسب: countedAfter(role) },
   };
 }
 
+const countedAfter = (role) => (role === 'store' ? 'العمولة أو الاشتراك حسب خطة متجرك' : 'عمولة المنصة حسب خطتك');
+
 function freeEndedNotice(role, { month = true } = {}) {
-  const what = role === 'store' ? 'العمولة أو الاشتراك حسب خطة متجرك' : 'عمولة المنصة حسب خطتك';
   return {
     type: 'account_status',
-    title: month ? 'خلص شهرك المجاني' : 'خلصت أيامك المجانية',
-    body: `${month ? 'خلص شهرك المجاني' : 'خلصت أيامك المجانية'} بسويفورا، ومن اليوم بتنحسب ${what}. شكراً إنك معنا 💙`,
+    notice: month ? 'free_month_over' : 'free_days_over',
+    parts: { شو_بينحسب: countedAfter(role) },
   };
 }
 
@@ -296,8 +296,8 @@ async function notifyChanged(io, userId, told, freeUntil, role, freeFrom = null)
     ? freeEndedNotice(role)
     : {
       type: 'account_status',
-      title: 'تعدّل شهرك المجاني',
-      body: `شهرك المجاني بسويفورا صار لحد يوم ${formatDay(freeUntil)}.`,
+      notice: 'free_month_changed',
+      parts: { اليوم: formatDay(freeUntil) },
     };
   await createUserNotification({ io, userId, ...notice, pinned: true })
     .catch((error) => console.error('Free month notice failed:', error.message));
@@ -314,10 +314,8 @@ async function notifyExtended(io, userId, freeUntil, freeFrom = null) {
     io,
     userId,
     type: 'account_status',
-    title: 'تمدّد شهرك المجاني 🎉',
-    body: freeFrom
-      ? `فريق سويفورا عطاك أيام مجانية: بتبلّش بعد ما يخلص شهر الاشتراك المحسوب عليك يوم ${formatDay(freeFrom)}، ولحد يوم ${formatDay(freeUntil)}.`
-      : `فريق سويفورا مدّد شهرك المجاني لحد يوم ${formatDay(freeUntil)}.`,
+    notice: freeFrom ? 'free_month_extended_after' : 'free_month_extended',
+    parts: { بداية_الأيام: freeFrom ? formatDay(freeFrom) : '', اليوم: formatDay(freeUntil) },
     pinned: true,
   }).catch((error) => console.error('Free month notice failed:', error.message));
 }

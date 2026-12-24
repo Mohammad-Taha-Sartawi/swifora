@@ -9,7 +9,7 @@
 // [checkbox]: a prompt with a tick box under its field; it then answers
 // { text, checked }.
 // [multiline]: a prompt with a box for a few lines (Enter adds a line).
-function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '' }) {
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '', ready = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -34,6 +34,9 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
       input.className = 'admin-dialog-input';
       input.autocomplete = password ? 'new-password' : 'off';
       input.setAttribute('aria-label', String(message ?? ''));
+      // Ready reasons to press instead of typing (ready-texts.js).
+      const reasons = ready ? readyReasonButtons(ready, input) : null;
+      if (reasons) box.append(reasons);
       box.append(input);
     }
 
@@ -106,7 +109,8 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
         event.preventDefault();
         close(cancelValue);
       } else if (event.key === 'Enter' && document.activeElement !== cancel
-        && !(multiline && document.activeElement === input)) {
+        && !(multiline && document.activeElement === input)
+        && !(ready && document.activeElement?.closest('.ready-reasons'))) {
         event.preventDefault();
         close(okValue());
       }
@@ -175,8 +179,8 @@ function adminSelect(message, options, selected = '') {
   return adminDialog({ message, kind: 'select', options, selected });
 }
 
-function adminPrompt(message, { password = false, checkbox = '', multiline = false } = {}) {
-  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline });
+function adminPrompt(message, { password = false, checkbox = '', multiline = false, ready = '' } = {}) {
+  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline, ready });
 }
 
 const adminCsrfToken =
@@ -590,11 +594,15 @@ const pages = {
   'refusal-limit': document.getElementById('page-refusal-limit'),
   'store-times': document.getElementById('page-store-times'),
   'support-hours': document.getElementById('page-support-hours'),
+  'support-names': document.getElementById('page-support-names'),
   'contact-links': document.getElementById('page-contact-links'),
   'order-times': document.getElementById('page-order-times'),
   'order-types': document.getElementById('page-order-types'),
   'late-orders': document.getElementById('page-late-orders'),
   'cannot-deliver-limit': document.getElementById('page-cannot-deliver-limit'),
+  'notice-texts': document.getElementById('page-notice-texts'),
+  'email-texts': document.getElementById('page-email-texts'),
+  'ready-texts': document.getElementById('page-ready-texts'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -903,11 +911,15 @@ const PAGE_PERMISSIONS = Object.freeze({
   'refusal-limit': ['owner'],
   'store-times': ['owner'],
   'support-hours': ['owner'],
+  'support-names': ['owner'],
   'contact-links': ['owner'],
   'order-times': ['owner'],
   'order-types': ['owner'],
   'late-orders': ['owner'],
   'cannot-deliver-limit': ['owner'],
+  'notice-texts': ['owner'],
+  'email-texts': ['owner'],
+  'ready-texts': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -939,6 +951,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'driver-licences': 'drivers.view',
   'store-reports': 'reports.view',
   'insurance-cases': 'insurance.view',
+  'broadcasts-missed': 'owner',
 });
 
 // The pager of each paged list needs what the list itself needs.
@@ -1079,6 +1092,11 @@ const ACTION_PERMISSIONS = Object.freeze({
   resolveReport: 'reports.status',
   rejectReport: 'reports.status',
   reopenReport: 'reports.status',
+  openNewReport: 'reports.open',
+  takeReport: 'reports.view',
+  handBackMyReport: 'reports.view',
+  freeReport: 'reports.assign',
+  chooseReportHolder: 'reports.assign',
   approveDeletionRequest: 'deletionRequests.approve',
   declineDeletionRequest: 'deletionRequests.approve',
   openDeletedAccount: 'deletedAccounts.view',
@@ -1089,6 +1107,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   openFeedbackDetail: 'feedback.view',
   toggleFeedbackImplemented: 'feedback.manage',
   markAllFeedbackRead: 'feedback.manage',
+  sendFeedbackReply: 'feedback.reply',
   adminCancelOrder: 'orders.cancel',
   adminCompleteOrder: 'orders.complete',
   adminEndSuspension: 'orders.endSuspension',
@@ -1108,6 +1127,11 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   editBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   withdrawBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  editScheduledBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  cancelScheduledBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  seenScheduledBroadcast: 'owner',
+  showBroadcastUnread: (target) => ({ users: 'users.view', stores: 'stores.view' })[target] || 'drivers.view',
+  openMissedBroadcast: 'owner',
   sendAppUpdate: 'appUpdate.send',
   withdrawAppUpdate: 'appUpdate.send',
   downloadCommissionCsv: 'dashboard.money',
@@ -2881,6 +2905,11 @@ const adminActionHandlers = Object.freeze({
   resolveReport,
   rejectReport,
   reopenReport,
+  openNewReport,
+  takeReport,
+  handBackMyReport,
+  freeReport,
+  chooseReportHolder,
   approveDeletionRequest,
   declineDeletionRequest,
   openDeletedAccount,
@@ -2894,10 +2923,16 @@ const adminActionHandlers = Object.freeze({
   closeFeedbackDetail,
   toggleFeedbackImplemented,
   markAllFeedbackRead,
+  sendFeedbackReply,
   selectGovernorate,
   sendBroadcast,
   editBroadcast,
   withdrawBroadcast,
+  editScheduledBroadcast,
+  cancelScheduledBroadcast,
+  seenScheduledBroadcast,
+  showBroadcastUnread,
+  openMissedBroadcast,
   sendAppUpdate,
   withdrawAppUpdate,
   downloadCommissionCsv,
@@ -5315,6 +5350,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'driver-licences': { title: 'رخص السائقين', hint: 'خلصت أو بتخلص خلال شهر', icon: 'fa-id-card', tone: 'tone-warning', page: 'driver-licences' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
   'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
+  'broadcasts-missed': { title: 'رسائل مجدولة ما انبعتت', hint: 'كان إلها موعد وما انبعتت: اختر لها وقت جديد أو ألغيها', icon: 'fa-clock', tone: 'tone-danger', page: 'broadcast-users' },
 });
 
 /** A small action button on a waiting item (قبول، رفض…). */
@@ -5353,6 +5389,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'insurance-cases') {
     action = 'openOrderDetails';
     args = [item.orderId];
+  } else if (key === 'broadcasts-missed') {
+    action = 'openMissedBroadcast';
+    args = [item.target];
   }
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
@@ -6458,7 +6497,9 @@ async function selectGovernorate(gov) {
 /** Who sent a report; a store's report says so (2026-12-08). */
 function reportReporterName(report) {
   const name = report.reporterId?.fullName || report.reporter || 'غير معروف';
-  return report.reporterId?.role === 'store' ? `${name} (متجر)` : name;
+  // The team wrote it for him (js/team-reports.js).
+  const byTeam = report.madeByTeam ? ' (سجّله فريقنا)' : '';
+  return `${name}${report.reporterId?.role === 'store' ? ' (متجر)' : ''}${byTeam}`;
 }
 
 /** The reporter's name, opening its file (a store's owner: the store). */
@@ -6495,6 +6536,7 @@ const REPORT_CHIPS = Object.freeze([
   ['open', 'مفتوحة', (status) => REPORT_OPEN_STATUSES.has(status)],
   ['resolved', 'انحلّت', (status) => status === 'resolved'],
   ['rejected', 'مرفوضة', (status) => status === 'rejected'],
+  ['mine', 'بلاغاتي', (status, mine) => mine && REPORT_OPEN_STATUSES.has(status)],
   ['all', 'الكل', () => true],
 ]);
 
@@ -6507,15 +6549,14 @@ function sortReportsForAttention(reports) {
 }
 
 function reportRowOpen(report) {
-  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}">`;
+  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}"${isMyReport(report) ? ' data-report-mine' : ''}>`;
 }
 
 function addReportChips(container, reports) {
   const table = container?.querySelector('table');
   if (!table || !Array.isArray(reports)) return;
-  const statuses = reports.map((report) => report.status);
   const chips = REPORT_CHIPS.map(([key, label, test]) => {
-    const count = statuses.filter(test).length;
+    const count = reports.filter((report) => test(report.status, isMyReport(report))).length;
     return `<button type="button" class="status-chip${key === 'open' && count > 0 ? ' is-alert' : ''}" data-report-chip="${key}" aria-pressed="false">${escapeHtml(label)} <span class="status-chip-count">${escapeHtml(String(count))}</span></button>`;
   }).join('');
   const bar = document.createElement('div');
@@ -6528,7 +6569,7 @@ function addReportChips(container, reports) {
 }
 
 function applyReportChip(container, key) {
-  const chip = REPORT_CHIPS.find(([name]) => name === key) || REPORT_CHIPS[3];
+  const chip = REPORT_CHIPS.find(([name]) => name === key) || REPORT_CHIPS.at(-1);
   container.dataset.reportChip = chip[0];
   container.querySelectorAll('[data-report-chip]').forEach((button) => {
     const on = button.dataset.reportChip === chip[0];
@@ -6536,7 +6577,7 @@ function applyReportChip(container, key) {
     button.setAttribute('aria-pressed', String(on));
   });
   container.querySelectorAll('tbody tr[data-report-status]').forEach((row) => {
-    row.hidden = !chip[2](row.dataset.reportStatus);
+    row.hidden = !chip[2](row.dataset.reportStatus, row.dataset.reportMine !== undefined);
   });
 }
 
@@ -6557,9 +6598,9 @@ async function loadStoreReports() {
     const rows = reports.map((report) => {
       const replyCount = report.replies ? report.replies.length : 0;
       const content = String(report.content || '');
-      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
+      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
     }).join('');
-    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
+    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
     addReportChips(document.getElementById(list.content), reports);
   } catch (err) {
     console.error('Error loading store reports:', err);
@@ -6583,9 +6624,9 @@ async function loadDriverReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('driverReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading driver reports:', err);
@@ -6604,9 +6645,9 @@ async function loadUserReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('userReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading user reports:', err);
@@ -6626,10 +6667,10 @@ async function openReplyModal(type, reportId) {
 
     document.getElementById('reportDetailTitle').textContent = `إبلاغ رقم ${report.reportId} - ${report.category}`;
     const content = document.getElementById('reportDetailContent');
-    content.innerHTML = incidentHtml(report, data.incident || {}, type) + accountNotesSection('report', report._id);
+    content.innerHTML = reportTeamHtml(report, type) + incidentHtml(report, data.incident || {}, type) + accountNotesSection('report', report._id);
     loadAccountNotes(content);
     renderChatThread(report);
-    renderReplyTo(data.people || []);
+    renderReplyTo(data.people || [], report.madeByTeam);
     document.getElementById('reportDetailModal').classList.add('show');
     document.getElementById('replyInput').value = '';
     document.getElementById('replyPicture').innerHTML = adminCan('reports.reply') ? supportPicturePickerHtml() : '';
@@ -6749,7 +6790,7 @@ function printIncident() {
  * the order's customer and driver), each a box; the reporter ticked.
  * The reply reaches them as a notification in their app.
  */
-function renderReplyTo(people) {
+function renderReplyTo(people, byTeam = false) {
   const box = document.getElementById('replyTo');
   box.replaceChildren();
   if (people.length === 0) return;
@@ -6763,7 +6804,9 @@ function renderReplyTo(people) {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.value = person.id;
-    check.checked = person.reporter || (!people.some((p) => p.reporter) && person === people[0]);
+    // One the team wrote for somebody without an account: nobody is ticked,
+    // or the answer would go to the one it is about.
+    check.checked = person.reporter || (!byTeam && !people.some((p) => p.reporter) && person === people[0]);
     const text = document.createElement('span');
     const role = person.roleName ? ` (${person.roleName})` : '';
     text.textContent = `${person.name}${role} — ${person.as.join('، ')}`;
@@ -6860,6 +6903,12 @@ async function changeReport(type, path, options, done) {
     adminAlert(done);
   } catch (err) { adminAlert('ما في اتصال بالسيرفر، والبلاغ ضل زي ما هو. جرّب كمان مرة.'); }
 }
+
+// js/team-reports.js
+function takeReport(type, id) { takeThisReport(type, id); }
+function handBackMyReport(type, id) { handThisBack(type, id); }
+function freeReport(type, id, seen) { freeThisReport(type, id, seen); }
+function chooseReportHolder(type, id, seen) { openHolderChoice(type, id, seen); }
 
 function setReportStatus(type, reportId, status, done) {
   return changeReport(type, `/admin/reports/${encodeURIComponent(reportId)}/status`, {
@@ -7097,7 +7146,7 @@ async function loadFeedback(page) {
       if (item.status === 'new') classes.push('feedback-new');
       if (item.implemented) classes.push('feedback-implemented');
       // The whole row opens the details; the checkbox only ticks.
-      return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}</td></tr>`;
+      return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}${item.reply ? ' <span class="report-status-badge resolved">انرد عليه</span>' : ''}</td></tr>`;
     }).join('');
     // Carried out among all the suggestions this filter matches (every page).
     const doneCount = Number(data.implementedCount) || 0;
@@ -7116,7 +7165,8 @@ function renderFeedbackDetail(item) {
     <div class="row"><span class="label">تاريخ الإرسال</span><span class="value">${escapeHtml(formatDisplayDateTime(item.createdAt))}</span></div>
     <div class="row"><span class="label">الحالة</span><span class="value">${feedbackStatusBadge(item.status)}</span></div>
     <div class="row"><span class="label">تم التنفيذ</span><span class="value feedback-done-detail">${feedbackDoneCheckbox(item)} ${item.implemented ? `<span class="report-status-badge resolved">منفّذ${item.implementedAt ? ` — ${escapeHtml(formatDisplayDateTime(item.implementedAt))}` : ''}</span>` : '<span class="report-status-badge in-review">لم يُنفّذ بعد</span>'}</span></div>
-    <div class="feedback-detail-message">${escapeHtml(item.message || '')}</div>`;
+    <div class="feedback-detail-message">${escapeHtml(item.message || '')}</div>
+    ${feedbackReplyHtml(item)}`;
 }
 
 async function openFeedbackDetail(id) {
@@ -7166,6 +7216,9 @@ async function toggleFeedbackImplemented(id, current) {
   loadFeedback();
   loadDashboardStats();
 }
+
+// js/feedback-reply.js
+function sendFeedbackReply(id, seen) { saveFeedbackReply(id, seen); }
 
 async function markAllFeedbackRead() {
   try {
@@ -7728,6 +7781,14 @@ async function sendBroadcast(target) {
     return;
   }
 
+  // The picture, the button and the time (js/broadcast-form.js).
+  const extras = broadcastExtras(target);
+  if (extras.error) {
+    resultDiv.className = 'broadcast-result error';
+    resultDiv.textContent = extras.error;
+    return;
+  }
+
   const audience = selectedBroadcastAudience(target);
   // Where (js/place-picks.js): everywhere unless a place was chosen.
   const place = broadcastPlace(target);
@@ -7742,15 +7803,19 @@ async function sendBroadcast(target) {
     await loadBroadcastCounts(target);
     const count = broadcastCounts[target]?.[audience];
     const howMany = count === undefined ? 'العدد ما قدرنا نعرفه هلّق' : broadcastCountText(target, count);
-    if (!await adminConfirm(`بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n«${title}»\n${body}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
+    const text = `«${title}»\n${body}${broadcastExtrasText(extras, target)}`;
+    if (!await adminConfirm(extras.sendAt
+      ? `بتنبعت هالرسالة لحالها ${broadcastMomentText(extras.sendAt)} إلى: ${groupName} (هلأ ${howMany}، والعدد بينحسب وقتها).\n\n${text}\n\nبتقدر تعدّلها أو تلغيها لحد وقتها. أحفظها؟`
+      : `بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n${text}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
 
-    const res = await adminFetch(`/admin/broadcast/${target}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body, audience, ...place })
-    });
+    const res = await adminFetch(...await broadcastCall(target, { title, body, audience, ...place }, extras));
     const data = await res.json();
-    if (data.success) {
+    if (data.success && extras.sendAt) {
+      resultDiv.className = 'broadcast-result success';
+      resultDiv.textContent = data.message;
+      clearBroadcastForm(target);
+      loadScheduledBroadcasts(target);
+    } else if (data.success) {
       resultDiv.className = 'broadcast-result success';
       resultDiv.innerHTML = `تم إرسال الرسالة إلى <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(broadcastPeople(target, data.count))}</strong>.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
       // The new message is at the top of the first page.
@@ -7759,10 +7824,13 @@ async function sendBroadcast(target) {
     } else {
       resultDiv.className = 'broadcast-result error';
       resultDiv.textContent = data.message;
+      // Changed or sent meanwhile: the list says what is so.
+      if (extras.sendAt) loadScheduledBroadcasts(target);
     }
   } catch (err) {
     resultDiv.className = 'broadcast-result error';
-    resultDiv.textContent = 'حدث خطأ في الإرسال';
+    // A picture that does not fit says so itself.
+    resultDiv.textContent = extras.file && /صورة/.test(err?.message) ? err.message : 'حدث خطأ في الإرسال';
   } finally {
     broadcastsSending.delete(target);
     setBroadcastButtonBusy(target, false);
@@ -7773,6 +7841,13 @@ async function sendBroadcast(target) {
 // file).
 function editBroadcast(_target, id) { openBroadcastEdit(id); }
 function withdrawBroadcast(_target, id) { confirmBroadcastWithdraw(id); }
+// Of a message waiting for its time (js/broadcast-form.js), and who did not
+// read one that was sent (js/broadcast-reads.js).
+function editScheduledBroadcast(target, id) { openScheduledEdit(target, id); }
+function cancelScheduledBroadcast(target, id) { confirmScheduledCancel(target, id); }
+function seenScheduledBroadcast(target, id) { changeScheduled(target, id, 'seen'); }
+function showBroadcastUnread(target, id) { openBroadcastUnread(target, id); }
+function openMissedBroadcast(target) { navigateTo(`broadcast-${target}`); }
 
 async function loadBroadcastArchive(target, page) {
   const fields = BROADCAST_TARGETS[target];
@@ -7783,6 +7858,7 @@ async function loadBroadcastArchive(target, page) {
   try {
     const res = await adminFetch(`/admin/broadcast/archive/${target}?page=${listPageToLoad(list, page)}`);
     const data = await res.json();
+    loadScheduledBroadcasts(target);
     const messages = data && Array.isArray(data.messages) ? data.messages : [];
 
     if (listPagePastEnd(data, messages)) {
@@ -7805,6 +7881,8 @@ async function loadBroadcastArchive(target, page) {
         return `<div class="archive-item${message.withdrawnAt ? ' is-withdrawn' : ''}">
           <div class="archive-title">${escapeHtml(message.title)}</div>
           <div class="archive-body">${escapeHtml(message.body)}</div>
+          ${broadcastExtrasLine(message)?.outerHTML || ''}
+          ${broadcastReadsHtml(target, message)}
           ${broadcastChangesHtml(target, message)}
           <div class="archive-meta">
             <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(broadcastPeople(target, message.recipientCount))} · ${escapeHtml(message.where || 'كل المحافظات')}</span>
@@ -7951,44 +8029,23 @@ async function loadAppUpdates(page) {
 // Freezing: a window with an optional reason (typed, or one of the
 // suggestions), shown to the account owner in the notice and at sign-in.
 const FREEZE_REASON_MAX = 300;
-const FREEZE_REASONS = [
-  'كثرة البلاغات',
-  'مخالفة شروط الاستخدام',
-  'سلوك غير لائق مع الزبائن',
-  'معلومات أو وثائق غير صحيحة',
-  'نشاط مشبوه',
-  'عدم دفع عمولة المنصة',
-  'بطلب من صاحب الحساب',
-];
 const FREEZE_KINDS = {
   driver: {
     path: 'drivers',
     title: 'تجميد حساب السائق',
     done: 'تم تجميد حساب السائق.',
-    reasons: FREEZE_REASONS,
     refresh: (id) => searchDriverById(id),
   },
   user: {
     path: 'users',
     title: 'تجميد حساب الزبون',
     done: 'تم تجميد حساب الزبون.',
-    reasons: FREEZE_REASONS.filter((reason) => reason !== 'عدم دفع عمولة المنصة')
-      .map((reason) => (reason === 'سلوك غير لائق مع الزبائن' ? 'سلوك غير لائق مع السائقين' : reason)),
     refresh: (id) => searchUserById(id),
   },
   store: {
     path: 'stores',
     title: 'تجميد المتجر',
     done: 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.',
-    reasons: [
-      'كثرة البلاغات',
-      'مخالفة شروط الاستخدام',
-      'سلوك غير لائق مع الزبائن',
-      'معلومات غير صحيحة عن المتجر',
-      'لا يرد على الطلبات',
-      'نشاط مشبوه',
-      'بطلب من صاحب المتجر',
-    ],
     refresh: (id) => afterStoreChange(id),
   },
 };
@@ -7996,10 +8053,13 @@ const FREEZE_KINDS = {
 /** The notice the owner receives (the server words it the same way). [until]: when it ends by itself. */
 function frozenNoticeText(reason, until = '') {
   const text = String(reason || '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
-  const frozen = until ? `تم تجميد حسابك لحد ${until}، وبعدها بيرجع يشتغل لحاله.` : 'تم تجميد حسابك.';
-  return text
-    ? `${frozen} السبب: ${text}. للاستفسار تواصل مع فريق الدعم.`
-    : `${frozen} للاستفسار تواصل مع فريق الدعم.`;
+  const parts = {
+    لحد_متى: until ? `لحد ${until}، وبعدها بيرجع يشتغل لحاله` : '',
+    السبب_بجملة: text ? `السبب: ${text}.` : '',
+  };
+  // The owner's words of this notice, or the usual ones (services/noticeTexts.js).
+  return document.body.dataset.freezeNotice
+    .replace(/( *)\{([^{}]*)\}/g, (_, space, name) => (parts[name] ? space + parts[name] : '')).trim();
 }
 
 function openFreezeWindow(kind, id, who) {
@@ -8007,17 +8067,19 @@ function openFreezeWindow(kind, id, who) {
   const modal = document.getElementById('listModal');
   const content = document.getElementById('listModalContent');
   if (!config || !modal || !content) return;
+  // The owner's ready reasons (ready-texts.js); the reason is optional, so there may be none.
+  const reasons = readyTexts(kind === 'user' ? 'freeze-customer' : `freeze-${kind}`);
   document.getElementById('listModalTitle').textContent = config.title;
   document.getElementById('listModalSub').textContent = who || '';
   content.innerHTML = `
     <form class="freeze-form" id="freezeForm" novalidate>
       <p class="freeze-hint">يخرج صاحب الحساب من التطبيق ولا يستطيع الدخول لحد ما يرجع حسابه. تصله رسالة في الإشعارات وعلى هاتفه.</p>
-      <div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
+      ${reasons.length === 0 ? '' : `<div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
         <span class="freeze-label" id="freezeSuggestLabel">أسباب مقترحة</span>
         <div class="freeze-chips">
-          ${config.reasons.map((reason) => `<button type="button" class="freeze-chip" aria-pressed="false" data-reason="${escapeHtml(reason)}">${escapeHtml(reason)}</button>`).join('')}
+          ${reasons.map(({ text }) => `<button type="button" class="freeze-chip" aria-pressed="false" data-reason="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}
         </div>
-      </div>
+      </div>`}
       <div class="form-group">
         <label class="freeze-label" for="freezeReasonInput">سبب التجميد <span class="freeze-optional">(اختياري)</span></label>
         <textarea id="freezeReasonInput" rows="3" maxlength="${FREEZE_REASON_MAX}" placeholder="اكتب السبب أو اختر من المقترحات"></textarea>
@@ -9487,6 +9549,7 @@ async function adminCancelOrder(orderId) {
   // the box is ticked (the owner, 2026-12-10).
   const answer = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء:', {
     checkbox: 'أظهر السبب للزبون والسائق في إشعار الإلغاء (وإلا يبقى للإدارة فقط)',
+    ready: 'order-cancel',
   });
   if (answer === null || answer === undefined) return;
   const reason = String(answer.text).replace(/\s+/g, ' ').trim();
@@ -9499,7 +9562,7 @@ async function adminCancelOrder(orderId) {
 
 async function adminCompleteOrder(orderId) {
   // Typing the reason is the confirmation; it is kept for the team only.
-  const typed = await adminPrompt('تأكد أولاً من الزبون أنه استلم. لإكمال الطلب دون تأكيده اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:');
+  const typed = await adminPrompt('تأكد أولاً من الزبون أنه استلم. لإكمال الطلب دون تأكيده اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:', { ready: 'order-complete' });
   if (typed === null || typed === undefined) return;
   const reason = String(typed).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -11989,7 +12052,7 @@ async function clearStoreOldPhones(id) {
 }
 
 async function cancelStoreOrderByAdmin(id) {
-  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):');
+  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):', { ready: 'store-order-cancel' });
   if (reason === null || reason === undefined) return;
   if (reason.trim().length < 3) { adminAlert('اكتب سبب الإلغاء (3 أحرف على الأقل).'); return; }
   try {
@@ -12075,7 +12138,7 @@ async function setStoreItemHidden(storeId, itemId, body) {
 }
 
 async function hideStoreItem(storeId, itemId) {
-  const answer = await adminPrompt('ليش بدك تخفي هالصنف؟ (السبب بيوصل للمتجر)');
+  const answer = await adminPrompt('ليش بدك تخفي هالصنف؟ (السبب بيوصل للمتجر)', { ready: 'item-hide' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) { adminAlert('ما أخفيناه: اكتب السبب (3 أحرف على الأقل).'); return; }
@@ -13315,7 +13378,7 @@ function approveStoreChange(storeId) {
 }
 
 async function rejectStoreChange(storeId, requestId) {
-  const answer = await adminPrompt('سبب رفض طلب تغيير البيانات (يصل للمتجر):');
+  const answer = await adminPrompt('سبب رفض طلب تغيير البيانات (يصل للمتجر):', { ready: 'store-change' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13582,7 +13645,7 @@ async function approveStoreImage(storeId, kind, itemId, pendingUrl) {
 }
 
 async function rejectStoreImage(storeId, kind, itemId, pendingUrl) {
-  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):');
+  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):', { ready: 'picture' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13626,7 +13689,7 @@ async function loadStoreDeals() {
 }
 
 async function removeStoreDeal(storeId, itemId) {
-  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):');
+  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):', { ready: 'deal-remove' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {

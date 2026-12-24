@@ -124,6 +124,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['reports.reply', 'الرد على بلاغ'],
       ['reports.status', 'تغيير حالة بلاغ'],
       ['reports.delete', 'حذف بلاغ'],
+      ['reports.open', 'فتح بلاغ لشكوى وصلت بالتلفون أو واتساب'],
+      ['reports.assign', 'تسليم بلاغ لموظف أو أخذه منه'],
     ],
   },
   {
@@ -141,6 +143,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['appUpdate.send', 'إرسال إشعار تحديث التطبيق للزبائن والسائقين والمتاجر، وإلغاؤه'],
       ['feedback.view', 'قراءة الاقتراحات'],
       ['feedback.manage', 'تعليم الاقتراحات كمقروءة أو منفّذة'],
+      ['feedback.reply', 'الرد على اقتراح (بيوصل لصاحبه)'],
     ],
   },
   {
@@ -254,6 +257,9 @@ function normalizePermissions(list) {
 // `quiet`: a change not worth a line in the log (marking a chat read).
 const R = (method, path, permission, action, extra = {}) => ({ method, path, permission, action, ...extra });
 
+/** What sending a group message to [target] needs, now or scheduled. */
+const broadcastPermission = ({ target }) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[target] || 'broadcast.users';
+
 const ROUTE_RULES = Object.freeze([
   // The dashboard page and the account's own settings.
   R('GET', '/admin', 'always', 'فتح لوحة التحكم'),
@@ -325,6 +331,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/store-times', 'owner', 'تغيير مهل طلبات المتاجر'),
   R('GET', '/admin/money-settings/support-hours', 'owner', 'عرض دوام الدعم'),
   R('PUT', '/admin/money-settings/support-hours', 'owner', 'تغيير دوام الدعم'),
+  R('GET', '/admin/money-settings/support-names', 'owner', 'عرض أسماء الدعم'),
+  R('PUT', '/admin/money-settings/support-names', 'owner', 'تغيير أسماء الدعم وجملة النهاية'),
   R('GET', '/admin/money-settings/contact-links', 'owner', 'عرض روابط «تواصل معنا»'),
   R('PUT', '/admin/money-settings/contact-links', 'owner', 'تغيير روابط «تواصل معنا»'),
   R('GET', '/admin/money-settings/order-times', 'owner', 'عرض مهل الطلب'),
@@ -333,6 +341,16 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/late-orders', 'owner', 'تغيير متى الطلب بيعتبر طوّل'),
   R('GET', '/admin/money-settings/cannot-deliver-limit', 'owner', 'عرض حد «لا أستطيع التوصيل»'),
   R('PUT', '/admin/money-settings/cannot-deliver-limit', 'owner', 'تغيير حد «لا أستطيع التوصيل»'),
+  // The owner's texts (routes/adminTexts.js).
+  R('GET', '/admin/texts/notices', 'owner', 'عرض نصوص الإشعارات التلقائية'),
+  R('PUT', '/admin/texts/notices/:key', 'owner', 'تغيير نص إشعار تلقائي أو رنّته'),
+  R('GET', '/admin/texts/emails', 'owner', 'عرض نصوص الإيميلات'),
+  R('PUT', '/admin/texts/emails/:key', 'owner', 'تغيير نص إيميل'),
+  R('POST', '/admin/texts/emails/:key/try', 'owner', 'تجربة إيميل على بريده'),
+  // The ready reasons and messages (routes/adminReadyTexts.js).
+  R('GET', '/admin/ready-texts', 'self', 'الأسباب والرسائل الجاهزة', { quiet: true }),
+  R('GET', '/admin/ready-texts/manage', 'owner', 'عرض قوائم الأسباب والرسائل الجاهزة'),
+  R('PUT', '/admin/ready-texts/:list', 'owner', 'تغيير قائمة أسباب أو رسائل جاهزة'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
 
@@ -551,16 +569,26 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
 
   // Broadcast messages.
-  R('POST', '/admin/broadcast/:target', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة جماعية'),
+  R('POST', '/admin/broadcast/:target', broadcastPermission, 'إرسال رسالة جماعية'),
+  // One with a day and a time (services/broadcastSchedule.js): as sending now.
+  R('GET', '/admin/broadcast/scheduled/:target', 'broadcast.view', 'عرض الرسائل الجماعية المجدولة'),
+  R('POST', '/admin/broadcast/:target/scheduled', broadcastPermission, 'جدولة رسالة جماعية'),
+  R('PUT', '/admin/broadcast/:target/scheduled/:id', broadcastPermission, 'تعديل رسالة جماعية مجدولة', { target: ['scheduledBroadcast', 'id'] }),
+  R('POST', '/admin/broadcast/:target/scheduled/:id/cancel', broadcastPermission, 'إلغاء رسالة جماعية مجدولة', { target: ['scheduledBroadcast', 'id'] }),
+  R('POST', '/admin/broadcast/:target/scheduled/:id/seen', 'owner', 'الاطلاع على رسالة مجدولة ما انبعتت', { target: ['scheduledBroadcast', 'id'] }),
+  // The names of those who did not read it yet: whoever may see that list of accounts.
+  R('GET', '/admin/broadcast/:target/messages/:id/unread', (params) => ({ drivers: 'drivers.view', stores: 'stores.view' })[params.target] || 'users.view', 'عرض مين لسا ما قرأ رسالة جماعية'),
   R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
   // Names only, for the lists of a message's and an ad's form.
   R('GET', '/admin/broadcast/places', 'self', 'قائمة المحافظات والقرى لاختيار المكان'),
   R('GET', '/admin/broadcast/counts/:target', 'broadcast.view', 'عدد الموثّقين وغير الموثّقين قبل الرسالة الجماعية'),
+  // The stores the button of a message can open, by name.
+  R('GET', '/admin/broadcast/stores', 'broadcast.view', 'قائمة المتاجر لزر الرسالة الجماعية'),
   // A sent message changed or taken back (2026-12-24): whoever may send it.
-  R('PUT', '/admin/broadcast/:target/messages/:id', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'تعديل نص رسالة جماعية', { target: ['broadcast', 'id'] }),
-  R('POST', '/admin/broadcast/:target/messages/:id/withdraw', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'سحب رسالة جماعية', { target: ['broadcast', 'id'] }),
+  R('PUT', '/admin/broadcast/:target/messages/:id', broadcastPermission, 'تعديل نص رسالة جماعية', { target: ['broadcast', 'id'] }),
+  R('POST', '/admin/broadcast/:target/messages/:id/withdraw', broadcastPermission, 'سحب رسالة جماعية', { target: ['broadcast', 'id'] }),
   // The same message to one account, from its page (owner 2026-12-16).
-  R('POST', '/admin/broadcast/:target/to/:userId', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة لحساب واحد', { target: ['account', 'userId'] }),
+  R('POST', '/admin/broadcast/:target/to/:userId', broadcastPermission, 'إرسال رسالة لحساب واحد', { target: ['account', 'userId'] }),
   R('GET', '/admin/broadcast/to/:userId', 'broadcast.view', 'عرض الرسائل المرسلة لحساب'),
   R('GET', '/admin/app-update', 'appUpdate.view', 'عرض إشعارات تحديث التطبيق'),
   R('GET', '/admin/app-update/old-apps', 'appUpdate.view', 'عرض مين لسا على نسخة قديمة من التطبيق'),
@@ -681,6 +709,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/feedback', 'feedback.view', 'عرض الاقتراحات'),
   R('PUT', '/admin/feedback/:id/read', 'feedback.manage', 'تعليم اقتراح كمقروء', { target: ['feedback', 'id'] }),
   R('PUT', '/admin/feedback/:id/implemented', 'feedback.manage', 'تعليم اقتراح كمنفّذ', { target: ['feedback', 'id'] }),
+  R('PUT', '/admin/feedback/:id/reply', 'feedback.reply', 'رد على اقتراح', { target: ['feedback', 'id'] }),
   R('POST', '/admin/feedback/read-all', 'feedback.manage', 'تعليم كل الاقتراحات كمقروءة'),
 
   // Orders.
@@ -713,6 +742,15 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/orders/:id/offers/:offerId/reject', 'orders.rejectOffer', 'رفض عرض سعر', { target: ['order', 'id'] }),
 
   // Reports.
+  // One the team opens, and who on the team has it.
+  R('GET', '/admin/reports/find/kinds', 'reports.open', 'فتح نموذج بلاغ جديد'),
+  R('GET', '/admin/reports/find/people', 'reports.open', 'البحث عن حساب لفتح بلاغ'),
+  R('GET', '/admin/reports/find/staff', 'reports.assign', 'عرض الموظفين لتسليم بلاغ'),
+  R('POST', '/admin/reports', 'reports.open', 'فتح بلاغ', { target: ['report', 'created'] }),
+  R('PUT', '/admin/reports/:id/holder', 'reports.assign', 'تسليم بلاغ لموظف', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id/holder', 'reports.assign', 'أخذ بلاغ من موظف', { target: ['report', 'id'] }),
+  R('POST', '/admin/reports/:id/holder/mine', 'reports.view', 'استلام بلاغ لمتابعته', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id/holder/mine', 'reports.view', 'إرجاع بلاغ كان معه', { target: ['report', 'id'] }),
   R('GET', '/admin/reports/:type', 'reports.view', 'عرض الإبلاغات'),
   // Team notes on a report (services/accountNotes.js).
   R('GET', '/admin/reports/:id/notes', 'reports.view', 'عرض ملاحظات بلاغ'),
@@ -814,6 +852,7 @@ function adminCan(adminUser, permission) {
 
 module.exports = {
   ALL_PERMISSIONS,
+  broadcastPermission,
   MONEY_PERMISSIONS,
   PERMISSION_GROUPS,
   PERMISSION_LABELS,

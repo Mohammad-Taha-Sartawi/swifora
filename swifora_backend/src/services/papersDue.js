@@ -20,6 +20,7 @@ const {
   DriverPapersError, PAPER_FIELDS, REQUIRABLE, REQUIRED_KEY, labelsOf, missingPapers, requiredKinds,
 } = require('./driverPapers');
 const { createUserNotification } = require('./mobileNotifications');
+const { noticeWords } = require('./noticeTexts');
 const { readFresh, saveOwnerValue } = require('./ownerSettings');
 const { remainingStops } = require('./remainingStops');
 const { sendSupportMessage } = require('./supportMessage');
@@ -29,13 +30,8 @@ const MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REAL_DRIVERS = Object.freeze({ role: 'provider', status: 'active', deleted: { $ne: true }, demoKitId: null });
 const DUE_FIELDS = `status fullName commissionBilling.frozenAt papersAppAt ${PAPER_FIELDS}`;
-const TITLES = Object.freeze({
-  first: 'ناقصك وثائق',
-  soon: 'باقي يوم: ناقصك وثائق',
-  frozen: 'وقفت عنك الطلبات: ناقصك وثائق',
-  back: 'وصلت وثائقك',
-});
-const HOW = 'ارفعها من حسابك من «وثائقي»، أو ابعت صورها للدعم إذا ما عندك هالصفحة.';
+// Its notices while the day stands (services/noticeRegistry.js).
+const ASKING = Object.freeze(['papers_asked', 'papers_day_before', 'papers_stopped']);
 
 const refuse = (status, message, code = '') => { throw new DriverPapersError(status, code, message); };
 
@@ -110,7 +106,7 @@ async function cancelDue({ io = null, id = '', now = new Date() }) {
   const drivers = await User.find({ role: 'provider', 'papersDue.day': { $gt: '' }, ...(id ? { _id: id } : {}) }).select('_id').lean();
   if (drivers.length === 0) refuse(409, id ? 'ما إله موعد. حدّث الملف.' : 'ما في موعد لحدا.');
   let count = 0;
-  for (const { _id } of drivers) if (await endDue({ io, id: _id, title: 'انلغى موعد الوثائق', what: 'لغى فريق سويفورا موعد الوثائق عنك.', now })) count += 1;
+  for (const { _id } of drivers) if (await endDue({ io, id: _id, notice: 'papers_day_cancelled', now })) count += 1;
   return { count };
 }
 
@@ -119,14 +115,14 @@ const refreshHome = (io, id) => { if (io) io.to(`user:${id}`).emit('provider_pro
 /** What he was told before is over: none stays on top of his list. */
 function settleNotices(id) {
   return Notification.updateMany(
-    { userId: id, type: 'account_status', title: { $in: [TITLES.first, TITLES.soon, TITLES.frozen] } },
+    { userId: id, type: 'account_status', noticeKey: { $in: ASKING } },
     { $set: { pinned: false, read: true } },
   ).catch((error) => console.error('Old papers notices not settled:', error.message));
 }
 
-async function tell(io, id, title, body, { pinned = false, push = true } = {}) {
+async function tell(io, id, notice, parts, { pinned = false, push = true } = {}) {
   await settleNotices(id);
-  await createUserNotification({ io, userId: id, type: 'account_status', title, body, pinned, push })
+  await createUserNotification({ io, userId: id, type: 'account_status', notice, parts, pinned, push })
     .catch((error) => console.error('Papers notice failed:', error.message));
 }
 
@@ -134,7 +130,7 @@ async function tell(io, id, title, body, { pinned = false, push = true } = {}) {
  * Ends the day of one driver, and the stop it made; false when there is none
  * any more. [setAt]: only the day set then, not one the owner set meanwhile.
  */
-async function endDue({ io, id, setAt = null, title, what, now }) {
+async function endDue({ io, id, setAt = null, notice, now }) {
   const before = await User.findOneAndUpdate(
     { _id: id, 'papersDue.day': { $gt: '' }, ...(setAt ? { 'papersDue.setAt': setAt } : {}) },
     { $unset: { papersDue: 1 } },
@@ -147,7 +143,7 @@ async function endDue({ io, id, setAt = null, title, what, now }) {
     refreshHome(io, id);
     await recordActivity({ type: 'papers_stop_ended', at: now, by: 'system', providerId: id });
   }
-  await tell(io, id, title, [what, ...(frozenAt && left.length === 0 ? ['رجعت توصلك الطلبات.'] : left)].join(' '));
+  await tell(io, id, notice, { تكملة: (frozenAt && left.length === 0 ? ['رجعت توصلك الطلبات.'] : left).join(' ') });
   return true;
 }
 
@@ -162,21 +158,20 @@ async function settleDue({ io = null, id = null, now = new Date() } = {}) {
   ]);
   for (const driver of drivers) {
     if (stillMissing(driver, required, now).length === 0) {
-      await endDue({ io, id: driver._id, setAt: driver.papersDue.setAt, title: TITLES.back, what: 'وثائقك المطلوبة كلها عنا. شكراً إلك.', now });
+      await endDue({ io, id: driver._id, setAt: driver.papersDue.setAt, notice: 'papers_back', now });
     }
   }
 }
 
-/** The step due for a driver: { field, title, body }, or null. */
+/** The step due for a driver: { field, notice, parts }, or null. */
 function stepDue({ day, setAt, toldAt, soonAt, frozenAt }, missing, now) {
-  const names = labelsOf(missing).join('، ');
-  const last = dayText(day);
+  const parts = { الوثائق: labelsOf(missing).join('، '), اليوم: dayText(day) };
   const left = daysLeft(day, now);
   // The server was off till after the day: nobody is stopped who was not told.
-  if (!toldAt) return left < 0 ? null : { field: 'toldAt', title: TITLES.first, body: `ناقصك: ${names}. ${HOW} آخر يوم ${last}. إذا ما وصلت لحد آخر هاليوم بتوقف عنك الطلبات الجديدة لحد ما توصل.` };
-  if (left < 0) return frozenAt ? null : { field: 'frozenAt', title: TITLES.frozen, body: `كان آخر يوم ${last}، ولسا ناقصك: ${names}. ${HOW} أول ما توصل بترجع توصلك الطلبات لحالها. الطلب اللي معك كمّله عادي.` };
+  if (!toldAt) return left < 0 ? null : { field: 'toldAt', notice: 'papers_asked', parts };
+  if (left < 0) return frozenAt ? null : { field: 'frozenAt', notice: 'papers_stopped', parts };
   if (left <= 1 && !soonAt && isoDay(setAt) !== isoDay(now)) {
-    return { field: 'soonAt', title: TITLES.soon, body: `لسا ناقصك: ${names}. آخر يوم ${last}، وبعده بتوقف عنك الطلبات الجديدة. ${HOW}` };
+    return { field: 'soonAt', notice: 'papers_day_before', parts };
   }
   return null;
 }
@@ -215,8 +210,8 @@ async function runPapersRound({ io = null, now = new Date() } = {}) {
     // The first is a line in his support chat too, where he may answer with
     // the pictures; its push is that line's.
     const first = step.field === 'toldAt';
-    await tell(io, driver._id, step.title, step.body, { pinned: true, push: !first });
-    if (first) await sendSupportMessage({ io, userId: driver._id, text: step.body, adminUser: null }).catch((error) => console.error('Papers message failed:', error.message));
+    await tell(io, driver._id, step.notice, step.parts, { pinned: true, push: !first });
+    if (first) await sendSupportMessage({ io, userId: driver._id, text: (await noticeWords(step.notice, step.parts)).body, adminUser: null }).catch((error) => console.error('Papers message failed:', error.message));
     told += 1;
   }
   return told;

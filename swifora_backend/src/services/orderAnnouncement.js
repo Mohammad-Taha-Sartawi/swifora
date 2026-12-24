@@ -6,7 +6,7 @@ const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { governorateKey } = require('./registrationLocation');
 const { townFilter, townRooms } = require('./samePlace');
-const { sendPushToUsers } = require('./pushNotifications');
+const { pushNotice } = require('./noticePush');
 const { recordActivity } = require('./accountActivity');
 const { stoppedDriverIds } = require('./driverStops');
 const { reachableDriversFilter } = require('./driverReach');
@@ -205,11 +205,15 @@ async function pushToDrivers(value, eligibleDrivers) {
     providerId: driver._id,
   })));
 
-  await sendPushToUsers(
+  await pushNotice(
     eligibleDrivers.map((driver) => driver._id),
     {
-      title: value.byStore?.name ? `طلب جديد من متجر ${value.byStore.name}` : 'طلب جديد',
-      body: `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area, { governorate: governorateKey(value) })}`.trim(),
+      notice: value.byStore?.name ? 'new_order_from_store' : 'new_order',
+      parts: {
+        المتجر: value.byStore?.name || '',
+        الطلبية: value.description || 'طلب جديد',
+        المكان: await arabicAreaName(value.area, { governorate: governorateKey(value) }) ?? '',
+      },
       data: {
         type: 'new_order',
         orderId: value._id.toString(),

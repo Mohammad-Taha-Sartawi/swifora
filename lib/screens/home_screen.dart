@@ -37,6 +37,7 @@ import '../widgets/brand/swifora_home_chrome.dart';
 import '../widgets/ui/app_tour.dart';
 import '../widgets/ui/app_tour_steps.dart';
 import '../services/ad_repository.dart';
+import '../services/app_link_opener.dart';
 import 'create_order_screen.dart';
 import 'my_orders_screen.dart';
 import 'order_offers_screen.dart';
@@ -183,6 +184,7 @@ class _HomeScreenState extends State<HomeScreen>
       },
       openStore: (storeId) => unawaited(_openAdStore(storeId)),
     );
+    AppLinkOpener.home = _adEvents.links;
     WidgetsBinding.instance.addObserver(this);
 
     _httpSessionRejectedSub = MobileSessionFailure.instance.onRejected.listen((
@@ -771,6 +773,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    if (AppLinkOpener.home == _adEvents.links) AppLinkOpener.home = null;
     _adEvents.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _pushOpenedSub?.cancel();
@@ -1508,6 +1511,9 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
   }
+
+  @override
+  AppLinkOpener get broadcastLinks => _adEvents.links;
 
   @override
   void onBroadcastsConfirmed() {

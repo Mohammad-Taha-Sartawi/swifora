@@ -1,9 +1,9 @@
 // «باسم مين بترد» above each support conversation, for the owner only (the
 // owner, 2026-12-21; it replaced «اسمك بمحادثات الدعم» in حسابي):
-//   موظفات         a name by turn (ريم، لانا، دانة، شهيناز، جنى), one per
-//                  conversation, kept until «تم الحل»;
+//   موظفات         a name by turn, one per conversation, kept until «تم الحل»;
 //   المدير          «المدير · فريق سويفورا»;
 //   ذكاء اصطناعي    «ميرنا · مساعدة ذكاء اصطناعي».
+// The names are the owner's, on the page «أسماء الدعم».
 // The server: routes/chat.js /admin/voice/:userId, services/supportVoice.js.
 // Staff accounts don't see it: their lines carry their own name.
 // The same boxes above the reply in a user's file, tab «الدعم» (the owner,

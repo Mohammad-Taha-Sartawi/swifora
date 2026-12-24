@@ -55,6 +55,8 @@ const COLLECTION_TOPICS = Object.freeze({
   // Who is answering a conversation (services/supportLock.js).
   supportlocks: ['support-chat'],
   broadcastmessages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
+  // A message waiting for its time: changed, sent, or missed.
+  scheduledbroadcasts: ['dashboard', 'broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
   appupdatenotices: ['app-update'],
   ads: ['ads'],
   // The insurance section (js/insurance.js).

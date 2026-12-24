@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { readyTexts, fillReadyText } = require('./readyTextsPage').readyTextsPage();
+
 const root = path.resolve(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8').replace(/\r\n/g, '\n');
 
@@ -68,8 +70,8 @@ test('a customer with an «استلام من المحل» not taken yet is not t
   const message = read('src/public/js/signup-message.js');
   const kinds = main.match(/const DELETION_FILE_KINDS = [^\n]+\n/)[0];
   const source = kinds + functions(main, ['shekels', 'deletionBlockers']) + functions(message, ['signupRejectionText', 'deletionRefusalReasons', 'deletionRefusalMessages']);
-  const { deletionBlockers, deletionRefusalReasons, deletionRefusalMessages, signupRejectionText } = new Function(
-    `${source}\nreturn { deletionBlockers, deletionRefusalReasons, deletionRefusalMessages, signupRejectionText };`)();
+  const { deletionBlockers, deletionRefusalReasons, deletionRefusalMessages, signupRejectionText } = new Function('readyTexts', 'fillReadyText',
+    `${source}\nreturn { deletionBlockers, deletionRefusalReasons, deletionRefusalMessages, signupRejectionText };`)(readyTexts, fillReadyText);
   const customer = (extra) => driver({ role: 'customer', fullName: 'سارة', ...extra });
 
   // Only a pickup: nothing is on its way, the customer goes to the store.
@@ -130,8 +132,8 @@ test('the refusal: what blocks it is picked, and the ready message says how to s
   const message = read('src/public/js/signup-message.js');
   const kinds = main.match(/const DELETION_FILE_KINDS = [^\n]+\n/)[0];
   const source = kinds + functions(main, ['shekels', 'deletionBlockers']) + functions(message, ['signupRejectionText', 'deletionRefusalReasons', 'deletionRefusalMessages']);
-  const { deletionRefusalReasons, deletionRefusalMessages, signupRejectionText } = new Function(
-    `${source}\nreturn { deletionRefusalReasons, deletionRefusalMessages, signupRejectionText };`)();
+  const { deletionRefusalReasons, deletionRefusalMessages, signupRejectionText } = new Function('readyTexts', 'fillReadyText',
+    `${source}\nreturn { deletionRefusalReasons, deletionRefusalMessages, signupRejectionText };`)(readyTexts, fillReadyText);
 
   const request = driver({ fullName: 'Hamode', hasUnpaidCommission: true, unpaidCommission: 120, inProgressOrders: 1 });
   const reasons = deletionRefusalReasons(request);

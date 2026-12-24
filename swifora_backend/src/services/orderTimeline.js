@@ -64,10 +64,13 @@ async function returnMoments(orderId, nameOf) {
   }));
 }
 
+/** Who complained, in a report the team opened for somebody without an account. */
+const teamReporter = (report) => (report.madeByTeam && !report.reporterId ? report.reporter : '');
+
 /** Every report about the order. */
 function reportsOf(orderId) {
   return Report.find({ $or: [{ orderId }, { content: { $regex: String(orderId) } }] })
-    .select('reportId category reporterId reporter createdAt content').lean();
+    .select('reportId category reporterId reporter madeByTeam createdAt content').lean();
 }
 
 /** Codes, the delivery photo and the customer's own edit, from the order. */
@@ -292,7 +295,7 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     ...priceMoments(priceChanges),
     ...reports.map((report) => ({
       at: report.createdAt,
-      text: `بلاغ «${report.category}»${nameOf(report.reporterId) ? ` من ${nameOf(report.reporterId)}` : ''}`,
+      text: `بلاغ «${report.category}»${nameOf(report.reporterId) || teamReporter(report) ? ` من ${nameOf(report.reporterId) || teamReporter(report)}` : ''}`,
       kind: 'report',
     })),
   ];
@@ -301,4 +304,4 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     .sort((a, b) => new Date(a.at) - new Date(b.at));
 }
 
-module.exports = { endedMoments, eventMoment, makerOf, orderMoments, orderTimeline, reportsOf, returnMoments, shortText, withoutRepeats };
+module.exports = { endedMoments, eventMoment, makerOf, orderMoments, orderTimeline, reportsOf, returnMoments, shortText, teamReporter, withoutRepeats };

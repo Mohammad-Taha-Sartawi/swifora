@@ -105,8 +105,8 @@ async function rateStore({ io = null, customerId, storeOrderId, rating, comment 
     userId: order.storeUserId,
     orderId: order._id,
     type: 'store_new_rating',
-    title: 'تقييم جديد لمتجرك',
-    body: text ? `${stars} من 5: ${text}`.slice(0, 300) : `قيّم زبون متجرك بـ ${stars} من 5.`,
+    notice: text ? 'store_new_rating_comment' : 'store_new_rating',
+    parts: { النجوم: stars, الرسالة: text },
   }).catch((error) => console.error('Store rating notification failed:', error.message));
   return saved.toObject();
 }

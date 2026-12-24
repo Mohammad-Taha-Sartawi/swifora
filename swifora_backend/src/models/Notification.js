@@ -11,6 +11,9 @@ const notificationSchema = new mongoose.Schema({
     'availability_expiring',
     // The team's answer on a store's «اطلب تغيير بيانات المتجر».
     'store_change_request',
+    // The team's answer to a suggestion (services/feedbackReplies.js): the
+    // whole text, opens no screen.
+    'feedback_reply',
     // Orders from stores (StoreOrder): the store's side, then the customer's.
     'store_new_order', 'store_order_agreed', 'store_order_confirmed', 'store_order_edited', 'store_order_customer_edited', 'store_order_cancelled',
     'store_order_priced', 'store_order_refused', 'store_order_ready',
@@ -48,10 +51,18 @@ const notificationSchema = new mongoose.Schema({
   // the changes its text is written from. Never sent to the apps.
   groupKey: { type: String, select: false },
   groupFacts: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
+  // Which automatic notice it is (services/noticeRegistry.js): the owner may
+  // reword it, so its title does not say. Never sent to the apps.
+  noticeKey: { type: String, select: false },
   // The dashboard message this is a copy of, and the version of its text
   // (services/broadcastDelivery.js). Never sent to the apps.
   broadcastId: { type: mongoose.Schema.Types.ObjectId, select: false },
   broadcastVersion: { type: Number, select: false },
+  // A dashboard message's picture and button (models/BroadcastMessage.js):
+  // sent to the apps; the ones from before leave them out.
+  image: { type: String },
+  link: { type: String },
+  buttonLabel: { type: String },
 });
 
 notificationSchema.index({ userId: 1, createdAt: -1 });

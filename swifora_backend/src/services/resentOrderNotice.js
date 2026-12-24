@@ -6,7 +6,6 @@ const { notificationExpiry } = require('./notificationWindow');
 // again on the order, which reaches them as a new order.
 async function notifyOffersClosedByResend({ io, order, closedOffers = [], byStaff = false }) {
   const providerIds = [...new Set(closedOffers.map((offer) => String(offer.providerId)))];
-  const who = byStaff ? 'أعاد فريق الدعم' : 'أعاد الزبون';
   await Promise.allSettled(providerIds.map((providerId) => {
     if (io) io.to(`user:${providerId}`).emit('order_status_changed', { orderId: order._id, status: 'pending' });
     return createUserNotification({
@@ -14,8 +13,7 @@ async function notifyOffersClosedByResend({ io, order, closedOffers = [], byStaf
       userId: providerId,
       orderId: order._id,
       type: 'order_resent',
-      title: 'أُعيد إرسال طلب قدّمت عليه عرضاً',
-      body: `${who} إرسال الطلب، فأُغلق عرض سعرك عليه. يمكنك تقديم عرض جديد إذا أردت.`,
+      notice: byStaff ? 'offered_order_resent_by_team' : 'offered_order_resent',
       expireAt: notificationExpiry(),
     });
   }));

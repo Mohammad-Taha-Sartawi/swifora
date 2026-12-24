@@ -7,7 +7,7 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { createUserNotification } = require('./mobileNotifications');
 const { formatDateTime } = require('./displayTime');
-const { STOPS, stopText } = require('./partialStops');
+const { STOPS, stopParts } = require('./partialStops');
 const { remainingStops } = require('./remainingStops');
 const { MAX_FREEZE_DAYS, freezeEnd } = require('./timedFreeze');
 
@@ -46,15 +46,22 @@ function stopInput({ reason: typed, days }, now) {
 /** What he was told of this before is over: read, and never in his face again. */
 async function settleStopNotices(userId, what, now) {
   await Notification.updateMany(
-    { userId, type: 'account_status', title: { $in: [STOPS[what].stoppedTitle, STOPS[what].backTitle] } },
+    {
+      userId,
+      type: 'account_status',
+      $or: [
+        { noticeKey: { $in: Object.values(STOPS[what].notices) } },
+        { title: { $in: STOPS[what].oldTitles } },
+      ],
+    },
     { $set: { pinned: false, read: true, acknowledgedAt: now } },
   );
 }
 
-async function tell({ io, userId, what, title, body, now }) {
+async function tell({ io, userId, what, notice, parts, now }) {
   try {
     await settleStopNotices(userId, what, now);
-    await createUserNotification({ io, userId, type: 'account_status', title, body });
+    await createUserNotification({ io, userId, type: 'account_status', notice, parts });
   } catch (error) {
     console.error('Partial stop notice failed:', error.message);
   }
@@ -91,7 +98,7 @@ async function stopThing({ io = null, userId, role, what, reason: typed, days, s
       },
     },
   });
-  await tell({ io, userId, what, title: STOPS[what].stoppedTitle, body: stopText(what, { until, reason }), now });
+  await tell({ io, userId, what, notice: STOPS[what].notices.stopped, parts: stopParts({ until, reason }), now });
   return { until, reason, before: before.partialStops?.[what] || null };
 }
 
@@ -109,8 +116,8 @@ async function giveBackThing({ io = null, userId, role, what, seen, now = new Da
   });
   // To a frozen account: not «بتقدر من هلأ».
   const left = remainingStops({ status: before.status }, now);
-  const body = left.length > 0 ? `انلغى وقف ${STOPS[what].name} عنك. ${left.join(' ')}` : STOPS[what].back;
-  await tell({ io, userId, what, title: STOPS[what].backTitle, body, now });
+  const { back, backFrozen } = STOPS[what].notices;
+  await tell({ io, userId, what, notice: left.length > 0 ? backFrozen : back, parts: { شو_ضل: left.join(' ') }, now });
   return { before: before.partialStops?.[what] || null };
 }
 

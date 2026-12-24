@@ -236,9 +236,24 @@
     subjects.push({ id: 'store-times', door: 'orders', icon: 'fa-clock', name: 'مهل طلبات المتاجر', desc: 'رد المتجر والزبون ووقت التحضير', tabs: [
       { page: 'store-times', name: 'مهل طلبات المتاجر', about: 'كم دقيقة مع المتجر ليرد على طلب جديد، وكم دقيقة مع الزبون ليوافق على السعر، وأوقات التحضير اللي بيختار منها المتجر.' },
     ] });
+    // The names in support chats: js/money-settings.js too.
+    subjects.push({ id: 'support-names', door: 'support', icon: 'fa-id-badge', name: 'أسماء الدعم', desc: 'أسماء الموظفات والمدير وميرنا', tabs: [
+      { page: 'support-names', name: 'أسماء الدعم', about: 'الأسماء والصفات اللي بتطلع على ردودك إنت بمحادثات الدعم، والجملة اللي بتوصل لما تكبس «تم الحل». حسابات الموظفين بتضل تطلع بأسمائها.' },
+    ] });
     // «تواصل معنا» of the app, beside its texts: js/money-settings.js too.
     subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'legal'; }) + 1, 0, { id: 'contact-links', door: 'more', group: 'التطبيق', icon: 'fa-address-book', name: 'تواصل معنا', desc: 'أرقامك وروابطك بالتطبيق', tabs: [
       { page: 'contact-links', name: 'تواصل معنا', about: 'أرقام الواتساب والهاتف وصفحاتكم على فيسبوك وإنستغرام وغيرها، زي ما بتظهر بصفحة «تواصل معنا» بالتطبيق. اللي بتتركه فاضي ما بيظهر.' },
+    ] });
+    // The owner's texts: js/text-settings.js.
+    subjects.push({ id: 'notice-texts', door: 'support', icon: 'fa-bell', name: 'الإشعارات التلقائية', desc: 'نص كل إشعار ورنّته', tabs: [
+      { page: 'notice-texts', name: 'الإشعارات التلقائية', about: 'كل إشعار بيبعته السيرفر لحاله: لمين، ومتى، وشو مكتوب فيه. غيّر الكلام أو طفّي الرنّة، وبأي وقت بترجّعه للأصلي.' },
+    ] });
+    subjects.push({ id: 'email-texts', door: 'support', icon: 'fa-envelope', name: 'نصوص الإيميلات', desc: 'رموز، روابط، قبول ورفض', tabs: [
+      { page: 'email-texts', name: 'نصوص الإيميلات', about: 'كل إيميل بيوصل للناس من السيرفر: عنوانه ونصه. غيّر الكلام، جرّبه على إيميلك، وبأي وقت بترجّعه للأصلي.' },
+    ] });
+    // Every list of ready reasons and messages: js/ready-texts-page.js.
+    subjects.push({ id: 'ready-texts', door: 'support', icon: 'fa-list-check', name: 'الأسباب والرسائل الجاهزة', desc: 'اللي بتختار منها بدل ما تكتب', tabs: [
+      { page: 'ready-texts', name: 'الأسباب والرسائل الجاهزة', about: 'كل الأسباب الجاهزة (رفض تسجيل، تجميد، إلغاء، رفض صورة...) والرسائل اللي بتبعتها من جوالك. غيّر الكلام، ضيف، خبّي، ورتّب. الفريق بيستعملها، وإنت بس بتغيّرها.' },
     ] });
     // «حساب عرض» (the owner, 2026-12-18): js/demo-kits.js.
     subjects.push({ id: 'demo', door: 'more', group: 'المنصة', icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'لشخص بيشرح التطبيق', tabs: [
@@ -268,7 +283,7 @@
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
-<body data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+<body data-freeze-notice="<%= locals.freezeNotice || '' %>" data-ready-texts="<%= locals.readyTexts || '{}' %>" data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <%- include('partials/sidebar', { doors }) %>
@@ -731,18 +746,21 @@
     <!-- إبلاغات السائقين -->
     <div id="page-driver-reports" class="page-section">
       <div class="top-header"><h1>البلاغات عن السائقين <small>شكاوى الزبائن والمتاجر عن السائقين — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <button type="button" class="staff-btn staff-btn-primary report-open-button" data-admin-action="openNewReport" data-admin-arg-count="1" data-admin-arg-1="driver"><i class="fas fa-plus" aria-hidden="true"></i> افتح بلاغ</button>
       <div id="driverReportsContent"></div>
     </div>
 
     <!-- إبلاغات المستخدمين -->
     <div id="page-user-reports" class="page-section">
       <div class="top-header"><h1>البلاغات عن الزبائن <small>شكاوى السائقين والمتاجر عن الزبائن — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <button type="button" class="staff-btn staff-btn-primary report-open-button" data-admin-action="openNewReport" data-admin-arg-count="1" data-admin-arg-1="user"><i class="fas fa-plus" aria-hidden="true"></i> افتح بلاغ</button>
       <div id="userReportsContent"></div>
     </div>
 
     <!-- البلاغات عن المتاجر -->
     <div id="page-store-reports" class="page-section">
       <div class="top-header"><h1>البلاغات عن المتاجر <small>شكاوى الزبائن والسائقين عن المتاجر — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <button type="button" class="staff-btn staff-btn-primary report-open-button" data-admin-action="openNewReport" data-admin-arg-count="1" data-admin-arg-1="store"><i class="fas fa-plus" aria-hidden="true"></i> افتح بلاغ</button>
       <div id="storeReportsContent"></div>
     </div>
 
@@ -1507,6 +1525,34 @@
         <p class="settings-message" role="status"></p>
       </div>
     </div>
+    <div id="page-support-names" class="page-section">
+      <div class="settings-card">
+        <p>المحادثة المفتوحة بتضل بأسمائها وصفاتها لحد «تم الحل». التغيير للمحادثات الجديدة، والردود القديمة بتضل زي ما انبعتت.</p>
+        <form id="supportNamesForm" novalidate>
+          <fieldset class="support-names">
+            <legend>الموظفات (بالدور، اسم لكل محادثة)</legend>
+            <div id="supportNamesList"></div>
+            <button type="button" class="action-btn" id="supportNamesAdd"><i class="fas fa-plus" aria-hidden="true"></i> ضيف اسم</button>
+          </fieldset>
+          <label for="supportStaffTitle">صفة الموظفات</label>
+          <input type="text" id="supportStaffTitle" maxlength="30" dir="auto">
+          <label for="supportManagerName">اسم المدير</label>
+          <input type="text" id="supportManagerName" maxlength="30" dir="auto">
+          <label for="supportManagerTitle">صفة المدير</label>
+          <input type="text" id="supportManagerTitle" maxlength="30" dir="auto">
+          <label for="supportAiName">اسم المساعدة</label>
+          <input type="text" id="supportAiName" maxlength="30" dir="auto">
+          <label for="supportAiMore">صفتها: <i class="fas fa-lock" aria-hidden="true"></i> «مساعدة ذكاء اصطناعي» ثابتة، وبتقدر تزيد بعدها (اختياري)</label>
+          <input type="text" id="supportAiMore" maxlength="30" dir="auto" placeholder="مثلاً: من سويفورا">
+          <label for="supportEndText">الجملة اللي بتنهي المحادثة</label>
+          <textarea id="supportEndText" rows="3" maxlength="300" dir="auto"></textarea>
+          <div class="freeze-preview"><span class="freeze-label">هيك بتطلع بالتطبيق</span><p id="supportNamesPreview"></p></div>
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="action-btn" data-setting-usual>رجّع للعادي</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
     <div id="page-support-hours" class="page-section">
       <div class="settings-card">
         <p>اللي بيكتب للدعم برّا هالساعات (زبون، سائق، متجر، أو زائر بدون حساب) بيوصله النص اللي تحت مرة وحدة لحد ما يفتح الدوام، حتى لو كتب أكثر من رسالة.</p>
@@ -1541,6 +1587,28 @@
       </div>
     </div>
 
+    <div id="page-email-texts" class="page-section" data-texts="emails">
+      <div class="settings-card text-settings">
+        <p>الإيميلات نص عادي بدون صور. اللي مكتوب جنبه «فيه رمز أو رابط» ما بينحط فيه رابط ثاني، حتى ما حدا ينغش بإيميل منكم.</p>
+        <p>إيميلات لوحة التحكم نفسها (كلمة مرورك وتنبيهات السيرفر) مش هون: بتوصلك إنت بس.</p>
+        <div class="text-settings-body"></div>
+      </div>
+    </div>
+
+    <div id="page-ready-texts" class="page-section">
+      <div class="settings-card text-settings">
+        <p>اكبس على قائمة لتغيّرها. الفريق بيقدر دايماً يكتب سبب من عنده بدل الجاهز. ردود محادثة الدعم الجاهزة إلها مكانها: زر ⚡ بالمحادثة.</p>
+        <div id="readyTextsBody"></div>
+      </div>
+    </div>
+
+    <div id="page-notice-texts" class="page-section" data-texts="notices">
+      <div class="settings-card text-settings">
+        <p><strong>طفّيت إشعار؟</strong> بيوقف رنين الجوال بس. السطر بصفحة الإشعارات جوّا التطبيق بيضل ينكتب. اللي مكتوب جنبه «رنّة بس» ما إله سطر هناك: رسالة المحادثة بتضل بمحادثتها، بس صاحبها ما بيرنّ جواله.</p>
+        <p><i class="fas fa-lock" aria-hidden="true"></i> المقفول إشعار مهم (طلب جديد، رمز، فلوس، تجميد، أمان الحساب): بتغيّر كلامه بس ما بينطفي. تنبيهات الفريق بهاي اللوحة إلها إعداداتها من الجرس.</p>
+        <div class="text-settings-body"></div>
+      </div>
+    </div>
     <div id="page-order-times" class="page-section">
       <div class="settings-card">
         <p>بالدقائق. العرض أو الطلب اللي ماشي هلأ بيضل على وقته القديم، والأرقام الجديدة بتمشي على الجديد بس.</p>
@@ -1918,8 +1986,13 @@
   <script src="/js/order-fixes.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-window.js?v=<%= assetVersion %>"></script>
   <script src="/js/place-picks.js?v=<%= assetVersion %>"></script>
+  <script src="/js/broadcast-form.js?v=<%= assetVersion %>"></script>
+  <script src="/js/broadcast-reads.js?v=<%= assetVersion %>"></script>
   <script src="/js/broadcast-changes.js?v=<%= assetVersion %>"></script>
+  <script src="/js/team-reports.js?v=<%= assetVersion %>"></script>
+  <script src="/js/feedback-reply.js?v=<%= assetVersion %>"></script>
   <script src="/js/table-cards.js?v=<%= assetVersion %>"></script>
+  <script src="/js/ready-texts.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/app-pauses.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
@@ -1967,5 +2040,7 @@
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/text-settings.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/ready-texts-page.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

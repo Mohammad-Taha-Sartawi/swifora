@@ -123,6 +123,7 @@ class AppLocalization {
     },
     // Home: availability, broadcast pop-up
     'broadcast_confirm': {'ar': 'تم', 'en': 'OK'},
+    'broadcast_picture': {'ar': 'صورة الرسالة', 'en': 'Message picture'},
     // A newer version of the app in Google Play or the App Store
     // (widgets/ui/app_update_gate.dart).
     'app_update_now': {'ar': 'تحديث الآن', 'en': 'Update now'},

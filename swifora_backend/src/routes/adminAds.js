@@ -11,6 +11,7 @@ const AdStat = require('../models/AdStat');
 const AdEventUser = require('../models/AdEventUser');
 const { adTrackingReport, adDailyReport, adLifetimeStats } = require('../services/adTracking');
 const { adStoreId, normalizeAdPayload } = require('../services/adPayload');
+const { storesToOpen } = require('../services/broadcastButton');
 const {
   adImageUpload,
   adImageUploadErrorMessage,
@@ -132,19 +133,7 @@ router.get('/stats/:id', async (req, res) => {
 // The stores an ad can open (the «فتح صفحة متجر» picker), by name.
 router.get('/stores', async (req, res) => {
   try {
-    const stores = await Store.find({})
-      .select('name area governorate')
-      .sort({ name: 1 })
-      .lean();
-    return res.json({
-      success: true,
-      stores: stores.map((store) => ({
-        _id: String(store._id),
-        name: store.name || '',
-        area: store.area || '',
-        governorate: store.governorate || '',
-      })),
-    });
+    return res.json({ success: true, stores: await storesToOpen() });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

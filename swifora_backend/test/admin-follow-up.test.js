@@ -39,6 +39,8 @@ const KIND_PAGES = {
   'driver-licences': 'driver-licences',
   'store-reports': 'store-reports',
   'insurance-cases': 'insurance-cases',
+  // The owner's alone; the page itself is open to whoever sends messages.
+  'broadcasts-missed': 'broadcast-users',
 };
 
 test('the page shows the server\'s kinds, in their order, each behind its page permission', () => {
@@ -53,6 +55,7 @@ test('the page shows the server\'s kinds, in their order, each behind its page p
   };
   for (const group of ATTENTION_GROUPS) {
     assert.ok(group.permission === 'owner' || ALL_PERMISSIONS.includes(group.permission), group.key);
+    if (group.key === 'broadcasts-missed') continue;
     assert.deepEqual(pagePermissions(KIND_PAGES[group.key]), [group.permission], `${group.key} matches its page`);
   }
   assert.equal(ITEMS_PER_GROUP, 5);

@@ -63,7 +63,7 @@ async function requestName({ io = null, driver, name }) {
     }
   }
   require('./adminAlerts').alertAdmins('driver-name-change');
-  await tell(io, driver._id, { title: 'اسمك الجديد بيستنى الموافقة', body: `طلبت يصير اسمك «${name}». ${WAITS_MESSAGE}` });
+  await tell(io, driver._id, { notice: 'name_waits', parts: { الاسم: name } });
   return true;
 }
 
@@ -125,7 +125,7 @@ async function approveName({ io = null, driverId, requestId, admin = null }) {
   const user = { ...before, fullName: request.name, name: request.name };
   await recordAccountChanges({ user, before: snapshotOf(before), admin, self: true });
   if (io) io.to(`user:${driverId}`).emit('account_changed', {});
-  await tell(io, driverId, { title: 'تغيّر اسمك', body: `وافق فريق سويفورا، وصار اسمك «${request.name}» عند الزبائن.` });
+  await tell(io, driverId, { notice: 'name_approved', parts: { الاسم: request.name } });
   return { name: request.name };
 }
 
@@ -149,8 +149,8 @@ async function rejectName({ io = null, driverId, requestId, reason: reasonText, 
   ).lean();
   if (!request) throw answered();
   await tell(io, driverId, {
-    title: 'ما انقبل اسمك الجديد',
-    body: `بيضل اسمك مثل ما هو. السبب: ${reason.replace(/[.。]+$/, '')}. بتقدر تبعث اسم ثاني من حسابك.`,
+    notice: 'name_refused',
+    parts: { السبب: reason.replace(/[.。]+$/, '') },
   });
   return { name: request.name };
 }
