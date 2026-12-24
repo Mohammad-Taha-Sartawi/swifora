@@ -286,3 +286,29 @@ test('settings: opened, asked «من … إلى …», saved over the version th
   await save();
   assert.equal(sent.length, 2, 'nothing left to change');
 });
+
+test('«رجّع للعادي» of the payment code hours: asked about, then saved as any change', async () => {
+  const buttons = { 'button[type="submit"]': element(), '[data-settings-usual]': element() };
+  const form = element({ querySelector: (selector) => buttons[selector], parentElement: { querySelector: () => element() } });
+  const usual = buttons['[data-settings-usual]'];
+  const elements = { paymentCodeHoursForm: form, paymentCodeHours: element() };
+  const questions = [];
+  const sent = [];
+  const { document } = page(['money-settings.js'], {
+    elements,
+    adminConfirm: async (text) => { questions.push(text); return true; },
+    adminFetch: async (url, options) => {
+      const body = options ? JSON.parse(options.body) : { hours: 48 };
+      if (options) sent.push(body);
+      return reply({ success: true, value: { hours: Number(body.hours) }, defaultValue: { hours: 24 }, version: 2 });
+    },
+  });
+  document.fire('admin:page-open', { detail: { page: 'payment-code-hours' } });
+  await settle();
+  assert.equal(elements.paymentCodeHours.value, 48);
+  usual.fire('click', { currentTarget: { form } });
+  await settle();
+  assert.match(questions[0], /من «48 ساعة» إلى «24 ساعة»/);
+  assert.deepEqual(sent.map(({ hours, version }) => [Number(hours), version]), [[24, 2]]);
+  assert.match(read('src/views/admin/index.ejs'), /id="paymentCodeHoursForm"[\s\S]{0,700}data-settings-usual/);
+});

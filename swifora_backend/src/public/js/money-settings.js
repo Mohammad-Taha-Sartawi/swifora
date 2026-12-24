@@ -136,7 +136,7 @@
   }
 
   function apply(name, data) {
-    loaded[name] = { value: data.value, version: data.version };
+    loaded[name] = { value: data.value, version: data.version, usual: data.defaultValue };
     SETTINGS[name].fill(data.value);
     field(SETTINGS[name].form).querySelector('button[type="submit"]').disabled = false;
   }
@@ -203,6 +203,12 @@
     field(setting.form)?.addEventListener('submit', (event) => {
       event.preventDefault();
       save(name, event.currentTarget);
+    });
+    // «رجّع للعادي»: today's value, saved with the same question.
+    field(setting.form)?.querySelector('[data-settings-usual]')?.addEventListener('click', (event) => {
+      if (saving || !loaded[name]?.usual) return;
+      setting.fill(loaded[name].usual);
+      save(name, event.currentTarget.form);
     });
   }
   document.addEventListener('admin:page-open', (event) => {

@@ -62,16 +62,28 @@ async function driverCase(id) {
   };
 }
 
+/**
+ * Only on the dues that were read: a payment recorded meanwhile changes
+ * whether this is a credit. The driver is always written, also when only his
+ * order changes, so a payment being recorded at the same moment on the dues
+ * before it is refused in its turn.
+ */
+async function changeDues(driver, by, session) {
+  const held = await User.updateOne(
+    { _id: driver._id, ...commissionStateFilter(snapshot(driver)) },
+    {
+      $inc: { commissionExemptions: 1 },
+      ...(by === 0 ? {} : { $set: { commissionAdjustment: round2((Number(driver.commissionAdjustment) || 0) + by) } }),
+    },
+    { session },
+  );
+  if (held.matchedCount !== 1) throw refuse('ORDER_CHANGED', CHANGED);
+}
+
 async function exemptDriver(found, base) {
   const { order, driver, amount, vat, paid } = found;
   return inTransaction(async (session) => {
-    // The same dues as were read: a payment recorded meanwhile changes whether
-    // this is a credit.
-    const same = { _id: driver._id, ...commissionStateFilter(snapshot(driver)) };
-    const held = paid
-      ? (await User.updateOne(same, { $set: { commissionAdjustment: round2((Number(driver.commissionAdjustment) || 0) - amount) } }, { session })).matchedCount
-      : await User.countDocuments(same).session(session);
-    if (held !== 1) throw refuse('ORDER_CHANGED', CHANGED);
+    await changeDues(driver, paid ? -amount : 0, session);
     const taken = await Order.updateOne(
       { _id: order._id, status: 'completed', providerId: driver._id, platformCommission: order.platformCommission },
       [{
@@ -103,11 +115,7 @@ async function undoDriver(exemption, close) {
   const driver = await User.findById(exemption.driverId).lean();
   if (!driver) throw refuse('ORDER_CHANGED', CHANGED);
   return inTransaction(async (session) => {
-    const same = { _id: driver._id, ...commissionStateFilter(snapshot(driver)) };
-    const held = exemption.credited
-      ? (await User.updateOne(same, { $set: { commissionAdjustment: round2((Number(driver.commissionAdjustment) || 0) + exemption.amount) } }, { session })).matchedCount
-      : await User.countDocuments(same).session(session);
-    if (held !== 1) throw refuse('ORDER_CHANGED', CHANGED);
+    await changeDues(driver, exemption.credited ? exemption.amount : 0, session);
     const back = await Order.updateOne(
       { _id: exemption.subject, providerId: exemption.driverId, platformCommission: 0, commissionWaivedAt: exemption.at },
       [{

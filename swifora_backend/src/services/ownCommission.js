@@ -7,7 +7,7 @@
 // waits until he pays per order.
 const User = require('../models/User');
 const { recordActivity } = require('./accountActivity');
-const { DEFAULT_COMMISSION, getCommissionConfig, getPlanSettings, ownRateOf, planOf } = require('./commissionSettings');
+const { DEFAULT_COMMISSION, driverCommissionConfig, getCommissionConfig, getPlanSettings, ownRateOf, planOf } = require('./commissionSettings');
 const { isFreeAt } = require('./freeMonth');
 const { createUserNotification } = require('./mobileNotifications');
 
@@ -29,16 +29,26 @@ async function commonAmount() {
   return type === 'fixed' ? value : DEFAULT_COMMISSION.value;
 }
 
+/**
+ * What [driver] pays without an amount of his own: the common one, or the one
+ * kept for the rest of his month after the common one changed.
+ */
+async function amountWithoutOwn(driver, now = new Date()) {
+  const { type, value } = driverCommissionConfig(
+    { commissionBilling: driver?.commissionBilling }, { type: 'fixed', value: await commonAmount() }, now,
+  );
+  return type === 'fixed' ? value : commonAmount();
+}
+
 /** What his file shows: { value, setAt, byName, common, max, waits }. */
 async function ownCommissionView(driver, now = new Date()) {
-  const common = await commonAmount();
   const own = driver?.ownCommission;
   return {
     value: ownRateOf(driver),
     setAt: own?.setAt || null,
     byName: own?.byName || '',
-    common,
-    max: common * MAX_TIMES,
+    common: await amountWithoutOwn(driver, now),
+    max: (await commonAmount()) * MAX_TIMES,
     // No commission on his orders meanwhile, whatever is written here.
     waits: (planOf(driver) === 'subscription' && 'subscription') || (isFreeAt(driver, now) && 'free') || '',
   };
@@ -55,16 +65,17 @@ async function checkedAmount(value) {
   return typed;
 }
 
-async function noticeOf(value) {
-  if (value === null) {
-    return { title: 'رجعت عمولتك للعادي', body: `عمولة المنصة على كل طلب جديد بتقبله صارت العمولة العادية: ${amountText(await commonAmount())} وعليها الضريبة. الطلبات القديمة ما بيتغيّر عليها إشي.` };
-  }
+async function noticeOf(value, driver, now) {
   const { vatPercent } = await getPlanSettings();
+  const vatText = vatPercent > 0 ? `، وعليها ضريبة ${vatPercent}%` : '';
+  if (value === null) {
+    return { title: 'رجعت عمولتك للعادي', body: `عمولة المنصة على كل طلب جديد بتقبله صارت العمولة العادية: ${amountText(await amountWithoutOwn(driver, now))}${vatText}. الطلبات القديمة ما بيتغيّر عليها إشي.` };
+  }
   return {
     title: 'صار إلك عمولة خاصة',
     body: value === 0
       ? 'من هلأ ما في عمولة للمنصة على الطلبات الجديدة اللي بتاخذها. الطلبات القديمة ما بيتغيّر عليها إشي.'
-      : `عمولة المنصة عليك صارت ${amountText(value)} على كل طلب جديد${vatPercent > 0 ? `، وعليها ضريبة ${vatPercent}%` : ''}. الطلبات القديمة ما بيتغيّر عليها إشي.`,
+      : `عمولة المنصة عليك صارت ${amountText(value)} على كل طلب جديد${vatText}. الطلبات القديمة ما بيتغيّر عليها إشي.`,
   };
 }
 
@@ -92,7 +103,7 @@ async function setOwnCommission({ io = null, driverId, value, adminId = null, ad
     amount,
     note: amount === null ? 'رجع للعمولة العادية' : `عمولته الخاصة على كل طلب جديد: ${amountText(amount)}`,
   });
-  await createUserNotification({ io, userId: driver._id, type: 'account_status', ...await noticeOf(amount) }).catch(() => {});
+  await createUserNotification({ io, userId: driver._id, type: 'account_status', ...await noticeOf(amount, driver, now) }).catch(() => {});
   const from = before === null ? 'العادية' : amountText(before);
   const to = amount === null ? 'العادية' : amountText(amount);
   return { message: `عمولة السائق ${driver.fullName || ''}: من ${from} إلى ${to}، على الطلبات الجديدة.` };

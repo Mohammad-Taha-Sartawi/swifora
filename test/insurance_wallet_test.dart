@@ -287,6 +287,17 @@ void main() {
     expect(find.textContaining('اقبض من الزبون 65'), findsOneWidget);
     expect(find.textContaining('للمنصة'), findsNothing);
 
+    // The store's shekel was already on it: insured after all.
+    await show({
+      '_id': 'd',
+      'storeOrderId': 's2',
+      'price': 15,
+      'goodsPrice': 50,
+      'storeInsuranceFee': 1,
+      'insuranceExempt': true,
+    });
+    expect(note, findsNothing);
+
     // Everyone else's reads as before.
     await show({'_id': 'c', 'price': 15, 'insuranceFee': 1});
     expect(note, findsNothing);
@@ -307,6 +318,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('حسابك بلا تأمين'), findsOneWidget);
     expect(find.textContaining('0 ₪ تأمين'), findsNothing);
+
+    // A store left out of it reads the same in its own page.
+    await tester.pumpWidget(
+      _app(
+        InsuranceWalletScreen(
+          key: UniqueKey(),
+          token: 't',
+          customer: false,
+          service: _FakeInsurance({'enabled': true, 'fee': 0, 'exempt': true}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('حسابك بلا تأمين'), findsOneWidget);
+    expect(find.textContaining('يقبله الزبون يُضاف'), findsNothing);
   });
 
   // The owner, 2026-12-18: 10 goods + 1 insurance = 11 to the store; the

@@ -106,7 +106,7 @@
         </div>
         <p class="form-error" role="alert"></p>
         <div class="acct-quick">
-          <button type="submit" class="action-btn"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button>
+          <button type="submit" class="action-btn info"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button>
           ${value === '' ? '' : '<button type="button" class="action-btn" data-own-back><i class="fas fa-rotate-left" aria-hidden="true"></i> رجّعه للعادي</button>'}
         </div>
       </form>`);

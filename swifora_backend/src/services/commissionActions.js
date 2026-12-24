@@ -52,6 +52,7 @@ function snapshot(driver) {
     commissionResetAt: driver.commissionResetAt || null,
     commissionAdjustment: Number(driver.commissionAdjustment) || 0,
     insuranceDue: Number(driver.insuranceDue) || 0,
+    commissionExemptions: Number(driver.commissionExemptions) || 0,
     billing: billingSnapshot(driver),
   };
 }
@@ -59,17 +60,21 @@ function snapshot(driver) {
 /**
  * A query that matches the driver only while their commission state is still
  * the given snapshot. Writing with it makes a payment count once: if another
- * request paid, reset or undid in the meantime, nothing matches.
+ * request paid, reset or undid in the meantime, nothing matches. An order let
+ * off its commission meanwhile (commissionExemptions.js) also changes what is
+ * owed; an operation's saved state has no count of those, and is not held to it.
  */
 function commissionStateFilter(state) {
   const adjustment = Number(state.commissionAdjustment) || 0;
   const insurance = Number(state.insuranceDue) || 0;
+  const exemptions = state.commissionExemptions;
   return {
     commissionPaid: state.commissionPaid === true ? true : { $ne: true },
     commissionPaidAt: state.commissionPaidAt || null,
     commissionResetAt: state.commissionResetAt || null,
     commissionAdjustment: adjustment === 0 ? { $in: [0, null] } : adjustment,
     insuranceDue: insurance === 0 ? { $in: [0, null] } : insurance,
+    ...(exemptions === undefined ? {} : { commissionExemptions: exemptions || { $in: [0, null] } }),
   };
 }
 

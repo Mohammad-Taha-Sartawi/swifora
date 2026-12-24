@@ -9,6 +9,7 @@ const { adminCan } = require('./adminPermissions');
 
 const ORDER_MONEY_FIELDS = Object.freeze([
   'platformCommission', 'commissionVat', 'commissionVatPercent', 'providerEarning', 'commissionWaivedAt',
+  'commissionOwnRate',
 ]);
 
 const DRIVER_MONEY_FIELDS = Object.freeze([

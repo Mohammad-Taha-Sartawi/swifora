@@ -66,7 +66,7 @@ class InsuranceWallet {
   final bool enabled;
   final double fee;
 
-  /// The owner left this customer out of the insurance.
+  /// The owner left this customer or store out of the insurance.
   final bool exempt;
   final double credit;
   final double debt;

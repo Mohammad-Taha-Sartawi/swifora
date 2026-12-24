@@ -74,7 +74,6 @@ const DEFAULT_CYCLE_DAYS = 30;
 const MIN_CYCLE_DAYS = 1;
 const MAX_CYCLE_DAYS = 365;
 const CODE_LENGTH = 8;
-
 const MAX_CODE_FAILURES = 5;
 const CODE_LOCK_MS = 60 * 60 * 1000;
 const REMINDER_INTERVAL_MS = DAY_MS;
@@ -1107,7 +1106,7 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       { 'commissionBilling.frozenAt': { $ne: null } },
     ],
   })
-    .select('commissionPlan commissionPaid commissionPaidAt commissionResetAt commissionAdjustment insuranceDue commissionBilling isAvailable')
+    .select('commissionPlan commissionPaid commissionPaidAt commissionResetAt commissionAdjustment commissionExemptions insuranceDue commissionBilling isAvailable')
     .lean();
 
   const summary = { checked: drivers.length, noticed: rolled.noticed, reminded: 0, frozen: 0, cleared: 0 };
@@ -1537,7 +1536,6 @@ module.exports = {
   MIN_CYCLE_DAYS,
   MAX_CYCLE_DAYS,
   CODE_LENGTH,
-
   MAX_CODE_FAILURES,
   CODE_LOCK_MS,
   MAX_PARTIAL_GRACE_DAYS,

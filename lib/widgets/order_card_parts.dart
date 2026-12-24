@@ -713,10 +713,13 @@ class InsuranceCollectStrip extends StatelessWidget {
     // A store order shows it even without insurance (the owner,
     // 2026-12-18): what to collect in all, and the store's part.
     final collects = fee + debt > 0 || goods > 0;
-    final exempt = order['insuranceExempt'] == true && fee <= 0;
+    final storeFee = OrderCardParts.storeInsuranceFeeOf(order);
+    // A store order priced before its account was left out keeps the store's
+    // shekel, so it is still insured.
+    final exempt =
+        order['insuranceExempt'] == true && fee <= 0 && storeFee <= 0;
     if (!collects && !exempt) return const SizedBox.shrink();
     final price = (order['price'] as num?)?.toDouble() ?? 0;
-    final storeFee = OrderCardParts.storeInsuranceFeeOf(order);
     final total = price + fee + debt + goods + storeFee;
     final tone = appToneStyle(context, AppTone.info);
     String t(String key) => AppLocalization.get(context, key);

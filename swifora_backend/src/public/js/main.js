@@ -9356,8 +9356,6 @@ async function openOrderDetails(orderId, stillWanted = null) {
   }
 }
 
-// The buttons of the window's own part (js/order-window.js, loaded after
-// this file). [kind]: 'order' or 'storeOrder'.
 // The money tools (js/money-extras.js, js/insurance.js), loaded after this file.
 function undoStoreBillingPayment(...args) { moneyExtraActions.undoStorePayment(...args); }
 function unlockPaymentCode(...args) { moneyExtraActions.unlockCode(...args); }
@@ -9368,6 +9366,8 @@ function recordCustomerRefund(...args) { moneyExtraActions.openCustomerRefund(..
 function cancelCustomerRefund(...args) { moneyExtraActions.cancelRefund(...args); }
 function setInsuranceExemption(userId, role, exempt) { changeInsuranceExemption(userId, role, exempt === 'exempt'); }
 
+// The buttons of the window's own part (js/order-window.js, loaded after
+// this file). [kind]: 'order' or 'storeOrder'.
 function assignOrderDriver(kind, id) { orderWindowAction('assign', kind, id); }
 function removeOrderDriver(kind, id) { orderWindowAction('remove', kind, id); }
 function editOrderDetails(kind, id) { orderWindowAction('edit', kind, id); }

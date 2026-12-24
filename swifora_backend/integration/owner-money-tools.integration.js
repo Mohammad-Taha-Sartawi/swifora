@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const h = require('./orderWindowHarness');
 const AccountActivity = require('../src/models/AccountActivity');
 const CommissionExemption = require('../src/models/CommissionExemption');
+const CommissionPayment = require('../src/models/CommissionPayment');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const CustomerRefund = require('../src/models/CustomerRefund');
 const DriverInvoice = require('../src/models/DriverInvoice');
@@ -18,6 +19,7 @@ const InsuranceEntry = require('../src/models/InsuranceEntry');
 const Order = require('../src/models/Order');
 const PaymentCode = require('../src/models/PaymentCode');
 const StaffActivity = require('../src/models/StaffActivity');
+const StaffRequest = require('../src/models/StaffRequest');
 const Store = require('../src/models/Store');
 const StoreBillingEntry = require('../src/models/StoreBillingEntry');
 const StoreInvoice = require('../src/models/StoreInvoice');
@@ -27,6 +29,8 @@ const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
+const { commissionStateFilter, snapshot } = require('../src/services/commissionActions');
+const { commissionDueAt } = require('../src/services/commissionLedger');
 const { insuranceSettings, openCaseFromReturn, setInsuranceSettings } = require('../src/services/insurance');
 
 const HOUR = 60 * 60 * 1000;
@@ -226,6 +230,23 @@ test('a driver’s own commission is fixed on his next order, with its VAT; old 
   assert.deepEqual([ownCommission.value, ownCommission.common, ownCommission.max], [null, 2, 10]);
 });
 
+test('back on the common one in a month that keeps the older price: what he is told is what he pays', async () => {
+  const owner = await h.dashboard();
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  await User.updateOne({ _id: driver.id }, { $set: {
+    'commissionBilling.lockedRateType': 'fixed',
+    'commissionBilling.lockedRateValue': 1.5,
+    'commissionBilling.lockedRateUntil': new Date(Date.now() + 24 * HOUR),
+  } });
+  const url = `/admin/commissions/own-rate/${driver.id}`;
+  await owner.put(url, { value: 0.5 }).expect(200);
+  assert.equal((await fileOf(owner, driver)).ownCommission.common, 1.5);
+  await owner.put(url, { value: null }).expect(200);
+  const note = (await h.notesTo(driver)).find(({ title }) => /للعادي/.test(title));
+  assert.match(note.body, /1\.50 ₪، وعليها ضريبة 16%/);
+  assert.equal((await completed(customer, driver)).platformCommission, 1.74);
+});
+
 test('zero commission, the subscription and the free month; the owner only', async () => {
   const owner = await h.dashboard();
   const [customer, driver] = [await h.account('customer'), await h.account('provider')];
@@ -305,6 +326,64 @@ test('a paid order let off becomes his credit, and is not undone after a later p
   const late = await owner.post(`/admin/commission-exemptions/order/${order._id}/undo`, { exemptionId: done.body.exemption.id });
   assert.equal(late.status, 409);
   assert.equal(late.body.code, 'BUILT_ON');
+});
+
+test('a payment decided on the dues before an exemption, or its undo, is not written', async () => {
+  const owner = await h.dashboard();
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const order = await completed(customer, driver);
+  const url = `/admin/commission-exemptions/order/${order._id}`;
+  // What a payment does: it reads the driver, then writes only on what it read.
+  const stillHeld = (read) => User.countDocuments({ _id: driver.id, ...commissionStateFilter(snapshot(read)) });
+  const first = await driverNow(driver);
+  assert.equal(await stillHeld(first), 1);
+  const done = await owner.post(url, { reason: REASON }).expect(200);
+  assert.equal(await stillHeld(first), 0, 'the order it was for is not owed any more');
+  const second = await driverNow(driver);
+  await owner.post(`${url}/undo`, { exemptionId: done.body.exemption.id }).expect(200);
+  assert.equal(await stillHeld(second), 0);
+
+  // Pressed together, whichever comes first: his money and his orders agree.
+  for (let round = 0; round < 6; round += 1) {
+    const next = await completed(customer, driver);
+    const answers = await Promise.all([
+      owner.put(`/admin/commissions/pay/${driver.id}`, { payVia: 'cash' }),
+      owner.post(`/admin/commission-exemptions/order/${next._id}`, { reason: REASON }),
+    ]);
+    for (const { status, text } of answers) assert.ok([200, 409].includes(status), text);
+    const [now, orders, payments] = await Promise.all([
+      driverNow(driver), Order.find({ providerId: driver.id }).lean(), CommissionPayment.find({ driverId: driver.id }).lean(),
+    ]);
+    const sum = (rows, field) => rows.reduce((total, row) => total + (row[field] || 0), 0);
+    const open = orders.filter((row) => !now.commissionPaidAt || new Date(commissionDueAt(row)) > now.commissionPaidAt);
+    const left = sum(open, 'platformCommission') + (now.commissionAdjustment || 0);
+    const booked = sum(orders, 'platformCommission');
+    assert.ok(Math.abs(booked - sum(payments, 'amount') - left) < 0.011, `round ${round}: ${booked} - ${sum(payments, 'amount')} != ${left}`);
+  }
+});
+
+test('«ابدأ العدّ من صفر»: credit for an order paid before it is not money that came in after it', async () => {
+  const owner = await h.dashboard();
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  await setInsuranceSettings({ enabled: false, fee: 1 });
+  await insuranceSettings({ fresh: true });
+  await owner.put(`/admin/commissions/own-rate/${driver.id}`, { value: 5 }).expect(200);
+  const pay = () => owner.put(`/admin/commissions/pay/${driver.id}`, { payVia: 'cash' }).expect(200);
+  const total = async () => (await owner.get('/admin/commissions').expect(200)).body.totalPaid;
+  const order = await completed(customer, driver);
+  await pay();
+  await owner.post('/admin/commissions/paid-counter/start', { version: 0 }).expect(200);
+  assert.equal(await total(), 0);
+  const from = (await CommissionPayment.find().lean()).length;
+
+  const { body } = await owner.post(`/admin/commission-exemptions/order/${order._id}`, { reason: REASON }).expect(200);
+  await completed(customer, driver);
+  await completed(customer, driver);
+  await pay();
+  const since = (await CommissionPayment.find().sort({ _id: 1 }).lean()).slice(from).reduce((sum, row) => sum + row.amount, 0);
+  assert.ok(body.exemption.credited && since < 7, String(since));
+  // A full payment is asked in whole shekels.
+  assert.ok(Math.abs((await total()) - since) < 1, `${await total()} for ${since}`);
 });
 
 test('what cannot be let off is refused with its reason', async () => {
@@ -397,6 +476,10 @@ test('a store out of the insurance: its customers pay none on its orders, and on
   const feeAt = async (at) => (await customer.get(`/api/stores/${at.storeId}`).expect(200)).body.store.insuranceFee;
   assert.deepEqual([await feeAt(shop), await feeAt(other)], [0, 1]);
   assert.equal((await customer.get('/api/insurance/me').expect(200)).body.fee, 1);
+  // The store's own page in the app says the same.
+  const mine = async (at) => (await at.get('/api/insurance/me').expect(200)).body;
+  assert.deepEqual([(await mine(shop)).fee, (await mine(shop)).exempt, (await mine(other)).fee], [0, true, 1]);
+  assert.equal((await shop.get('/api/insurance/settings').expect(200)).body.fee, 0);
 
   const place = async (at) => {
     const { _id } = await StoreOrder.create({
@@ -585,9 +668,13 @@ test('the permanent deletion keeps the figures and forgets the words', async () 
   const order = await completed(customer, driver, 20);
   await owner.post(`/admin/customer-refunds/${customer.id}`, { amount: 5, reason: REASON, payVia: 'cash', orderId: String(order._id) }).expect(200);
   await owner.post(`/admin/commission-exemptions/order/${order._id}`, { reason: REASON }).expect(200);
+  const staff = await h.dashboard(['users.view', 'customerRefunds.view', 'customerRefunds.manage', 'dashboard.money']);
+  await staff.post('/admin/staff-requests', { kind: 'customerRefund', targetId: customer.id, amount: 3, payVia: 'cash', note: REASON, reason: REASON }).expect(200);
   await h.settle();
   await purgeDeletedAccount({ _id: order._id, userId: customer.id, role: 'customer', publicId: customer.publicId, documents: [] });
   const [refund, exemption] = [await CustomerRefund.findOne().lean(), await CommissionExemption.findOne().lean()];
   assert.deepEqual([refund.reason, refund.amount], ['', 5]);
   assert.deepEqual([exemption.reason, exemption.amount], ['', 1.16]);
+  const request = await StaffRequest.findOne().lean();
+  assert.deepEqual([request.reason, request.summary, request.target.label, request.details.note, request.details.amount], ['', '', '', '', 3]);
 });
