@@ -13,10 +13,23 @@ const broadcastMessageSchema = new mongoose.Schema({
   // Which of [target] (the owner, 2026-12-22): everyone, or only the
   // accounts with the blue «موثّق» badge, or only those without it.
   audience: { type: String, enum: ['all', 'verified', 'unverified'], default: 'all' },
+  // Where (the owner, 2026-12-24): '' is everywhere (every message from
+  // before); a governorate alone is all of it, else only [areas], its
+  // villages and cities by the keys of services/placeStops.js stopArea.
+  governorate: { type: String, default: '' },
+  areas: { type: [String], default: [] },
   title: { type: String, required: true, maxlength: 150 },
   body: { type: String, required: true, maxlength: 2000 },
   recipientCount: { type: Number, default: 0 },
   sentAt: { type: Date, default: Date.now },
+  // Changed or taken back after it was sent (services/broadcastDelivery.js).
+  // Messages from before 2026-12-24 have no textVersion: their copies in the
+  // apps do not know which message they are of, so they stay as they were.
+  textVersion: { type: Number },
+  editedAt: { type: Date, default: null },
+  editedByName: { type: String, default: '' },
+  withdrawnAt: { type: Date, default: null },
+  withdrawnByName: { type: String, default: '' },
   // The archive keeps broadcast history for one year (services/dataRetention.js).
   expireAt: {
     type: Date,

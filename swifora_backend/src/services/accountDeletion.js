@@ -27,6 +27,7 @@ const Store = require('../models/Store');
 const StoreItem = require('../models/StoreItem');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const RejectedOrder = require('../models/RejectedOrder');
+const SupportAutoReply = require('../models/SupportAutoReply');
 const SupportVoice = require('../models/SupportVoice');
 const DeletedAccount = require('../models/DeletedAccount');
 const DriverNameRequest = require('../models/DriverNameRequest');
@@ -191,6 +192,7 @@ async function removeAccount(user, { io }) {
     SupportVoice.deleteMany({ userId: user._id }),
     // A new name still waiting for the team.
     DriverNameRequest.deleteMany({ userId: user._id, status: 'pending' }),
+    SupportAutoReply.deleteOne({ _id: String(user._id) }),
     PasswordRecoveryChallenge.deleteOne({ _id: user._id }),
     RejectedOrder.deleteMany({ providerId: user._id }),
     // A leftover sign-up request with the same email would block a new one.

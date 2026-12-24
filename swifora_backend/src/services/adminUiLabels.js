@@ -65,6 +65,7 @@ const PAGES = Object.freeze({
   'offer-pricing': ['أقل سعر توصيل', ['owner']],
   'free-days': ['الأيام المجانية للجداد', ['owner']],
   'refusal-limit': ['رفض طلبيات المتاجر', ['owner']],
+  'support-hours': ['دوام الدعم', ['owner']],
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);
@@ -198,6 +199,8 @@ const ACTIONS = Object.freeze({
   clearProfileReports: ['مسح الإبلاغات من ملف حساب', byRole('drivers.clearReports', 'users.clearReports')],
   toggleAccountVerified: ['تغيير شارة الحساب الموثّق', (kind) => ({ user: 'users.verify', store: 'stores.verify' }[kind] || 'drivers.verify')],
   sendBroadcast: ['إرسال رسالة جماعية', (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers'],
+  editBroadcast: ['تعديل نص رسالة جماعية', (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers'],
+  withdrawBroadcast: ['سحب رسالة جماعية', (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers'],
   sendAppUpdate: ['إرسال إشعار تحديث التطبيق', 'appUpdate.send'],
   withdrawAppUpdate: ['إلغاء إشعار تحديث التطبيق', 'appUpdate.send'],
   downloadCommissionCsv: ['تنزيل تقرير العمولة الشهري Excel', 'dashboard.money'],

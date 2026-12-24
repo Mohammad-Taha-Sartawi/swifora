@@ -31,7 +31,7 @@ test('customer and driver notification feeds include all notification types', ()
 });
 
 test('admin broadcasts remain notification-only and do not touch support chat', () => {
-  const broadcast = source('src/routes/adminBroadcast.js');
+  const broadcast = source('src/routes/adminBroadcast.js') + source('src/services/broadcastDelivery.js');
 
   assert.doesNotMatch(broadcast, /ChatMessage/);
   assert.doesNotMatch(broadcast, /support_reply/);

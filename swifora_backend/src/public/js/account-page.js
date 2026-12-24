@@ -175,7 +175,7 @@ function accountThreadHtml(messages) {
     }
     const mine = message.sender === 'admin';
     return `<li class="acct-msg${mine ? ' mine' : ''}"${message._id ? ` data-message-id="${escapeHtml(message._id)}"` : ''}>
-      <span class="acct-msg-who">${escapeHtml(mine ? accountSupportWho(message.signature) : 'هو')}</span>
+      <span class="acct-msg-who">${escapeHtml(message.kind === 'auto' ? SUPPORT_AUTO_NAME : mine ? accountSupportWho(message.signature) : 'هو')}</span>
       <p>${escapeHtml(message.text || '')}</p>
       <time>${String(message.text || '').trim() ? `<span class="copy-mark chat-copy" role="button" tabindex="0" data-copy-value="${escapeHtml(message.text)}" aria-label="نسخ الرسالة" title="نسخ الرسالة"><i class="fas fa-copy" aria-hidden="true"></i></span> ` : ''}${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time>
     </li>`;

@@ -5,6 +5,7 @@ const Store = require('../models/Store');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const { adStoreId, publicAd } = require('../services/adPayload');
+const { governorateKey } = require('../services/registrationLocation');
 const { AdEventError, recordAdEvents } = require('../services/adTracking');
 const { createActionLimiter } = require('../security/actionRateLimit');
 
@@ -16,6 +17,10 @@ router.get('/', auth, requireRole('customer', 'provider'), async (req, res) => {
     const audience = req.userRole === 'provider'
       ? 'providers'
       : 'customers';
+    // An ad of some governorates only is for the people registered in them:
+    // the answer is this person's, and nothing on the way may keep it.
+    const governorate = governorateKey(req.authUser);
+    res.set('Cache-Control', 'private, no-store');
 
     const ads = await Ad.find({
       isActive: true,
@@ -31,6 +36,12 @@ router.get('/', auth, requireRole('customer', 'provider'), async (req, res) => {
           $or: [
             { endsAt: null },
             { endsAt: { $gte: now } },
+          ],
+        },
+        {
+          $or: [
+            { 'governorates.0': { $exists: false } },
+            ...(governorate ? [{ governorates: governorate }] : []),
           ],
         },
       ],

@@ -9,6 +9,11 @@ const User = require('../models/User');
 const { alertAdmins } = require('../services/adminAlerts');
 const { sendSupportMessage, showToSupport } = require('../services/supportMessage');
 const supportLock = require('../services/supportLock');
+const {
+  answerGuestOutsideHours,
+  answerOutsideHours,
+  lastWrittenLine,
+} = require('../services/supportHours');
 const { endVoice, setVoiceMode, voiceFor, voiceView } = require('../services/supportVoice');
 const { retentionEnd } = require('../services/dataRetention');
 const auth = require('../middleware/auth');
@@ -157,6 +162,10 @@ router.get('/history', auth, requireRole('customer', 'provider', 'store'), async
   }
 });
 
+function autoReplyFailed(error) {
+  console.error('Support hours message not sent:', String(error?.message || error).split('\n')[0]);
+}
+
 router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSendLimiter, chatSendIpLimiter, async (req, res) => {
   try {
     const text = typeof req.body?.text === 'string'
@@ -206,6 +215,10 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
     await supportLock.customerWrote(io, req.userId, msg.createdAt).catch(() => {});
 
     res.status(201).json(msg.toObject());
+
+    // After the answer, so the app has the person's own line first; the
+    // message is sent whatever happens here.
+    answerOutsideHours({ io, user: req.authUser }).catch(autoReplyFailed);
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -248,7 +261,9 @@ router.get('/admin/conversations', async (req, res) => {
   try {
     const conversations = await ChatMessage.aggregate([
       // Open conversations; resolved ones are in the archive.
-      { $match: { resolvedAt: null } },
+      // The message outside support's hours is nobody's answer: the
+      // person's own line stays the last one.
+      { $match: { resolvedAt: null, kind: { $ne: 'auto' } } },
       { $sort: { createdAt: -1 } },
       {
         $group: {
@@ -310,7 +325,7 @@ router.get('/admin/conversations', async (req, res) => {
       .lean();
 
     const publicContacts = contacts.map((contact) => {
-      const last = (contact.messages || [])[contact.messages?.length - 1];
+      const last = lastWrittenLine(contact.messages);
       return {
         userId: contactConversationId(contact._id),
         userName: contact.name || 'Guest',
@@ -650,6 +665,8 @@ router.post('/contact', publicContactLimiter, async (req, res) => {
       contactId: contact._id,
       accessToken,
     });
+
+    answerGuestOutsideHours({ io, contactId: contact._id }).catch(autoReplyFailed);
   } catch (err) {
     if (err instanceof ContactValidationError) {
       return res.status(err.status).json({
@@ -720,6 +737,8 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
     await supportLock.customerWrote(io, contactConversationId(contact._id), saved.createdAt).catch(() => {});
 
     res.status(201).json({ _id: saved._id, sender: 'guest', text: saved.text, createdAt: saved.createdAt });
+
+    answerGuestOutsideHours({ io, contactId: contact._id }).catch(autoReplyFailed);
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -845,7 +864,7 @@ router.post('/admin/resolve-all', async (req, res) => {
       const contactId = parseContactConversationId(id);
       if (contactId) {
         const contact = await ContactRequest.findOne({ _id: contactId, resolved: false }, 'messages').lean();
-        const last = contact?.messages?.[contact.messages.length - 1];
+        const last = lastWrittenLine(contact?.messages);
         if (!contact) continue;
         if (last && last.sender !== 'admin' && new Date(last.createdAt) > seenAt) {
           skipped += 1;

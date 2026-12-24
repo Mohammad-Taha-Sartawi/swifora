@@ -1,8 +1,9 @@
 // The owner's money settings, each a page of its own (2026-12-24): how to pay
 // the platform, the lowest delivery price and its buttons, the free days of
-// new accounts, and the refusals before a freeze. The server
+// new accounts, the refusals before a freeze, and support's hours. The server
 // (routes/adminMoneySettings.js) checks what is typed and says what is wrong.
-// Uses main.js: adminFetch, adminConfirm, escapeHtml.
+// Uses main.js: adminFetch, adminConfirm, renderHoursEditor, readHoursEditor,
+// STORE_WEEKDAYS.
 (function moneySettings() {
   const field = (id) => document.getElementById(id);
   const typed = (id) => String(field(id)?.value || '').trim();
@@ -68,6 +69,34 @@
       read: () => ({ freezeAt: typed('refusalFreezeAt') }),
       parts: (value) => [['الحساب بيتجمّد عند الرفض رقم', String(value.freezeAt)]],
     },
+    'support-hours': {
+      form: 'supportHoursForm',
+      fill(value) {
+        field('supportHoursOn').value = value.enabled ? 'on' : 'off';
+        renderHoursEditor(field('supportHoursDays'), value.hours);
+        // «بلا ساعات دوام» is this page's own on and off.
+        field('supportHoursDays').querySelector('[data-hours-none]').closest('label').remove();
+        field('supportHoursText').value = value.text;
+        field('supportHoursTextEn').value = value.textEn;
+      },
+      // A half-filled day is said here; the server checks the rest.
+      read() {
+        const { hours, error } = readHoursEditor(field('supportHoursDays'));
+        return {
+          error,
+          enabled: field('supportHoursOn').value === 'on',
+          hours: hours || STORE_WEEKDAYS.map(() => []),
+          text: typed('supportHoursText'),
+          textEn: typed('supportHoursTextEn'),
+        };
+      },
+      parts: (value) => [
+        ['دوام الدعم', value.enabled ? 'شغّال' : 'مطفي'],
+        ...STORE_WEEKDAYS.map((name, day) => [name, value.hours[day].map(({ from, to }) => `${from} - ${to}`).join('، ') || 'مسكّر']),
+        ['نص الرسالة', value.text],
+        ['النص الإنجليزي', value.textEn || EMPTY],
+      ],
+    },
   };
   const loaded = {}; // setting -> { value, version }
   let saving = false;
@@ -112,7 +141,8 @@
 
   async function save(name, form) {
     if (saving || !loaded[name]) return;
-    const next = SETTINGS[name].read();
+    const { error, ...next } = SETTINGS[name].read();
+    if (error) { say(form, error, 'error'); return; }
     const lines = changeLines(name, next);
     if (lines.length === 0) { say(form, 'ما تغيّر إشي.'); return; }
     if (!await adminConfirm(`بدك تحفظ هالتغيير؟\n${lines.join('\n')}`)) return;

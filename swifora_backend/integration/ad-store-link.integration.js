@@ -127,12 +127,12 @@ async function staffWith(owner, permissions) {
 }
 
 let phoneSeq = 0;
-async function appUser(role) {
+async function appUser(role, place = {}) {
   phoneSeq += 1;
   const email = `${role}${phoneSeq}@example.test`;
   const user = await User.create({
     fullName: `${role} ${phoneSeq}`, email, password: await bcrypt.hash(USER_PASSWORD, 4), role, status: 'active',
-    publicId: String(880000 + phoneSeq), area: 'Al-Bireh', governorate: 'رام الله والبيرة',
+    publicId: String(880000 + phoneSeq), area: 'Al-Bireh', governorate: 'رام الله والبيرة', ...place,
     phoneNumbers: [{ number: `05990008${String(phoneSeq).padStart(2, '0')}`, primary: true }],
     ...(role === 'provider' ? { serviceTypes: ['product'] } : {}),
   });
@@ -224,4 +224,55 @@ test('the store list needs the ads view permission', async () => {
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
   const noAds = await staffWith(owner, ['chat.view']);
   await noAds.get('/admin/ads/stores').expect(403);
+});
+
+test('an ad for chosen governorates: only the people registered there; the rest as today', async () => {
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const ramallah = await appUser('customer');
+  const nablus = await appUser('customer', { governorate: 'Nablus', area: 'Nablus' });
+  const driver = await appUser('provider', { governorate: 'نابلس', area: 'Nablus' });
+  const nowhere = await appUser('customer', { governorate: '', area: '' });
+  const titles = async (token) => (await adsFor(token)).map((ad) => ad.title).sort();
+  const make = async (title, extra) => (await owner.post('/admin/ads', { title, endsAt: ENDS, ...extra }).expect(201)).body.ad;
+
+  const everywhere = await make('للكل');
+  assert.deepEqual(everywhere.governorates, []);
+  // An ad from before the choice has no such field at all.
+  await Ad.collection.updateOne({ title: 'للكل' }, { $unset: { governorates: '' } });
+  const local = await make('لنابلس', { governorates: 'نابلس، جنين' });
+  assert.deepEqual(local.governorates, ['نابلس', 'جنين']);
+
+  assert.deepEqual(await titles(ramallah), ['للكل']);
+  assert.deepEqual(await titles(nablus), ['للكل', 'لنابلس'].sort());
+  assert.deepEqual(await titles(driver), ['للكل', 'لنابلس'].sort());
+  assert.deepEqual(await titles(nowhere), ['للكل']);
+  await request(app).get('/api/ads').expect(401);
+
+  // The answer is one person's: nothing on the way keeps it, and it does
+  // not tell the app who else sees what.
+  const answer = await request(app).get('/api/ads').set('Authorization', `Bearer ${nablus}`).expect(200);
+  assert.equal(answer.headers['cache-control'], 'private, no-store');
+  assert.equal(answer.body.some((ad) => 'governorates' in ad), false);
+
+  // Edited: an older page that does not send the field keeps it; then changed.
+  const put = (body) => owner.put(`/admin/ads/${local._id}`, { title: 'لنابلس', endsAt: ENDS, ...body });
+  assert.deepEqual((await put({}).expect(200)).body.ad.governorates, ['نابلس', 'جنين']);
+  assert.deepEqual((await put({ governorates: 'رام الله والبيرة' }).expect(200)).body.ad.governorates, ['رام الله والبيرة']);
+  assert.deepEqual(await titles(nablus), ['للكل']);
+  assert.deepEqual(await titles(ramallah), ['للكل', 'لنابلس'].sort());
+  assert.deepEqual((await owner.get('/admin/ads').expect(200)).body.find((ad) => ad._id === local._id).governorates, ['رام الله والبيرة']);
+  assert.match((await put({ governorates: 'نابلس، مكان' }).expect(400)).body.message, /محافظة/);
+  assert.deepEqual((await put({ governorates: '' }).expect(200)).body.ad.governorates, []);
+  assert.deepEqual(await titles(nowhere), ['للكل', 'لنابلس'].sort());
+
+  const viewer = await staffWith(owner, ['ads.view']);
+  await viewer.put(`/admin/ads/${local._id}`, { title: 'x', endsAt: ENDS, governorates: 'نابلس' }).expect(403);
+});
+
+test('five ads of another place do not push out the ones for all', async () => {
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const customer = await appUser('customer');
+  await owner.post('/admin/ads', { title: 'للكل', endsAt: ENDS, sortOrder: 9 }).expect(201);
+  for (let i = 0; i < 5; i += 1) await owner.post('/admin/ads', { title: `نابلس ${i}`, endsAt: ENDS, governorates: 'نابلس', sortOrder: 0 }).expect(201);
+  assert.deepEqual((await adsFor(customer)).map((ad) => ad.title), ['للكل']);
 });

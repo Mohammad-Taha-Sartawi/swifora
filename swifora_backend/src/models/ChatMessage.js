@@ -19,7 +19,9 @@ const chatMessageSchema = new mongoose.Schema({
   // 'end': the line sent when the dashboard closes the conversation («تم الحل»,
   // the owner, 2026-12-21). The app shows it as a support line; the
   // dashboard as a grey line in the middle.
-  kind: { type: String, enum: ['end'], default: undefined },
+  // 'auto': the message that goes by itself outside support's hours
+  // (services/supportHours.js); not an answer from anybody.
+  kind: { type: String, enum: ['end', 'auto'], default: undefined },
   read: { type: Boolean, default: false },
   readAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },

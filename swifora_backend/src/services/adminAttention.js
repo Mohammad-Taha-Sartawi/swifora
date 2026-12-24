@@ -46,6 +46,7 @@ const Admin = require('../models/Admin');
 const Order = require('../models/Order');
 const { overdueOrdersFilter, overdueSince } = require('./overdueOrders');
 const { adminCan } = require('./adminPermissions');
+const { lastWrittenLine } = require('./supportHours');
 
 // The newest items shown under each kind; the full list is on its page.
 const ITEMS_PER_GROUP = 5;
@@ -178,7 +179,7 @@ async function support() {
       };
     }),
     ...guestItems.map((contact) => {
-      const last = (contact.messages || [])[(contact.messages || []).length - 1];
+      const last = lastWrittenLine(contact.messages);
       return {
         id: `contact:${contact._id}`,
         title: contact.name || 'زائر',

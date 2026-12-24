@@ -14,6 +14,7 @@ const MODELS = {
   account: 'User',
   order: 'Order',
   ad: 'Ad',
+  broadcast: 'BroadcastMessage',
   report: 'Report',
   feedback: 'Feedback',
   deletionRequest: 'AccountDeletionRequest',
@@ -64,6 +65,12 @@ const IGNORED_FIELDS = new Set([
   'messages',
   'images',
   'replies',
+  // Who changed or took back a group message and when: the line itself.
+  'textVersion',
+  'editedAt',
+  'editedByName',
+  'withdrawnAt',
+  'withdrawnByName',
   // Which app a store's phones run (services/storePickup.js): stamped by the
   // store's own requests, and it holds the phones' keyed hashes, which stay
   // in the store's record only.
@@ -138,6 +145,7 @@ const FIELD_LABELS = {
   title: 'العنوان',
   body: 'النص',
   audience: 'الجمهور',
+  governorates: 'المحافظات',
   isActive: 'مفعّل',
   startsAt: 'يبدأ',
   endsAt: 'ينتهي',
@@ -171,6 +179,7 @@ const FIELD_LABELS = {
   // A stopped part of the app, and the places list.
   paused: 'موقوف',
   place: 'القرية أو المدينة',
+  areas: 'القرى والمدن',
   seenName: 'الاسم قبل',
   englishName: 'الاسم بالإنجليزي',
   // The last day of the old driver apps.
@@ -406,6 +415,10 @@ function targetLabel(kind, record, id) {
   }
   if (kind === 'feedback') return `اقتراح من ${record.fullName || ''}`.trim();
   if (kind === 'ad') return record.title ? `إعلان: ${record.title}` : `إعلان #${short}`;
+  if (kind === 'broadcast') {
+    const to = { drivers: 'للسائقين', users: 'للزبائن', stores: 'للمتاجر' }[record.target] || '';
+    return `رسالة جماعية ${to}: «${record.title || ''}»`;
+  }
   if (kind === 'store') return `متجر: ${record.name || ''}`.trim();
   const name = record.fullName || record.name || record.email || '';
   const role = record.role === 'provider' ? 'سائق' : record.role === 'customer' ? 'زبون' : '';

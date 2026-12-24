@@ -3,37 +3,19 @@ const express = require('express');
 const mongoose = require('mongoose');
 const router = express.Router();
 const User = require('../models/User');
-const Notification = require('../models/Notification');
 const BroadcastMessage = require('../models/BroadcastMessage');
-const { sendPushToUsers } = require('../services/pushNotifications');
-const { visibleUnreadCounts } = require('../services/notificationWindow');
+const {
+  BROADCAST_AUDIENCES,
+  BROADCAST_GROUPS,
+  accountsIn,
+  broadcastCounts,
+  placesText,
+  placesToChoose,
+  wantedPlaces,
+} = require('../services/broadcastAudience');
+const { canChange, changeText, deliver, withdraw } = require('../services/broadcastDelivery');
 const { pageRequest, pageInfo } = require('../services/listPage');
-
-// Broadcast messages stay pinned in the apps' notifications for 72 hours.
-const BROADCAST_PIN_MS = 72 * 60 * 60 * 1000;
-
-// Who a broadcast reaches, by the dashboard's target (stores: audit 2026-12-10).
-const BROADCAST_AUDIENCES = Object.freeze({
-  drivers: { role: 'provider', label: 'سائق' },
-  users: { role: 'customer', label: 'مستخدم' },
-  stores: { role: 'store', label: 'متجر' },
-});
-
-// Who among [target] (the owner, 2026-12-22): «موثّق» is the blue badge an
-// admin gives an account (User.accountVerified).
-const BROADCAST_GROUPS = Object.freeze({
-  all: { filter: {}, label: '' },
-  verified: { filter: { accountVerified: true }, label: 'موثّق' },
-  unverified: { filter: { accountVerified: { $ne: true } }, label: 'غير موثّق' },
-});
-
-/** The accounts a group message reaches: active, not deleted, of [role]. */
-function recipientsFilter(role, audience = 'all') {
-  // Active accounts only: not deleted, and not frozen from the dashboard
-  // (they cannot open the app). A driver frozen for unpaid commission
-  // keeps an active account and is included.
-  return { role, deleted: { $ne: true }, status: 'active', ...BROADCAST_GROUPS[audience].filter };
-}
+const { PlaceError } = require('../services/placeChanges');
 
 /** The title and text sent, or the answer refusing them. */
 function readMessage(reqBody) {
@@ -57,45 +39,10 @@ function readMessage(reqBody) {
   return { title: title.trim(), body: body.trim() };
 }
 
-/**
- * Puts the message in each account's notifications (pinned 72 hours), tells
- * the open apps (the same broadcast window as always) and pushes it to the
- * phones.
- */
-async function deliver(req, users, title, body) {
-  const notifications = users.map((u) => ({
-    userId: u._id,
-    type: 'broadcast',
-    title,
-    body,
-    pinned: true,
-    // Pinned in the notifications list for 72 hours.
-    expireAt: new Date(Date.now() + BROADCAST_PIN_MS),
-  }));
-
-  if (notifications.length > 0) {
-    await Notification.insertMany(notifications);
-  }
-
-  // Broadcasts are notification-only: no support-chat message is created and
-  // no support-chat reply event is emitted, so users cannot reply to them
-  // through the support chat.
-  const io = req.app.get('io');
-  if (io) {
-    const unread = await visibleUnreadCounts(users.map((u) => u._id));
-    for (const u of users) {
-      const unreadCount = unread.get(String(u._id)) || 0;
-      io.to(`user:${u._id}`).emit('notification_count', { unreadCount });
-      io.to(`user:${u._id}`).emit('broadcast', { title, body });
-    }
-  }
-
-  // Phones with the app closed or in the background get it as a push.
-  sendPushToUsers(users.map((u) => u._id), {
-    title,
-    body,
-    data: { type: 'broadcast' },
-  }).catch(() => {});
+/** Answers a place that was refused in its own words. */
+function failed(res, err) {
+  if (err instanceof PlaceError) return res.status(err.status).json({ success: false, message: err.message });
+  return sendInternalServerFailure(res, err);
 }
 
 router.post('/:target', async (req, res) => {
@@ -110,36 +57,46 @@ router.post('/:target', async (req, res) => {
     if (message.refusal) return res.status(message.status).json(message.refusal);
     const { title: normalizedTitle, body: normalizedBody } = message;
 
-    const { role, label } = BROADCAST_AUDIENCES[req.params.target];
+    const { label } = BROADCAST_AUDIENCES[req.params.target];
     const audience = req.body?.audience === undefined || req.body?.audience === '' ? 'all' : req.body.audience;
     if (typeof audience !== 'string' || !Object.hasOwn(BROADCAST_GROUPS, audience)) {
       return res.status(400).json({ success: false, message: 'اختر لمين الرسالة: الكل، الموثّقين، أو غير الموثّقين.' });
     }
 
-    const users = await User.find(recipientsFilter(role, audience))
-      .select('_id')
-      .lean();
+    // Where: everywhere unless a governorate was chosen (2026-12-24).
+    const place = await wantedPlaces(req.body);
+    const where = await placesText(place);
+    const users = await accountsIn(req.params.target, audience, place);
     if (users.length === 0) {
       return res.status(409).json({
         success: false,
         code: 'NO_RECIPIENTS',
-        message: `ما في ولا ${label} ${BROADCAST_GROUPS[audience].label}`.trim() + ' حالياً، فما انبعتت الرسالة.',
+        message: `ما في ولا ${label} ${BROADCAST_GROUPS[audience].label}`.trim() + `${where ? ` في ${where}` : ''} حالياً، فما انبعتت الرسالة.`,
       });
     }
 
     const archiveEntry = await BroadcastMessage.create({
       target: req.params.target,
       audience,
+      ...place,
       title: normalizedTitle,
       body: normalizedBody,
       recipientCount: users.length,
+      textVersion: 1,
     });
 
-    await deliver(req, users, normalizedTitle, normalizedBody);
+    const reachedAll = await deliver(req.app.get('io'), users, archiveEntry);
+    if (!reachedAll) {
+      return res.status(409).json({
+        success: false,
+        code: 'WITHDRAWN',
+        message: 'الرسالة انسحبت وهي بتنبعت، فما ضلّت عند حدا.',
+      });
+    }
 
     res.json({
       success: true,
-      message: `تم إرسال الرسالة بنجاح إلى ${users.length} ${label}${BROADCAST_GROUPS[audience].label ? ` ${BROADCAST_GROUPS[audience].label}` : ''}`,
+      message: `تم إرسال الرسالة بنجاح إلى ${users.length} ${label}${BROADCAST_GROUPS[audience].label ? ` ${BROADCAST_GROUPS[audience].label}` : ''}${where ? ` في ${where}` : ''}`,
       audience,
       title: normalizedTitle,
       count: users.length,
@@ -147,7 +104,67 @@ router.post('/:target', async (req, res) => {
       archiveId: archiveEntry._id.toString(),
     });
   } catch (err) {
-    sendInternalServerFailure(res, err);
+    failed(res, err);
+  }
+});
+
+/** The group message a button was pressed on, or null after refusing it. */
+async function changeable(req, res) {
+  const refuse = (status, code, message) => {
+    res.status(status).json({ success: false, code, message });
+    return null;
+  };
+  const { target, id } = req.params;
+  const message = BROADCAST_AUDIENCES[target] && mongoose.isValidObjectId(id)
+    ? await BroadcastMessage.findOne({ _id: id, target, recipientId: null }).lean()
+    : null;
+  if (!message) return refuse(404, 'NOT_FOUND', 'الرسالة مش موجودة. حدّث الصفحة.');
+  if (!message.withdrawnAt && !canChange(message)) {
+    return refuse(409, 'TOO_OLD', 'هالرسالة راحت من التطبيقات لحالها (بتضل 72 ساعة)، أو انبعتت قبل ما ينزل هالزر، فما بتتغيّر.');
+  }
+  return message;
+}
+
+const staffName = (req) => String(req.adminUser?.fullName || '');
+
+// «عدّل النص»: inside the app for everyone who got it. No new push, and one
+// who read it is not told again.
+router.put('/:target/messages/:id', async (req, res) => {
+  try {
+    const text = readMessage(req.body);
+    if (text.refusal) return res.status(400).json(text.refusal);
+    const message = await changeable(req, res);
+    if (!message) return undefined;
+    if (message.withdrawnAt) {
+      return res.status(409).json({ success: false, code: 'WITHDRAWN', message: 'الرسالة انسحبت، فما بتتعدّل.' });
+    }
+    if (text.title === message.title && text.body === message.body) {
+      return res.status(400).json({ success: false, message: 'ما غيّرت إشي بالنص.' });
+    }
+    const seen = req.body.seen;
+    const changed = Number.isInteger(seen) && await changeText(message, { ...text, seen, byName: staffName(req) });
+    if (!changed) {
+      return res.status(409).json({ success: false, code: 'CHANGED', message: 'الرسالة تغيّرت من شاشة ثانية. حدّث الصفحة وشوفها.' });
+    }
+    return res.json({ success: true, message: 'تعدّل النص عند كل اللي وصلتهم.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// «اسحب الرسالة»: gone from the apps. The phone's own notice that already
+// arrived stays on the phone; the dashboard says so before.
+router.post('/:target/messages/:id/withdraw', async (req, res) => {
+  try {
+    const message = await changeable(req, res);
+    if (!message) return undefined;
+    const removed = await withdraw(message, { io: req.app.get('io'), byName: staffName(req) });
+    if (removed === null) {
+      return res.status(409).json({ success: false, code: 'WITHDRAWN', message: 'الرسالة انسحبت من قبل.' });
+    }
+    return res.json({ success: true, removed, message: 'انسحبت الرسالة من التطبيق عند كل اللي وصلتهم.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -187,8 +204,9 @@ router.post('/:target/to/:userId', async (req, res) => {
       title: message.title,
       body: message.body,
       recipientCount: 1,
+      textVersion: 1,
     });
-    await deliver(req, [user], message.title, message.body);
+    await deliver(req.app.get('io'), [user], archiveEntry);
 
     res.json({
       success: true,
@@ -233,18 +251,25 @@ router.get('/to/:userId', async (req, res) => {
   }
 });
 
+// The governorates and their places, for «وين؟» in the forms: names only.
+router.get('/places', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json({ governorates: await placesToChoose() });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
 // How many each choice reaches, shown on the choices before sending.
 router.get('/counts/:target', async (req, res) => {
   try {
-    const audience = BROADCAST_AUDIENCES[req.params.target];
-    if (!audience) return res.status(400).json({ error: 'Invalid broadcast target' });
-    const [all, verified] = await Promise.all([
-      User.countDocuments(recipientsFilter(audience.role, 'all')),
-      User.countDocuments(recipientsFilter(audience.role, 'verified')),
-    ]);
-    res.json({ all, verified, unverified: all - verified });
+    if (!BROADCAST_AUDIENCES[req.params.target]) return res.status(400).json({ error: 'Invalid broadcast target' });
+    // ?governorate=…&area=…&area=…: in that place only.
+    const place = await wantedPlaces({ governorate: req.query.governorate, areas: [req.query.area ?? []].flat() });
+    res.json(await broadcastCounts(req.params.target, place));
   } catch (err) {
-    sendInternalServerFailure(res, err);
+    failed(res, err);
   }
 });
 
@@ -273,14 +298,21 @@ router.get('/archive/:target', async (req, res) => {
     ]);
 
     res.json({
-      messages: messages.map((message) => ({
+      messages: await Promise.all(messages.map(async (message) => ({
         _id: message._id.toString(),
         title: message.title,
         body: message.body,
         audience: message.audience || 'all',
+        where: await placesText(message),
         recipientCount: message.recipientCount || 0,
         sentAt: message.sentAt,
-      })),
+        canChange: canChange(message),
+        version: message.textVersion || 0,
+        editedAt: message.editedAt || null,
+        editedByName: message.editedByName || '',
+        withdrawnAt: message.withdrawnAt || null,
+        withdrawnByName: message.withdrawnByName || '',
+      }))),
       ...pageInfo(total, paging),
     });
   } catch (err) {

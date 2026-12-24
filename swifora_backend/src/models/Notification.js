@@ -48,10 +48,15 @@ const notificationSchema = new mongoose.Schema({
   // the changes its text is written from. Never sent to the apps.
   groupKey: { type: String, select: false },
   groupFacts: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
+  // The dashboard message this is a copy of, and the version of its text
+  // (services/broadcastDelivery.js). Never sent to the apps.
+  broadcastId: { type: mongoose.Schema.Types.ObjectId, select: false },
+  broadcastVersion: { type: Number, select: false },
 });
 
 notificationSchema.index({ userId: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, read: 1 });
 notificationSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+notificationSchema.index({ broadcastId: 1 }, { partialFilterExpression: { broadcastId: { $type: 'objectId' } } });
 
 module.exports = mongoose.model('Notification', notificationSchema);

@@ -1,3 +1,5 @@
+const { PRIMARY_GOVERNORATES, canonicalGovernorate } = require('./registrationLocation');
+
 const AD_AUDIENCES = Object.freeze([
   'all',
   'customers',
@@ -55,6 +57,27 @@ function parseOptionalDate(value) {
   return Number.isFinite(date.getTime())
     ? date
     : undefined;
+}
+
+/**
+ * The governorates an ad shows in: names as text («نابلس، جنين») or a list;
+ * [] for every one, undefined when one is not a governorate.
+ */
+function normalizeAdGovernorates(value) {
+  // Something else is refused: it must not become everywhere.
+  if (value !== undefined && typeof value !== 'string' && !Array.isArray(value)) return undefined;
+  const names = Array.isArray(value) ? value : trimmed(value).split(/[,،]/);
+  const chosen = [];
+  for (const name of names) {
+    if (typeof name !== 'string') return undefined;
+    if (!name.trim()) continue;
+    const governorate = canonicalGovernorate(name);
+    if (!PRIMARY_GOVERNORATES.includes(governorate)) return undefined;
+    if (!chosen.includes(governorate)) chosen.push(governorate);
+  }
+  // All of them chosen one by one is everywhere: people whose governorate
+  // is not known see it too.
+  return chosen.length === PRIMARY_GOVERNORATES.length ? [] : chosen;
 }
 
 function normalizeAdPayload(body = {}, { imageCount = 0 } = {}) {
@@ -139,6 +162,14 @@ function normalizeAdPayload(body = {}, { imageCount = 0 } = {}) {
     };
   }
 
+  const governorates = normalizeAdGovernorates(body.governorates);
+  if (governorates === undefined) {
+    return {
+      ok: false,
+      message: 'في محافظة مش معروفة. اختر المحافظات من القائمة.',
+    };
+  }
+
   if (startsAt && endsAt && endsAt <= startsAt) {
     return {
       ok: false,
@@ -158,6 +189,9 @@ function normalizeAdPayload(body = {}, { imageCount = 0 } = {}) {
       sortOrder,
       link,
       showCountdown,
+      // Not sent (a dashboard opened before the choice was there): an ad
+      // that is edited keeps where it shows.
+      ...(body.governorates === undefined ? {} : { governorates }),
     },
   };
 }

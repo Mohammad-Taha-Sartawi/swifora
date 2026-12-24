@@ -13,7 +13,8 @@ function read(relative) {
 }
 
 test('admin broadcasts are notification-only', () => {
-  const broadcast = read('src/routes/adminBroadcast.js');
+  // The route, and what puts the message on the phones (2026-12-24).
+  const broadcast = read('src/routes/adminBroadcast.js') + read('src/services/broadcastDelivery.js');
 
   // No support-chat message is created and no support reply is emitted.
   assert.doesNotMatch(broadcast, /ChatMessage/);

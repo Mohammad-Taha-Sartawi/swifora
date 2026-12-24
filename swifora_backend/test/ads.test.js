@@ -226,3 +226,14 @@ test('admin dashboard uploads ad images and no longer accepts image URLs', () =>
   assert.match(browser, /saveAd/);
   assert.match(browser, /FormData/);
 });
+
+test('the governorates of an ad: any of their names, each once; all sixteen is everywhere', () => {
+  const { PRIMARY_GOVERNORATES } = require('../src/services/registrationLocation');
+  const of = (governorates) => normalizeAdPayload({ title: 'Ad', endsAt: '2027-11-20T10:00:00.000Z', governorates });
+  assert.deepEqual(of('نابلس، Nablus, جنين').value.governorates, ['نابلس', 'جنين']);
+  assert.deepEqual(of(['نابلس', '']).value.governorates, ['نابلس']);
+  assert.deepEqual(of('').value.governorates, []);
+  assert.deepEqual(of([...PRIMARY_GOVERNORATES]).value.governorates, []);
+  assert.equal('governorates' in of(undefined).value, false, 'not sent: kept as it is');
+  for (const wrong of ['مكان', 'نابلس، مكان', [{ $gt: '' }], { 0: 'نابلس' }, 5, null]) assert.equal(of(wrong).ok, false);
+});

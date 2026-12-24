@@ -146,9 +146,9 @@
       { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات أرسلها المستخدمون لتحسين التطبيق: علّمها كمقروءة أو منفّذة.' },
     ] },
     { id: 'messages', door: 'support', icon: 'fa-bullhorn', name: 'رسالة جماعية', desc: 'لكل السائقين أو الزبائن أو المتاجر', tabs: [
-      { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل للسائقين على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-      { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل للزبائن على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-      { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل للمتاجر على تلفوناتهم: لكلها، أو للموثّقة بس، أو لغير الموثّقة بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+      { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل للسائقين على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وبكل المحافظات أو بمحافظة أو قرى معيّنة. وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة)، ومنه بتعدّل نص الرسالة أو بتسحبها.' },
+      { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل للزبائن على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وبكل المحافظات أو بمحافظة أو قرى معيّنة. وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة)، ومنه بتعدّل نص الرسالة أو بتسحبها.' },
+      { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل للمتاجر على تلفوناتهم: لكلها، أو للموثّقة بس، أو لغير الموثّقة بس، وبكل المحافظات أو بمحافظة أو قرى معيّنة. وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة)، ومنه بتعدّل نص الرسالة أو بتسحبها.' },
     ] },
 
     // ---- المزيد ----
@@ -189,6 +189,10 @@
     ] });
     subjects.push({ id: 'free-days', door: 'money', icon: 'fa-gift', name: 'الأيام المجانية للجداد', desc: 'كم يوم مجاني للحساب الجديد', tabs: [
       { page: 'free-days', name: 'الأيام المجانية للجداد', about: 'كم يوم بدون عمولة ولا اشتراك بياخذ السائق الجديد والمتجر الجديد من يوم ما تقبله.' },
+    ] });
+    // js/money-settings.js too; it sits with the support options.
+    subjects.push({ id: 'support-hours', door: 'support', icon: 'fa-clock', name: 'دوام الدعم', desc: 'ورسالة تلقائية برّا الدوام', tabs: [
+      { page: 'support-hours', name: 'دوام الدعم', about: 'من أي ساعة لأي ساعة بيرد الدعم كل يوم. اللي بيكتب برّا الدوام بيوصله رد تلقائي مرة وحدة، وبتضل رسالته عندكم غير مقروءة لحد ما حدا يرد.' },
     ] });
     subjects.push({ id: 'refusal-limit', door: 'accounts', icon: 'fa-box-open', name: 'رفض طلبيات المتاجر', desc: 'بعد كم رفض بيتجمّد الزبون', tabs: [
       { page: 'refusal-limit', name: 'رفض طلبيات المتاجر', about: 'زبون طلب من متجر وما استلم: بعد كم مرة بيتجمّد حسابه لحاله. قبلها بيوصله تحذير.' },
@@ -725,6 +729,16 @@
           <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="verified"><span><b>السائقين الموثّقين <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
           <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="unverified"><span><b>السائقين غير الموثّقين</b><small data-audience-count="unverified">…</small></span></label>
         </fieldset>
+        <div class="form-group" data-broadcast-where="drivers">
+          <label for="driverBroadcastGovernorate">وين؟</label>
+          <select id="driverBroadcastGovernorate"><option value="">كل المحافظات</option></select>
+          <div class="place-picks" data-where-places hidden>
+            <p data-where-said role="status"></p>
+            <input type="search" class="pick-search" dir="auto" autocomplete="off" placeholder="ابحث عن قرية أو مدينة" aria-label="ابحث عن قرية أو مدينة">
+            <div class="pick-list" role="group" aria-label="القرى والمدن"></div>
+            <small>السائق حسب منطقة شغله. اللي بيستقبل طلبات المحافظة كاملة بتوصله مع أي قرية منها.</small>
+          </div>
+        </div>
         <div class="form-group"><label>عنوان الرسالة</label><input type="text" id="driverBroadcastTitle" placeholder="أدخل عنوان الرسالة"></div>
         <div class="form-group"><label>نص الرسالة</label><textarea id="driverBroadcastBody" placeholder="أدخل محتوى الرسالة..."></textarea></div>
         <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="drivers"><i class="fas fa-paper-plane"></i> <span data-broadcast-send-label>إرسال إلى جميع السائقين</span></button>
@@ -746,6 +760,16 @@
           <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="verified"><span><b>الزبائن الموثّقين <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
           <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="unverified"><span><b>الزبائن غير الموثّقين</b><small data-audience-count="unverified">…</small></span></label>
         </fieldset>
+        <div class="form-group" data-broadcast-where="users">
+          <label for="userBroadcastGovernorate">وين؟</label>
+          <select id="userBroadcastGovernorate"><option value="">كل المحافظات</option></select>
+          <div class="place-picks" data-where-places hidden>
+            <p data-where-said role="status"></p>
+            <input type="search" class="pick-search" dir="auto" autocomplete="off" placeholder="ابحث عن قرية أو مدينة" aria-label="ابحث عن قرية أو مدينة">
+            <div class="pick-list" role="group" aria-label="القرى والمدن"></div>
+            <small>الزبون حسب المكان المسجّل بحسابه.</small>
+          </div>
+        </div>
         <div class="form-group"><label>عنوان الرسالة</label><input type="text" id="userBroadcastTitle" placeholder="أدخل عنوان الرسالة"></div>
         <div class="form-group"><label>نص الرسالة</label><textarea id="userBroadcastBody" placeholder="أدخل محتوى الرسالة..."></textarea></div>
         <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="users"><i class="fas fa-paper-plane"></i> <span data-broadcast-send-label>إرسال إلى جميع الزبائن</span></button>
@@ -767,6 +791,16 @@
           <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="verified"><span><b>المتاجر الموثّقين <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
           <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="unverified"><span><b>المتاجر غير الموثّقين</b><small data-audience-count="unverified">…</small></span></label>
         </fieldset>
+        <div class="form-group" data-broadcast-where="stores">
+          <label for="storeBroadcastGovernorate">وين؟</label>
+          <select id="storeBroadcastGovernorate"><option value="">كل المحافظات</option></select>
+          <div class="place-picks" data-where-places hidden>
+            <p data-where-said role="status"></p>
+            <input type="search" class="pick-search" dir="auto" autocomplete="off" placeholder="ابحث عن قرية أو مدينة" aria-label="ابحث عن قرية أو مدينة">
+            <div class="pick-list" role="group" aria-label="القرى والمدن"></div>
+            <small>المتجر حسب مكانه.</small>
+          </div>
+        </div>
         <div class="form-group"><label>عنوان الرسالة</label><input type="text" id="storeBroadcastTitle" placeholder="أدخل عنوان الرسالة"></div>
         <div class="form-group"><label>نص الرسالة</label><textarea id="storeBroadcastBody" placeholder="أدخل محتوى الرسالة..."></textarea></div>
         <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="stores"><i class="fas fa-paper-plane"></i> <span data-broadcast-send-label>إرسال إلى جميع المتاجر</span></button>
@@ -834,6 +868,14 @@
                 <option value="customers">الزبائن فقط</option>
                 <option value="providers">السائقون فقط</option>
               </select>
+            </div>
+            <div class="form-group full-width"><label for="adWhere">وين بيظهر؟</label>
+              <select id="adWhere">
+                <option value="">كل المحافظات</option>
+                <option value="some">محافظات معيّنة</option>
+              </select>
+              <div id="adGovernorates" class="pick-list" role="group" aria-label="المحافظات" hidden></div>
+              <small>حسب المحافظة المسجّلة بحساب الزبون أو السائق.</small>
             </div>
             <div class="form-group full-width"><label>نص الإعلان</label><textarea id="adBody" maxlength="300" placeholder="نص قصير يظهر داخل الشريط الإعلاني"></textarea></div>
             <div class="form-group full-width"><label>صور الإعلان (حتى 5 صور)</label><input type="file" id="adImages" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
@@ -1347,6 +1389,27 @@
         <p class="settings-message" role="status"></p>
       </div>
     </div>
+    <div id="page-support-hours" class="page-section">
+      <div class="settings-card">
+        <p>اللي بيكتب للدعم برّا هالساعات (زبون، سائق، متجر، أو زائر بدون حساب) بيوصله النص اللي تحت مرة وحدة لحد ما يفتح الدوام، حتى لو كتب أكثر من رسالة.</p>
+        <p>هاي مش رد من الفريق: رسالته بتضل غير مقروءة عندكم، وما بيرن إشي زيادة.</p>
+        <form id="supportHoursForm" novalidate>
+          <label for="supportHoursOn">دوام الدعم</label>
+          <select id="supportHoursOn">
+            <option value="off">مطفي: ما بينبعت إشي تلقائي</option>
+            <option value="on">شغّال</option>
+          </select>
+          <div id="supportHoursDays"></div>
+          <small>إذا كانت «إلى» قبل «من»، الدوام بيخلص بعد نص الليل. يوم 24 ساعة: من 12:00 بالليل إلى 12:00 الظهر، والفترة الثانية من 12:00 الظهر إلى 12:00 بالليل.</small>
+          <label for="supportHoursText">نص الرسالة التلقائية</label>
+          <textarea id="supportHoursText" rows="3" maxlength="600" dir="auto"></textarea>
+          <label for="supportHoursTextEn">نفسها بالإنجليزي (بتنزل تحت العربي. اتركها فاضية إذا ما بدك)</label>
+          <textarea id="supportHoursTextEn" rows="3" maxlength="600" dir="ltr"></textarea>
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
     <div id="page-refusal-limit" class="page-section">
       <div class="settings-card">
         <p>من 1 إلى 10. قبل ما يوصل هالعدد بيوصله تحذير كل مرة، ولما يوصله بيتجمّد حسابه لحاله. الحسابات المجمّدة من قبل بتضل زي ما هي.</p>
@@ -1615,6 +1678,8 @@
   <script src="/js/order-map.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-invoice.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-window.js?v=<%= assetVersion %>"></script>
+  <script src="/js/place-picks.js?v=<%= assetVersion %>"></script>
+  <script src="/js/broadcast-changes.js?v=<%= assetVersion %>"></script>
   <script src="/js/table-cards.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/app-pauses.js?v=<%= assetVersion %>"></script>

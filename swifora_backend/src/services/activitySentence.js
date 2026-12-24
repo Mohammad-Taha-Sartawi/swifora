@@ -13,6 +13,7 @@ const SUBJECTS = {
   account: { words: ['سائق', 'مستخدم', 'زبون'], icon: 'user' },
   order: { words: ['طلب'], icon: 'box' },
   ad: { words: ['إعلان'], icon: 'bullhorn' },
+  broadcast: { words: ['رسالة جماعية'], icon: 'bullhorn' },
   report: { words: ['بلاغ'], icon: 'flag' },
   feedback: { words: ['اقتراح'], icon: 'lightbulb' },
   staff: { words: ['موظف'], icon: 'user-shield' },
@@ -26,7 +27,7 @@ const SUBJECT_TYPES = Object.freeze({
   ads: ['ad'],
   reports: ['report', 'feedback'],
   staff: ['staff'],
-  other: ['invoice', 'deletionRequest', 'deletedAccount', 'pendingProvider'],
+  other: ['invoice', 'broadcast', 'deletionRequest', 'deletedAccount', 'pendingProvider'],
 });
 
 // A session of the account itself, a page it opened, a setting of its own:
@@ -159,6 +160,7 @@ const EXACT = {
   'تغيير أقل سعر توصيل وأزرار الأسعار': asAnswered,
   'تغيير الأيام المجانية للجداد': asAnswered,
   'تغيير عدد مرات الرفض قبل التجميد': asAnswered,
+  'تغيير دوام الدعم': asAnswered,
   'تأجيل تجميد سائق أو إلغاء التأجيل': asAnswered,
   'تأجيل تجميد متجر أو إلغاء التأجيل': asAnswered,
   'تغيير مدة تجميد سائق': asAnswered,
@@ -362,7 +364,7 @@ function verifiedBadge(entry, subject) {
 }
 
 function iconFor(action) {
-  if (/^(حذف|مسح)/.test(action)) return 'trash';
+  if (/^(حذف|مسح|سحب)/.test(action)) return 'trash';
   if (/^(إضافة|إنشاء|رفع)/.test(action)) return 'plus';
   if (/^(تعديل|تغيير)/.test(action)) return 'pen';
   if (/^(فتح|عرض|قراءة|معاينة|البحث)/.test(action)) return 'eye';

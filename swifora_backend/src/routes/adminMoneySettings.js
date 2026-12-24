@@ -1,4 +1,5 @@
-// The owner's settings about money and refusals (services/ownerSettings.js),
+// The owner's settings about money, refusals and support's hours
+// (services/ownerSettings.js),
 // each its own option in the dashboard. Mounted at /admin/money-settings
 // behind the admin session, CSRF and permission checks: the owner only.
 //   GET /:setting  { value, defaultValue, version }
@@ -13,6 +14,7 @@ const SETTINGS = Object.freeze({
   'offer-pricing': { rules: require('../services/offerPricing'), name: 'أسعار التوصيل' },
   'free-days': { rules: require('../services/newAccountFreeDays'), name: 'الأيام المجانية للجداد' },
   'refusal-limit': { rules: require('../services/customerRefusals'), name: 'رفض الطلبيات' },
+  'support-hours': { rules: require('../services/supportHours'), name: 'دوام الدعم' },
 });
 
 const router = express.Router();

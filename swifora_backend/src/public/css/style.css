@@ -367,6 +367,24 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .broadcast-form .audience-option input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 640px) { .broadcast-form .broadcast-audience { grid-template-columns: 1fr; } }
 .archive-audience { color: var(--primary-text); }
+/* A sent message changed or taken back (broadcast-changes.js). */
+.archive-item.is-withdrawn .archive-title, .archive-item.is-withdrawn .archive-body { color: var(--text-muted); text-decoration: line-through; }
+.archive-state { margin-top: 8px; font-size: 13px; color: var(--text-label); }
+.archive-state.withdrawn { color: var(--danger-text); }
+.archive-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.broadcast-edit-form { display: flex; flex-direction: column; gap: 10px; text-align: start; }
+.broadcast-edit-form label { font-size: 14px; font-weight: 700; color: var(--text-label); }
+.broadcast-edit-form input, .broadcast-edit-form textarea { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; }
+.broadcast-edit-form textarea { resize: vertical; }
+.broadcast-edit-note { font-size: 13px; line-height: 1.7; color: var(--text-muted); }
+/* Villages of a message, governorates of an ad (place-picks.js). */
+.broadcast-form select { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; width: 100%; }
+.place-picks { display: flex; flex-direction: column; gap: 8px; }
+.place-picks[hidden], .pick-list[hidden], .pick-option[hidden] { display: none; }
+.pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); }
+.pick-list .pick-option { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+.pick-list .pick-option:hover { background: var(--surface-3); }
+.pick-list .pick-option input { width: 20px; height: 20px; min-height: 0; padding: 0; flex-shrink: 0; accent-color: var(--primary); }
 .archive-meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--text-muted); font-size: 12px; flex-wrap: wrap; }
 /* Update notices (page-app-update). */
 .app-update-hint { margin: 0 0 20px; padding: 12px 14px; border-radius: 12px; background: var(--bg-sunken); color: var(--text-label); font-size: 13px; line-height: 1.7; }
@@ -2776,6 +2794,8 @@ input::placeholder { line-height: 2; overflow: visible; }
 /* Up to five buttons in a row: on a phone they go on to a second line. */
 .money-due-row .follow-up-quick-row { flex-wrap: wrap; }
 .payment-code-form .form-group input#driverPayNote { max-width: none; }
+.settings-card textarea { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; resize: vertical; }
+.settings-card .hours-range input { min-width: 0; flex: 1; padding: 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); }
 .settings-card .quick-prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
 .settings-card .quick-prices legend { grid-column: 1 / -1; margin-bottom: 8px; color: var(--text-strong); font-weight: 700; }
 .settings-card .quick-prices input { text-align: center; }

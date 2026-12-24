@@ -160,7 +160,7 @@ test('how to pay: wrong input is refused in words', async () => {
 
 test('the settings are the owner\'s only', async () => {
   admin = STAFF;
-  for (const name of ['payment-contact', 'offer-pricing', 'free-days', 'refusal-limit']) {
+  for (const name of ['payment-contact', 'offer-pricing', 'free-days', 'refusal-limit', 'support-hours']) {
     await setting(name).expect(403);
     await save(name, { version: 0 }).expect(403);
   }

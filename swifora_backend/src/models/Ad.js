@@ -23,6 +23,12 @@ const adSchema = new mongoose.Schema(
       enum: ['all', 'customers', 'providers'],
       default: 'all',
     },
+    // Where it shows (the owner, 2026-12-24), by the names of
+    // PRIMARY_GOVERNORATES; none is every governorate.
+    governorates: {
+      type: [String],
+      default: [],
+    },
     isActive: {
       type: Boolean,
       default: true,

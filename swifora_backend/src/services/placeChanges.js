@@ -8,6 +8,7 @@
 // its Arabic name only, or a fixed English name) every stored reference used
 // from now on moves to the new key, and the old one stays an alias
 // (services/placeRegistry.js) for phones that still have the old list.
+const BroadcastMessage = require('../models/BroadcastMessage');
 const DemoKit = require('../models/DemoKit');
 const Order = require('../models/Order');
 const PendingProvider = require('../models/PendingProvider');
@@ -31,6 +32,9 @@ const MOVE_AGAIN_MS = 10 * 60 * 1000;
 // Everything that keeps a place for matching (invoices and logs keep the
 // name of their day). Drivers and orders first: they look for each other.
 const PLACE_HOLDERS = Object.freeze([User, Order, Store, PendingProvider, PendingStore, DemoKit, PlaceStop]);
+
+// The ones that keep a list of places of one governorate (areas).
+const PLACE_LIST_HOLDERS = Object.freeze([BroadcastMessage]);
 
 class PlaceError extends Error {
   constructor(message, status = 400) {
@@ -222,6 +226,14 @@ async function moveReferences({ governorate, from, to, io = null }) {
   for (const Model of PLACE_HOLDERS) {
     const result = await Model.updateMany(filter, { $set: { area: to } }, { timestamps: false });
     moved += result.modifiedCount || 0;
+  }
+  // Messages already sent: only their names in the history, so not counted.
+  for (const Model of PLACE_LIST_HOLDERS) {
+    await Model.updateMany(
+      { areas: from, governorate: { $in: spellings } },
+      { $set: { 'areas.$[place]': to } },
+      { arrayFilters: [{ place: from }], timestamps: false },
+    );
   }
   if (io && drivers.length > 0) {
     const now = await User.find({ _id: { $in: drivers.map((driver) => driver._id) }, demoKitId: null })
