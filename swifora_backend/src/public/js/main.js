@@ -578,6 +578,7 @@ const pages = {
   'offer-pricing': document.getElementById('page-offer-pricing'),
   'free-days': document.getElementById('page-free-days'),
   'refusal-limit': document.getElementById('page-refusal-limit'),
+  'support-hours': document.getElementById('page-support-hours'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -872,6 +873,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'offer-pricing': ['owner'],
   'free-days': ['owner'],
   'refusal-limit': ['owner'],
+  'support-hours': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -1042,6 +1044,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   clearProfileReports: (role) => (role === 'user' ? 'users.clearReports' : 'drivers.clearReports'),
   toggleAccountVerified: (kind) => ({ user: 'users.verify', store: 'stores.verify' }[kind] || 'drivers.verify'),
   sendBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  editBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  withdrawBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   sendAppUpdate: 'appUpdate.send',
   withdrawAppUpdate: 'appUpdate.send',
   downloadCommissionCsv: 'dashboard.money',
@@ -2780,6 +2784,8 @@ const adminActionHandlers = Object.freeze({
   markAllFeedbackRead,
   selectGovernorate,
   sendBroadcast,
+  editBroadcast,
+  withdrawBroadcast,
   sendAppUpdate,
   withdrawAppUpdate,
   downloadCommissionCsv,
@@ -4859,7 +4865,7 @@ function renderChatMessages(messages, name, paging = null) {
   messages.forEach(msg => {
     const div = document.createElement('div');
     div.className = `chat-msg ${msg.sender === 'admin' ? 'admin' : 'other'}`;
-    const signed = msg.sender === 'admin' ? supportSignatureText(msg.signature) : '';
+    const signed = msg.kind === 'auto' ? SUPPORT_AUTO_NAME : msg.sender === 'admin' ? supportSignatureText(msg.signature) : '';
     const senderName = msg.sender === 'admin' ? (signed || 'المدير') : (name || 'الطرف الآخر');
     div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
     container.appendChild(div);
@@ -7478,16 +7484,20 @@ function renderBroadcastAudience(target) {
   const count = counts[audience];
   const label = document.querySelector(`button[data-admin-arg-1="${target}"] [data-broadcast-send-label]`);
   if (label) {
-    label.textContent = `إرسال إلى ${BROADCAST_GROUP_NAMES[target][audience]}${count === undefined ? '' : ` (${count})`}`;
+    label.textContent = `إرسال إلى ${BROADCAST_GROUP_NAMES[target][audience]}${broadcastPlaceText(target)}${count === undefined ? '' : ` (${count})`}`;
   }
 }
 
 async function loadBroadcastCounts(target) {
   if (!broadcastAudienceBox(target)) return;
+  const place = broadcastPlaceQuery(target);
   try {
-    const res = await adminFetch(`/admin/broadcast/counts/${target}`);
+    const res = await adminFetch(`/admin/broadcast/counts/${target}${place}`);
     if (!res.ok) return;
-    broadcastCounts[target] = await res.json();
+    const counts = await res.json();
+    // Another place was chosen meanwhile: its own numbers are coming.
+    if (place !== broadcastPlaceQuery(target)) return;
+    broadcastCounts[target] = counts;
   } catch (_) {
     // The choices still work; only the numbers are missing.
   }
@@ -7527,22 +7537,25 @@ async function sendBroadcast(target) {
   }
 
   const audience = selectedBroadcastAudience(target);
-  const groupName = BROADCAST_GROUP_NAMES[target][audience];
+  // Where (js/place-picks.js): everywhere unless a place was chosen.
+  const place = broadcastPlace(target);
+  const groupName = `${BROADCAST_GROUP_NAMES[target][audience]}${broadcastPlaceText(target)}`;
 
   broadcastsSending.add(target);
   setBroadcastButtonBusy(target, true);
   try {
     // To whom, how many and what (the owner, 2026-12-23): it reaches them
-    // all at once and cannot be taken back. The number as it is now.
+    // all at once, and what shows on the phones cannot be taken back. The
+    // number as it is now.
     await loadBroadcastCounts(target);
     const count = broadcastCounts[target]?.[audience];
     const howMany = count === undefined ? 'العدد ما قدرنا نعرفه هلّق' : broadcastCountText(target, count);
-    if (!await adminConfirm(`بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n«${title}»\n${body}\n\nما بتقدر ترجّعها بعد ما تنبعت. أبعتها؟`)) return;
+    if (!await adminConfirm(`بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n«${title}»\n${body}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
 
     const res = await adminFetch(`/admin/broadcast/${target}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body, audience })
+      body: JSON.stringify({ title, body, audience, ...place })
     });
     const data = await res.json();
     if (data.success) {
@@ -7563,6 +7576,11 @@ async function sendBroadcast(target) {
     setBroadcastButtonBusy(target, false);
   }
 }
+
+// The buttons of a sent message (js/broadcast-changes.js, loaded after this
+// file).
+function editBroadcast(_target, id) { openBroadcastEdit(id); }
+function withdrawBroadcast(_target, id) { confirmBroadcastWithdraw(id); }
 
 async function loadBroadcastArchive(target, page) {
   const fields = BROADCAST_TARGETS[target];
@@ -7592,11 +7610,12 @@ async function loadBroadcastArchive(target, page) {
           ? formatDisplayDateTime(message.sentAt)
           : '';
 
-        return `<div class="archive-item">
+        return `<div class="archive-item${message.withdrawnAt ? ' is-withdrawn' : ''}">
           <div class="archive-title">${escapeHtml(message.title)}</div>
           <div class="archive-body">${escapeHtml(message.body)}</div>
+          ${broadcastChangesHtml(target, message)}
           <div class="archive-meta">
-            <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(broadcastPeople(target, message.recipientCount))}</span>
+            <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(broadcastPeople(target, message.recipientCount))} · ${escapeHtml(message.where || 'كل المحافظات')}</span>
             <span>${escapeHtml(sentAt)}</span>
           </div>
         </div>`;
@@ -10488,6 +10507,7 @@ function resetAdForm() {
   document.getElementById('adEndsAt').value = '';
   document.getElementById('adSortOrder').value = '0';
   document.getElementById('adAudience').value = 'all';
+  setAdGovernorates();
   document.getElementById('adIsActive').value = 'true';
   document.getElementById('adShowCountdown').value = 'false';
   setAdLinkForm('');
@@ -10798,7 +10818,7 @@ async function loadAds() {
       return `
       <tr>
         <td>${adThumbButton(ad, firstImage)}<strong>${escapeHtml(ad.title || 'بدون عنوان')}</strong><br><small>${escapeHtml(ad.body || '')}</small></td>
-        <td>${escapeHtml(adAudienceLabel(ad.audience))}</td>
+        <td>${escapeHtml(adAudienceLabel(ad.audience))}<br><small>${escapeHtml(adGovernoratesLabel(ad.governorates))}</small></td>
         <td>${adStatusBadge(ad.isActive)}</td>
         <td>${adPeriodHtml(ad)}${ad.endsAt ? '' : '<span class="ad-ends-warning">بدون تاريخ نهاية — عدّله وأضف تاريخاً</span>'}<small>عند الضغط: ${escapeHtml(adLinkLabel(ad.link, ad.storeName))}</small><br><small>العدّاد: ${ad.showCountdown ? 'ظاهر' : 'مخفي'}</small></td>
         <td>${adStatsCell(ad.stats)}</td>
@@ -10846,6 +10866,7 @@ function editAd(id) {
   document.getElementById('adImages').value = '';
   document.getElementById('adBody').value = ad.body || '';
   document.getElementById('adAudience').value = ad.audience || 'all';
+  setAdGovernorates(ad.governorates || []);
   document.getElementById('adStartsAt').value = toDateTimeLocal(ad.startsAt);
   document.getElementById('adEndsAt').value = toDateTimeLocal(ad.endsAt);
   document.getElementById('adSortOrder').value = String(ad.sortOrder || 0);
@@ -10968,13 +10989,19 @@ async function saveAd(event) {
   const link = adLinkFromForm();
   if (link === null) return;
 
+  const governorates = adGovernoratesFromForm();
+  if (governorates === null) {
+    setAdFormMessage('اختر محافظة وحدة على الأقل، أو رجّعها «كل المحافظات».', 'error');
+    return;
+  }
+
   // Pictures take a while to go up: a second press must not send it twice.
   const submit = document.querySelector('#adForm button[type="submit"]');
   if (submit?.disabled) return;
   if (submit) submit.disabled = true;
   try {
     await sendAdForm({
-      title, body, imageFiles, audience, startsAtValue, endsAtValue, sortOrder, isActive, editingId, link,
+      title, body, imageFiles, audience, governorates, startsAtValue, endsAtValue, sortOrder, isActive, editingId, link,
     });
   } finally {
     if (submit) submit.disabled = false;
@@ -10983,7 +11010,7 @@ async function saveAd(event) {
 
 /** The checked form of saveAd: its pictures made lighter, then sent. */
 async function sendAdForm({
-  title, body, imageFiles, audience, startsAtValue, endsAtValue, sortOrder, isActive, editingId, link,
+  title, body, imageFiles, audience, governorates, startsAtValue, endsAtValue, sortOrder, isActive, editingId, link,
 }) {
   const shapeProblem = await adImageShapeProblem(imageFiles);
   if (shapeProblem) {
@@ -10995,6 +11022,7 @@ async function sendAdForm({
   payload.append('title', title);
   payload.append('body', body);
   payload.append('audience', audience);
+  payload.append('governorates', governorates);
   payload.append('isActive', isActive ? 'true' : 'false');
   payload.append('sortOrder', String(sortOrder));
   payload.append(
@@ -14430,6 +14458,9 @@ function chatLineShown(id) {
     .some((line) => line.dataset.messageId === String(id));
 }
 
+// The message that goes by itself outside support's hours, as the team sees it.
+const SUPPORT_AUTO_NAME = 'رسالة تلقائية · خارج الدوام';
+
 function appendChatMessage(sender, text, time, signature = null, { read = false, kind = null, id = null } = {}) {
   const area = document.getElementById('chatMessagesArea');
   if (!area) return;
@@ -14450,6 +14481,13 @@ function appendChatMessage(sender, text, time, signature = null, { read = false,
 
   const div = document.createElement('div');
   div.className = `chat-msg ${sender}`;
+  // Sent by itself outside support's hours: nobody answered yet.
+  if (kind === 'auto') {
+    const sign = document.createElement('div');
+    sign.className = 'chat-signature';
+    sign.textContent = SUPPORT_AUTO_NAME;
+    div.appendChild(sign);
+  }
   if (id) div.dataset.messageId = String(id);
 
   if (signature?.name && signature?.title) {

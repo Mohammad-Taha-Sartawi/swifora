@@ -19,6 +19,7 @@ function formatMessage(message) {
   return {
     sender: message.sender === 'admin' ? 'admin' : 'other',
     text: message.text,
+    ...(message.kind ? { kind: message.kind } : {}),
     at: message.createdAt,
     time: new Date(message.createdAt).toLocaleTimeString(
       'ar-EG-u-nu-latn',

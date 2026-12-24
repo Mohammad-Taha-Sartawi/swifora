@@ -277,6 +277,7 @@ const RejectedOrder = require('./models/RejectedOrder');
 const Notification = require('./models/Notification');
 const ChatMessage = require('./models/ChatMessage');
 const ContactRequest = require('./models/ContactRequest');
+const SupportAutoReply = require('./models/SupportAutoReply');
 const BroadcastMessage = require('./models/BroadcastMessage');
 const CommissionPayment = require('./models/CommissionPayment');
 const Rating = require('./models/Rating');
@@ -343,6 +344,7 @@ async function ensureMongoIndexes() {
     Notification.createIndexes(),
     ChatMessage.createIndexes(),
     ContactRequest.createIndexes(),
+    SupportAutoReply.createIndexes(),
     BroadcastMessage.createIndexes(),
     Report.createIndexes(),
     CommissionPayment.createIndexes(),

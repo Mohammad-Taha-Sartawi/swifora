@@ -14,7 +14,8 @@ const contactRequestSchema = new mongoose.Schema({
     text: { type: String, required: true, trim: true, maxlength: 2000 },
     emailed: { type: Boolean, default: false },
     // 'end': the line sent when the dashboard closes the conversation.
-    kind: { type: String, enum: ['end'], default: undefined },
+    // 'auto': the message outside support's hours (services/supportHours.js).
+    kind: { type: String, enum: ['end', 'auto'], default: undefined },
     createdAt: { type: Date, default: Date.now },
   }],
   lastMessageAt: { type: Date, default: Date.now },

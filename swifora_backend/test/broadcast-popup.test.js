@@ -10,7 +10,8 @@ const root = path.resolve(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 
 test('broadcast messages are pinned for 72 hours', () => {
-  const route = read('src/routes/adminBroadcast.js');
+  // The route, and what puts the message on the phones (2026-12-24).
+  const route = read('src/routes/adminBroadcast.js') + read('src/services/broadcastDelivery.js');
   assert.match(route, /const BROADCAST_PIN_MS = 72 \* 60 \* 60 \* 1000;/);
   assert.match(route, /pinned: true,[\s\S]*expireAt: new Date\(Date\.now\(\) \+ BROADCAST_PIN_MS\)/);
   // The reply carries the moment as data; the dashboard formats it.

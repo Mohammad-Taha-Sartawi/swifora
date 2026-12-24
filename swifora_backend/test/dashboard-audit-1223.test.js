@@ -127,6 +127,10 @@ function broadcast(options) {
         selectedBroadcastAudience: () => 'verified',
         setBroadcastButtonBusy: () => {},
         loadBroadcastArchive: () => {},
+        // js/place-picks.js: everywhere.
+        broadcastPlace: () => null,
+        broadcastPlaceText: () => '',
+        broadcastPlaceQuery: () => '',
       },
     }),
   };
@@ -168,7 +172,7 @@ test('an ad is sent once while its pictures go up', async () => {
       '#adForm button[type="submit"]': submit,
     },
     extra: {
-      adsCache: [], adLinkFromForm: () => '', setAdFormMessage: () => {},
+      adsCache: [], adLinkFromForm: () => '', adGovernoratesFromForm: () => '', setAdFormMessage: () => {},
       sendAdForm: () => { sent += 1; return new Promise((resolve) => { release = resolve; }); },
     },
   });

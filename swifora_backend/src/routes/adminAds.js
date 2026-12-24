@@ -53,6 +53,8 @@ function serializeAd(ad, storeNames = new Map(), stats = new Map()) {
     body: ad.body || '',
     images: Array.isArray(ad.images) ? ad.images : [],
     audience: ad.audience || 'all',
+    // Where it shows; none is every governorate.
+    governorates: ad.governorates || [],
     isActive: ad.isActive === true,
     startsAt: ad.startsAt || null,
     endsAt: ad.endsAt || null,
