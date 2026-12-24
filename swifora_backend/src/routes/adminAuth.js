@@ -15,6 +15,7 @@ const {
   validTokenShape,
 } = require('../services/adminPasswordReset');
 const requireAdminSession = require('../middleware/requireAdminSession');
+const adminDevices = require('../services/adminDevices');
 const { ADMIN_SESSION_COOKIE, adminCookieName } = require('../middleware/adminSession');
 const { adminCsrfProtection } = require('../security/adminCsrf');
 const { isValidAdminPassword, MIN_ADMIN_PASSWORD_LENGTH } = require('../security/passwordPolicy');
@@ -116,7 +117,7 @@ const TWO_FACTOR_REQUIRED_MESSAGE =
 // account. A sign-in from a browser the account has not used before is
 // written in the activity log and alerts the owner.
 // ------------------------------------------------------------------
-const DEVICE_COOKIE = adminCookieName('swifora_admin.device');
+const { DEVICE_COOKIE } = adminDevices;
 const DEVICE_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
 const MAX_KNOWN_DEVICES = 20;
 
@@ -124,7 +125,7 @@ function deviceHash(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-/** Marks this browser as used by [admin]; true when it is a new one. */
+/** Marks this browser as used by [admin]: { hash, isNew }. */
 async function recognizeDevice(req, res, admin) {
   let token = req.cookies?.[DEVICE_COOKIE];
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
@@ -152,7 +153,7 @@ async function recognizeDevice(req, res, admin) {
       { $push: { knownDevices: { $each: [{ hash, firstSeenAt: now, lastSeenAt: now }], $slice: -MAX_KNOWN_DEVICES } } },
     );
   }
-  return !known;
+  return { hash, isNew: !known };
 }
 
 // One lockout alert per account in this window, however many attempts.
@@ -311,6 +312,7 @@ async function syncAdminSessionVersion(req, version) {
   if (!req.session?.admin) return;
 
   req.session.admin.sessionVersion = version;
+  await adminDevices.keepVersion(req, version);
 
   if (typeof req.session.save === 'function') {
     await new Promise((resolve) => {
@@ -492,14 +494,14 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
       }
     }
 
-    let newDevice = false;
+    let device = { hash: '', isNew: false };
     try {
-      newDevice = await recognizeDevice(req, res, admin);
+      device = await recognizeDevice(req, res, admin);
     } catch {
-      newDevice = false;
+      // Signing in does not wait on the list of known browsers.
     }
 
-    req.session.regenerate((err) => {
+    req.session.regenerate(async (err) => {
       if (err) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
       req.session.admin = {
         id: admin._id.toString(),
@@ -516,10 +518,12 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
       // The browser keeps the cookie only as long as the session can live.
       req.session.cookie.maxAge = requireAdminSession.adminSessionLimits(req.session.admin).maxAgeMs;
       keepRememberChoice(res, remember);
+      // The list the owner sees; a session that missed it joins at its next request.
+      await adminDevices.listSession(req, req.session.admin, device.hash).catch(() => {});
       req.session.save((saveErr) => {
         if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
         Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});
-        if (newDevice) {
+        if (device.isNew) {
           logAccountEvent(req, admin, 'تسجيل دخول من جهاز جديد');
           alertSecurityEvent('new-device', admin);
         } else {
@@ -810,6 +814,7 @@ router.post('/logout', requireAdminSession, adminCsrfProtection, (req, res) => {
   const adminId = req.session?.admin?.id;
   const io = req.app?.get?.('io');
   logAccountEvent(req, { ...req.adminUser, _id: adminId }, 'تسجيل خروج');
+  adminDevices.dropSession(adminId, adminDevices.sessionKey(req.sessionID)).catch(() => {});
 
   req.session.destroy(() => {
     if (io && adminId) {

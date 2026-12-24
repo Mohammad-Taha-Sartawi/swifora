@@ -372,6 +372,8 @@
     document.getElementById('staffDetailHead').innerHTML = detailHead(account);
     renderDetailRequests(account);
     renderDetailPerms(account);
+    // Its devices, hours and alerts (js/staff-*.js).
+    document.dispatchEvent(new CustomEvent('admin:staff-detail', { detail: account }));
   }
 
   function openAccount(id) {

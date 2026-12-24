@@ -9,6 +9,7 @@ const {
   mustSetupTwoFactor,
 } = require('../services/adminAccounts');
 const { permissionsOf } = require('../services/permissionVersions');
+const adminDevices = require('../services/adminDevices');
 
 // Longest an admin stays signed in, counted from sign-in.
 const ADMIN_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -84,7 +85,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore')
     .lean();
 }
 
@@ -100,7 +101,9 @@ function rejectAdminSession(req, res, reason = 'invalid') {
   const io = req.app?.get?.('io');
 
   if (io && adminId) {
-    io.in(`admin:${adminId}`).disconnectSockets(true);
+    // One browser signed out from the list: the account's others stay open.
+    const room = reason === 'signed-out' ? adminDevices.roomOf(adminDevices.sessionKey(req.sessionID)) : `admin:${adminId}`;
+    io.in(room).disconnectSockets(true);
   }
 
   if (req.session && typeof req.session.destroy === 'function') {
@@ -128,6 +131,7 @@ function rejectAdminSession(req, res, reason = 'invalid') {
 function createRequireAdminSession({
   loadAdmin = loadAdminById,
   clock = Date.now,
+  noteSession = loadAdmin === loadAdminById ? adminDevices.noteSession : null,
 } = {}) {
   return async function requireAdminSession(req, res, next) {
     // A request the owner approved, run by the server itself as the staff
@@ -166,7 +170,8 @@ function createRequireAdminSession({
       return rejectAdminSession(req, res, 'idle');
     }
     const activityAt = Math.min(reportedActivityAt(req, now), now);
-    if (activityAt - lastActiveAt >= ACTIVITY_SAVE_STEP_MS) {
+    const used = activityAt - lastActiveAt >= ACTIVITY_SAVE_STEP_MS;
+    if (used) {
       sessionAdmin.lastActiveAt = activityAt;
     }
 
@@ -182,6 +187,10 @@ function createRequireAdminSession({
       ) {
         return rejectAdminSession(req, res);
       }
+      if (adminDevices.wasSignedOut(admin, sessionAdmin, req.sessionID)) {
+        return rejectAdminSession(req, res, 'signed-out');
+      }
+      if (noteSession) await noteSession(req, admin, { used });
 
       req.adminUser = {
         id: admin._id.toString(),

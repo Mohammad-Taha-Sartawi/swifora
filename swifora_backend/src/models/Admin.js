@@ -49,6 +49,24 @@ const adminSchema = new mongoose.Schema(
       default: [],
       select: false,
     },
+    // Where the account is signed in now, one line for each session
+    // (services/adminDevices.js), and the time everything before it was
+    // signed out at once.
+    signedIn: {
+      type: [{
+        _id: false,
+        id: { type: String, required: true },
+        device: { type: String, default: '' },
+        browser: { type: String, default: '' },
+        since: { type: Date, required: true },
+        lastUseAt: { type: Date, required: true },
+        remembered: { type: Boolean, default: false },
+        version: { type: Number, default: 0 },
+      }],
+      default: [],
+      select: false,
+    },
+    signedOutBefore: { type: Date, default: null },
     // How this admin reads times in the dashboard: 12-hour with AM/PM, or
     // 24-hour. Always in Palestine time.
     timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },

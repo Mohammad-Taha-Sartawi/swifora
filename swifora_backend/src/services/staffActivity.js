@@ -49,6 +49,8 @@ const IGNORED_FIELDS = new Set([
   'updatedAt',
   'sessionVersion',
   'permissionsVersion',
+  'signedIn',
+  'signedOutBefore',
   'lastLoginAt',
   'providerDocuments',
   'lastLatitude',

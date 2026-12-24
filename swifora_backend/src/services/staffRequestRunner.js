@@ -49,6 +49,7 @@ const ADMIN_ROUTES = Object.freeze([
   ['/admin/api', 'adminApi'],
   ['/admin/staff-requests', 'adminStaffRequests'],
   ['/admin/staff', 'adminStaff'],
+  ['/admin/staff-access', 'adminStaffAccess'],
   ['/admin/staff-templates', 'adminStaffTemplates'],
   ['/admin/activity', 'adminActivity'],
   ['/admin/maintenance', 'adminMaintenance'],
