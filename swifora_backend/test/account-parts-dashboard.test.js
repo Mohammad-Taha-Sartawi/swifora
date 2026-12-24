@@ -65,8 +65,9 @@ const BADGE = {
 };
 
 test('the badge list: ✓ or ✗ for each, who ticked by hand and when, and a button only for those', async () => {
-  const { context, file, part } = openFile('driver', () => ({ success: true, badge: BADGE, outside: OUTSIDE }));
+  const { context, file, part } = openFile('driver', () => ({ success: true, badge: BADGE, outside: OUTSIDE, fake: { count: 3, first: AT, last: AT } }));
   await context.loadAccountParts(file);
+  assert.match(part('fake').innerHTML, /<chip warn>3 مرة<\/chip>.*\[2027/s);
   const html = part('badge').innerHTML;
   assert.match(html, /ناقصه 1/);
   assert.match(html, /<chip ok>موجود<\/chip>\s*<span>الإيميل<\/span><\/li>/);

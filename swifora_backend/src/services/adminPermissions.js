@@ -421,6 +421,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/drivers/:id/outside/off', 'drivers.restrict', 'تسكير الطلبات برّا المحافظة لسائق', { target: ['driver', 'id'] }),
   R('PUT', '/admin/drivers/:id/outside/ban', 'drivers.restrict', 'منع سائق من الطلبات برّا محافظته', { target: ['driver', 'id'] }),
   R('DELETE', '/admin/drivers/:id/outside/ban', 'drivers.restrict', 'السماح لسائق بالطلبات برّا محافظته', { target: ['driver', 'id'] }),
+  R('GET', '/admin/drivers/fake-places', 'drivers.view', 'عرض السائقين اللي بعتوا مكان وهمي'),
   R('GET', '/admin/drivers/outside', 'drivers.view', 'عرض السائقين اللي بياخدوا طلبات برّا محافظتهم'),
   R('GET', '/admin/drivers/:id/access', 'drivers.view', 'عرض تطبيق سائق وإشعاراته'),
   R('POST', '/admin/drivers/:id/sign-out', 'drivers.signOut', 'تخريج سائق من كل أجهزته', { target: ['driver', 'id'] }),

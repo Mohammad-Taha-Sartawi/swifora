@@ -91,6 +91,9 @@
     { id: 'outside', door: 'accounts', icon: 'fa-route', name: 'الشغل برّا المحافظة', desc: 'سائقين بياخدوا طلبات برّا محافظتهم', tabs: [
       { page: 'outside-drivers', name: 'الشغل برّا المحافظة', about: 'السائقين اللي شغّلوا «الطلبات برّا محافظتي» من تطبيقهم، واللي منعتوهم منها. اضغط على الاسم بيفتح ملفه: من هناك بتسكّرها أو بتمنعه أو بتسمحله.' },
     ] },
+    { id: 'fake-places', door: 'accounts', icon: 'fa-location-crosshairs', name: 'أماكن وهمية', desc: 'سائقين تلفونهم بعت مكان مش حقيقي', tabs: [
+      { page: 'fake-places', name: 'أماكن وهمية', about: 'كل سائق حاول تلفونه يبعت مكان وهمي: كم مرة، وأول وآخر مرة. المكان نفسه ما بينقبل ولا بينحفظ، وما حدا بيتجمّد لحاله. اضغط على الاسم بيفتح ملفه.' },
+    ] },
     { id: 'stopped', door: 'accounts', icon: 'fa-user-lock', name: 'المجمّدين والمحظورين', desc: 'مين موقوف، ليش، ومن أيمتى', tabs: [
       { page: 'stopped-accounts', name: 'المجمّدين والمحظورين', about: 'كل زبون وسائق ومتجر موقوف بمكان واحد: مجمّد، أو ممنوع من المحادثة أو التقييم، أو رقمه أو جهازه محظور، أو رخصته خلصت. اضغط على الاسم بينفتح ملفه.' },
     ] },
@@ -905,6 +908,18 @@
         </div>
       </form>
       <div class="status-chips" data-list-chips role="group" aria-label="مين نعرض"></div>
+      <div data-list-rows><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- أماكن وهمية (js/fake-places.js) -->
+    <div id="page-fake-places" class="page-section">
+      <div class="top-header"><h1>أماكن وهمية <small>سائقين تلفونهم بعت مكان مش حقيقي</small></h1></div>
+      <form data-list-search class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" placeholder="اسم، ID، أو جوال" aria-label="بحث في السائقين" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
       <div data-list-rows><p>جاري التحميل...</p></div>
     </div>
 
@@ -1923,6 +1938,7 @@
   <script src="/js/account-lists.js?v=<%= assetVersion %>"></script>
   <script src="/js/refused-signups.js?v=<%= assetVersion %>"></script>
   <script src="/js/outside-drivers.js?v=<%= assetVersion %>"></script>
+  <script src="/js/fake-places.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>

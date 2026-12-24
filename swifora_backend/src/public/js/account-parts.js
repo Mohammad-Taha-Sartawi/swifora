@@ -1,6 +1,6 @@
 // Parts of a driver's or a store's file read together when it opens (the
-// owner, 2026-12-24): the blue badge's conditions, and a driver's orders
-// outside his governorate. Each part draws itself from
+// owner, 2026-12-24): the blue badge's conditions, a driver's orders
+// outside his governorate, and the made-up places his phone sent. Each part draws itself from
 // its piece of the answer; its buttons carry data-part-action and what they
 // need. The server: services/accountFileParts.js.
 // Uses main.js: accountChip, accountFields, accountSection, adminAlert,
@@ -54,6 +54,16 @@ function outsidePartHtml(outside) {
   return `${accountFields(rows)}<div class="acct-actions">${buttons}</div>`;
 }
 
+// ---- «أماكن وهمية» ----
+function fakePartHtml(fake) {
+  if (!fake) return '<p class="acct-notes-empty">ولا مرة بعت تلفونه مكان وهمي.</p>';
+  return `${accountFields([
+    ['كم مرة', accountChip(`${fake.count} مرة`, 'warn', 'location-crosshairs')],
+    ['آخر مرة', escapeHtml(formatDisplayDateTime(fake.last))],
+    ['أول مرة', escapeHtml(formatDisplayDateTime(fake.first))],
+  ])}<p class="acct-notes-empty">المكان الوهمي ما بينقبل وما بينحفظ وين كان. اللي بيتكرر بنفس الدقيقة بينحسب مرة وحدة. ما في تجميد تلقائي: إنت بتقرر.</p>`;
+}
+
 /** The window that asks why, before he is forbidden. */
 function openOutsideForbid({ kind, id, name }) {
   const popup = openActionPopup('امنعه من الطلبات برّا محافظته', `
@@ -77,6 +87,7 @@ function openOutsideForbid({ kind, id, name }) {
 const FILE_PARTS = Object.freeze({
   badge: { kinds: ['driver', 'store'], icon: 'circle-check', title: 'شروط الشارة الزرقاء', html: badgePartHtml },
   outside: { kinds: ['driver'], icon: 'route', title: 'الطلبات برّا محافظته', html: outsidePartHtml },
+  fake: { kinds: ['driver'], icon: 'location-crosshairs', title: 'أماكن وهمية', html: fakePartHtml },
 });
 
 /** The parts' places in the file, filled by loadAccountParts. */

@@ -34,6 +34,7 @@ const PAGES = Object.freeze({
   'store-requests': ['طلبات انضمام المتاجر', ['stores.view']],
   'refused-signups': ['طلبات انضمام مرفوضة', ['registrations.view', 'stores.view']],
   'outside-drivers': ['الشغل برّا المحافظة', ['drivers.view']],
+  'fake-places': ['أماكن وهمية', ['drivers.view']],
   'store-changes': ['تغيير بيانات المتاجر', ['stores.view']],
   'driver-changes': ['أسماء وأرقام السائقين', ['drivers.view']],
   'driver-licences': ['رخص السائقين', ['drivers.view']],

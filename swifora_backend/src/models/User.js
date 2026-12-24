@@ -338,6 +338,14 @@ const userSchema = new mongoose.Schema({
   lastLongitude: { type: Number },
   lastLocationUpdate: { type: Date },
   lastLocationMocked: { type: Boolean, default: false },
+  // Made-up places his phone sent, all refused: how many times, the first and
+  // the last, never where; and the day the team was told (services/fakePlace.js).
+  fakePlace: {
+    count: { type: Number, default: undefined },
+    first: { type: Date, default: undefined },
+    last: { type: Date, default: undefined },
+    alertDay: { type: String, default: undefined },
+  },
   // The free month of a driver (services/freeMonth.js): no commission or
   // subscription before it. Null: none (accounts from before 2026-12-19).
   freeUntil: { type: Date, default: null },
@@ -361,6 +369,7 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ status: 1 }, { partialFilterExpression: { status: { $gt: 'active' } } });
 userSchema.index({ 'commissionBilling.frozenAt': 1 }, { partialFilterExpression: { 'commissionBilling.frozenAt': { $gt: new Date(0) } } });
 userSchema.index({ 'partialStops.chat.at': 1 }, { partialFilterExpression: { 'partialStops.chat.at': { $exists: true } } });
+userSchema.index({ 'fakePlace.last': -1 }, { partialFilterExpression: { 'fakePlace.last': { $exists: true } } });
 userSchema.index({ 'outsideBan.at': 1 }, { partialFilterExpression: { 'outsideBan.at': { $exists: true } } });
 userSchema.index({ 'partialStops.rating.at': 1 }, { partialFilterExpression: { 'partialStops.rating.at': { $exists: true } } });
 // The accounts frozen for some days (services/timedFreeze.js) and the drivers

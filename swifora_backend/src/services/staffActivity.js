@@ -55,6 +55,7 @@ const IGNORED_FIELDS = new Set([
   'lastLongitude',
   'lastLocationUpdate',
   'lastLocationMocked',
+  'fakePlace',
   'currentGovernorate',
   'currentGovernorateAt',
   // Told in their own words by their routes (services/accountAccessRoutes.js),

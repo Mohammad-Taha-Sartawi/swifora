@@ -94,6 +94,8 @@ const PHONE_REPORT_FIELDS = Object.freeze([
   'updatedAt', '__v',
   // Nor with a dead notifications address (services/pushResults.js).
   'pushDroppedAt',
+  // Nor with a refused made-up place: read when its page or a file opens.
+  'fakePlace',
 ]);
 
 // Store fields customers see in the stores lists and on a store's page

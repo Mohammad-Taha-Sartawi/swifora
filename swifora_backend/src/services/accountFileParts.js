@@ -8,6 +8,7 @@ const Store = require('../models/Store');
 const User = require('../models/User');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { BadgeConditionError, driverBadge, setBadgeTick, storeBadge } = require('./badgeConditions');
+const { fakePlacePage, fakePlaceView } = require('./fakePlace');
 const { pageRequest } = require('./listPage');
 const {
   OutsideError, allowOutside, forbidOutside, outsideDriversPage, outsideView, switchOutsideOff,
@@ -31,7 +32,7 @@ const answer = (work) => async (req, res) => {
   }
 };
 
-const DRIVER_PART_FIELDS = 'area governorate crossGovernorateOptIn crossGovernorateConsentAt currentGovernorate currentGovernorateAt outsideBan';
+const DRIVER_PART_FIELDS = 'area governorate crossGovernorateOptIn crossGovernorateConsentAt currentGovernorate currentGovernorateAt outsideBan fakePlace';
 
 /** One line in the staff log: «الطلبات برّا محافظته: مسموح ← ممنوع». */
 function outsideStory(from, to, reason = '') {
@@ -52,13 +53,16 @@ function driverFileParts() {
     paging: pageRequest(req.query),
   })));
 
+  // Whose phone sent made-up places: ?search=&page=.
+  router.get('/fake-places', answer((req) => fakePlacePage({ search: searchText(req.query.search), paging: pageRequest(req.query) })));
+
   router.get('/:id/parts', answer(async (req) => {
     const [badge, driver] = await Promise.all([
       driverBadge(req.params.id),
       User.findById(req.params.id).select(DRIVER_PART_FIELDS).lean(),
     ]);
     if (!badge) throw new BadgeConditionError('السائق غير موجود', 404);
-    return { badge, outside: outsideView(driver) };
+    return { badge, outside: outsideView(driver), fake: fakePlaceView(driver) };
   }));
 
   // «تابع الصفحة»، «قيّم التطبيق»، «كتب تم»: { done: true|false }.

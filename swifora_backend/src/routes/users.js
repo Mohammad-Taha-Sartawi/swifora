@@ -66,6 +66,7 @@ const {
   governorateAt,
   awayDriversSummary,
 } = require('../services/crossGovernorate');
+const { isFake, noteFakePlace } = require('../services/fakePlace');
 const { forbiddenText } = require('../services/outsideGovernorate');
 const { NOT_FORBIDDEN } = require('../services/outsideRule');
 const {
@@ -243,7 +244,10 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
     // stays (the owner, 2026-12-20: the map showed a driver in Bangladesh).
     const sent = [req.body?.latitude, req.body?.longitude]
       .map((value) => (typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN));
+    const rejectMocked = process.env.NODE_ENV === 'production'
+      && process.env.ALLOW_MOCK_LOCATION !== 'true';
     if (sent.every(Number.isFinite) && !inPalestine(req.body?.latitude, req.body?.longitude)) {
+      if (rejectMocked && isFake(req.body)) await noteFakePlace(user);
       return res.status(400).json({
         error: 'Location update rejected',
         code: 'OUTSIDE_SERVICE_AREA',
@@ -258,12 +262,11 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
       previousUpdatedAt: user.lastLocationUpdate,
       isMocked: req.body?.isMocked,
       accuracy: req.body?.accuracy,
-      rejectMocked:
-        process.env.NODE_ENV === 'production'
-        && process.env.ALLOW_MOCK_LOCATION !== 'true',
+      rejectMocked,
     });
 
     if (!validation.ok) {
+      if (validation.code === 'MOCK_LOCATION') await noteFakePlace(user);
       return res.status(400).json({
         error: 'Location update rejected',
         code: validation.code,

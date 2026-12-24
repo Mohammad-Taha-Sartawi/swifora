@@ -27,6 +27,8 @@ const KINDS = Object.freeze({
   'driver-name-change': { title: 'سائق بدّه يغيّر اسمه', body: 'كتب سائق اسم جديد بالتطبيق. بيضل اسمه القديم لحد ما توافق أو ترفض.', page: 'driver-changes' },
   'driver-phone-change': { title: 'سائق غيّر رقم تلفونه', body: 'غيّر سائق رقم تلفونه من التطبيق. شوف الرقم القديم والجديد.', page: 'driver-changes' },
   'driver-licence': { title: 'رخصة سائق خلصت أو قرّبت', body: 'في سائق رخصته خلصت أو بتخلص خلال شهر. افتح «رخص السائقين».', page: 'driver-licences' },
+  // A made-up place, once a day for a driver, without a sound (services/fakePlace.js).
+  'fake-place': { title: 'سائق بعت مكان وهمي', body: 'حاول تلفون سائق يبعت مكان مش حقيقي، وما انقبل. افتح «أماكن وهمية».', page: 'fake-places', quiet: true },
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   // «استلام من المحل» (services/storePickupFlow.js): a ready order nobody
   // closed for 24 hours, and one stuck at a store on an old app.
@@ -73,6 +75,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'driver-name-change': 'drivers.view',
   'driver-phone-change': 'drivers.view',
   'driver-licence': 'drivers.view',
+  'fake-place': 'drivers.view',
   'store-no-driver': 'stores.view',
   'store-pickup-unconfirmed': 'stores.view',
   'store-pickup-old-app': 'stores.view',

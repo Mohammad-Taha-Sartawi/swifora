@@ -141,3 +141,11 @@ test('who works outside his governorate: since when, where now, and who is forbi
   assert.match(page.rows.innerHTML, /السبب: تأخير &#60;كثير&#62;/);
   assert.match(page.chips.innerHTML, /مشغّلينه \(1\).*ممنوعين منه \(1\)/s);
 });
+
+test('made-up places: how many times, the first and the last', async () => {
+  const page = listPage('fake-places', ['fake-places.js'], () => list([
+    { id: 'd1', name: 'سامي <b>', publicId: '77', phone: '0590000001', governorate: 'سلفيت', count: 4, first: AT, last: AT },
+  ]), { quickAccountLink: (kind, id, name) => `<a ${kind} ${id}>${escapeHtml(name)}</a>` });
+  await page.open();
+  assert.match(page.rows.innerHTML, /<a driver d1>سامي &#60;b&#62;<\/a>.*4 مرة.*آخر مرة \[2027.*أول مرة \[2027/s);
+});
