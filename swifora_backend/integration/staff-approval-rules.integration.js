@@ -3,10 +3,18 @@
 // what already waits keeps its rule.
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
 const h = require('./staffHarness');
 const Admin = require('../src/models/Admin');
 const StaffRequest = require('../src/models/StaffRequest');
+const Store = require('../src/models/Store');
+const StoreCategory = require('../src/models/StoreCategory');
+const StoreItem = require('../src/models/StoreItem');
 const User = require('../src/models/User');
+const { ALL_PERMISSIONS, ROUTE_RULES, ruleFor } = require('../src/services/adminPermissions');
+const { providerDocumentId } = require('../src/services/providerDocumentStorage');
+const { PARTS, partOf } = require('../src/services/requestSubject');
+const { seenBy, staleBecause } = require('../src/services/staleRequests');
 
 before(() => h.start('swifora_approval_rules'));
 after(h.stop);
@@ -148,4 +156,89 @@ test('the page: owner only, wrong input, two screens, and back to how it came', 
   assert.ok((await h.logged({ action: 'تغيير شو بده موافقة المدير', success: true })).changes.length > 5);
   const back = (await boss.post('/admin/approval-rules/reset', { version: none.version }).expect(200)).body;
   assert.deepEqual([back.usual, onNow(back)], [true, onNow(first)]);
+});
+
+test('about one item of a store: the owner reads which one, and one changed since is left alone', async () => {
+  const boss = await h.owner();
+  const staff = await h.browserOf(await h.staffAccount(['stores.view', 'stores.catalog']));
+  const blind = await h.browserOf(await h.staffAccount(['stores.catalog']));
+  const account = await h.user('store');
+  const store = await Store.create({ userId: account._id, name: 'دكان السرو', phone: '0590000001', governorate: 'رام الله والبيرة', area: 'Al-Bireh', location: { lat: 31.9, lng: 35.2 }, sectionId: account._id });
+  const section = await StoreCategory.create({ storeId: store._id, name: 'معجنات' });
+  const item = (name) => StoreItem.create({ storeId: store._id, categoryId: section._id, name, price: 5 });
+  const [cake, pie, bread] = [await item('كعك بسمسم'), await item('فطيرة'), await item('خبز')];
+  await add(boss, 'PUT /admin/stores/:id/catalog/items/:itemId/hidden');
+  const ask = (who, one) => who.put(`/admin/stores/${store._id}/catalog/items/${one._id}/hidden`, { hidden: true, reason: 'صورة مش مناسبة' }, h.askOwner('شفته بالقائمة')).expect(202);
+  const first = await ask(staff, cake);
+  const second = await ask(staff, pie);
+  const third = await ask(blind, bread);
+  const { requests } = (await boss.get('/admin/staff-requests')).body;
+  const said = (sent) => requests.find((row) => row.id === sent.body.request.id).details.fields.filter((field) => field.label === 'بالتحديد').map((field) => field.value);
+  assert.deepEqual(said(first), ['الصنف «كعك بسمسم» (5.00 ₪)']);
+  assert.deepEqual(said(third), [], 'he may not read the list himself');
+
+  await StoreItem.updateOne({ _id: pie._id }, { $set: { price: 9 } });
+  const approve = async (sent) => (await boss.post(`/admin/staff-requests/${sent.body.request.id}/approve`).expect(200)).body.request;
+  const done = await approve(first);
+  assert.equal(done.status, 'used', done.result?.message);
+  const answer = await approve(second);
+  assert.equal(answer.status, 'failed');
+  assert.match(answer.result.message, /تغيّر من بعد ما انطلب/);
+  assert.deepEqual((await StoreItem.find({ adminHidden: true }).lean()).map((row) => row.name), ['كعك بسمسم']);
+});
+
+test('every part of a record a request may be about is found, said and noticed when it changes', async () => {
+  const id = () => new mongoose.Types.ObjectId();
+  const [account, record] = [id(), id()];
+  const at = new Date('2026-12-20T10:00:00Z');
+  const driver = await h.user('provider');
+  const storageKey = '0a1b2c3d-1111-4222-8333-444455556666.pdf';
+  await User.collection.updateOne({ _id: driver._id }, { $set: { providerDocuments: [{ kind: 'other', description: 'رخصة', storageKey, contentType: 'application/pdf', size: 1, uploadedAt: at }] } });
+  const documentId = providerDocumentId((await User.findById(driver._id).select('+providerDocuments').lean()).providerDocuments[0]);
+  const person = await h.user('customer', { fullName: 'زبون التأمين' });
+  // [method, path, collection, the record, what is said, what moves]
+  const cases = [
+    ['DELETE', `/admin/drivers/${account}/notes/${record}`, 'AccountNote', { kind: 'driver', subject: account, text: 'حكينا معه' }, 'الملاحظة: حكينا معه', { removedAt: at }],
+    ['POST', `/admin/stores/orders/${account}/chat/${record}/remove`, 'StoreOrderChatMessage', { storeOrderId: account, sender: 'store', text: 'كلام', createdAt: at }, 'رسالة من المتجر (', { removedAt: at }],
+    ['POST', `/admin/orders/${account}/chat/${record}/remove`, 'OrderChatMessage', { orderId: account, sender: 'provider', imageId: id(), createdAt: at }, 'صورة من السائق (', { removedAt: at }],
+    ['POST', `/admin/orders/${account}/offers/${record}/reject`, 'Offer', { orderId: account, price: 15, status: 'pending', createdAt: at }, 'عرض 15.00 ₪ (', { price: 20 }],
+    ['DELETE', `/admin/users/${account}/blocks/${record}`, 'AccountBan', { kind: 'phone', key: '0590000009', active: true, createdAt: at }, 'حظر رقم من ', { active: false }],
+    ['POST', `/admin/drivers/${account}/name-requests/${record}/approve`, 'DriverNameRequest', { userId: account, name: 'اسم جديد', status: 'pending' }, 'الاسم الجديد: اسم جديد', { status: 'replaced' }],
+    ['POST', `/admin/stores/${account}/change-requests/${record}/reject`, 'StoreChangeRequest', { storeId: account, message: 'غيروا الاسم', status: 'pending' }, 'المتجر طلب: غيروا الاسم', { status: 'done' }],
+    ['PUT', `/admin/ratings/store/${account}/${record}`, 'StoreRating', { storeId: account, storeOrderId: account, rating: 2 }, 'تقييم 2 من 5 على الطلب #', { hiddenAt: at }],
+    ['PUT', `/admin/ratings/driver/${account}/${record}`, 'Rating', { providerId: account, orderId: account, rating: 3 }, 'تقييم 3 من 5 على الطلب #', { hiddenAt: at }],
+    ['PUT', `/admin/ratings/customer/${account}/${record}`, 'CustomerRating', { customerId: account, orderId: account, rating: 4 }, 'تقييم 4 من 5 على الطلب #', { hiddenAt: at }],
+    ['POST', `/admin/insurance/cases/${record}/decide`, 'InsuranceCase', { customerId: person._id, orderId: account, status: 'open' }, 'على الزبون زبون التأمين', { status: 'waived' }],
+    ['POST', `/admin/app-update/${record}/withdraw`, 'AppUpdateNotice', { title: 'نسخة جديدة' }, 'الإشعار «نسخة جديدة»', { withdrawnAt: at }],
+    ['DELETE', `/admin/deleted-accounts/${record}`, 'DeletedAccount', { fullName: 'اسم المحذوف', publicId: '5' }, 'حساب اسم المحذوف (ID 5)', null],
+  ];
+  for (const [method, path, model, fields, said, moves] of cases) {
+    const { collection } = mongoose.model(model);
+    // eslint-disable-next-line no-await-in-loop
+    await collection.insertOne({ _id: record, ...fields });
+    const matched = ruleFor(method, path);
+    // eslint-disable-next-line no-await-in-loop
+    const part = await partOf(matched);
+    assert.ok(part?.text.includes(said), `${method} ${path}: ${part?.text}`);
+    // eslint-disable-next-line no-await-in-loop
+    const request = { seen: await seenBy(matched, {}), call: {}, createdAt: new Date() };
+    // eslint-disable-next-line no-await-in-loop
+    assert.equal(await staleBecause(request, matched), '', path);
+    if (moves) {
+      // eslint-disable-next-line no-await-in-loop
+      await collection.updateOne({ _id: record }, { $set: moves });
+      // eslint-disable-next-line no-await-in-loop
+      assert.match(await staleBecause(request, matched), /تغيّر من بعد ما انطلب/, path);
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await collection.deleteOne({ _id: record });
+    // eslint-disable-next-line no-await-in-loop
+    assert.match(await staleBecause(request, matched), /ما عاد موجود/, path);
+  }
+  const paper = await partOf(ruleFor('DELETE', `/admin/drivers/documents/${driver._id}/files/${documentId}`));
+  assert.match(paper.text, /الوثيقة: .*رخصة/);
+  // Another account's note is not read through this one's address.
+  await mongoose.model('AccountNote').collection.insertOne({ _id: record, kind: 'driver', subject: id(), text: 'سر' });
+  assert.equal((await partOf(ruleFor('DELETE', `/admin/drivers/${account}/notes/${record}`))).text, '');
+  assert.deepEqual(PARTS.filter((part) => !ROUTE_RULES.some((rule) => rule.path.includes(part.inPath)) || (part.read && !ALL_PERMISSIONS.includes(part.read))), []);
 });

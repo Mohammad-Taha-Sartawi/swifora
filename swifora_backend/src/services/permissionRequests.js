@@ -37,6 +37,7 @@ const {
   snapshot,
   targetLabel,
 } = require('./staffActivity');
+const { partInWords } = require('./requestSubject');
 const { seenBy } = require('./staleRequests');
 
 const OWNER_REQUEST_HEADER = 'x-owner-request';
@@ -215,7 +216,9 @@ function fileSize(bytes) {
  * What the request does, in words the owner reads, with everything it
  * sends: { target, details: { action, fields, files, call }, summary }.
  */
-async function describeAction(matched, body, permission, { method = '', path = '', files = [] } = {}) {
+async function describeAction(matched, body, permission, {
+  admin = null, method = '', path = '', files = [],
+} = {}) {
   const rule = matched?.rule;
   const action = rule?.action || permissionLabel(permission);
   const [kind, param] = rule?.target || [];
@@ -226,7 +229,13 @@ async function describeAction(matched, body, permission, { method = '', path = '
     const label = targetLabel(kind, record, id);
     target = { kind, id: record?._id || null, label };
   }
-  const fields = [...completeFields(body), ...queryFields(path)];
+  // Which item, note or offer of it, said before what is sent.
+  const part = admin ? await partInWords(matched, admin) : '';
+  const fields = [
+    ...(part ? [{ key: 'part', label: 'بالتحديد', value: part }] : []),
+    ...completeFields(body),
+    ...queryFields(path),
+  ];
   const shownFiles = files.map((file) => ({
     field: file.field, name: file.name, type: file.type, size: file.size, sha256: file.sha256,
   }));
@@ -314,7 +323,9 @@ async function captureAction(req, res, { matched, permission, byRule = false }) 
   if (await tooMany(admin)) {
     return { error: `لديك ${OPEN_MAX} طلباً بانتظار قرار المدير. انتظر قراره أو ألغِ بعضها أولاً.` };
   }
-  const described = await describeAction(matched, JSON.parse(body), permission, { method, path, files });
+  const described = await describeAction(matched, JSON.parse(body), permission, {
+    admin, method, path, files,
+  });
   const request = await StaffRequest.create({
     adminId: admin.id,
     adminName: admin.fullName || '',
