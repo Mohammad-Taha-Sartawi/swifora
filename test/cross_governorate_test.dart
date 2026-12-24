@@ -18,6 +18,7 @@ import 'ux03_screen_harness.dart';
 class _FakeUserService extends UserService {
   final List<({bool enabled, bool consent})> calls = [];
   bool fail = false;
+  bool forbidden = false;
 
   @override
   Future<bool> setCrossGovernorate(
@@ -26,6 +27,7 @@ class _FakeUserService extends UserService {
     bool batteryConsent = false,
   }) async {
     calls.add((enabled: enabled, consent: batteryConsent));
+    if (forbidden) throw const OutsideForbidden('ممنوع عنك. السبب: تأخير.');
     if (fail) throw Exception('offline');
     return enabled;
   }
@@ -98,6 +100,7 @@ void main() {
       bool enabled = false,
       Locale locale = const Locale('en'),
       ValueChanged<bool>? onChanged,
+      String? forbiddenReason,
     }) async {
       final harness = Ux03Harness()..api.reset();
       addTearDown(harness.dispose);
@@ -108,6 +111,7 @@ void main() {
               child: CrossGovernorateCard(
                 token: 'test-token',
                 initialEnabled: enabled,
+                forbiddenReason: forbiddenReason,
                 governorateName: 'Salfit',
                 userService: service,
                 onChanged: onChanged,
@@ -129,6 +133,35 @@ void main() {
     bool switchOn(WidgetTester tester) => tester
         .widget<Switch>(find.byKey(const Key('crossGovernorateSwitch')))
         .value;
+
+    testWidgets('forbidden by the team: off, still, and why', (tester) async {
+      await pumpCard(
+        tester,
+        enabled: true,
+        forbiddenReason: 'Late orders',
+      );
+      expect(switchOn(tester), isFalse);
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const Key('crossGovernorateSwitch')))
+            .onChanged,
+        isNull,
+      );
+      expect(find.textContaining('Reason: Late orders'), findsOneWidget);
+    });
+
+    testWidgets('forbidden while the app was open: the refusal is shown', (
+      tester,
+    ) async {
+      service.forbidden = true;
+      await pumpCard(tester);
+      await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I agree, allow GPS'));
+      await tester.pumpAndSettle();
+      expect(switchOn(tester), isFalse);
+      expect(find.text('ممنوع عنك. السبب: تأخير.'), findsOneWidget);
+    });
 
     testWidgets('turning it on asks for consent (battery), then permission', (
       tester,

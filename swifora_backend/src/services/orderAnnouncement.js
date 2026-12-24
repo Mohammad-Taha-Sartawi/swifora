@@ -11,6 +11,7 @@ const { recordActivity } = require('./accountActivity');
 const { expiredDriverIds } = require('./driverLicence');
 const { reachableDriversFilter } = require('./driverReach');
 const { excludedDriverFilter } = require('./vehicleMatch');
+const { heldOutside } = require('./outsideRule');
 
 function maskedPhone(phone) {
   const value = String(phone || '');
@@ -98,6 +99,8 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       ...(edited ? [] : (await releasedDriverIds(value._id)).map((id) => `user:${id}`)),
       // Nor for these: their licence ran out (services/driverLicence.js).
       ...(edited ? [] : (await expiredDriverIds()).map((id) => `user:${id}`)),
+      // Nor these: the team forbids them to work outside their governorate.
+      ...(value.crossGovernorate === true ? await heldOutsideRooms(value) : []),
     ];
     if (value.demoKitId) {
       const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();
@@ -140,6 +143,13 @@ async function releasedDriverIds(orderId) {
     console.error('Released drivers could not be read:', error.message);
     return [];
   }
+}
+
+/** The `user:<id>` rooms of the drivers chosen for [value] who may not work outside (services/outsideRule.js). */
+async function heldOutsideRooms(value) {
+  const chosen = await User.find({ _id: { $in: value.targetProviderIds || [] }, 'outsideBan.at': { $exists: true } })
+    .select('governorate area outsideBan').lean();
+  return chosen.filter((driver) => heldOutside(driver, value)).map((driver) => `user:${driver._id}`);
 }
 
 /** The `user:<id>` rooms of drivers whose vehicle may not take [value]. */

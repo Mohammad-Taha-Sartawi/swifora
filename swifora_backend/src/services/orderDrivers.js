@@ -29,6 +29,7 @@ const { getCommissionConfig, getPlanSettings } = require('./commissionSettings')
 const { feeForOrder } = require('./insurance');
 const { MAX_OFFER_PRICE, offerPricing } = require('./offerPricing');
 const { canProviderSeeOrder, orderResponderFilter, sameKit } = require('./orderVisibility');
+const { isForbidden } = require('./outsideRule');
 const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const { SEEN_WINDOW_MS } = require('./driverPresence');
 const { dayText, licenceExpired } = require('./driverLicence');
@@ -108,6 +109,10 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   // Its area only: the vehicle and the kit were looked at above.
   if (!canProviderSeeOrder({ ...driver, vehicleType: '' }, order) && sameKit(driver, order)) {
     warn('OUT_OF_AREA', 'الطلب برّا منطقة شغله');
+  }
+  if (isForbidden(driver) && governorateKey(driver) !== governorateKey(order)) {
+    const reason = driver.outsideBan.reason;
+    warn('OUTSIDE_FORBIDDEN', `ممنوع يشتغل برّا محافظته${reason ? `: ${reason}` : ''}`);
   }
   if (Array.isArray(driver.serviceTypes) && driver.serviceTypes.length > 0 && !driver.serviceTypes.includes(order.type)) {
     warn('OTHER_SERVICE', 'ما بيشتغل بهالنوع من الطلبات حسب ملفه');

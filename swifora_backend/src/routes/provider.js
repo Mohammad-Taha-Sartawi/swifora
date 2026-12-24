@@ -310,6 +310,7 @@ router.get('/stats', async (req, res) => {
       governorateLevel: user.governorateLevel === true,
       demoKitId: user.demoKitId || null,
       vehicleType: user.vehicleType,
+      outsideBan: user.outsideBan,
     });
     if (visibility) {
       areaFilter.$or = visibility.$or;
@@ -505,6 +506,7 @@ router.get('/pending-orders', async (req, res) => {
       governorateLevel: user.governorateLevel === true,
       demoKitId: user.demoKitId || null,
       vehicleType: user.vehicleType,
+      outsideBan: user.outsideBan,
     });
     if (visibility) {
       areaFilter.$or = visibility.$or;
@@ -581,7 +583,7 @@ router.post('/orders/:orderId/reject', async (req, res) => {
 
     const provider = await User.findById(
       req.userId,
-      'area governorate governorateLevel demoKitId vehicleType',
+      'area governorate governorateLevel demoKitId vehicleType outsideBan',
     ).lean();
     if (!provider || !canProviderSeeOrder(provider, order)) {
       return res.status(403).json({ error: 'Order is outside your area' });

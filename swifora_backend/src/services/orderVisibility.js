@@ -1,5 +1,6 @@
 const { governorateKey } = require('./registrationLocation');
 const { placesOfGovernorate, sameTown, townFilter } = require('./samePlace');
+const { heldOutside, mayTakeOutside, outsideOrdersOf } = require('./outsideRule');
 const {
   vehicleAllows,
   orderVehicleFilter,
@@ -58,7 +59,7 @@ function providerVisibilityFilter(provider = {}) {
   if (conditions.length > 0) regular.$or = conditions;
   const options = [regular];
   if (provider._id) {
-    options.push({ crossGovernorate: true, targetProviderIds: provider._id, demoKitId: kit });
+    options.push({ crossGovernorate: true, targetProviderIds: provider._id, demoKitId: kit, ...outsideOrdersOf(provider) });
   }
   // The driver's vehicle (services/vehicleMatch.js): inside every option, so
   // callers that take only `.$or` keep it.
@@ -77,7 +78,7 @@ function canProviderSeeOrder(provider = {}, order = {}) {
   if (!sameKit(provider, order)) return false;
   if (!vehicleAllows(provider.vehicleType, order)) return false;
   if (order.crossGovernorate === true) {
-    return isCrossGovernorateTarget(provider, order);
+    return isCrossGovernorateTarget(provider, order) && !heldOutside(provider, order);
   }
 
   const providerArea = normalizeArea(provider.area);
@@ -132,7 +133,7 @@ function orderResponderFilter(order = {}) {
   const vehicle = driverVehicleFilter(order);
   const withVehicle = (option) => (vehicle ? { ...option, $and: [vehicle] } : option);
   if (order.crossGovernorate === true) {
-    return { $or: [withVehicle({ _id: { $in: order.targetProviderIds || [] }, demoKitId: kit })] };
+    return { $or: [withVehicle({ _id: { $in: order.targetProviderIds || [] }, demoKitId: kit, ...mayTakeOutside(order) })] };
   }
   const conditions = orderResponderConditions(order).map((condition) => withVehicle({ ...condition, demoKitId: kit }));
   // No area: every driver of the same kit (real drivers for a real order).

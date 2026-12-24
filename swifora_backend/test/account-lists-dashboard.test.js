@@ -129,3 +129,15 @@ test('the page has one query: the kinds, the 30 days and the search', () => {
   assert.equal(refusedQuery({ roles: ['store'], search: '' }).$or, undefined);
   assert.equal(refusedQuery({ roles: ['store'], search: 'أحمد' }).$or.length, 3);
 });
+
+test('who works outside his governorate: since when, where now, and who is forbidden and why', async () => {
+  const row = { id: 'd1', name: 'سامي', publicId: '77', phone: '0590000001', area: 'سلفيت', home: 'سلفيت', on: true, since: AT, now: 'نابلس', forbidden: null };
+  const page = listPage('outside-drivers', ['outside-drivers.js'], () => list([
+    row, { ...row, id: 'd2', on: false, forbidden: { at: AT, reason: 'تأخير <كثير>', by: 'سعاد' } },
+  ], { counts: { on: 1, forbidden: 1 } }), { quickAccountLink: (kind, id, name) => `<a ${kind} ${id}>${name}</a>` });
+  await page.open();
+  assert.match(page.rows.innerHTML, /<a driver d1>سامي<\/a>/);
+  assert.match(page.rows.innerHTML, /شغّله \[2027[^<]*هلأ بمحافظة نابلس/);
+  assert.match(page.rows.innerHTML, /السبب: تأخير &#60;كثير&#62;/);
+  assert.match(page.chips.innerHTML, /مشغّلينه \(1\).*ممنوعين منه \(1\)/s);
+});

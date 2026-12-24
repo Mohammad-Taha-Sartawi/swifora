@@ -92,7 +92,7 @@ async function duesRows(roles, seesMoney) {
   ];
 }
 
-/** The chat or the ratings alone. */
+/** One thing alone: the chat, the ratings, or orders outside his governorate. */
 async function partialRows(roles, now) {
   const perThing = await Promise.all(STOP_KEYS.map(async (what) => {
     const users = await User.find({ [`partialStops.${what}.at`]: { $exists: true }, role: { $in: roles }, ...REAL })
@@ -104,7 +104,13 @@ async function partialRows(roles, now) {
       });
     });
   }));
-  return perThing.flat();
+  // Orders outside his governorate, forbidden to a driver (services/outsideGovernorate.js).
+  const outside = roles.includes('provider')
+    ? await User.find({ 'outsideBan.at': { $exists: true }, role: 'provider', ...REAL }).select('outsideBan').lean()
+    : [];
+  return [...perThing.flat(), ...outside.map(({ _id, outsideBan: ban }) => row(_id, 'provider', 'partial', ban.at, {
+    what: 'الطلبات برّا محافظته', until: null, why: ban.reason, by: ban.byName,
+  }))];
 }
 
 /** Drivers whose licence ran out: since the day after its last. */

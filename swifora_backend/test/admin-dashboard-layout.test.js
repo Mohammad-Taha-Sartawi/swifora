@@ -50,7 +50,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     'cannot-deliver-limit': ['cannot-deliver-limit'], 'store-times': ['store-times'],
   });
   assert.deepEqual(options('accounts'), {
-    joining: ['pending-providers', 'store-requests', 'refused-signups'], 'store-changes': ['store-changes'], 'store-images': ['store-images'],
+    joining: ['pending-providers', 'store-requests', 'refused-signups'], 'store-changes': ['store-changes'], outside: ['outside-drivers'], 'store-images': ['store-images'],
     'driver-changes': ['driver-changes'], 'driver-licences': ['driver-licences'], stopped: ['stopped-accounts'],
     'store-deals': ['store-deals'], 'store-sections': ['store-sections'], deletion: ['deletion-requests', 'deleted-accounts'], areas: ['areas'],
     places: ['places'],

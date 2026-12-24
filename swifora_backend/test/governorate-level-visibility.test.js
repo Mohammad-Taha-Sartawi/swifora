@@ -106,7 +106,19 @@ test('an order from another governorate is seen only by its chosen drivers', () 
     canProviderSeeOrder({ _id: 'driver-8', area: 'نابلس', governorate: 'نابلس', governorateLevel: true }, order),
     false,
   );
-  assert.deepEqual(orderResponderFilter(order), { $or: [{ _id: { $in: ['driver-7'] }, demoKitId: null }] });
+  // Not a driver the team forbids to work outside his governorate, unless it
+  // is picked up in his own (services/outsideRule.js, the owner 2026-12-24).
+  assert.deepEqual(orderResponderFilter(order), {
+    $or: [{
+      _id: { $in: ['driver-7'] },
+      demoKitId: null,
+      $or: [{ 'outsideBan.at': null }, { governorate: { $in: ['نابلس', 'Nablus'] } }],
+    }],
+  });
+  const outsideBan = { at: new Date() };
+  assert.equal(canProviderSeeOrder({ ...provider, _id: 'driver-7', outsideBan }, order), false);
+  assert.equal(canProviderSeeOrder({ area: 'نابلس', governorate: 'نابلس', _id: 'driver-7', outsideBan }, order), true);
+  assert.equal(providerVisibilityFilter({ ...provider, _id: driverId, outsideBan }).$or[1].governorate, provider.governorate);
 });
 
 test('legacy provider area still matches orders across the governorate', () => {

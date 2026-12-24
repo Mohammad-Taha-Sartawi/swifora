@@ -70,6 +70,14 @@ const partialStopSchema = new mongoose.Schema({
   byName: { type: String, default: '', maxlength: 120 },
 }, { _id: false });
 
+// Forbidden to work outside his governorate (services/outsideGovernorate.js).
+const outsideBanSchema = new mongoose.Schema({
+  at: { type: Date, required: true },
+  reason: { type: String, default: '', maxlength: 300 },
+  byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  byName: { type: String, default: '', maxlength: 120 },
+}, { _id: false });
+
 // A condition of the blue badge ticked by a staff member (services/badgeConditions.js).
 const badgeTickSchema = new mongoose.Schema({
   at: { type: Date, required: true },
@@ -306,6 +314,8 @@ const userSchema = new mongoose.Schema({
   // (sharing GPS every 10 minutes while the app runs, which uses battery).
   crossGovernorateOptIn: { type: Boolean, default: false },
   crossGovernorateConsentAt: { type: Date, default: null },
+  // The team forbids it for him: his switch stays off (services/outsideRule.js).
+  outsideBan: { type: outsideBanSchema, default: undefined },
   // The app's tour of its buttons (the owner, 2026-12-17): when this account
   // finished or skipped it. Kept on the account so a new phone does not show
   // it again; «دليل الاستخدام» in the account menu replays it at any time.
@@ -351,6 +361,7 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ status: 1 }, { partialFilterExpression: { status: { $gt: 'active' } } });
 userSchema.index({ 'commissionBilling.frozenAt': 1 }, { partialFilterExpression: { 'commissionBilling.frozenAt': { $gt: new Date(0) } } });
 userSchema.index({ 'partialStops.chat.at': 1 }, { partialFilterExpression: { 'partialStops.chat.at': { $exists: true } } });
+userSchema.index({ 'outsideBan.at': 1 }, { partialFilterExpression: { 'outsideBan.at': { $exists: true } } });
 userSchema.index({ 'partialStops.rating.at': 1 }, { partialFilterExpression: { 'partialStops.rating.at': { $exists: true } } });
 // The accounts frozen for some days (services/timedFreeze.js) and the drivers
 // whose licence day is written (services/driverLicence.js): few of them each.

@@ -1,10 +1,11 @@
 // Parts of a driver's or a store's file read together when it opens (the
-// owner, 2026-12-24): the blue badge's conditions. Each part draws itself from
+// owner, 2026-12-24): the blue badge's conditions, and a driver's orders
+// outside his governorate. Each part draws itself from
 // its piece of the answer; its buttons carry data-part-action and what they
 // need. The server: services/accountFileParts.js.
 // Uses main.js: accountChip, accountFields, accountSection, adminAlert,
 // adminConfirm, adminFetch, escapeHtml, formatDisplayDate,
-// formatDisplayDateTime.
+// formatDisplayDateTime; order-window.js: openActionPopup.
 const PART_PATHS = Object.freeze({ driver: 'drivers', store: 'stores' });
 
 const partUrl = (kind, id, rest) => `/admin/${PART_PATHS[kind]}/${encodeURIComponent(id)}/${rest}`;
@@ -37,8 +38,45 @@ function badgePartHtml(badge) {
   return `<p class="acct-hint">${escapeHtml(state)}</p><ul class="badge-conditions">${badge.conditions.map(badgeConditionHtml).join('')}</ul>`;
 }
 
+// ---- «الطلبات برّا محافظته» ----
+function outsidePartHtml(outside) {
+  const { forbidden } = outside;
+  const rows = [
+    ['مشغّلها؟', forbidden
+      ? `${accountChip('ممنوع', 'bad', 'ban')} <small>${escapeHtml(`السبب: ${forbidden.reason} · من ${formatDisplayDateTime(forbidden.at)}${forbidden.by ? ` · منعه ${forbidden.by}` : ''}`)}</small>`
+      : outside.on ? accountChip('آه، شغّالة', 'ok', 'check') : accountChip('لا، مسكّرة', '', 'minus')],
+    outside.on && outside.since ? ['من أيمتى', escapeHtml(formatDisplayDateTime(outside.since))] : null,
+    outside.now ? ['وين هلأ', escapeHtml(`محافظة ${outside.now}`)] : null,
+  ];
+  const buttons = forbidden
+    ? partButton('outside-allow', {}, 'اسمحله', 'check', 'success')
+    : `${outside.on ? partButton('outside-off', {}, 'سكّرها', 'toggle-off') : ''}${partButton('outside-forbid', {}, 'امنعه منها', 'ban')}`;
+  return `${accountFields(rows)}<div class="acct-actions">${buttons}</div>`;
+}
+
+/** The window that asks why, before he is forbidden. */
+function openOutsideForbid({ kind, id, name }) {
+  const popup = openActionPopup('امنعه من الطلبات برّا محافظته', `
+    <p class="order-window-note">السائق <strong>${escapeHtml(name)}</strong> ما رح توصله طلبات من محافظات ثانية، ومفتاحها بتطبيقه بيضل مسكّر لحد ما تسمحله. طلبات منطقته بتضل توصله عادي، واللي معه بيكمّله.</p>
+    <form class="order-action-form" novalidate>
+      <label>السبب (بيوصل للسائق)<textarea name="reason" rows="3" maxlength="300" required></textarea></label>
+      <button type="submit" class="action-btn danger"><i class="fas fa-ban" aria-hidden="true"></i> امنعه</button>
+    </form>`);
+  const form = popup.content.querySelector('form');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    const done = await sendPartChange(kind, id, 'outside/ban', 'PUT', { reason: form.elements.reason.value.trim() });
+    button.disabled = false;
+    if (done) popup.close();
+  });
+}
+
 const FILE_PARTS = Object.freeze({
   badge: { kinds: ['driver', 'store'], icon: 'circle-check', title: 'شروط الشارة الزرقاء', html: badgePartHtml },
+  outside: { kinds: ['driver'], icon: 'route', title: 'الطلبات برّا محافظته', html: outsidePartHtml },
 });
 
 /** The parts' places in the file, filled by loadAccountParts. */
@@ -92,6 +130,13 @@ async function sendPartChange(kind, id, rest, method, body) {
 // What each button of a part does: (the button's data, { kind, id, name }).
 const PART_ACTIONS = {
   'badge-tick': ({ partKey, partDone }, { kind, id }) => sendPartChange(kind, id, `badge-conditions/${partKey}`, 'PUT', { done: partDone === 'true' }),
+  'outside-off': async (_, { kind, id, name }) => {
+    if (await adminConfirm(`نسكّر الطلبات برّا المحافظة عند ${name}؟ بيوصله خبر، وبيقدر يرجّعها من تطبيقه.`)) await sendPartChange(kind, id, 'outside/off', 'POST', {});
+  },
+  'outside-forbid': (_, file) => openOutsideForbid(file),
+  'outside-allow': async (_, { kind, id, name }) => {
+    if (await adminConfirm(`نسمح لـ ${name} ياخد طلبات برّا محافظته؟ بيوصله خبر، وهو بيشغّلها من تطبيقه.`)) await sendPartChange(kind, id, 'outside/ban', 'DELETE', {});
+  },
 };
 
 document.addEventListener('click', async (event) => {

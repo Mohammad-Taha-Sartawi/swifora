@@ -53,6 +53,7 @@ function openFile(kind, answer, globals = {}) {
 }
 
 const condition = (extra) => ({ key: 'email', label: 'الإيميل', ok: true, hand: false, note: '', ...extra });
+const OUTSIDE = { on: true, since: AT, home: 'سلفيت', now: 'نابلس', forbidden: null };
 const BADGE = {
   given: false,
   missing: ['قيّم التطبيق'],
@@ -64,7 +65,7 @@ const BADGE = {
 };
 
 test('the badge list: ✓ or ✗ for each, who ticked by hand and when, and a button only for those', async () => {
-  const { context, file, part } = openFile('driver', () => ({ success: true, badge: BADGE }));
+  const { context, file, part } = openFile('driver', () => ({ success: true, badge: BADGE, outside: OUTSIDE }));
   await context.loadAccountParts(file);
   const html = part('badge').innerHTML;
   assert.match(html, /ناقصه 1/);
@@ -88,6 +89,33 @@ test('a tick is sent once and the file reads itself again', async () => {
     ['GET', '/admin/drivers/a1/parts', undefined],
   ]);
   assert.deepEqual(alerts, ['انعلّم']);
+});
+
+test('orders outside his governorate: on, off or forbidden, with the buttons that fit', async () => {
+  const show = async (outside) => {
+    const opened = openFile('driver', () => ({ success: true, badge: BADGE, outside: { ...OUTSIDE, ...outside } }));
+    await opened.context.loadAccountParts(opened.file);
+    const html = opened.part('outside').innerHTML;
+    return { html, actions: [...html.matchAll(/data-part-action="([a-z-]+)"/g)].map((m) => m[1]).join() };
+  };
+  const on = await show({});
+  assert.match(on.html, /شغّالة.*محافظة نابلس/s);
+  assert.equal(on.actions, 'outside-off,outside-forbid');
+  assert.equal((await show({ on: false, since: null, now: '' })).actions, 'outside-forbid');
+  const forbidden = await show({ on: false, forbidden: { at: AT, reason: '<تأخير>', by: 'سعاد' } });
+  assert.match(forbidden.html, /السبب: &#60;تأخير&#62; · من \[2027.*منعه سعاد/s);
+  assert.equal(forbidden.actions, 'outside-allow');
+});
+
+test('switching it off or allowing it asks first; a no sends nothing', async () => {
+  const answer = (url) => (url.endsWith('/parts') ? { success: true, badge: BADGE, outside: OUTSIDE } : { success: true, message: 'تم' });
+  const yes = openFile('driver', answer);
+  await yes.press('outside', { partAction: 'outside-off' });
+  await yes.press('outside', { partAction: 'outside-allow' });
+  assert.deepEqual(yes.calls.filter(([method]) => method !== 'GET').map(([method, url]) => `${method} ${url}`), ['POST /admin/drivers/a1/outside/off', 'DELETE /admin/drivers/a1/outside/ban']);
+  const no = openFile('driver', answer, { agree: false });
+  await no.press('outside', { partAction: 'outside-off' });
+  assert.deepEqual([no.calls.length, no.questions.length], [0, 1]);
 });
 
 test('a file that cannot be read says so', async () => {

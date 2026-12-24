@@ -66,6 +66,8 @@ const {
   governorateAt,
   awayDriversSummary,
 } = require('../services/crossGovernorate');
+const { forbiddenText } = require('../services/outsideGovernorate');
+const { NOT_FORBIDDEN } = require('../services/outsideRule');
 const {
   isValidAreaForGovernorate,
   canonicalArea,
@@ -314,8 +316,7 @@ router.put('/cross-governorate', async (req, res) => {
         code: 'CONSENT_REQUIRED',
       });
     }
-    const user = await User.findById(req.userId);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    const user = req.authUser;
     if (user.role !== 'provider') {
       return res.status(403).json({
         error: 'Only drivers can change this setting',
@@ -323,17 +324,23 @@ router.put('/cross-governorate', async (req, res) => {
       });
     }
 
-    user.crossGovernorateOptIn = enabled;
-    if (enabled) {
-      user.crossGovernorateConsentAt = new Date();
-    } else {
-      // Stop counting the driver elsewhere at once.
-      user.currentGovernorate = '';
-      user.currentGovernorateAt = null;
+    // Off: stop counting the driver elsewhere at once. On: not while the team
+    // forbids it (services/outsideRule.js), also when it does so this moment.
+    const saved = await User.findOneAndUpdate(
+      { _id: req.userId, ...(enabled ? NOT_FORBIDDEN : {}) },
+      {
+        $set: enabled
+          ? { crossGovernorateOptIn: true, crossGovernorateConsentAt: new Date() }
+          : { crossGovernorateOptIn: false, currentGovernorate: '', currentGovernorateAt: null },
+      },
+      { returnDocument: 'after' },
+    ).select('crossGovernorateOptIn').lean();
+    if (!saved) {
+      const text = forbiddenText(await User.findById(req.userId).select('outsideBan').lean());
+      return res.status(403).json({ error: text, message: text, code: 'OUTSIDE_FORBIDDEN', enabled: false });
     }
-    await user.save();
 
-    res.json({ success: true, enabled: user.crossGovernorateOptIn === true });
+    res.json({ success: true, enabled: saved.crossGovernorateOptIn === true });
   } catch (err) {
     sendInternalServerError(res, err);
   }

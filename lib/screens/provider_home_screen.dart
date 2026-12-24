@@ -1852,6 +1852,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         CrossGovernorateCard(
           token: widget.token,
           initialEnabled: _crossGovOptIn,
+          forbiddenReason: _user.crossGovernorateForbidden,
           governorateName: LocationCatalog.localize(
             context,
             _user.governorate.trim().isNotEmpty

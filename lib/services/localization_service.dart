@@ -4667,6 +4667,16 @@ class AppLocalization {
       'ar': 'تعذر حفظ الإعداد. حاول مرة أخرى.',
       'en': 'Could not save the setting. Try again.',
     },
+    // The team forbids it for this driver (the owner, 2026-12-24).
+    'cross_gov_forbidden': {
+      'ar': 'ممنوع عنك من فريق سويفورا. طلبات منطقتك بتضل توصلك عادي.',
+      'en':
+          'Not allowed for you by the Swifora team. Orders in your area still reach you.',
+    },
+    'cross_gov_forbidden_reason': {
+      'ar': 'السبب: {reason}',
+      'en': 'Reason: {reason}',
+    },
     'cross_gov_saving': {'ar': 'جارٍ الحفظ…', 'en': 'Saving…'},
     'cross_gov_permission_denied': {
       'ar': 'لم يُسمح للتطبيق باستخدام الموقع، فلن يُفعَّل الخيار.',

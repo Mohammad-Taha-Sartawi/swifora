@@ -17,7 +17,7 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   // What the team did on an order: the open order window reads it again.
   orderevents: ['orders', 'store-orders'],
-  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts'],
+  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts', 'outside-drivers'],
   // A phone or a number blocked, or let go.
   accountbans: ['stopped-accounts'],
   // Names and phones changed, and new names of drivers waiting.
@@ -80,7 +80,7 @@ const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
   'governorateLevel', 'licenseNotAvailable',
   'isAvailable', 'status', 'publicId', 'accountVerified',
-  'crossGovernorateOptIn',
+  'crossGovernorateOptIn', 'outsideBan',
   // The email was confirmed: the app drops its "confirm your email" notice.
   'verified',
 ]);

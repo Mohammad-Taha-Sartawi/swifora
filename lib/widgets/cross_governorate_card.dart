@@ -24,6 +24,7 @@ class CrossGovernorateCard extends StatefulWidget {
     required this.token,
     required this.initialEnabled,
     required this.governorateName,
+    this.forbiddenReason,
     this.onChanged,
     this.userService,
     this.requestAccess = _requestBackgroundAccess,
@@ -32,6 +33,10 @@ class CrossGovernorateCard extends StatefulWidget {
 
   final String token;
   final bool initialEnabled;
+
+  /// Why the team forbids it for this driver; null while it may be used.
+  /// The switch is then off and does not move.
+  final String? forbiddenReason;
 
   /// The driver's own governorate, named in the messages.
   final String governorateName;
@@ -136,22 +141,43 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
         context,
         _text(saved ? 'cross_gov_enabled' : 'cross_gov_disabled'),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      setState(() => _enabled = previous);
-      AppFeedback.error(context, _text('cross_gov_failed'));
+      // Forbidden by the team this moment: off, with its reason.
+      final forbidden = error is OutsideForbidden;
+      setState(() => _enabled = forbidden ? false : previous);
+      AppFeedback.error(
+        context,
+        forbidden && error.message.isNotEmpty
+            ? error.message
+            : _text('cross_gov_failed'),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  bool get _forbidden => widget.forbiddenReason != null;
+
+  /// What the card is for, or that the team forbids it and why.
+  String get _subtitle {
+    if (!_forbidden) return _text('cross_gov_subtitle');
+    final reason = widget.forbiddenReason!.trim();
+    return [
+      _text('cross_gov_forbidden'),
+      if (reason.isNotEmpty)
+        _text('cross_gov_forbidden_reason').replaceAll('{reason}', reason),
+    ].join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final enabled = _enabled && !_forbidden;
     // The same look as the governorate-level switch above it.
     final tone = appToneStyle(
       context,
-      _enabled ? AppTone.warning : AppTone.neutral,
+      enabled ? AppTone.warning : AppTone.neutral,
     );
     final title = _text('cross_gov_title');
 
@@ -164,7 +190,7 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
         decoration: BoxDecoration(
           color: tone.background,
           borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
-          border: Border.all(color: tone.border, width: _enabled ? 1.5 : 1),
+          border: Border.all(color: tone.border, width: enabled ? 1.5 : 1),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +214,7 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    _text('cross_gov_subtitle'),
+                    _subtitle,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       height: 1.45,
@@ -209,8 +235,8 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
             const SizedBox(width: AppSpacing.sm),
             Switch(
               key: const Key('crossGovernorateSwitch'),
-              value: _enabled,
-              onChanged: _saving ? null : _setEnabled,
+              value: enabled,
+              onChanged: _saving || _forbidden ? null : _setEnabled,
             ),
           ],
         ),

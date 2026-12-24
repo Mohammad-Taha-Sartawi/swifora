@@ -18,6 +18,7 @@ const {
   orderResponderFilter,
 } = require('./orderVisibility');
 const { driverVehicleFilter } = require('./vehicleMatch');
+const { heldOutside } = require('./outsideRule');
 const {
   LICENCE_EXPIRED,
   licenceExpired,
@@ -602,7 +603,11 @@ async function acceptOffer({
         { $set: { blockedUntil: blockUntil } },
         { returnDocument: 'after', session },
       ).lean();
-      if (!provider) throw new LifecycleConflict('PROVIDER_BUSY', order._id);
+      // Forbidden to work outside his governorate since he offered: only the
+      // team may still give it to him (services/outsideRule.js).
+      if (!provider || (!byTeam && heldOutside(provider, order))) {
+        throw new LifecycleConflict('PROVIDER_BUSY', order._id);
+      }
 
       const competingOffers = await Offer.find({
         orderId: order._id,

@@ -61,6 +61,7 @@ const IGNORED_FIELDS = new Set([
   // and a note the server makes on its own (services/pushResults.js).
   'partialStops',
   'badgeTicks',
+  'outsideBan',
   'signedOutAt',
   'signedOutByName',
   'pushDroppedAt',
