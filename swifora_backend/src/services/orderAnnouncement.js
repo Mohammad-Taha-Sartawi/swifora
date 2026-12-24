@@ -6,6 +6,7 @@ const { sendPushToUsers } = require('./pushNotifications');
 const { recordActivity } = require('./accountActivity');
 const { recentlySeenFilter } = require('./driverPresence');
 const { excludedDriverFilter } = require('./vehicleMatch');
+const orderRings = require('./orderRings');
 
 function maskedPhone(phone) {
   const value = String(phone || '');
@@ -173,17 +174,21 @@ async function pushOrderToDrivers(io, value) {
     providerId: driver._id,
   })));
 
-  await sendPushToUsers(
-    eligibleDrivers.map((driver) => driver._id),
-    {
-      title: value.byStore?.name ? `طلب جديد من متجر ${value.byStore.name}` : 'طلب جديد',
-      body: `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area)}`.trim(),
-      data: {
-        type: 'new_order',
-        orderId: value._id.toString(),
-      },
+  const title = value.byStore?.name ? `طلب جديد من متجر ${value.byStore.name}` : 'طلب جديد';
+  const body = `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area)}`.trim();
+  const driverIds = eligibleDrivers.map((driver) => driver._id);
+  await sendPushToUsers(driverIds, {
+    title,
+    body,
+    collapseKey: orderRings.collapseKey('order', value._id),
+    data: {
+      type: 'new_order',
+      orderId: value._id.toString(),
     },
-  );
+  });
+  // Again every 15 seconds until each driver opens it (services/orderRings.js).
+  await orderRings.startRings({ kind: 'order', refId: value._id, userIds: driverIds, title, body })
+    .catch((err) => console.error('Order rings failed to start:', String(err?.message || err).split('\n')[0]));
 }
 
 /**

@@ -1294,6 +1294,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   /// are some): load them and open them on this same tap.
   Future<void> _openPendingOrders() async {
     if (_loadingList != null) return;
+    // The new orders opened: they stop ringing, here and from the server.
+    NewOrderSound.seen('order');
     final state = context.read<ProviderBloc>().state;
     var orders = state is ProviderStatsLoaded ? state.pendingOrders : null;
     if (orders == null || orders.isEmpty) {

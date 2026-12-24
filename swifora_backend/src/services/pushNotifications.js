@@ -129,7 +129,7 @@ function clip(text, max) {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
 }
 
-async function sendPushBatch(tokens, { title, body, data = {} }, sounds) {
+async function sendPushBatch(tokens, { title, body, data = {}, collapseKey = null }, sounds) {
   const sound = NEW_ORDER_TYPES.has(data.type) ? sounds.newOrder : sounds.other;
   const message = {
     tokens,
@@ -137,12 +137,18 @@ async function sendPushBatch(tokens, { title, body, data = {} }, sounds) {
     data: stringData(data),
     android: {
       priority: 'high',
-      notification: { ...sound.android },
+      // [collapseKey]: a new order ringing again (services/orderRings.js)
+      // replaces its notification in the tray instead of adding one more.
+      notification: { ...sound.android, ...(collapseKey ? { tag: collapseKey } : {}) },
     },
     apns: {
       // Said outright: with `content-available` beside it, it must never be
       // taken for a silent background push (late, without a sound).
-      headers: { 'apns-push-type': 'alert', 'apns-priority': '10' },
+      headers: {
+        'apns-push-type': 'alert',
+        'apns-priority': '10',
+        ...(collapseKey ? { 'apns-collapse-id': collapseKey } : {}),
+      },
       payload: {
         aps: {
           sound: sound.ios,

@@ -8,17 +8,23 @@ import '../services/theme_service.dart';
 import 'ui/app_tone.dart';
 
 /// The gold card while a new order rings (the owner, 2026-12-18): «طلب جديد
-/// قريب منك» (or the store's «طلب جديد لمتجرك»), the seconds it still rings,
-/// «افتح الطلب» and «سكّت». Nothing while it does not ring.
+/// قريب منك» (or the store's «طلب جديد لمتجرك»), the seconds to the next ring
+/// (every 15 seconds until it is opened, 2026-12-24), «افتح الطلب» and
+/// «سكّت». Nothing while it does not ring.
 class NewOrderRingCard extends StatefulWidget {
   /// The title's localization key.
   final String titleKey;
   final VoidCallback onOpen;
 
+  /// Whose new orders ring: 'order' (a driver's) or 'store_order'; «سكّت»
+  /// tells the server they were seen (NewOrderSound.seen).
+  final String ringKind;
+
   const NewOrderRingCard({
     super.key,
     required this.titleKey,
     required this.onOpen,
+    this.ringKind = 'order',
   });
 
   @override
@@ -28,7 +34,7 @@ class NewOrderRingCard extends StatefulWidget {
 class _NewOrderRingCardState extends State<NewOrderRingCard> {
   Timer? _tick;
 
-  /// The seconds it still rings, counted down from each new order.
+  /// The seconds to the next ring.
   int _left = 0;
   DateTime? _since;
 
@@ -49,11 +55,13 @@ class _NewOrderRingCardState extends State<NewOrderRingCard> {
   void _changed() {
     final since = NewOrderSound.ringingSince.value;
     final ringing = since != null;
-    if (ringing && since != _since) _left = NewOrderSound.repeatFor.inSeconds;
+    final every = NewOrderSound.repeatEvery.inSeconds;
+    if (ringing && since != _since) _left = every;
     _since = since;
     if (ringing && _tick == null) {
+      // 15, 14 ... 1, then 15 again as it rings.
       _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted && _left > 0) setState(() => _left -= 1);
+        if (mounted) setState(() => _left = _left > 1 ? _left - 1 : every);
       });
     } else if (!ringing) {
       _tick?.cancel();
@@ -146,7 +154,7 @@ class _NewOrderRingCardState extends State<NewOrderRingCard> {
                     height: 48,
                     child: OutlinedButton.icon(
                       key: const Key('newOrderRingSilence'),
-                      onPressed: NewOrderSound.stopRepeating,
+                      onPressed: () => NewOrderSound.seen(widget.ringKind),
                       icon: const Icon(Icons.volume_off_rounded),
                       label: Text(t('new_order_ring_silence')),
                     ),

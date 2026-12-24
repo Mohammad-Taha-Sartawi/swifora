@@ -19,6 +19,7 @@ const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = requ
 const { canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
+const orderRings = require('../services/orderRings');
 const storeCart = require('../services/storeCart');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
@@ -836,15 +837,25 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
 
     const io = req.app.get('io');
     storeOrders.emitChanged(io, created, { isNew: true });
+    const newOrderTitle = pickup
+      ? (cart ? `طلب جديد من قائمتك • استلام من المحل • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد • استلام من المحل')
+      : (cart ? `طلب جديد من قائمتك • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد');
+    const newOrderBody = created.description.slice(0, 300);
     storeOrders.notify(io, {
       userId: store.userId,
       storeOrder: created,
       type: 'store_new_order',
-      title: pickup
-        ? (cart ? `طلب جديد من قائمتك • استلام من المحل • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد • استلام من المحل')
-        : (cart ? `طلب جديد من قائمتك • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد'),
-      body: created.description.slice(0, 300),
+      title: newOrderTitle,
+      body: newOrderBody,
     });
+    // Again every 15 seconds until the store opens it (services/orderRings.js).
+    orderRings.startRings({
+      kind: 'store_order',
+      refId: created._id,
+      userIds: [store.userId],
+      title: newOrderTitle,
+      body: newOrderBody,
+    }).catch((err) => console.error('Store order rings failed to start:', String(err?.message || err).split('\n')[0]));
     return res.status(201).json({ order: (await withStores([created.toObject()]))[0] });
   } catch (err) {
     return sendInternalServerError(res, err);
