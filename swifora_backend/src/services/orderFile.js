@@ -41,6 +41,7 @@ async function peopleOf(order, storeOrder, store) {
   };
   const people = { customer: person(ids.customer), driver: person(ids.driver), store: person(ids.store) };
   if (people.store && store?.name) people.store.name = store.name;
+  if (people.customer && order?.byStore) people.customer.name = order.byStore.name;
   return people;
 }
 
@@ -88,6 +89,8 @@ async function orderFile({ kind, id, adminUser }) {
     orderId: order ? String(order._id) : null,
     status: (order || storeOrder).status,
     people,
+    // The store that asked for the driver itself: it is the order's customer.
+    byStore: order?.byStore ? { id: String(order.byStore.storeId), name: order.byStore.name } : null,
     moneyHidden: !seesMoney,
     money: seesMoney && order ? orderMoney(order) : null,
     // A store's order line by line; null when it has no lines.

@@ -467,7 +467,7 @@ router.get('/order-lookup', async (req, res) => {
     const StoreOrder = require('../models/StoreOrder');
     const [orders, storeOrders] = await Promise.all([
       Order.find(endsWith).sort({ createdAt: -1 }).limit(8)
-        .select('status type area customerId createdAt').populate('customerId', 'fullName').lean(),
+        .select('status type area customerId byStore createdAt').populate('customerId', 'fullName').lean(),
       adminCan(req.adminUser, 'stores.view')
         ? StoreOrder.find(endsWith).sort({ createdAt: -1 }).limit(8)
           .select('status refusedBy storeId customerId createdAt fulfillment handedOverAt noShowAt').lean()
@@ -488,6 +488,8 @@ router.get('/order-lookup', async (req, res) => {
         type: order.type,
         area: order.area || '',
         customerName: order.customerId?.fullName || '',
+        // An order the store asked for itself: its name.
+        byStoreName: order.byStore?.name || '',
         createdAt: order.createdAt,
       })),
       storeOrders: storeOrders.map((order) => ({

@@ -85,7 +85,8 @@ router.get('/', async (req, res) => {
     // Full or short order number, the customer's or driver's ID, a phone
     // number or text in the description (services/orderSearch.js).
     const search = await orderSearchFilter(q);
-    if (search) Object.assign(filter, search);
+    // Beside «طوّلت», whose own condition may be a choice ($or) too.
+    if (search) filter.$and = [...(filter.$and || []), search];
 
     // How many in each status for the same search, type and area: the chips
     // above the list (the owner, 2026-12-18), «طوّلت» among them.

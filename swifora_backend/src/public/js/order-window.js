@@ -104,7 +104,7 @@
       money.commissionWaived && 'انشالت عمولة هالطلب عن السائق.',
     ].filter(Boolean);
     return section('الفلوس', `<div class="order-money">
-      <div class="order-money-side"><small>الزبون بيدفع</small>
+      <div class="order-money-side"><small>${file.byStore ? 'المتجر بيدفع' : 'الزبون بيدفع'}</small>
         ${row('سعر التوصيل', money.delivery)}${optional('ثمن البضاعة', money.goods)}${optional('تأمين الطلب', money.insurance)}${optional('تأمين طلب المتجر', money.storeInsurance)}${optional('دين قديم على الزبون', money.oldDebt)}
         ${row('المجموع على الزبون', money.customerPays, true)}</div>
       <div class="order-money-side"><small>من سعر التوصيل</small>
@@ -129,15 +129,18 @@
     return rows ? section('شو صار ووقتيش', `<ol class="incident-timeline">${rows}</ol>`) : '';
   }
 
+  /** «للزبون»…: a store that asked for the driver itself is the order's customer. */
+  const messageTo = (file, who) => PEOPLE[who === 'customer' && file.byStore ? 'store' : who][1];
+
   /** «ابعت رسالة» beside each one on the order. */
   function drawMessageButtons(host, file) {
     const overlay = overlayOf(host);
-    Object.entries(PEOPLE).forEach(([who, [, to]]) => {
+    Object.keys(PEOPLE).forEach((who) => {
       const slot = overlay.querySelector(`[data-order-message="${who}"]`);
       if (!slot) return;
       const person = file.people[who];
       slot.innerHTML = person
-        ? accountActionButton('messageOrderPerson', [file.kind, file.id, who], `رسالة ${to}`, 'paper-plane', 'order-message-btn')
+        ? accountActionButton('messageOrderPerson', [file.kind, file.id, who], `رسالة ${messageTo(file, who)}`, 'paper-plane', 'order-message-btn')
         : '';
     });
     // A delivery of a store's order names its store too.
@@ -630,7 +633,7 @@
     const person = file.people[who];
     if (!person) return;
     const owner = adminAccount?.isOwner === true;
-    const popup = actionPopup(`رسالة ${PEOPLE[who][1]}`, `
+    const popup = actionPopup(`رسالة ${messageTo(file, who)}`, `
       <p class="order-window-note">بتوصل ${escapeHtml(person.name)} بمحادثة الدعم بتطبيقه، وجوابه بيرجعلك بمحادثات الدعم.</p>
       <div class="chat-lock" data-lock-of="${escapeHtml(person.id)}" role="status" hidden></div>
       ${owner ? '<div class="chat-voice"></div>' : ''}
@@ -657,7 +660,7 @@
         const res = await send(`/api/chat/admin/reply/${encodeURIComponent(person.id)}`, 'POST', { text });
         if (!res.ok) { setMessage(message, supportReplyRefused(person.id, res.status, res.data), 'error'); return; }
         popup.close();
-        adminAlert(`انبعتت الرسالة ${PEOPLE[who][1]}.`);
+        adminAlert(`انبعتت الرسالة ${messageTo(file, who)}.`);
         if (typeof loadConversations === 'function') loadConversations();
       } catch (_) {
         setMessage(message, 'ما انبعتت: ما في اتصال. جرّب مرة ثانية.', 'error');

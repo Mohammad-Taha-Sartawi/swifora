@@ -2071,7 +2071,7 @@ function globalSearchOptions(query) {
         const res = await adminFetch(`/admin/api/order-lookup?q=${encodeURIComponent(query)}`);
         const data = await res.json();
         const rows = [
-          ...(Array.isArray(data.orders) ? data.orders : []).map((order) => `<button type="button" class="global-search-item" data-open-order="${escapeHtml(order._id)}"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(adminOrderTypeLabel(order.type))}</strong><small>${escapeHtml([adminOrderStatusLabel(order.status), order.customerName, order.area].filter(Boolean).join(' · '))}</small></span></button>`),
+          ...(Array.isArray(data.orders) ? data.orders : []).map((order) => `<button type="button" class="global-search-item" data-open-order="${escapeHtml(order._id)}"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(adminOrderTypeLabel(order.type))}</strong><small>${escapeHtml([adminOrderStatusLabel(order.status), order.byStoreName ? `طلب متجر: ${order.byStoreName}` : order.customerName, order.area].filter(Boolean).join(' · '))}</small></span></button>`),
           ...(Array.isArray(data.storeOrders) ? data.storeOrders : []).map((order) => `<button type="button" class="global-search-item" data-open-store-order="${escapeHtml(order._id)}"><i class="fas fa-bag-shopping" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName].filter(Boolean).join(' · '))}</small></span></button>`),
         ];
         if (rows.length) orderHits = `<div class="global-search-group"><p class="global-search-title">طلبات</p>${rows.join('')}</div>`;
@@ -9064,7 +9064,7 @@ async function loadOrders(page) {
       return `<tr>
         <td>${quickOrderLink(id, id.slice(-8))}</td>
         <td>${escapeHtml(adminOrderTypeLabel(order.type))}${photo}</td>
-        <td>${quickAccountLink('user', customer.publicId || customer.id, customer.name)}${verifiedBadge(customer)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
+        <td>${storeRequestMark(order) || `${quickAccountLink('user', customer.publicId || customer.id, customer.name)}${verifiedBadge(customer)}`}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
         <td>${quickAccountLink('driver', provider.publicId || provider.id, provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
         <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? `<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام${order.customerMustConfirm && order.status === 'fulfilling' ? '، بانتظار تأكيد الزبون' : ''}</small>` : ''}</td>
@@ -9159,7 +9159,7 @@ function adminOrderOffersTable(order, offers) {
 // What ended the order (cancelled or completed by the team or the system).
 function adminOrderEnding(order) {
   if (order.cancelledAt) {
-    const who = order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر' : (order.cancelledByAdminId?.fullName || 'الإدارة'));
+    const who = order.cancelledBy === 'customer' ? (order.byStore ? 'المتجر صاحب الطلب' : 'الزبون') : (order.cancelledBy === 'store' ? 'المتجر' : (order.cancelledByAdminId?.fullName || 'الإدارة'));
     return `<div class="order-ending" data-tone="danger"><i class="fas fa-ban" aria-hidden="true"></i><div><strong>أُلغي ${escapeHtml(adminOrderDate(order.cancelledAt))} · ألغاه ${escapeHtml(who)}</strong><p>السبب: ${escapeHtml(order.cancelReason || 'غير مسجل')}</p></div></div>`;
   }
   if (order.completedBy) {
@@ -9234,7 +9234,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
       ${order.description ? `<p class="order-description"><span>الوصف:</span> ${escapeHtml(order.description)}</p>` : ''}
       ${adminOrderFormHtml(order)}
       <div class="order-people">
-        <div class="order-person"><span class="order-person-role">الزبون</span>${adminOrderPerson(customer)}<span data-order-message="customer"></span></div>
+        <div class="order-person"><span class="order-person-role">${storeRequestMark(order) || 'الزبون'}</span>${adminOrderPerson(customer)}<span data-order-message="customer"></span></div>
         <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}<span data-order-message="driver"></span></div>
         <div class="order-person" data-order-store hidden><span class="order-person-role">المتجر</span><strong class="order-person-name" data-order-store-name></strong><span data-order-message="store"></span></div>
       </div>
@@ -9280,7 +9280,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
         const driver = message.providerId && typeof message.providerId === 'object' ? message.providerId : {};
         const who = fromDriver
           ? `السائق ${quickAccountLink('driver', driver.publicId || driver._id, driver.fullName || '')}${driver.publicId ? ` · ID ${adminCopyValue(driver.publicId, driver.publicId, 'ID')}` : ''}`
-          : `الزبون ${escapeHtml(customer.name || '')}`;
+          : (order.byStore ? `المتجر ${escapeHtml(order.byStore.name || '')}` : `الزبون ${escapeHtml(customer.name || '')}`);
         const image = message.imageId
           ? `<a href="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" target="_blank" rel="noopener"><img class="order-chat-image" src="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" alt="صورة من المحادثة" loading="lazy"></a>`
           : '';
@@ -9434,7 +9434,7 @@ async function openDriverReports(driverId) {
             : 'السائق رفض الطلب';
         html += `<div class="order-offer-row">
           <div class="line"><strong>${escapeHtml(adminOrderTypeLabel(entry.type))}</strong><span>${escapeHtml(reason)}</span></div>
-          <div class="line"><span class="muted">الزبون: ${quickAccountLink('user', customer.publicId || customer._id, customer.fullName || 'غير محدد')}${customer.publicId ? ` (ID ${escapeHtml(customer.publicId)})` : ''}</span><span class="muted">${escapeHtml(entry.phone || '')}</span></div>
+          <div class="line"><span class="muted">${storeRequestMark(entry) || `الزبون: ${quickAccountLink('user', customer.publicId || customer._id, customer.fullName || 'غير محدد')}`}${customer.publicId ? ` (ID ${escapeHtml(customer.publicId)})` : ''}</span><span class="muted">${escapeHtml(entry.phone || '')}</span></div>
           <div class="line"><span class="muted">${escapeHtml(entry.description || '')}</span><span class="muted">${escapeHtml(adminOrderDate(entry.reportAt))}</span></div>
         </div>`;
       });

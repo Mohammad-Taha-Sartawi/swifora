@@ -308,7 +308,7 @@ async function overdueOrders() {
   const [count, orders] = await Promise.all([
     Order.countDocuments(filter),
     Order.find(filter).sort({ acceptedAt: 1, _id: 1 }).limit(ITEMS_PER_GROUP)
-      .select('status description acceptedAt fulfillingAt completionRequestedAt customerMustConfirm customerId providerId')
+      .select('status description acceptedAt fulfillingAt completionRequestedAt customerMustConfirm customerId providerId byStore')
       .populate('customerId', 'fullName publicId')
       .populate('providerId', 'fullName publicId')
       .lean(),
@@ -319,7 +319,7 @@ async function overdueOrders() {
     items: orders.map((order) => ({
       id: String(order._id),
       title: `طلب ${String(order._id).slice(-8)} — ${order.customerMustConfirm && order.completionRequestedAt ? 'سُلّم بدون رمز والزبون ما أكّد' : OVERDUE_STATUS_LABELS[order.status] || order.status}: ${preview(order.description)}`,
-      detail: `السائق: ${personLabel(order.providerId)} · الزبون: ${personLabel(order.customerId)}`,
+      detail: `السائق: ${personLabel(order.providerId)} · ${order.byStore ? `طلب متجر: ${order.byStore.name}` : `الزبون: ${personLabel(order.customerId)}`}`,
       at: overdueSince(order),
     })),
   };
