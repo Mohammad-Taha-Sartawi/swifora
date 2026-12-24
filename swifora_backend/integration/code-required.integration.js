@@ -59,6 +59,7 @@ before(async () => {
     next();
   });
   admin.use('/orders', require('../src/routes/adminOrders'));
+  admin.use('/code-deadline', require('../src/routes/adminCodeDeadline'));
   app.use('/admin', admin);
 });
 
@@ -246,4 +247,107 @@ test('the grace starts once; only drivers on old apps are told, once', async () 
   const told = await Notification.find({ type: 'account_status' }).lean();
   assert.deepEqual(told.map((row) => String(row.userId)), [String(old.id)]);
   assert.match(told[0].body, /رمز بيعطيك إياه الزبون/);
+});
+
+// ---- The day in the owner's hands (the dashboard, 2026-12-24) ----
+
+const deadlinePage = async () => (await request(app).get('/admin/code-deadline').expect(200)).body;
+/** [days] from today on Palestine's calendar, as the page sends it. */
+const dayAhead = (days) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit', day: '2-digit' })
+  .format(later(days * DAY));
+async function change(body, seen) {
+  const { enabled, deadline } = seen || await deadlinePage();
+  return request(app).put('/admin/code-deadline').send({ ...body, seen: { enabled, deadline } });
+}
+
+test('the owner sees the day, the days left and how many drivers are on an old app', async () => {
+  await AppFeature.create({ key: 'deliveryCode', enabled: true, deadline: new Date(`${dayAhead(6)}T10:00:00Z`) });
+  const old = await account('provider');
+  const fresh = await account('provider');
+  await account('provider');
+  await phone(old, 'android', 3016);
+  await phone(fresh, 'android', 3020);
+  const page = await deadlinePage();
+  assert.equal(page.enabled, true);
+  assert.equal(page.passed, false);
+  assert.equal(page.daysLeft, 6);
+  assert.deepEqual(page.drivers, { total: 3, old: 1, unknown: 1, new: 1 });
+});
+
+test('put off after it passed: old apps offer again until the new day; a restart keeps it', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  await phone(driver, 'android', 3016);
+  await AppFeature.create({ key: 'deliveryCode', enabled: true, deadline: later(-DAY) });
+  const orderId = await newOrder(customer);
+  await offer(driver, orderId).expect(409);
+  assert.equal((await deadlinePage()).passed, true);
+
+  const seen = await deadlinePage();
+  const saved = await change({ action: 'postpone', day: dayAhead(10) }, seen);
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.body.daysLeft, 10);
+  assert.equal(await Notification.countDocuments({ type: 'account_status' }), 0, 'nobody is told without the tick');
+  await offer(driver, orderId).expect(201);
+  // Two presses together: one is saved.
+  const both = await Promise.all([change({ action: 'postpone', day: dayAhead(11) }, saved.body), change({ action: 'stop' }, saved.body)]);
+  assert.deepEqual(both.map((res) => res.status).sort(), [200, 409]);
+  await AppFeature.updateOne({ key: 'deliveryCode' }, { $set: { enabled: true, deadline: new Date(saved.body.deadline) } });
+  // The same press again, from the page as it was.
+  assert.equal((await change({ action: 'postpone', day: dayAhead(20) }, seen)).status, 409);
+  await codeRequired.startCodeGrace();
+  assert.equal((await codeRequired.codeDeadline()).toISOString(), saved.body.deadline);
+});
+
+test('stopped: as before the deadline, a restart does not revive it, and it starts again on a chosen day', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  await phone(driver, 'android', 3016);
+  await AppFeature.create({ key: 'deliveryCode', enabled: true, deadline: later(-DAY) });
+  assert.equal((await change({ action: 'stop' })).status, 200);
+  await codeRequired.startCodeGrace();
+  assert.equal(await codeRequired.codeDeadline(), null);
+  assert.equal((await deadlinePage()).enabled, false);
+  assert.equal(await codeRequired.notifyOldDriverApps({ force: true }), 0);
+  // An old app offers, and finishes as it always did.
+  const orderId = await started(customer, driver);
+  assert.equal((await complete(driver, orderId).expect(200)).body.customerMustConfirm, false);
+
+  assert.equal((await change({ action: 'stop' })).status, 409);
+  assert.equal((await change({ action: 'postpone', day: dayAhead(5) })).status, 409);
+  const again = await change({ action: 'start', day: dayAhead(5) });
+  assert.equal(again.status, 200, again.text);
+  assert.equal(again.body.enabled, true);
+  assert.equal(again.body.daysLeft, 5);
+});
+
+test('the tick: drivers on an old app hear the new day once more, with it in the words', async () => {
+  await AppFeature.create({ key: 'deliveryCode', enabled: true, deadline: later(2 * DAY) });
+  const old = await account('provider');
+  const fresh = await account('provider');
+  await phone(old, 'android', 3016);
+  await phone(fresh, 'android', 3020);
+  assert.equal(await codeRequired.notifyOldDriverApps({ force: true }), 1);
+  const saved = await change({ action: 'postpone', day: dayAhead(12), tell: true });
+  assert.equal(saved.status, 200, saved.text);
+  assert.match(saved.body.message, /وصل الخبر لـ 1 سائق/);
+  const told = await Notification.find({ type: 'account_status' }).sort({ createdAt: 1 }).lean();
+  assert.deepEqual(told.map((row) => String(row.userId)), [String(old.id), String(old.id)]);
+  const [year, month, day] = dayAhead(12).split('-');
+  assert.ok(told[1].body.includes(`${day}/${month}/${year}`), told[1].body);
+  assert.equal(await codeRequired.notifyOldDriverApps({ force: true }), 0);
+});
+
+test('a wrong day or action is refused', async () => {
+  await AppFeature.create({ key: 'deliveryCode', enabled: true, deadline: later(20 * DAY) });
+  for (const body of [
+    { action: 'postpone' },
+    { action: 'postpone', day: '30/12/2026' },
+    { action: 'postpone', day: dayAhead(0) },
+    { action: 'postpone', day: dayAhead(-3) },
+    { action: 'postpone', day: dayAhead(5) },
+    { action: 'postpone', day: dayAhead(92) },
+    { action: 'delete' },
+  ]) assert.equal((await change(body)).status, 400, JSON.stringify(body));
+  assert.equal((await deadlinePage()).daysLeft, 20);
 });

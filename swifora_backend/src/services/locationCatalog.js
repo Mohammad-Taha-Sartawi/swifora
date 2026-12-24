@@ -7,6 +7,8 @@
 const path = require('path');
 const fs = require('fs');
 const LocationGovernorate = require('../models/LocationGovernorate');
+const { currentArea, registryVersion, withPlaceChanges } = require('./placeRegistry');
+const { canonicalGovernorate } = require('./registrationLocation');
 
 const DATA_FILE = path.join(__dirname, '..', 'data', 'palestine-locations.json');
 
@@ -62,46 +64,66 @@ async function seedLocationCatalog({
 }
 
 // The catalog is small and changes only on reseed, so keep one copy in
-// memory after the first database read.
+// memory after the first database read, and one with the owner's changes
+// (services/placeChanges.js), made again when they change.
 let cache = null;
+let changed = null; // { rows, version }
 
 function invalidateLocationCache() {
   cache = null;
+  changed = null;
+}
+
+function withOwnerChanges(rows) {
+  return rows.map((row) => ({
+    ...row,
+    cities: withPlaceChanges(canonicalGovernorate(row.name) || row.name, row.cities || []),
+  }));
 }
 
 async function getGovernorates({ Model = LocationGovernorate } = {}) {
-  if (cache) return cache;
-  const rows = await Model.find({}, { _id: 0, __v: 0, createdAt: 0, updatedAt: 0 })
+  const version = registryVersion();
+  if (cache && changed?.version === version) return changed.rows;
+  const rows = cache || await Model.find({}, { _id: 0, __v: 0, createdAt: 0, updatedAt: 0 })
     .sort({ order: 1 })
     .lean();
-  if (rows.length > 0) cache = rows;
-  return rows;
+  const merged = withOwnerChanges(rows);
+  if (rows.length > 0) {
+    cache = rows;
+    changed = { rows: merged, version };
+  }
+  return merged;
 }
 
-// Pure: nearest governorate name to a point, using the cities' coordinates
-// (or the governorate centre when it has no cities). Returns null beyond the
-// cut-off, e.g. outside Palestine.
-function nearestGovernorate(governorates, latitude, longitude) {
+// Pure: the place nearest to a point, { governorate, area } (area '' when the
+// governorate has no cities: its centre is used). Null beyond the cut-off,
+// e.g. outside Palestine.
+function nearestPlace(governorates, latitude, longitude) {
   let best = null;
   let bestDistance = Infinity;
-  const consider = (name, lat, lng) => {
+  const consider = (governorate, area, lat, lng) => {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     const dLat = latitude - lat;
     const dLng = longitude - lng;
     const distance = dLat * dLat + dLng * dLng;
     if (distance < bestDistance) {
       bestDistance = distance;
-      best = name;
+      best = { governorate, area };
     }
   };
   for (const g of governorates) {
     if (g.cities && g.cities.length > 0) {
-      for (const c of g.cities) consider(g.name, c.latitude, c.longitude);
+      for (const c of g.cities) consider(g.name, c.name, c.latitude, c.longitude);
     } else {
-      consider(g.name, g.latitude, g.longitude);
+      consider(g.name, '', g.latitude, g.longitude);
     }
   }
   return bestDistance <= NEAREST_MAX_DISTANCE_SQ ? best : null;
+}
+
+/** The nearest governorate's name to a point, or null (see nearestPlace). */
+function nearestGovernorate(governorates, latitude, longitude) {
+  return nearestPlace(governorates, latitude, longitude)?.governorate || null;
 }
 
 /**
@@ -109,7 +131,8 @@ function nearestGovernorate(governorates, latitude, longitude) {
  * push texts). Falls back to the value itself when unknown or on errors.
  */
 async function arabicAreaName(value, { load = getGovernorates } = {}) {
-  const area = typeof value === 'string' ? value.trim() : '';
+  // An old name of a place the owner renamed: its name today.
+  const area = currentArea('', typeof value === 'string' ? value.trim() : '');
   if (!area) return '';
   try {
     for (const g of await load()) {
@@ -132,4 +155,5 @@ module.exports = {
   getGovernorates,
   invalidateLocationCache,
   nearestGovernorate,
+  nearestPlace,
 };

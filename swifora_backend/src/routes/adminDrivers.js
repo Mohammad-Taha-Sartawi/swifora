@@ -22,6 +22,7 @@ const { adjustmentForDue, splitCommission } = require('../services/commissionLed
 const { notAcceptedOrderIds } = require('../services/driverOrderStats');
 const {
   resolveRegistrationLocation,
+  canonicalArea,
   canonicalGovernorate,
   isValidAreaForGovernorate,
 } = require('../services/registrationLocation');
@@ -629,8 +630,7 @@ router.post('/', async (req, res) => {
       typeof driverGovernorate === 'string'
         ? driverGovernorate.trim()
         : '';
-    const requestedArea =
-      typeof driverArea === 'string' ? driverArea.trim() : '';
+    const requestedArea = canonicalArea(requestedGovernorate, driverArea);
     const governorate =
       canonicalGovernorate(requestedGovernorate)
       || canonicalGovernorate(requestedArea);
@@ -761,7 +761,7 @@ router.put('/:id/profile', async (req, res) => {
     const email = normalizeMobileEmail(body.email);
     const phone = normalizePhoneNumber(body.phone);
     const requestedGovernorate = String(body.governorate || '').trim();
-    const requestedArea = String(body.area || '').trim();
+    const requestedArea = canonicalArea(requestedGovernorate, body.area);
     const governorate =
       canonicalGovernorate(requestedGovernorate)
       || canonicalGovernorate(requestedArea);

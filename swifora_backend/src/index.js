@@ -78,6 +78,7 @@ const storeOrderRoutes = require('./routes/storeOrders');
 const storeOrderChatRoutes = require('./routes/storeOrderChat');
 const appUpdateRoutes = require('./routes/appUpdate');
 const { seedLocationCatalog } = require('./services/locationCatalog');
+const { refreshPlaces } = require('./services/placeChanges');
 const {
   dispatchLateCrossGovernorateOrders,
   startLocationRefreshSchedule,
@@ -111,6 +112,8 @@ const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
+const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
+const adminPlaceRoutes = require('./routes/adminPlaces');
 const adminServerHealthRoutes = require('./routes/adminServerHealth');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
@@ -299,6 +302,8 @@ const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
 const DeletedAccount = require('./models/DeletedAccount');
 const IdentityLock = require('./models/IdentityLock');
+const PlaceChange = require('./models/PlaceChange');
+const PlaceStop = require('./models/PlaceStop');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
@@ -351,6 +356,8 @@ async function ensureMongoIndexes() {
     Feedback.createIndexes(),
     DeletedAccount.createIndexes(),
     IdentityLock.createIndexes(),
+    PlaceChange.createIndexes(),
+    PlaceStop.createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -411,6 +418,8 @@ function startOfferCleanup() {
     ['free month notices', () => require('./services/freeMonth').runFreeMonthNotices({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
+    // The owner's places: read again, and what was being saved while a name changed.
+    ['place changes', () => refreshPlaces({ io })],
   ]);
 
   offerCleanupTimer = setInterval(async () => {
@@ -508,6 +517,12 @@ async function connectMongo() {
     console.log(`Location catalog ${seeded ? 'seeded' : 'up to date'} (${count} governorates)`);
   } catch (err) {
     console.error('Location catalog seed failed:', String(err?.message || err).split('\n')[0]);
+  }
+  // The owner's places and fixed names, before the first request that needs them.
+  try {
+    await refreshPlaces({ io });
+  } catch (err) {
+    console.error('Place changes not read:', String(err?.message || err).split('\n')[0]);
   }
 
   ensureLiveUpdates();
@@ -828,6 +843,10 @@ app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPerm
 app.use('/admin/staff-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRequestRoutes);
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
+// The places list, and stopping the work in a place (services/placeStops.js).
+app.use('/admin/places', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPlaceRoutes);
+// The last day of the old driver apps (services/codeRequired.js).
+app.use('/admin/code-deadline', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCodeDeadlineRoutes);
 // Maintenance mode: the switch and the app's message (settings page).
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 // The server's disk, memory and processor (services/serverHealth.js).

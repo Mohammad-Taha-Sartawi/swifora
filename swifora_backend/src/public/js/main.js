@@ -486,6 +486,15 @@ function formatDisplayDateTime(value) {
   return time ? `${formatDisplayDate(date)} ${time}` : formatDisplayDate(value);
 }
 
+/** A moment as an <input type="datetime-local"> shows it, on Palestine's clock; '' when there is none. */
+function palestineInputValue(value) {
+  const date = new Date(value || NaN);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (number) => String(number).padStart(2, '0');
+  const { year, month, day, hour, minute } = palestineParts(date);
+  return `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`;
+}
+
 // ================================================
 // 1. الساعة الحية
 // ================================================
@@ -547,7 +556,9 @@ const pages = {
   'insurance-wallets': document.getElementById('page-insurance-wallets'),
   'insurance-settings': document.getElementById('page-insurance-settings'),
   areas: document.getElementById('page-areas'),
+  places: document.getElementById('page-places'),
   'app-update': document.getElementById('page-app-update'),
+  'old-apps': document.getElementById('page-old-apps'),
   more: document.getElementById('page-more'),
   'store-pickup': document.getElementById('page-store-pickup'),
   'commission-amount': document.getElementById('page-commission-amount'),
@@ -562,6 +573,7 @@ const pages = {
   'staff-requests': document.getElementById('page-staff-requests'),
   'demo-kits': document.getElementById('page-demo-kits'),
   'server-health': document.getElementById('page-server-health'),
+  'code-deadline': document.getElementById('page-code-deadline'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -832,6 +844,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-billing': ['storeBilling.view'],
   'money-due': ['commissions.view', 'storeBilling.view'],
   areas: ['areas.view'],
+  places: ['areas.view'],
   'store-pickup': ['stores.view'],
   'commission-amount': ['settings.view', 'commissions.settings'],
   subscription: ['settings.view', 'commissions.settings'],
@@ -844,11 +857,13 @@ const PAGE_PERMISSIONS = Object.freeze({
   'insurance-settings': ['insurance.view'],
   legal: ['settings.view'],
   'app-update': ['appUpdate.send', 'appUpdate.view'],
+  'old-apps': ['appUpdate.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
   'staff-requests': ['owner'],
   'demo-kits': ['owner'],
   'server-health': ['owner'],
+  'code-deadline': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -894,6 +909,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'broadcast-users': 'broadcast.view',
   'broadcast-stores': 'broadcast.view',
   'app-update': 'appUpdate.view',
+  'old-apps': 'appUpdate.view',
   chat: 'chat.view',
   stores: 'stores.view',
   'store-orders': 'stores.view',
@@ -8679,6 +8695,7 @@ const LIST_PAGER_LOADERS = Object.freeze({
   'broadcast-users': (page) => loadBroadcastArchive('users', page),
   'broadcast-stores': (page) => loadBroadcastArchive('stores', page),
   'app-update': (page) => loadAppUpdates(page),
+  'old-apps': (page) => loadOldApps(page),
   chat: (page) => refreshLegacyChat(page),
   stores: (page) => loadStoresList(page),
   'store-orders': (page) => loadStoreOrders(page),
@@ -14929,7 +14946,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 let adminAreasByGovernorate = {};
-// The Arabic name of each stored (English) village value, for the forms.
+// The Arabic name of each stored (English) village value, by its
+// governorate: two governorates may have a village of the same name.
 let adminAreaNatives = {};
 
 // Folds the spellings people type either way (أ/ا, ة/ه, ى/ي, no diacritics,
@@ -14971,7 +14989,10 @@ function resetAreaSearch(areaSelect) {
 
 async function loadAreasForDropdown() {
   try {
-    const res = await adminFetch('/data/areas.json');
+    // With the owner's places and fixed names («القرى والمدن»); the file the
+    // server ships when they cannot be read.
+    let res = await adminFetch('/admin/places/catalog');
+    if (!res.ok) res = await adminFetch('/data/areas.json');
     const data = await res.json();
     const states = Array.isArray(data.states) ? data.states : [];
     adminAreasByGovernorate = Object.fromEntries(
@@ -14983,7 +15004,7 @@ async function loadAreasForDropdown() {
     adminAreaNatives = {};
     for (const state of states) {
       (state.cities || []).forEach((city, i) => {
-        if (state.natives && state.natives[i]) adminAreaNatives[city] = state.natives[i];
+        if (state.natives && state.natives[i]) adminAreaNatives[`${state.name}|${city}`] = state.natives[i];
       });
     }
 
@@ -15033,7 +15054,7 @@ function fillGovernorateAndArea(governorateSelect, areaSelect) {
       itself.textContent = `من ${governorate} نفسها`;
       areaSelect.appendChild(itself);
 
-      const label = (city) => adminAreaNatives[city] || city;
+      const label = (city) => adminAreaNatives[`${governorate}|${city}`] || city;
       const cities = [...(adminAreasByGovernorate[governorate] || [])]
         .sort((a, b) => label(a).localeCompare(label(b), 'ar'));
       for (const city of cities) {

@@ -49,6 +49,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.deepEqual(options('accounts'), {
     joining: ['pending-providers', 'store-requests'], 'store-changes': ['store-changes'], 'store-images': ['store-images'],
     'store-deals': ['store-deals'], 'store-sections': ['store-sections'], deletion: ['deletion-requests', 'deleted-accounts'], areas: ['areas'],
+    places: ['places'],
   });
   assert.deepEqual(options('money'), {
     commissions: ['commissions'], 'store-billing': ['store-billing'], payment: ['payment-confirmation'], report: ['commission-report'],
@@ -60,7 +61,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     messages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
   });
   assert.deepEqual(options('more'), {
-    ads: ['ads'], 'app-update': ['app-update'], legal: ['legal'], 'email-confirm': ['email-confirm'], maintenance: ['maintenance'],
+    ads: ['ads'], 'app-update': ['app-update', 'old-apps'], 'code-deadline': ['code-deadline'], legal: ['legal'], 'email-confirm': ['email-confirm'], maintenance: ['maintenance'],
     figures: ['dashboard'], server: ['server-health'], demo: ['demo-kits'], staff: ['staff-requests', 'staff', 'staff-activity'],
   });
 
@@ -89,7 +90,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.match(html, /id="accountPanel"[\s\S]*data-admin-action="openResetPassword"[\s\S]*data-admin-action="manageTwoFactor"[\s\S]*id="timeFormatForm"[\s\S]*class="account-logout"/);
   // الموظفون, حساب عرض and السيرفر are the owner's only.
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
-  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server)"|page-demo-kits|demo-kits\.js|page-server-health|page-staff/);
+  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server|code-deadline)"|page-code-deadline|code-deadline\.js|page-demo-kits|demo-kits\.js|page-server-health|page-staff/);
 });
 
 test('an option opens in one window over the page, and goes back to it', () => {

@@ -32,7 +32,7 @@ const {
   mobileSessionVersion,
   mobileSessionRotationFilter,
 } = require('../services/mobileSession');
-const { governorateKey, isValidAreaForGovernorate } = require('../services/registrationLocation');
+const { canonicalArea, governorateKey, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const { inactiveAccountMessage, inactiveAccountState } = require('../services/accountFreeze');
@@ -120,10 +120,9 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       privacyPolicy,
     } = req.body;
     const phone = normalizePhoneNumber(req.body.phone);
-    const registrationArea =
-      typeof area === 'string' ? area.trim() : '';
     const registrationGovernorate =
       typeof governorate === 'string' ? governorate.trim() : '';
+    const registrationArea = canonicalArea(registrationGovernorate, area);
     const normalizedEmail =
       normalizeMobileEmail(email);
 
@@ -661,7 +660,7 @@ function socialComplete(provider) {
         || '';
       const phone = normalizePhoneNumber(text(req.body.phone, 30));
       const governorate = text(req.body.governorate, 100);
-      const area = text(req.body.area, 100);
+      const area = canonicalArea(governorate, text(req.body.area, 100));
 
       // A driver's request goes to admin review with every detail. A
       // customer goes straight in: phone and place are asked with the first

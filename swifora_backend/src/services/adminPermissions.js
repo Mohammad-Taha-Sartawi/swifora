@@ -124,7 +124,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين'],
       ['broadcast.stores', 'إرسال رسالة جماعية لكل المتاجر'],
       ['appUpdate.view', 'عرض إشعارات تحديث التطبيق المرسلة'],
-      ['appUpdate.send', 'إرسال إشعار تحديث التطبيق لكل الزبائن والسائقين، وإلغاؤه'],
+      ['appUpdate.send', 'إرسال إشعار تحديث التطبيق للزبائن والسائقين والمتاجر، وإلغاؤه'],
       ['feedback.view', 'قراءة الاقتراحات'],
       ['feedback.manage', 'تعليم الاقتراحات كمقروءة أو منفّذة'],
     ],
@@ -174,6 +174,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'المناطق',
     permissions: [
       ['areas.view', 'عرض صفحة المناطق وأسماء المسجلين في كل محافظة والبحث فيها'],
+      ['areas.places', 'إضافة قرية أو مدينة وتصليح اسمها'],
     ],
   },
   {
@@ -182,7 +183,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['settings.view', 'عرض إعدادات المنصة (العمولة والنصوص القانونية)'],
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
-      ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته'],
+      ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته، ووقف المتاجر أو الطلبات الجديدة لحالها'],
       ['settings.emailConfirmation', 'تأكيد بريد الحسابات القديمة: تحديد موعد الإلزام، وإرسال رابط التأكيد لحساب'],
     ],
   },
@@ -248,6 +249,14 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/areas', 'areas.view', 'عرض المناطق'),
   R('GET', '/admin/areas/accounts', 'areas.view', 'عرض المسجلين في محافظة'),
   R('GET', '/admin/areas/search', 'areas.view', 'البحث في المناطق'),
+  // «القرى والمدن»: every form with a list of places reads the catalog;
+  // stopping the work in a place is the owner's alone.
+  R('GET', '/admin/places/catalog', 'self', 'عرض قائمة القرى والمدن'),
+  R('GET', '/admin/places', 'areas.view', 'عرض القرى والمدن'),
+  R('POST', '/admin/places', 'areas.places', 'إضافة قرية أو مدينة'),
+  R('PUT', '/admin/places', 'areas.places', 'تصليح اسم قرية أو مدينة'),
+  R('PUT', '/admin/places/stop', 'owner', 'وقف الطلبات في محافظة أو قرية'),
+  R('PUT', '/admin/places/open', 'owner', 'فتح الطلبات في محافظة أو قرية'),
 
   // Home page. The counters on it are filtered by permission in the route.
   R('GET', '/admin/api/stats', 'self', 'عرض الإحصائيات'),
@@ -264,6 +273,11 @@ const ROUTE_RULES = Object.freeze([
   // dashboard); switching it and its message need settings.maintenance.
   R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
   R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
+  R('PUT', '/admin/maintenance/stores', 'settings.maintenance', 'وقف أو تشغيل المتاجر مؤقتاً'),
+  R('PUT', '/admin/maintenance/orders', 'settings.maintenance', 'وقف أو تشغيل الطلبات الجديدة مؤقتاً'),
+  // The last day of the old driver apps (services/codeDeadlineSettings.js).
+  R('GET', '/admin/code-deadline', 'owner', 'عرض موعد رمز الاستلام'),
+  R('PUT', '/admin/code-deadline', 'owner', 'تغيير موعد رمز الاستلام'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
 
@@ -402,6 +416,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/broadcast/:target/to/:userId', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة لحساب واحد', { target: ['account', 'userId'] }),
   R('GET', '/admin/broadcast/to/:userId', 'broadcast.view', 'عرض الرسائل المرسلة لحساب'),
   R('GET', '/admin/app-update', 'appUpdate.view', 'عرض إشعارات تحديث التطبيق'),
+  R('GET', '/admin/app-update/old-apps', 'appUpdate.view', 'عرض مين لسا على نسخة قديمة من التطبيق'),
   R('POST', '/admin/app-update', 'appUpdate.send', 'إرسال إشعار تحديث التطبيق'),
   R('POST', '/admin/app-update/:id/withdraw', 'appUpdate.send', 'إلغاء إشعار تحديث التطبيق'),
 

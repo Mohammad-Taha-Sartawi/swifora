@@ -18,7 +18,7 @@ const User = require('../models/User');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const { storeText, storeLocationFromText, STORE_NAME_MAX } = require('./storeFields');
-const { isValidAreaForGovernorate } = require('./registrationLocation');
+const { canonicalArea, isValidAreaForGovernorate } = require('./registrationLocation');
 const { executeTransaction } = require('./transaction');
 const { generatePublicId } = require('../utils/publicId');
 const { normalizePhoneNumber, isValidPhoneNumber } = require('./phoneNumbers');
@@ -101,7 +101,7 @@ async function createKit(body = {}, { admin = {}, now = new Date() } = {}) {
   const storeName = storeText(body.storeName, STORE_NAME_MAX);
   if (!storeName || storeName.length < 2) throw new DemoKitError('اكتب اسم متجر العرض.', 400, 'storeName');
   const governorate = String(body.governorate || '').trim();
-  const area = String(body.area || '').trim();
+  const area = canonicalArea(governorate, body.area);
   if (!isValidAreaForGovernorate(governorate, area)) throw new DemoKitError('اختر المحافظة والقرية أو المدينة.', 400, governorate ? 'area' : 'governorate');
   const location = storeLocationFromText(body.location);
   if (!location) {

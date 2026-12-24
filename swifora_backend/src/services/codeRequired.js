@@ -18,7 +18,7 @@ const { PLATFORMS } = require('./appUpdates');
 const { formatDate } = require('./displayTime');
 const { createUserNotification } = require('./mobileNotifications');
 
-const KEY = 'deliveryCode';
+const DEADLINE_KEY = 'deliveryCode';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_MS = 7 * DAY_MS;
 // The first store builds known to have the box: Android 3020 (an order was
@@ -28,19 +28,22 @@ const FIRST_BUILD = Object.freeze({ android: 3020, ios: 15 });
 const TOKEN_FRESH_MS = 14 * DAY_MS;
 const NOTICE_EVERY_MS = 60 * 60 * 1000;
 
-/** Starts the grace period on the first run; later runs keep its date. */
+/**
+ * Starts the grace period on the first run; later runs keep its date, or
+ * what the owner chose since (services/codeDeadlineSettings.js).
+ */
 async function startCodeGrace({ now = new Date() } = {}) {
   await AppFeature.updateOne(
-    { key: KEY },
+    { key: DEADLINE_KEY },
     { $setOnInsert: { enabled: true, deadline: new Date(now.getTime() + GRACE_MS), updatedAt: now } },
     { upsert: true },
   );
 }
 
-/** The day old apps stop, or null when the grace has not started. */
+/** The day old apps stop, or null when the grace has not started or the owner stopped it. */
 async function codeDeadline() {
-  const doc = await AppFeature.findOne({ key: KEY }).select('deadline').lean();
-  return doc?.deadline || null;
+  const doc = await AppFeature.findOne({ key: DEADLINE_KEY }).select('enabled deadline').lean();
+  return doc?.enabled === false ? null : doc?.deadline || null;
 }
 
 /** Notes that the driver's app has the box (it sent what only such an app does). */
@@ -130,6 +133,7 @@ async function notifyOldDriverApps({ io = null, now = new Date(), force = false 
 }
 
 module.exports = {
+  DEADLINE_KEY,
   FIRST_BUILD,
   GRACE_MS,
   UPDATE_FIRST_MESSAGE,

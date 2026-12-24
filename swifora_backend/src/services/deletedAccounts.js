@@ -31,6 +31,7 @@ const StaffActivity = require('../models/StaffActivity');
 const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
 const { splitCommission } = require('./commissionLedger');
 const { MONTH_DAYS, openPeriod } = require('./billingMonth');
+const { canonicalArea } = require('./registrationLocation');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
 const Store = require('../models/Store');
 const PendingStore = require('../models/PendingStore');
@@ -298,6 +299,11 @@ function restoredBilling(kept, now) {
   return billing;
 }
 
+/** Its village's name may have been fixed since («القرى والمدن»): the name today. */
+function withPlaceToday(record) {
+  return record.area ? { ...record, area: canonicalArea(record.governorate, record.area) } : record;
+}
+
 /**
  * Puts the archived account back in `users` as it was, with its documents
  * and support chat (and a store's own document). Refused when its email, a phone number, its ID or its
@@ -355,7 +361,7 @@ async function restoreHolding(archiveId, hold) {
 
   try {
     await User.collection.insertOne({
-      ...(account.role === 'provider' ? restoredDriver(account) : account),
+      ...withPlaceToday(account.role === 'provider' ? restoredDriver(account) : account),
       deleted: false,
       sessionVersion: (Number(account.sessionVersion) || 0) + 1,
     });
@@ -368,7 +374,7 @@ async function restoreHolding(archiveId, hold) {
 
   if (account.role === 'store' && archive.store) {
     try {
-      await Store.collection.insertOne(restoredStore(archive.store));
+      await Store.collection.insertOne(withPlaceToday(restoredStore(archive.store)));
     } catch (error) {
       // Without its store the account is no use: take it back out.
       await User.collection.deleteOne({ _id: account._id }).catch(() => {});

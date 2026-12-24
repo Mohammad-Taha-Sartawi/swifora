@@ -65,6 +65,7 @@ const {
 } = require('../services/crossGovernorate');
 const {
   isValidAreaForGovernorate,
+  canonicalArea,
   canonicalGovernorate,
   governorateKey,
 } = require('../services/registrationLocation');
@@ -181,7 +182,7 @@ router.delete('/push-token', async (req, res) => {
 router.get('/available-providers', requireRole('customer'), async (req, res) => {
   try {
     const now = new Date();
-    const area = req.authUser.area || req.query.area || '';
+    const area = canonicalArea(req.authUser.governorate, req.authUser.area || req.query.area);
     const filter = {
       role: 'provider',
       status: 'active',
@@ -280,7 +281,7 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
     }
     let areaSet = false;
     if (!registeredArea && typeof area === 'string') {
-      const normalizedArea = area.trim().slice(0, 100);
+      const normalizedArea = canonicalArea(user.governorate, area.slice(0, 100));
       if (normalizedArea) {
         user.area = normalizedArea;
         areaSet = true;
@@ -398,8 +399,7 @@ router.put('/area', async (req, res) => {
       typeof req.body.governorate === 'string'
         ? req.body.governorate.trim()
         : '';
-    const requestedArea =
-      typeof req.body.area === 'string' ? req.body.area.trim() : '';
+    const requestedArea = canonicalArea(requestedGovernorate, req.body.area);
 
     if (
       !requestedGovernorate

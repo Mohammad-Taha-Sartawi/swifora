@@ -1,7 +1,5 @@
-const {
-  CITIES_BY_GOVERNORATE,
-  CITY_TO_GOVERNORATE,
-} = require('./palestineCities');
+const { CITIES_BY_GOVERNORATE } = require('./palestineCities');
+const placeRegistry = require('./placeRegistry');
 
 const PRIMARY_GOVERNORATES = [
   'القدس',
@@ -88,7 +86,7 @@ function governorateKey(record = {}) {
   return (
     canonicalGovernorate(record.governorate)
     || canonicalGovernorate(record.area)
-    || CITY_TO_GOVERNORATE[normalizeValue(record.area)]
+    || placeRegistry.governorateOfArea(normalizeValue(record.area))
     || normalizeValue(record.governorate)
     || ''
   );
@@ -102,7 +100,20 @@ function legacyAreasForGovernorate(governorate) {
   return [
     canonical,
     ...(CITIES_BY_GOVERNORATE[canonical] || []),
+    ...placeRegistry.changedAreas(canonical),
   ];
+}
+
+/**
+ * The value to store for a chosen place: an old name of a place the owner
+ * renamed (an app that still has the old list) becomes its name today;
+ * anything else stays as it was sent.
+ */
+function canonicalArea(governorate, area) {
+  return placeRegistry.currentArea(
+    canonicalGovernorate(governorate) || normalizeValue(governorate),
+    normalizeValue(area),
+  );
 }
 
 function isValidAreaForGovernorate(governorate, area) {
@@ -121,7 +132,7 @@ function isValidAreaForGovernorate(governorate, area) {
   }
 
   const cities = CITIES_BY_GOVERNORATE[canonical] || [];
-  return cities.includes(normalizedArea);
+  return cities.includes(normalizedArea) || placeRegistry.isChangedPlace(canonical, normalizedArea);
 }
 
 /**
@@ -269,6 +280,7 @@ function buildGovernorateStats(drivers = [], users = [], { accounts = true } = {
 module.exports = {
   accountEntry,
   PRIMARY_GOVERNORATES,
+  canonicalArea,
   canonicalGovernorate,
   governorateAliases,
   governorateKey,

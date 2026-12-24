@@ -13,6 +13,8 @@ const catalog = require('../services/storeCatalog');
 const sectionKinds = require('../services/sectionKinds');
 const deals = require('../services/storeDeals');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
+const { openStoreOrderOf } = require('../services/storeOrders');
+const { storesRefusal } = require('../services/orderGate');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { sendInternalServerError } = require('../security/errorResponse');
 
@@ -185,6 +187,12 @@ router.get('/:id/catalog', auth, requireRole('customer'), async (req, res) => {
       : [null, null];
     if (!store || !owner || !section) {
       return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    }
+    // The stores stopped by the owner: only for a customer changing the order
+    // they have with this store.
+    const refused = await storesRefusal();
+    if (refused && !await openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') })) {
+      return res.status(refused.status).json(refused.body);
     }
     return res.json({ categories: await catalog.customerCatalog(new mongoose.Types.ObjectId(req.params.id)) });
   } catch (err) {

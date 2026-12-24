@@ -1802,6 +1802,35 @@ body.side-panel-open { overflow: hidden; }
 .maintenance-save { min-height: 44px; padding: 8px 22px; border: none; border-radius: 10px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 700; cursor: pointer; }
 .maintenance-save:disabled { cursor: not-allowed; opacity: .6; }
 .maintenance-save:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.maintenance-banner-link[hidden] { display: none; }
+/* One part of the app stopped: a warning, as maintenance is. */
+.pause-panel .feature-bar[data-state="paused"] .feature-bar-icon { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); }
+.pause-panel .feature-bar[data-state="paused"] .feature-switch-track { background: var(--warning); }
+.pause-panel .feature-bar[data-state="paused"] .feature-switch-label { color: var(--warning-text); }
+/* When a stop starts and ends (maintenance, one part of the app). */
+.pause-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.pause-times label { display: grid; gap: 6px; min-width: 0; }
+.pause-times input, .places-bar :is(select, input), .old-apps-form input { width: 100%; min-width: 0; min-height: 46px; padding: 8px 14px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 15px; }
+/* القرى والمدن: js/places.js */
+.places-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; margin-bottom: 12px; }
+.places-heading { margin: 0 0 10px; color: var(--text-strong); font-size: 16px; }
+#placesStopped, #placesWhole { margin-bottom: 16px; }
+#placesStopped:empty { display: none; }
+#placeForm > .demo-field-hint { margin: 12px 0 0; }
+.place-stopped { padding: 2px 10px; border-radius: 999px; background: var(--danger); color: var(--on-danger); font-size: 12px; font-weight: 700; }
+/* مين على نسخة قديمة: js/old-apps.js */
+.old-apps-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.old-apps-count { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 14px 18px; border: 1px solid var(--border-subtle); border-radius: 20px; background: var(--surface); color: var(--text-muted); font-size: 14px; }
+.old-apps-count strong { flex: 1 1 100%; color: var(--text-strong); font-size: 15px; }
+.old-apps-count b { color: var(--text-strong); }
+.old-apps-count .is-old b { color: var(--warning-text); }
+.old-apps-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 14px; }
+.old-apps-form p { flex: 1 1 100%; margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.8; }
+.old-apps-form p strong { color: var(--text-strong); }
+.old-apps-form label { display: grid; flex: 0 1 130px; gap: 4px; min-width: 0; color: var(--text-label); font-size: 13px; font-weight: 700; }
+@media (max-width: 640px) {
+  .places-bar { grid-template-columns: 1fr; }
+}
 /* ---- Layout B (approved 2026-12-12): one search, kinds, settings rows ---- */
 /* المال ← تقرير العمولة */
 .report-period { display: inline-flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-sunken); margin-bottom: 10px; }
