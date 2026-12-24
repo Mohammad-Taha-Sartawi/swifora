@@ -70,6 +70,7 @@ class SocketService {
     // store's list changed (the owner, 2026-12-17: seen at once).
     'stores_changed': StreamController<void>.broadcast(),
     'store_menu_changed': StreamController<void>.broadcast(),
+    'features_changed': StreamController<void>.broadcast(),
   };
 
   /// A store opened or closed, or its name, photos or hours changed: the
@@ -81,6 +82,10 @@ class SocketService {
   /// again.
   Stream<void> get onStoreMenuChanged =>
       _liveControllers['store_menu_changed']!.stream;
+
+  /// The owner turned a feature of the app off or on (AppFeatures).
+  Stream<void> get onFeaturesChanged =>
+      _liveControllers['features_changed']!.stream;
 
   /// One of this account's store orders changed (the customer's or the
   /// store's side): reload it.

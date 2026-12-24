@@ -13,6 +13,8 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 class ReportScreen extends StatefulWidget {
   final String token;
@@ -162,13 +164,16 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget _pictureField(BuildContext context) {
     final picture = _picture;
     if (picture == null) {
-      return Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton.icon(
-          key: const Key('reportAddPicture'),
-          onPressed: _sending ? null : _pickPicture,
-          icon: const Icon(Icons.add_photo_alternate_outlined),
-          label: Text(AppLocalization.get(context, 'report_add_picture')),
+      return FeatureOn(
+        AppFeature.pictures,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            key: const Key('reportAddPicture'),
+            onPressed: _sending ? null : _pickPicture,
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(AppLocalization.get(context, 'report_add_picture')),
+          ),
         ),
       );
     }

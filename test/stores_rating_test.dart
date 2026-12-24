@@ -9,6 +9,7 @@ import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/screens/store_order_screen.dart';
 import 'package:swifora/screens/store_ratings_screen.dart';
+import 'package:swifora/services/app_features.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/notification_router.dart';
 import 'package:swifora/services/order_chat_service.dart';
@@ -16,18 +17,21 @@ import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 
-StoreOrderItem _ready({int? myRating, String myComment = '', bool canRate = true}) =>
-    StoreOrderItem(
-      id: 'a',
-      status: StoreOrderStatus.ready,
-      description: 'شاورما',
-      goodsPrice: 20,
-      orderId: 'o-a',
-      storeName: 'مطعم الزيتون',
-      myRating: myRating,
-      myComment: myComment,
-      canRate: canRate,
-    );
+StoreOrderItem _ready({
+  int? myRating,
+  String myComment = '',
+  bool canRate = true,
+}) => StoreOrderItem(
+  id: 'a',
+  status: StoreOrderStatus.ready,
+  description: 'شاورما',
+  goodsPrice: 20,
+  orderId: 'o-a',
+  storeName: 'مطعم الزيتون',
+  myRating: myRating,
+  myComment: myComment,
+  canRate: canRate,
+);
 
 class _FakeOrders extends StoreOrderService {
   _FakeOrders(this.order);
@@ -179,7 +183,12 @@ void main() {
               'count': 2,
               'stars': {'1': 0, '2': 1, '3': 0, '4': 0, '5': 1},
               'ratings': [
-                {'id': 'r2', 'rating': 2, 'comment': '', 'customerName': 'سامي'},
+                {
+                  'id': 'r2',
+                  'rating': 2,
+                  'comment': '',
+                  'customerName': 'سامي',
+                },
                 {
                   'id': 'r1',
                   'rating': 5,
@@ -203,7 +212,10 @@ void main() {
   testWidgets('no ratings yet: it says so', (tester) async {
     await tester.pumpWidget(
       _app(
-        StoreRatingsScreen(token: 't', service: _FakeStores(const StoreRatings())),
+        StoreRatingsScreen(
+          token: 't',
+          service: _FakeStores(const StoreRatings()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -240,5 +252,26 @@ void main() {
     expect(store.rating.average, 4.2);
     expect(store.rating.count, 7);
     expect(ShopStore.fromJson({'id': 's', 'name': 'م'}).rating.count, 0);
+  });
+
+  testWidgets('the owner turned ratings off: no button', (tester) async {
+    _tallView(tester);
+    addTearDown(() => AppFeatures.instance.off.value = const {});
+    AppFeatures.instance.off.value = {AppFeature.ratings: 'بدون تقييم'};
+    await tester.pumpWidget(
+      _app(
+        StoreOrderScreen(
+          token: 't',
+          orderId: 'a',
+          service: _FakeOrders(_ready()),
+          chatService: _NoChat(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('storeOrderRate')), findsNothing);
+    AppFeatures.instance.off.value = const {};
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('storeOrderRate')), findsOneWidget);
   });
 }

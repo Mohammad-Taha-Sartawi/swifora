@@ -12,6 +12,7 @@ import 'package:swifora/screens/home_screen.dart';
 import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/screens/store_catalog_screen.dart';
 import 'package:swifora/screens/store_deals_screen.dart';
+import 'package:swifora/services/app_features.dart';
 import 'package:swifora/services/insurance_service.dart';
 import 'package:swifora/services/store_catalog_service.dart';
 import 'package:swifora/services/store_service.dart';
@@ -349,6 +350,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.calls.last, 'stop b1');
     expect(find.byKey(const Key('storeCatalogDeal-b1')), findsNothing);
+  });
+
+  testWidgets('the owner turned the offers off: no new one, the store reads '
+      'why, and may still stop its own', (tester) async {
+    _tallView(tester);
+    addTearDown(() => AppFeatures.instance.off.value = const {});
+    AppFeatures.instance.off.value = {AppFeature.deals: 'العروض واقفة'};
+    final service = _FakeCatalog([
+      const StoreCatalogItem(id: 'b1', categoryId: 'c1', name: 'أ', price: 35),
+      _offered('b2', 'ب', 15, 20),
+    ]);
+    await tester.pumpWidget(
+      _app(StoreCatalogScreen(token: 't', service: service)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('storeCatalogItemMenu-b1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('storeItemAction-deal')), findsNothing);
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('storeCatalogItemMenu-b2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('storeItemAction-deal')), findsNothing);
+    expect(find.text('العروض واقفة'), findsOneWidget);
+    expect(find.byKey(const Key('storeItemAction-stopDeal')), findsOneWidget);
   });
 
   testWidgets('the store\'s page shows an offered item\'s old price struck', (

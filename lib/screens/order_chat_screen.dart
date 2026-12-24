@@ -11,6 +11,8 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/failed_message_retry.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 export '../widgets/chat_picture.dart' show ChatImagePicker, PickedChatImage;
 
@@ -333,7 +335,21 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
             ),
           ),
           Expanded(child: _buildMessages(context)),
-          if (_open) _buildComposer(context, scheme),
+          if (_open)
+            // Off for now by the owner: his words where the writing box
+            // was; what was written stays readable.
+            FeatureOn(
+              AppFeature.chat,
+              whenOff: (context, message) => SafeArea(
+                top: false,
+                child: Padding(
+                  key: const Key('chatOff'),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Text(message, textAlign: TextAlign.center),
+                ),
+              ),
+              child: _buildComposer(context, scheme),
+            ),
         ],
       ),
     );
@@ -432,16 +448,22 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
               ),
               child: Row(
                 children: [
-                  IconButton(
-                    key: const Key('chatAttach'),
-                    tooltip: AppLocalization.get(context, 'order_chat_attach'),
-                    onPressed: _sendingImage ? null : _attach,
-                    icon: _sendingImage
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add_photo_alternate_outlined),
+                  FeatureOn(
+                    AppFeature.pictures,
+                    child: IconButton(
+                      key: const Key('chatAttach'),
+                      tooltip: AppLocalization.get(
+                        context,
+                        'order_chat_attach',
+                      ),
+                      onPressed: _sendingImage ? null : _attach,
+                      icon: _sendingImage
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.add_photo_alternate_outlined),
+                    ),
                   ),
                   Expanded(
                     child: TextField(

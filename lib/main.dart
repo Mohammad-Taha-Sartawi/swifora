@@ -22,6 +22,7 @@ import 'services/push_notification_service.dart';
 import 'screens/login_screen.dart';
 import 'widgets/ui/app_update_gate.dart';
 import 'widgets/ui/maintenance_gate.dart';
+import 'widgets/ui/feature_on.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -116,12 +117,14 @@ class SwiforaApp extends StatelessWidget {
                   auth.add(CheckAuthEvent());
                 }
               },
-              child: BlocBuilder<AuthBloc, AuthState>(
-                buildWhen: (previous, current) =>
-                    (previous is AuthRestoring) != (current is AuthRestoring),
-                builder: (context, auth) => AppUpdateGate(
-                  holdOptional: auth is AuthRestoring,
-                  child: child ?? const SizedBox.shrink(),
+              child: FeatureWatcher(
+                child: BlocBuilder<AuthBloc, AuthState>(
+                  buildWhen: (previous, current) =>
+                      (previous is AuthRestoring) != (current is AuthRestoring),
+                  builder: (context, auth) => AppUpdateGate(
+                    holdOptional: auth is AuthRestoring,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),

@@ -31,6 +31,8 @@ import 'order_chat_screen.dart';
 import 'order_offers_screen.dart';
 import 'shop_sections_screen.dart';
 import 'shop_store_screen.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 /// Whether the customer and the store can still write in a store order's
 /// chat: until the store presses "جاهز للتسليم" (services/storeOrderChat.js).
@@ -1260,14 +1262,17 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             // server says the same).
             (!order.isPickup ||
                 order.pickupStage == StorePickupStage.handedOver)) ...[
-          const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: 48,
-            child: OutlinedButton.icon(
-              key: const Key('storeOrderRate'),
-              onPressed: _busy ? null : () => _rate(order),
-              icon: const Icon(Icons.star_outline_rounded),
-              label: Text(t('store_rate_button')),
+          FeatureOn(
+            AppFeature.ratings,
+            child: Container(
+              height: 48,
+              margin: const EdgeInsetsDirectional.only(top: AppSpacing.md),
+              child: OutlinedButton.icon(
+                key: const Key('storeOrderRate'),
+                onPressed: _busy ? null : () => _rate(order),
+                icon: const Icon(Icons.star_outline_rounded),
+                label: Text(t('store_rate_button')),
+              ),
             ),
           ),
         ],
@@ -1310,18 +1315,26 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
           ),
         ),
         if (order.status == StoreOrderStatus.pending) ...[
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            key: const Key('storeOrderEdit'),
-            onPressed: _busy ? null : () => _edit(order),
-            icon: const Icon(Icons.edit_outlined),
-            label: Text(t('order_edit')),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            t('order_edit_until_store'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall,
+          FeatureOn(
+            AppFeature.orderEdit,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  key: const Key('storeOrderEdit'),
+                  onPressed: _busy ? null : () => _edit(order),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(t('order_edit')),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  t('order_edit_until_store'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
           ),
         ],
         if (order.canCancel) ...[

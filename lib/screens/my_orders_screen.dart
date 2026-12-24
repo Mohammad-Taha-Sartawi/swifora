@@ -41,6 +41,8 @@ import '../models/user_model.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import 'shop_store_screen.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 class MyOrdersScreen extends StatefulWidget {
   final String token;
@@ -503,6 +505,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
         context,
         AppLocalization.get(context, 'delivery_approved_message'),
       );
+      if (!AppFeatures.instance.isOn(AppFeature.ratings)) return;
       final rating = await _showRatingPrompt();
       if (rating == null || !mounted) return;
       await _submitRating(orderId, rating);
@@ -851,11 +854,14 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
             rating: (rating['rating'] as num?)?.toInt() ?? 0,
           )
         else if (completed)
-          TextButton.icon(
-            key: Key('rateOrder:$id'),
-            onPressed: () => _rateOrder(id),
-            icon: const Icon(Icons.star_border_rounded, size: 18),
-            label: Text(AppLocalization.get(context, 'report_rate')),
+          FeatureOn(
+            AppFeature.ratings,
+            child: TextButton.icon(
+              key: Key('rateOrder:$id'),
+              onPressed: () => _rateOrder(id),
+              icon: const Icon(Icons.star_border_rounded, size: 18),
+              label: Text(AppLocalization.get(context, 'report_rate')),
+            ),
           ),
         if (canOrderAgain)
           TextButton.icon(
@@ -1682,19 +1688,22 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                               ),
                                             ],
                                           )
-                                        : SizedBox(
-                                            width: double.infinity,
-                                            child: OutlinedButton.icon(
-                                              onPressed: () => _rateOrder(
-                                                o['_id']?.toString() ?? '',
-                                              ),
-                                              icon: const Icon(
-                                                Icons.star_border_rounded,
-                                              ),
-                                              label: Text(
-                                                AppLocalization.get(
-                                                  context,
-                                                  'rate_driver',
+                                        : FeatureOn(
+                                            AppFeature.ratings,
+                                            child: SizedBox(
+                                              width: double.infinity,
+                                              child: OutlinedButton.icon(
+                                                onPressed: () => _rateOrder(
+                                                  o['_id']?.toString() ?? '',
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.star_border_rounded,
+                                                ),
+                                                label: Text(
+                                                  AppLocalization.get(
+                                                    context,
+                                                    'rate_driver',
+                                                  ),
                                                 ),
                                               ),
                                             ),
