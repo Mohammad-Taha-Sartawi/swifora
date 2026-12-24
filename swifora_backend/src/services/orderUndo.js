@@ -285,6 +285,7 @@ function waiting(now) {
     estimatedTime: 0,
     acceptedAt: null,
     commissionBookedAt: null,
+    commissionWaivedAt: null,
     fulfillingAt: null,
     completionRequestedAt: null,
     customerMustConfirm: false,

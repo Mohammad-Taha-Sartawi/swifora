@@ -5,6 +5,7 @@ const express = require('express');
 const Store = require('../models/Store');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { sendInternalServerFailure } = require('../security/errorResponse');
+const { canSeeMoney } = require('../services/moneyVisibility');
 const { actorOf } = require('../services/orderEvents');
 const {
   allowDirectOrders, blockDirectOrders, blockReason, directOrdersBlockView, tellStore,
@@ -38,7 +39,7 @@ router.put('/:id/direct-orders-block', async (req, res) => {
     };
     return res.json({
       success: true,
-      directOrdersBlock: directOrdersBlockView(store),
+      directOrdersBlock: directOrdersBlockView(store, { seesMoney: canSeeMoney(req.adminUser) }),
       message: `انمنع متجر «${store.name}» من طلب سائق مباشرة، ووصله السبب.`,
     });
   } catch (err) {

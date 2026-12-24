@@ -6,6 +6,7 @@
 // byName }); a store without it is not blocked.
 const Store = require('../models/Store');
 const { createUserNotification } = require('./mobileNotifications');
+const { reasonForStaff } = require('./moneyVisibility');
 
 const REASON_MIN = 3;
 const REASON_MAX = 300;
@@ -15,9 +16,9 @@ const ALLOWED = { at: null, reason: '', by: null, byName: '' };
 const blockOf = (store) => (store?.directOrdersBlock?.at ? store.directOrdersBlock : null);
 
 /** For the dashboard: { at, reason, by }, or null. */
-function directOrdersBlockView(store) {
+function directOrdersBlockView(store, { seesMoney }) {
   const block = blockOf(store);
-  return block ? { at: block.at, reason: block.reason || '', by: block.byName || '' } : null;
+  return block ? { at: block.at, reason: reasonForStaff(block.reason || '', seesMoney), by: block.byName || '' } : null;
 }
 
 /** The reason as stored: one line, no full stop at its end; `error` when it is missing or too long. */

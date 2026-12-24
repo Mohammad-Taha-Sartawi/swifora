@@ -40,7 +40,7 @@ function appView(token, builds) {
 }
 
 /** Everything the file shows of it. Null when there is no such account. */
-async function accountAccessView(userId, now = new Date()) {
+async function accountAccessView(userId, { seesMoney, now = new Date() }) {
   const user = await User.findById(userId)
     .select('role email googleId appleId lastSeenAt pushDroppedAt partialStops signedOutAt signedOutByName demoKitId').lean();
   if (!user) return null;
@@ -62,7 +62,7 @@ async function accountAccessView(userId, now = new Date()) {
     lastSeenAt: latest(user.lastSeenAt, tokens[0]?.updatedAt, seenOn[0]?.at),
     signIn: { password: true, google: Boolean(user.googleId), apple: Boolean(user.appleId), demo: Boolean(user.demoKitId) },
     push: pushStateOf(tokens, user.pushDroppedAt),
-    stops: stopsView(user, now),
+    stops: stopsView(user, { now, seesMoney }),
     signedOut: user.signedOutAt ? { at: user.signedOutAt, by: user.signedOutByName || '' } : null,
     runningOrders,
   };

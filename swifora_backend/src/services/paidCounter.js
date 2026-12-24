@@ -61,26 +61,28 @@ async function currentStart() {
       decided.add(key);
     }
   });
-  await addCredits({ start, settled, actionsOf });
+  await addCredits({ start, settled, actionsOf, credits: counter.credits || [] });
   return { version, start, settled };
 }
 
 /**
- * An order paid before the start and let off its commission after it
- * (commissionExemptions.js): its money pays for later orders, and it came in
- * before the start. Not when «تصفير» took that credit away before he paid.
+ * An order paid before the start, and let off its commission after it
+ * (commissionExemptions.js) or cancelled (commissionCredit.js): its money
+ * pays for later orders, and it came in before the start. It is taken off
+ * once he pays again, and not when «تصفير» took that credit away before.
  */
-async function addCredits({ start, settled, actionsOf }) {
-  const rows = await CommissionExemption.find({
+async function addCredits({ start, settled, actionsOf, credits }) {
+  const exempted = await CommissionExemption.find({
     driverId: { $in: [...settled.keys()] }, side: 'driver', active: true, credited: true, at: { $gt: start.at },
   }).select('driverId amount at bookedAt').lean();
-  rows.forEach((row) => {
+  const cancelled = credits.filter((row) => row.at > start.at);
+  [...exempted, ...cancelled].forEach((row) => {
     const before = settled.get(String(row.driverId));
-    if (row.bookedAt > before.until) return;
+    if (!before || row.bookedAt > before.until) return;
     const next = actionsOf.find((action) => String(action.driverId) === String(row.driverId)
       && !action.undoneAt && action.at > row.at
       && (action.type === 'reset' || settledState(action.after).until > settledState(action.previous).until));
-    if (next?.type !== 'reset') before.credits = round2((before.credits || 0) + row.amount);
+    if (next?.type === 'payment') before.credits = round2((before.credits || 0) + row.amount);
   });
 }
 

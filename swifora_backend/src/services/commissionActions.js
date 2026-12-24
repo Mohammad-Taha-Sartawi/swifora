@@ -269,6 +269,8 @@ async function undoCommissionActionOnly(actionId, adminId) {
             updateOne: {
               filter: {
                 _id: entry.orderId,
+                // Another driver may have the order since.
+                providerId: action.driverId,
                 platformCommission: 0,
                 commissionWaivedAt: action.at,
               },

@@ -64,7 +64,7 @@ test('the window: buttons for a locked code, and a removed message with who and 
   const calls = [];
   class Element {}
   const context = vm.createContext({
-    Element, escapeHtml, window: { orderWindowDone: (...args) => calls.push(['done', ...args]) },
+    Element, escapeHtml, adminCan: (permission) => permission === 'orders.undo', window: { orderWindowDone: (...args) => calls.push(['done', ...args]) },
     document: { addEventListener: (_type, run) => listeners.push(run) },
     formatDisplayDateTime: () => 'وقت',
     adminConfirm: async () => true,
@@ -94,6 +94,9 @@ test('the window: buttons for a locked code, and a removed message with who and 
   // «رجّع الطلب»: what will happen is read and shown, then that plan is sent.
   assert.equal(context.orderUndoHtml({ undo: null }), '');
   assert.match(context.orderUndoHtml({ undo: { kind: 'order', id: ID, undone: 'cancelled' } }), /انلغى بالغلط؟ رجّعه/);
+  // Not a dead end for staff who may not ask for it.
+  context.adminCan = (permission) => permission === 'orders.view';
+  assert.equal(context.orderUndoHtml({ undo: { kind: 'order', id: ID, undone: 'cancelled' } }), '');
   const plan = { undone: 'cancelled', key: 'k1', notes: ['بيرجع مع نفس السائق.'] };
   context.adminFetch = async (url, options) => {
     calls.push([url, options?.body]);

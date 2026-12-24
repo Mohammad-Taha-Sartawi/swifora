@@ -1246,11 +1246,21 @@ async function withPaymentSlot(storeId, now, work) {
 
 /**
  * What the store has come to owe since [from], its subscription aside.
- * Credit is not counted: it pays the oldest.
+ * Credit is not counted: it pays the oldest. A line let off before it was
+ * paid is not owed, so it is not counted either, nor is its credit.
  */
 async function bookedSince(storeId, from) {
   const [row] = await StoreBillingEntry.aggregate([
-    { $match: { storeId, voidedAt: null, kind: { $ne: 'subscription' }, amount: { $gt: 0 }, at: { $gte: from } } },
+    {
+      $match: {
+        storeId,
+        voidedAt: null,
+        kind: { $ne: 'subscription' },
+        amount: { $gt: 0 },
+        at: { $gte: from },
+        $nor: [{ creditedAt: { $ne: null }, invoiceId: null }],
+      },
+    },
     { $group: { _id: null, total: { $sum: '$amount' } } },
   ]);
   return round2(row?.total || 0);

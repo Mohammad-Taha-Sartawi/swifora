@@ -8,7 +8,7 @@ const StoreBillingEntry = require('../models/StoreBillingEntry');
 const CommissionExemption = require('../models/CommissionExemption');
 const CustomerRefund = require('../models/CustomerRefund');
 const { exemptionState } = require('./commissionExemptions');
-const { aboveTotal, orderKeyOf, refundInput } = require('./customerRefunds');
+const { orderKeyOf, refundInput, refundWarning } = require('./customerRefunds');
 const { OrderActionError } = require('./orderEvents');
 const { PAY_VIA_LABELS } = require('./paymentMethods');
 
@@ -89,13 +89,13 @@ const KINDS = Object.freeze({
       }
       const { amount, reason, payVia, tell, customer, order } = checked;
       const label = driverLabel(customer);
-      const warning = order ? await aboveTotal(order, amount) : '';
+      const warning = order ? await refundWarning(order, amount) : null;
       return {
         target: { kind: 'customer', id: customer._id, label },
         details: {
           amount, note: reason, payVia, mode: tell ? 'tell' : 'quiet', actionId: orderKeyOf(input) || NO_ORDER,
         },
-        summary: `تسجيل إنه رجع ${money(amount)} (${PAY_VIA_LABELS[payVia]}) للزبون ${label} على حساب سويفورا${order ? ` عن الطلب ${order.number}` : ''}${tell ? '، ويوصله إشعار' : ''} — السبب: ${reason}.${warning ? ` انتبه: ${warning}.` : ''}`,
+        summary: `تسجيل إنه رجع ${money(amount)} (${PAY_VIA_LABELS[payVia]}) للزبون ${label} على حساب سويفورا${order ? ` عن الطلب ${order.number}` : ''}${tell ? '، ويوصله إشعار' : ''} — السبب: ${reason}.${warning ? ` انتبه: ${warning.text}.` : ''}`,
       };
     },
     match: (req, params, { cleanText, objectId }) => ({

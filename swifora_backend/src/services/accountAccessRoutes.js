@@ -16,6 +16,7 @@ const { sendInternalServerError, sendInternalServerFailure } = require('../secur
 const { SignOutError, accountAccessView, signOutEverywhere } = require('./accountAccess');
 const { AccountStopError, giveBackThing, seenMoment, stopLabel, stopThing } = require('./accountStops');
 const { formatDateTime } = require('./displayTime');
+const { canSeeMoney } = require('./moneyVisibility');
 const { STOPS, STOP_KEYS } = require('./partialStops');
 
 const KINDS = Object.freeze({
@@ -56,7 +57,7 @@ function accountAccessRoutes(kind) {
   router.get('/:id/access', async (req, res) => {
     try {
       const account = await fileAccount(kind, req.params.id);
-      const view = account && await accountAccessView(account.userId);
+      const view = account && await accountAccessView(account.userId, { seesMoney: canSeeMoney(req.adminUser) });
       if (!view) return res.status(404).json({ success: false, message: missing });
       return res.json({ success: true, ...view });
     } catch (err) {

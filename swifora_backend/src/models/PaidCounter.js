@@ -30,6 +30,18 @@ const paidCounterSchema = new mongoose.Schema({
   // Changes with every start and undo, so two clicks do one of them.
   version: { type: Number, default: 0 },
   starts: { type: [startSchema], default: [] },
+  // Commission already paid and given back since, as the order was cancelled
+  // or taken off its driver (services/commissionCredit.js).
+  credits: {
+    type: [new mongoose.Schema({
+      driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+      amount: { type: Number, required: true },
+      at: { type: Date, required: true },
+      // When the order's commission was booked.
+      bookedAt: { type: Date, required: true },
+    }, { _id: false })],
+    default: [],
+  },
 });
 
 module.exports = mongoose.model('PaidCounter', paidCounterSchema);

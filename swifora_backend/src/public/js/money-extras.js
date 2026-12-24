@@ -279,7 +279,7 @@
       button.disabled = true;
       const save = (confirmed) => send(`/admin/customer-refunds/${encodeURIComponent(customerId)}`, 'POST', { ...body, requestId, confirmed });
       let answer = await save(false);
-      if (answer.code === 'ABOVE_TOTAL' && await adminConfirm(answer.message)) answer = await save(true);
+      if (['ABOVE_TOTAL', 'ALREADY_GIVEN'].includes(answer.code) && await adminConfirm(answer.message)) answer = await save(true);
       button.disabled = false;
       if (!answer.ok) { error.textContent = answer.message; return; }
       popup.close();

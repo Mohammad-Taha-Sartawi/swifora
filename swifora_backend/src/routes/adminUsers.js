@@ -65,6 +65,7 @@ const {
 const { isValidAdminPublicId } = require('../utils/publicId');
 const { profileReportStatus, clearProfileReports } = require('../services/profileReports');
 const { adminCan } = require('../services/adminPermissions');
+const { canSeeMoney, reasonForStaff } = require('../services/moneyVisibility');
 const {
   normalizePhoneNumber,
   isValidPhoneNumber,
@@ -163,7 +164,7 @@ router.get('/search', async (req, res) => {
       governorate: location.governorate,
       city: location.city,
       status: user.status === 'blocked' ? 'inactive' : user.status,
-      freezeReason: user.status === 'active' ? '' : (user.freezeReason || ''),
+      freezeReason: user.status === 'active' ? '' : reasonForStaff(user.freezeReason || '', canSeeMoney(req.adminUser)),
       // Since when, until when and by whom, or null.
       freeze: freezeView(user),
       publicId: user.publicId || '',

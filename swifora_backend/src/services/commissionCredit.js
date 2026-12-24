@@ -4,8 +4,9 @@
 // stops counting (the order is no longer accepted). Already paid in a
 // payment: it is given back as a credit, taken off what he owes next, the
 // same as a store's commission (2026-12-18 audit, the owner's choice).
+const PaidCounter = require('../models/PaidCounter');
 const User = require('../models/User');
-const { isCommissionDue } = require('./commissionLedger');
+const { commissionDueAt, isCommissionDue } = require('./commissionLedger');
 
 const COMMISSION_STATUSES = ['accepted', 'fulfilling', 'completed'];
 
@@ -28,6 +29,13 @@ async function creditPaidCommission(order, { session = null } = {}) {
     .lean();
   if (!driver || isCommissionDue(order, driver)) return 0;
   await User.updateOne({ _id: driver._id }, { $inc: { commissionAdjustment: -amount } }, { session });
+  // «ابدأ العدّ من صفر»: what this credit pays later did not come in then
+  // (services/paidCounter.js).
+  await PaidCounter.updateOne(
+    { 'starts.0': { $exists: true } },
+    { $push: { credits: { driverId: driver._id, amount, at: new Date(), bookedAt: commissionDueAt(order) } } },
+    { session },
+  );
   return amount;
 }
 

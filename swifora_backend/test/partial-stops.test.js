@@ -66,10 +66,10 @@ test('every route that sends a chat message or a rating asks first; reading and 
 });
 
 test('his file: null for never stopped, off when its days are over', () => {
-  assert.deepEqual(stopsView({}, NOW), { chat: null, rating: null });
-  const view = stopsView(stopped('chat', { until: later(-1) }), NOW);
+  assert.deepEqual(stopsView({}, { now: NOW, seesMoney: true }), { chat: null, rating: null });
+  const view = stopsView(stopped('chat', { until: later(-1) }), { now: NOW, seesMoney: true });
   assert.deepEqual([view.chat.on, view.chat.by, view.rating], [false, 'سعاد', null]);
-  assert.equal(stopsView(stopped('rating'), NOW).rating.on, true);
+  assert.equal(stopsView(stopped('rating'), { now: NOW, seesMoney: true }).rating.on, true);
 });
 
 test('notifications: none, dropped, registered, reached and failed', () => {

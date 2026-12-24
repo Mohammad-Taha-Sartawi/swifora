@@ -107,23 +107,29 @@ async function givenOnOrder(order) {
   return rows.reduce((sum, row) => sum + row.amount, 0);
 }
 
-/** What to say when [amount] makes it more than the order's total, or ''. */
-async function aboveTotal(order, amount) {
+/**
+ * What to say before [amount] is written, as { code, text }, or null: it
+ * makes it more than the order's total, or somebody gave back on it already.
+ */
+async function refundWarning(order, amount) {
   const given = await givenOnOrder(order);
-  if (!(order.total > 0) || given + amount <= order.total) return '';
-  return `المبلغ أكبر من مجموع الطلب (${order.total.toFixed(2)} ₪)${given > 0 ? `، ورجّعنا عليه قبل ${given.toFixed(2)} ₪` : ''}`;
+  const before = given > 0 ? `رجّعنا عليه قبل ${given.toFixed(2)} ₪` : '';
+  if (order.total > 0 && given + amount > order.total) {
+    return { code: 'ABOVE_TOTAL', text: `المبلغ أكبر من مجموع الطلب (${order.total.toFixed(2)} ₪)${before && `، و${before}`}` };
+  }
+  return before ? { code: 'ALREADY_GIVEN', text: `هالطلب ${before}` } : null;
 }
 
 /**
- * Writes the refund. More than the order's total goes on only with
- * [confirmed]: the staff member saw the warning. [requestId]: the page's
- * number for this press.
+ * Writes the refund. More than the order's total, or a second one on the
+ * same order, goes on only with [confirmed]: the staff member saw the
+ * warning. [requestId]: the page's number for this press.
  */
 async function recordRefund({ io = null, input, admin = {}, now = new Date() }) {
   const { amount, reason, payVia, tell, customer, order } = await refundInput(input);
   const requestId = REQUEST_ID.test(String(input.requestId || '')) ? String(input.requestId) : null;
-  const warning = order && input.confirmed !== true ? await aboveTotal(order, amount) : '';
-  if (warning) throw refuse(409, 'ABOVE_TOTAL', `${warning}. متأكد؟`);
+  const warning = order && input.confirmed !== true ? await refundWarning(order, amount) : null;
+  if (warning) throw refuse(409, warning.code, `${warning.text}. متأكد؟`);
   let refund;
   try {
     refund = await CustomerRefund.create({
@@ -227,11 +233,11 @@ async function refundedInPeriod({ from, to }) {
 }
 
 module.exports = {
-  aboveTotal,
   cancelRefund,
   orderKeyOf,
   recordRefund,
   refundInput,
+  refundWarning,
   refundedInPeriod,
   refundsOf,
   refundsOnOrder,

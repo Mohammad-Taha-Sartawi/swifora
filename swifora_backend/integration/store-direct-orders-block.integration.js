@@ -10,8 +10,11 @@ const Notification = require('../src/models/Notification');
 const Offer = require('../src/models/Offer');
 const Order = require('../src/models/Order');
 const StaffActivity = require('../src/models/StaffActivity');
+const StaffRequest = require('../src/models/StaffRequest');
+const StaffRequestFile = require('../src/models/StaffRequestFile');
 const Store = require('../src/models/Store');
 const StoreOrder = require('../src/models/StoreOrder');
+const User = require('../src/models/User');
 const { archiveAccount, purgeDeletedAccount } = require('../src/services/deletedAccounts');
 const { presentActivity } = require('../src/services/staffActivity');
 
@@ -127,6 +130,73 @@ test('a reason is a must, only who may, the rest may ask the owner, and the log 
     [`منع متجر ${shop.storeName} من طلب سائق مباشرة`, `السبب: ${REASON}`],
     [`السماح لمتجر ${shop.storeName} بطلب سائق مباشرة`, ''],
   ]);
+});
+
+test('a reason about money is not for staff who do not see money: this stop, the others and the freeze', async () => {
+  const [owner, shop, driver, customer] = [await harness.dashboard(), await harness.store(), await harness.account('provider'), await harness.account('customer')];
+  const MONEY = 'ما دفع عمولة';
+  const HIDDEN = 'السبب مالي: اسأل المدير';
+  await block(owner, shop, MONEY).expect(200);
+  const files = { stores: shop.storeId, drivers: driver.id, users: customer.id };
+  for (const [kind, id] of Object.entries(files)) {
+    await owner.put(`/admin/${kind}/${id}/stops/chat`, { stopped: true, reason: MONEY, seen: '' }).expect(200);
+  }
+  await User.updateMany({ _id: { $in: [shop.id, driver.id, customer.id] } }, { $set: { status: 'inactive', freezeReason: MONEY } });
+  const view = ['stores.view', 'drivers.view', 'users.view'];
+  for (const [admin, shown] of [
+    [owner, MONEY], [await harness.dashboard([...view, 'dashboard.money']), MONEY], [await harness.dashboard(view), HIDDEN],
+  ]) {
+    const { store } = (await admin.get(`/admin/stores/${shop.storeId}`).expect(200)).body;
+    assert.deepEqual([store.directOrdersBlock.reason, store.freezeReason], [shown, shown]);
+    for (const [kind, id] of Object.entries(files)) {
+      const access = await admin.get(`/admin/${kind}/${id}/access`).expect(200);
+      assert.equal(access.body.stops.chat.reason, shown, kind);
+    }
+    for (const [kind, person] of [['drivers', driver], ['users', customer]]) {
+      const file = await admin.get(`/admin/${kind}/search?id=${person.publicId}`).expect(200);
+      assert.match(file.text, new RegExp(`"freezeReason":"${shown}"`), kind);
+    }
+  }
+  // Any other reason is for everybody who sees the file.
+  await allow(owner, shop).expect(200);
+  await block(owner, shop).expect(200);
+  const viewer = await harness.dashboard(['stores.view']);
+  assert.equal((await viewer.get(`/admin/stores/${shop.storeId}`).expect(200)).body.store.directOrdersBlock.reason, REASON);
+});
+
+test('stops and what staff asked the owner are forgotten with the account too; the rest stays', async () => {
+  const owner = await harness.dashboard();
+  const [shop, customer, stays] = [await harness.store(), await harness.account('customer'), await harness.account('customer')];
+  const staff = await harness.dashboard(['stores.view', 'users.view']);
+  const stop = (person, url, ask) => {
+    const req = person.put(`${url}/stops/chat`, { stopped: true, reason: REASON, seen: '' });
+    return ask ? req.set('X-Owner-Request', '1').set('X-Owner-Request-Reason', encodeURIComponent(REASON)) : req;
+  };
+  const files = [`/admin/stores/${shop.storeId}`, `/admin/users/${customer.id}`, `/admin/users/${stays.id}`];
+  for (const url of files) await stop(staff, url, true).expect(202);
+  // One the owner already answered: its result repeats the reason.
+  const [first] = await StaffRequest.find().sort({ createdAt: 1 }).lean();
+  await StaffRequest.updateOne({ _id: first._id }, { $set: { status: 'used', result: { ok: true, statusCode: 200, message: REASON } } });
+  const waiting = await StaffRequest.findOne({ 'target.id': customer.id }).lean();
+  assert.match(waiting.summary, new RegExp(REASON));
+  await StaffRequestFile.create({ requestId: waiting._id, field: 'file', name: 'هوية.jpg', sha256: 'x', data: Buffer.from('x') });
+  await stop(owner, files[0]).expect(200);
+  await harness.settle();
+  for (const person of [shop, customer]) {
+    await archiveAccount(person.id);
+    await purgeDeletedAccount(await DeletedAccount.findOne({ userId: person.id }).select('userId role publicId documents').lean());
+  }
+  const lines = await StaffActivity.find({ permission: 'stores.restrict', 'target.id': String(shop.storeId) }).lean();
+  assert.ok(lines.length > 0);
+  assert.doesNotMatch(JSON.stringify(lines), new RegExp(REASON));
+  const [forStore, forCustomer, forOther] = await StaffRequest.find().sort({ createdAt: 1 }).lean();
+  for (const request of [forStore, forCustomer]) {
+    assert.doesNotMatch(JSON.stringify(request), new RegExp(`${REASON}|${customer.name}|${shop.storeName}`));
+    assert.deepEqual([request.summary, request.reason, request.target.label, request.call.body], ['', '', '', '']);
+  }
+  assert.deepEqual([forStore.status, forCustomer.status, forOther.status], ['used', 'cancelled', 'pending'], 'nothing left to approve');
+  assert.equal(await StaffRequestFile.countDocuments(), 0);
+  assert.match(forOther.summary, new RegExp(REASON));
 });
 
 test('the reason goes with the account deleted for good', async () => {

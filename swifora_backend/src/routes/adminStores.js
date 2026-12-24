@@ -13,6 +13,7 @@ const { postponementView } = require('../services/postponement');
 const { pinView } = require('../services/storePin');
 const { SECTION_ORDER } = require('../services/storeSectionOrder');
 const { directOrdersBlockView } = require('../services/storeDirectOrders');
+const { canSeeMoney, reasonForStaff } = require('../services/moneyVisibility');
 const User = require('../models/User');
 const storeCart = require('../services/storeCart');
 const { reportPeriod } = require('../services/commissionReport');
@@ -1368,7 +1369,7 @@ router.get('/:id', async (req, res) => {
         // On top of the customers' lists: { until, at, by }, or null.
         pin: pinView(store),
         // May not order a driver itself: { at, reason, by }, or null.
-        directOrdersBlock: directOrdersBlockView(store),
+        directOrdersBlock: directOrdersBlockView(store, { seesMoney: canSeeMoney(req.adminUser) }),
         ownerName: owner.fullName || '',
         email: owner.email || '',
         publicId: owner.publicId || '',
@@ -1376,7 +1377,7 @@ router.get('/:id', async (req, res) => {
         // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
         emailState: emailStateOf(owner),
         status: owner.status,
-        freezeReason: owner.freezeReason || '',
+        freezeReason: reasonForStaff(owner.freezeReason || '', canSeeMoney(req.adminUser)),
         // Since when, until when and by whom, or null.
         freeze: freezeView(owner),
         orders: {

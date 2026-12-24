@@ -5,6 +5,7 @@
 // every request (middleware/auth.js): a stop for some days is over at its
 // minute with nothing to run. Changing one: services/accountStops.js.
 const { formatDateTime } = require('./displayTime');
+const { reasonForStaff } = require('./moneyVisibility');
 
 const STOPS = Object.freeze({
   chat: {
@@ -76,13 +77,13 @@ function refuseStopped(what) {
 }
 
 /** For the account's file: { at, until, reason, by, on } of each, or null when never stopped. */
-function stopsView(user, now = new Date()) {
+function stopsView(user, { now, seesMoney }) {
   return Object.fromEntries(STOP_KEYS.map((what) => {
     const stop = user?.partialStops?.[what];
     return [what, stop?.at ? {
       at: stop.at,
       until: stop.until || null,
-      reason: stop.reason || '',
+      reason: reasonForStaff(stop.reason || '', seesMoney),
       by: stop.byName || '',
       on: !isOver(stop, now),
     } : null];

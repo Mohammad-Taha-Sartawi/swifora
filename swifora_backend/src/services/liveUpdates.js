@@ -43,6 +43,8 @@ const COLLECTION_TOPICS = Object.freeze({
   reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
   commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests'],
   commissionsettings: ['commissions'],
+  // Money given back to a customer: the open order window reads it again.
+  customerrefunds: ['orders', 'store-orders'],
   // «ابدأ العدّ من صفر» on the commissions page.
   paidcounters: ['commissions'],
   ratings: ['drivers'],

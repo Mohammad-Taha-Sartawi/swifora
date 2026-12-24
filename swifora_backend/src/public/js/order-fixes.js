@@ -4,8 +4,9 @@
 // the order's chat. An order that ended by mistake is put back within a day.
 // The server: routes/adminOrderFixes.js. Drawn by
 // js/order-window.js and main.js (the chats); who may press is the server's
-// word (adminFetch offers to ask the owner).
-// Uses main.js: adminFetch, adminConfirm, adminPrompt, adminAlert, askOwnerFirst,
+// word (adminFetch offers to ask the owner). Putting an order back asks him
+// each time, so only who may ask for it has its button.
+// Uses main.js: adminCan, adminFetch, adminConfirm, adminPrompt, adminAlert, askOwnerFirst,
 // escapeHtml, formatDisplayDateTime, viewStoreOrderChat; order-window.js:
 // orderWindowDone.
 
@@ -21,9 +22,9 @@ function orderCodesHtml(file) {
     </div>`).join('');
 }
 
-/** «رجّع الطلب», for a day after its end. */
+/** «رجّع الطلب», for a day after its end, for who may ask for it. */
 function orderUndoHtml({ undo }) {
-  if (!undo) return '';
+  if (!undo || !adminCan('orders.undo')) return '';
   return `<div class="order-window-actions"><button type="button" class="action-btn warning" data-order-undo="${escapeHtml(undo.id)}" data-undo-kind="${escapeHtml(undo.kind)}"><i class="fas fa-rotate-left" aria-hidden="true"></i> ${undo.undone === 'completed' ? 'اكتمل بالغلط؟ رجّعه' : 'انلغى بالغلط؟ رجّعه'}</button></div>`;
 }
 

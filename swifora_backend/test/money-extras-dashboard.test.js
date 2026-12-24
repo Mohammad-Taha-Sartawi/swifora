@@ -171,6 +171,16 @@ test('money given back: checked, sent once with its number, and again only after
   ]);
   assert.equal(seen.popup.closed, true);
 
+  // Somebody gave back on this order already: asked too, and «no» sends nothing.
+  const again = load({ answers: [{ status: 409, code: 'ALREADY_GIVEN', message: 'رجّعنا قبل. متأكد؟' }], adminConfirm: async () => false });
+  await again.act.openCustomerRefund('c1', 'زبون', 'order', 'abc', 'ABC');
+  await again.seen.popup.submit(fields);
+  assert.deepEqual([again.seen.sent.length, again.seen.popup.closed], [1, false]);
+  const sure = load({ answers: [{ status: 409, code: 'ALREADY_GIVEN', message: 'رجّعنا قبل. متأكد؟' }, { success: true, message: 'انسجّل' }] });
+  await sure.act.openCustomerRefund('c1', 'زبون', 'order', 'abc', 'ABC');
+  await sure.seen.popup.submit(fields);
+  assert.deepEqual(sure.seen.sent.map(([, , body]) => body.confirmed), [false, true]);
+
   const staff = load({ owner: false });
   await staff.act.openCustomerRefund('c1', 'زبون', 'order', 'abc', 'ABC');
   assert.doesNotMatch(staff.seen.popup.html, /name="orderNumber"/);

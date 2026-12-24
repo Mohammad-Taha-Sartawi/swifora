@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
+const CustomerRefund = require('../src/models/CustomerRefund');
 const {
   COLLECTION_TOPICS,
   createLiveNotifier,
@@ -22,6 +23,11 @@ test('each collection refreshes the right dashboard pages', () => {
   assert.ok(planLiveEffects(change('reports')).adminTopics.includes('driver-reports'));
   assert.ok(planLiveEffects(change('adstats')).adminTopics.includes('ads'));
   assert.deepEqual(planLiveEffects(change('pushtokens')).adminTopics, []);
+});
+
+test('money given back to a customer: the open order window reads it again', () => {
+  const { adminTopics } = planLiveEffects(change(CustomerRefund.collection.collectionName));
+  assert.ok(adminTopics.includes('orders') && adminTopics.includes('store-orders'), String(adminTopics));
 });
 
 test('ad changes reach customers and drivers', () => {

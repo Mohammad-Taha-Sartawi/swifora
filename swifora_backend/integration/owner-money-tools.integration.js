@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 
 const h = require('./orderWindowHarness');
 const AccountActivity = require('../src/models/AccountActivity');
+const CommissionAction = require('../src/models/CommissionAction');
 const CommissionExemption = require('../src/models/CommissionExemption');
 const CommissionPayment = require('../src/models/CommissionPayment');
 const CommissionSetting = require('../src/models/CommissionSetting');
@@ -30,8 +31,11 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
 const { commissionStateFilter, snapshot } = require('../src/services/commissionActions');
+const { exemptOrder, undoExemption } = require('../src/services/commissionExemptions');
 const { commissionDueAt } = require('../src/services/commissionLedger');
 const { insuranceSettings, openCaseFromReturn, setInsuranceSettings } = require('../src/services/insurance');
+const { revokeAcceptance } = require('../src/services/orderLifecycle');
+const { balanceOf, overdueOf, runStoreBillingSweep } = require('../src/services/storeBilling');
 
 const HOUR = 60 * 60 * 1000;
 const REASON = 'صار فيه مشكلة من عنا';
@@ -386,6 +390,77 @@ test('«ابدأ العدّ من صفر»: credit for an order paid before it is
   assert.ok(Math.abs((await total()) - since) < 1, `${await total()} for ${since}`);
 });
 
+test('«ابدأ العدّ من صفر»: a paid order cancelled after it, put back or not, is not new money', async () => {
+  const owner = await h.dashboard();
+  await setInsuranceSettings({ enabled: false, fee: 1 });
+  await insuranceSettings({ fresh: true });
+  const total = async () => (await owner.get('/admin/commissions').expect(200)).body.totalPaid;
+  for (const [version, putBack] of [[0, false], [1, true]]) {
+    const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+    // Whole shekels with the VAT, so a full payment leaves nothing.
+    const whole = (order, amount) => Order.updateOne({ _id: order._id }, { $set: { platformCommission: amount, providerEarning: 20 - amount } });
+    const pay = () => owner.put(`/admin/commissions/pay/${driver.id}`, { payVia: 'cash' }).expect(200);
+    const free = () => User.updateOne({ _id: driver.id }, { $set: { isAvailable: true, blockedUntil: null } });
+    const order = await accepted(customer, driver);
+    await whole(order, 5);
+    await pay();
+    await owner.post('/admin/commissions/paid-counter/start', { version }).expect(200);
+    const from = await CommissionPayment.countDocuments();
+    await free();
+    await whole(await completed(customer, driver), 3);
+    await pay();
+    assert.equal(await total(), 3);
+
+    await owner.post(`/admin/orders/${order._id}/cancel`, { reason: REASON }).expect(200);
+    assert.equal((await driverNow(driver)).commissionAdjustment, -5);
+    assert.equal(await total(), 3, 'what came in since the start stays');
+    if (putBack) {
+      await Order.updateOne({ _id: order._id }, { $set: { cancelledAt: new Date(Date.now() - 60 * 1000) } });
+      const url = `/admin/orders/${order._id}/undo`;
+      const { plan } = (await owner.get(url).expect(200)).body;
+      assert.equal(plan.to, 'accepted');
+      await owner.post(url, { key: plan.key, reason: REASON }).expect(200);
+      await Order.updateOne({ _id: order._id }, { $set: { status: 'completed', completedAt: new Date() } });
+      await free();
+    }
+    await whole(await completed(customer, driver), 6);
+    await pay();
+    const since = (await CommissionPayment.find().sort({ _id: 1 }).lean()).slice(from).reduce((sum, row) => sum + row.amount, 0);
+    assert.equal(since, putBack ? 9 : 4);
+    assert.equal(await total(), since, `put back: ${putBack}`);
+  }
+});
+
+test('«تصفير» undone: the old commission never lands on the driver who has the order now', async () => {
+  const owner = await h.dashboard();
+  const [customer, first] = [await h.account('customer'), await h.account('provider')];
+  for (const how of ['put back', 'taken back']) {
+    await User.updateOne({ _id: first.id }, { $set: { status: 'active', isAvailable: true, blockedUntil: null } });
+    const second = await h.account('provider', { freeUntil: new Date(Date.now() + 10 * 24 * HOUR) });
+    const { _id: id } = await accepted(customer, first);
+    await owner.put(`/admin/commissions/reset/${first.id}`).expect(200);
+    const reset = await CommissionAction.findOne({ driverId: first.id, type: 'reset', undoneAt: null }).sort({ at: -1 }).lean();
+    assert.ok((await Order.findById(id).lean()).commissionWaivedAt);
+    if (how === 'put back') {
+      await owner.post(`/admin/orders/${id}/cancel`, { reason: REASON }).expect(200);
+      await Order.updateOne({ _id: id }, { $set: { cancelledAt: new Date(Date.now() - 60 * 1000) } });
+      await User.updateOne({ _id: first.id }, { $set: { status: 'blocked' } });
+      const url = `/admin/orders/${id}/undo`;
+      const { plan } = (await owner.get(url).expect(200)).body;
+      assert.equal(plan.to, 'pending');
+      await owner.post(url, { key: plan.key, reason: REASON }).expect(200);
+      assert.equal((await Order.findById(id).lean()).commissionWaivedAt, null);
+    } else await revokeAcceptance({ orderId: id, customerId: customer.id });
+    const { order } = await acceptInApp(id, customer, second);
+    assert.deepEqual([order.platformCommission, order.providerEarning, order.commissionFree, order.commissionWaivedAt], [0, 20, true, null], how);
+    // Also an order that kept the old mark, from before it was cleared.
+    await Order.updateOne({ _id: id }, { $set: { commissionWaivedAt: reset.at } });
+    await owner.post(`/admin/commissions/undo/${reset._id}`).expect(200);
+    const now = await Order.findById(id).lean();
+    assert.deepEqual([now.platformCommission, now.providerEarning], [0, 20], how);
+  }
+});
+
 test('what cannot be let off is refused with its reason', async () => {
   const owner = await h.dashboard();
   const [customer, driver] = [await h.account('customer'), await h.account('provider')];
@@ -427,6 +502,35 @@ test('a store order let off: a credit on the store’s account, with the owner�
   assert.equal((await Order.findById(orderId).lean()).platformCommission, 1.16);
   await owner.post(`${url}/undo`, { exemptionId: done.body.exemption.id }).expect(200);
   assert.equal((await billingOf(owner, shop)).owed, 5);
+});
+
+test('a store past its month’s end: letting off an order of the new month leaves the old month asked for', async () => {
+  const owner = await h.dashboard();
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await billedStore(owner, 8)];
+  const day = (text) => new Date(`${text}T10:00:00Z`);
+  const monthEnd = new Date('2026-12-31T22:00:00Z');
+  await Store.updateOne({ _id: shop.storeId }, {
+    $set: { 'billing.cycleDays': 30, 'billing.cycleStartedAt': new Date('2026-11-30T22:00:00Z'), 'billing.cycleEndsAt': monthEnd, 'billing.graceEndsAt': day('2027-01-10') },
+  });
+  const { storeOrderId, orderId } = await h.readyStoreOrder(customer, shop);
+  await acceptInApp(orderId, customer, driver);
+  await Order.updateOne({ _id: orderId }, { $set: { status: 'completed', completedAt: day('2027-01-03') } });
+  await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { status: 'handed_over', handedOverAt: day('2027-01-03') } });
+  await StoreBillingEntry.deleteMany({ storeId: shop.storeId });
+  const line = { storeId: shop.storeId, kind: 'commission', amount: 8, vat: 0 };
+  await StoreBillingEntry.create({ ...line, at: day('2026-12-20') });
+  await StoreBillingEntry.create({ ...line, storeOrderId, goodsPrice: 40, rateType: 'fixed', rateValue: 8, at: day('2027-01-03') });
+  const store = () => Store.findById(shop.storeId).lean();
+  assert.equal(await overdueOf(await store(), day('2027-01-04')), 8);
+
+  const { exemption } = await exemptOrder({ kind: 'storeOrder', id: String(storeOrderId), reason: REASON, now: day('2027-01-04') });
+  assert.equal(await balanceOf(shop.storeId), 8);
+  assert.equal(await overdueOf(await store(), day('2027-01-05')), 8, 'all of it December’s');
+  await runStoreBillingSweep({ now: day('2027-01-05') });
+  const { billing } = await store();
+  assert.deepEqual([billing.graceEndsAt, billing.cycleEndsAt], [day('2027-01-10'), monthEnd]);
+  await undoExemption({ subject: String(storeOrderId), id: exemption.id, now: day('2027-01-06') });
+  assert.deepEqual([await balanceOf(shop.storeId), await overdueOf(await store(), day('2027-01-06'))], [16, 8]);
 });
 
 // ---- 61: out of the insurance -----------------------------------------------------------
@@ -635,6 +739,31 @@ test('money given back to a customer is a record: counted in the reports, cancel
   const marked = (await owner.get(url).expect(200)).body;
   assert.deepEqual([marked.refunds.length, marked.total], [2, 15]);
   assert.ok(marked.refunds.some((row) => row.cancelledAt && row.cancelledByName));
+});
+
+test('a second refund on the same order is asked about first, whoever wrote the first', async () => {
+  const owner = await h.dashboard();
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const order = await completed(customer, driver, 30);
+  const url = `/admin/customer-refunds/${customer.id}`;
+  const body = { amount: 10, reason: REASON, payVia: 'cash', orderId: String(order._id) };
+  const { refund } = (await owner.post(url, { ...body, requestId: 'screen-one-1' }).expect(200)).body;
+  const second = await owner.post(url, { ...body, requestId: 'screen-two-2' });
+  assert.deepEqual([second.status, second.body.code], [409, 'ALREADY_GIVEN']);
+  assert.match(second.body.message, /قبل 10\.00 ₪.*متأكد/);
+  assert.equal(await CustomerRefund.countDocuments(), 1);
+  // The owner reads it too when staff ask him.
+  const staff = await h.dashboard(['customerRefunds.view', 'customerRefunds.manage']);
+  const asked = await staff.post('/admin/staff-requests', { ...body, kind: 'customerRefund', targetId: String(customer.id), note: REASON }).expect(200);
+  assert.match(asked.body.request.summary, /انتبه: هالطلب رجّعنا عليه قبل 10\.00 ₪/);
+  await owner.post(url, { ...body, requestId: 'screen-two-2', confirmed: true }).expect(200);
+  // Cancelled ones do not count, nor a refund that names no order.
+  const other = await completed(customer, driver, 30);
+  const wrong = (await owner.post(url, { ...body, orderId: String(other._id) }).expect(200)).body.refund;
+  await owner.post(`${url}/${wrong.id}/cancel`).expect(200);
+  await owner.post(url, { ...body, orderId: String(other._id) }).expect(200);
+  await owner.post(url, { ...body, orderId: undefined }).expect(200);
+  assert.ok(refund.id);
 });
 
 test('staff record a refund only as approved; without the permission they see none', async () => {

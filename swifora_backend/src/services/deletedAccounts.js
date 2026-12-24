@@ -155,6 +155,9 @@ async function purgeDeletedAccount(archive) {
     ...(await AccountDeletionRequest.distinct('_id', { userId })).map(String),
   ];
 
+  // Its shop, when it is a store's account.
+  const stores = archive.role === 'store' ? await DeletedAccount.distinct('storeId', { _id: archive._id }) : [];
+
   // Before the reports about it go: their pictures are found through them.
   await forgetPicturesOf(userId);
 
@@ -212,12 +215,13 @@ async function purgeDeletedAccount(archive) {
       StoreRating.deleteMany({ storeUserId: userId }),
       StoreOrderChatMessage.deleteMany({ storeUserId: userId }),
       StoreOrderChatImage.deleteMany({ storeUserId: userId }),
-      // Why it was not allowed to order drivers itself, as the team wrote it
-      // (services/storeDirectOrders.js): those lines are about the store.
-      DeletedAccount.distinct('storeId', { _id: archive._id }).then((stores) => StaffActivity.updateMany(
-        { 'target.id': { $in: stores.map(String) }, permission: 'stores.directOrders' },
+      // Why it was not allowed to order drivers itself, to write in chats or
+      // to rate, as the team wrote it (services/storeDirectOrders.js,
+      // accountStops.js): those lines are about the store.
+      StaffActivity.updateMany(
+        { 'target.id': { $in: stores.map(String) }, permission: { $in: ['stores.directOrders', 'stores.restrict'] } },
         { $set: { message: '', changes: [], details: [] } },
-      )),
+      ),
     );
   }
   if (publicId) {
@@ -229,8 +233,9 @@ async function purgeDeletedAccount(archive) {
     ));
   }
   await Promise.all(steps);
-  // The team's notes and actions on its orders (services/orderTeamPurge.js).
-  await forgetTeamRecordsOf(userId);
+  // The team's notes and actions on its orders, and what staff asked the
+  // owner about it (services/orderTeamPurge.js).
+  await forgetTeamRecordsOf(userId, stores);
 
   if (archive.role === 'store') {
     // A store approved before pictures were dropped may still have one.

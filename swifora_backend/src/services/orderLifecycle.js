@@ -670,6 +670,8 @@ async function acceptOffer({
           acceptedAt,
           // Of an earlier acceptance, put back once (services/orderUndo.js).
           commissionBookedAt: null,
+          // Nor was this driver's commission waived with an earlier one's.
+          commissionWaivedAt: null,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
           ...priceChangesForgotten,

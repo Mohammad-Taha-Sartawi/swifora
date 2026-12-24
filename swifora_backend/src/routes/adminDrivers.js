@@ -131,7 +131,7 @@ const { codeLockView } = require('../services/paymentCodeHours');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
-const { driverAnswerForAdmin, canSeeMoney, reasonTextsForAdmin } = require('../services/moneyVisibility');
+const { driverAnswerForAdmin, canSeeMoney, reasonForStaff, reasonTextsForAdmin } = require('../services/moneyVisibility');
 const { normalizeVehiclePlate, MAX_VEHICLE_PLATE_LENGTH } = require('../services/driverIdentity');
 const { VEHICLE_TYPES, normalizeVehicleType } = require('../services/vehicleMatch');
 const freeMonth = require('../services/freeMonth');
@@ -525,7 +525,7 @@ router.get('/search', async (req, res) => {
       commissionDue: unpaidCommission,
       commissionAdjustment: match.commissionAdjustment || 0,
       status: match.status || '',
-      freezeReason: match.status === 'active' ? '' : (match.freezeReason || ''),
+      freezeReason: match.status === 'active' ? '' : reasonForStaff(match.freezeReason || '', canSeeMoney(req.adminUser)),
       // Since when, until when and by whom, or null.
       freeze: freezeView(match),
       // Reports filed against the driver (profile status).
