@@ -497,6 +497,20 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   Future<void> _openDirectOrder() async {
     final store = _store;
     if (store == null) return;
+    // Stopped by the team: said here, before the form is filled for nothing.
+    // (The server refuses it anyway.)
+    final blocked = store.directOrdersBlockReason;
+    if (blocked != null) {
+      AppFeedback.error(
+        context,
+        AppLocalization.get(
+          context,
+          'store_direct_order_blocked',
+        ).replaceAll('{reason}', blocked),
+        duration: const Duration(seconds: 8),
+      );
+      return;
+    }
     final area = LocationCatalog.localize(context, store.area);
     final lat = store.lat;
     final lng = store.lng;
@@ -1195,11 +1209,15 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           _PageTile(
             tapKey: const Key('storeDirectOrderRow'),
             icon: Icons.delivery_dining_outlined,
-            tone: AppTone.accent,
+            tone: store.directOrdersBlockReason == null
+                ? AppTone.accent
+                : AppTone.neutral,
             title: AppLocalization.get(context, 'store_direct_order_row'),
             subtitle: AppLocalization.get(
               context,
-              'store_direct_order_row_body',
+              store.directOrdersBlockReason == null
+                  ? 'store_direct_order_row_body'
+                  : 'store_direct_order_blocked_row',
             ),
             onTap: _openDirectOrder,
           ),

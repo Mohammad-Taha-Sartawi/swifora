@@ -27,13 +27,15 @@ double? parsePriceInput(String value, {double min = 0, required double max}) {
 }
 
 /// The price now, the new one and what changed. [infoKey] says what
-/// happens next (it replaces the price, or waits for the customer's yes).
+/// happens next (it replaces the price, or waits for the customer's yes),
+/// for [infoTime] when it names how long.
 Future<({double price, String note})?> showPriceChangeDialog(
   BuildContext context, {
   required double? current,
   required double max,
   double min = 0,
   required String infoKey,
+  String infoTime = '',
   required String sendKey,
   String invalidKey = 'store_order_price_invalid',
 }) => showDialog<({double price, String note})>(
@@ -43,6 +45,7 @@ Future<({double price, String note})?> showPriceChangeDialog(
     min: min,
     max: max,
     infoKey: infoKey,
+    infoTime: infoTime,
     sendKey: sendKey,
     invalidKey: invalidKey,
   ),
@@ -53,6 +56,7 @@ class _PriceChangeDialog extends StatefulWidget {
   final double min;
   final double max;
   final String infoKey;
+  final String infoTime;
   final String sendKey;
   final String invalidKey;
 
@@ -61,6 +65,7 @@ class _PriceChangeDialog extends StatefulWidget {
     required this.min,
     required this.max,
     required this.infoKey,
+    required this.infoTime,
     required this.sendKey,
     required this.invalidKey,
   });
@@ -161,7 +166,10 @@ class _PriceChangeDialogState extends State<_PriceChangeDialog> {
                   hintText: t('price_change_note_hint'),
                 ),
               ),
-              Text(t(widget.infoKey), style: theme.textTheme.bodySmall),
+              Text(
+                t(widget.infoKey).replaceAll('{time}', widget.infoTime),
+                style: theme.textTheme.bodySmall,
+              ),
             ],
           ),
         ),

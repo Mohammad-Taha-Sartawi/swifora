@@ -584,6 +584,7 @@ const pages = {
   'free-days': document.getElementById('page-free-days'),
   'payment-code-hours': document.getElementById('page-payment-code-hours'),
   'refusal-limit': document.getElementById('page-refusal-limit'),
+  'store-times': document.getElementById('page-store-times'),
   'support-hours': document.getElementById('page-support-hours'),
   'contact-links': document.getElementById('page-contact-links'),
   'order-times': document.getElementById('page-order-times'),
@@ -891,6 +892,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'free-days': ['owner'],
   'payment-code-hours': ['owner'],
   'refusal-limit': ['owner'],
+  'store-times': ['owner'],
   'support-hours': ['owner'],
   'contact-links': ['owner'],
   'order-times': ['owner'],
@@ -1021,6 +1023,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   closeStoreNow: 'stores.status',
   pinStore: 'stores.pin',
   unpinStore: 'stores.pin',
+  blockStoreDirectOrders: 'stores.directOrders',
+  allowStoreDirectOrders: 'stores.directOrders',
   hideRating: 'ratings.hide',
   restoreRating: 'ratings.hide',
   clearStoreOldPhones: 'stores.edit',
@@ -1030,6 +1034,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   rejectStoreRequest: 'stores.reject',
   editStoreSection: 'stores.sections',
   deleteStoreSection: 'stores.sections',
+  moveStoreSection: 'stores.sections',
   toggleAdCountdown: 'ads.edit',
   toggleAd: 'ads.toggle',
   loadAdStats: 'ads.view',
@@ -2220,6 +2225,8 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('keydown', (event) => {
   const panel = document.getElementById('page-add-driver');
+  // Esc closed a popup over the panel (popup-close.js): the panel stays.
+  if (event.defaultPrevented) return;
   if (event.key === 'Escape' && panel && !panel.hidden) closeAddDriverPanel();
   const storePanel = document.getElementById('page-add-store');
   if (event.key === 'Escape' && storePanel && !storePanel.hidden) closeAddStorePanel();
@@ -2303,6 +2310,10 @@ function storeLocationPoint(value) {
 /** Why a pasted place that carries no point is not taken. */
 function storeLocationProblem(value) {
   const example = '\u206631.90, 35.20\u2069';
+  // What WhatsApp and the phone's map share (storeFields.js storePlaceProblem).
+  if (/(?:^|[\s/])(?:maps\.app\.goo\.gl|goo\.gl|g\.co|maps\.apple)\//i.test(String(value || ''))) {
+    return 'هذا رابط قصير (مثل الذي يصل على الواتساب) لا يحمل إحداثيات المكان. الأسهل: اضغط «حدّد على الخريطة» وضع الدبوس على المتجر. أو افتح الرابط في المتصفح، وانتظر حتى تفتح الخريطة، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا.';
+  }
   return /^https?:\/\/\S+$/i.test(String(value || '').trim())
     ? `هذا الرابط لا يحمل إحداثيات المكان (الرابط القصير لا يحملها). افتحه، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا، أو الصق الإحداثيات مثل: ${example}`
     : `الموقع غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: ${example}`;
@@ -2794,6 +2805,8 @@ const adminActionHandlers = Object.freeze({
   closeStoreNow,
   pinStore,
   unpinStore,
+  blockStoreDirectOrders,
+  allowStoreDirectOrders,
   hideRating,
   restoreRating,
   clearStoreOldPhones,
@@ -2803,6 +2816,7 @@ const adminActionHandlers = Object.freeze({
   rejectStoreRequest,
   editStoreSection,
   deleteStoreSection,
+  moveStoreSection,
   showAdTab,
   toggleAdCountdown,
   loadAdStats,
@@ -10668,6 +10682,11 @@ function adCount(n, one, two, few, many) {
   return `${n} ${n <= 10 ? few : many}`;
 }
 
+/** «10 دقائق», «30 دقيقة». */
+function minutesCount(minutes) {
+  return adCount(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+}
+
 /** A length of time in words: «29 يوم», «يومين و5 ساعات», «3 ساعات», «دقيقتين». */
 function adTimeSpan(ms) {
   const minutes = Math.max(1, Math.round(Math.abs(ms) / 60000));
@@ -10678,7 +10697,7 @@ function adTimeSpan(ms) {
   if (days >= 3) return dayText(days);
   if (days >= 1) return hours ? `${dayText(days)} و${hourText(hours)}` : dayText(days);
   if (hours >= 1) return hourText(hours);
-  return adCount(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+  return minutesCount(minutes);
 }
 
 /** One «يبدأ / ينتهي» block: a label, the day, the hour, and a chip. */
@@ -11646,7 +11665,7 @@ function renderStoreFile(store) {
       name: store.name,
       badge: verifiedBadge(store),
       sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.pin ? storePinnedChip(store.pin) : '', store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
+      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.pin ? storePinnedChip(store.pin) : '', store.directOrdersBlock ? accountChip('ممنوع يطلب سائق مباشرة', 'warn', 'ban') : '', store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
       phone: store.phone,
       email: store.email,
     }),
@@ -11773,6 +11792,7 @@ function renderStoreFile(store) {
           store.openWithoutPhone && ['الإشعارات', 'ما في جوال مسجّل على حسابه: الطلب بييجي وهو ما بيعرف. اتصل فيه يفتح التطبيق ويسمح بالإشعارات.'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
           ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
+          ['طلب سائق مباشرة', storeDirectOrdersText(store.directOrdersBlock)],
           ['التوثيق', store.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
           freezeReasonField(store),
         ].concat(freezeTimes(store))),
@@ -11782,6 +11802,7 @@ function renderStoreFile(store) {
           store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
           accountActionButton('pinStore', [id, store.name, store.pin?.until || ''], store.pin ? 'غيّر يوم التثبيت' : 'ثبّته أول القائمة', 'thumbtack'),
           store.pin ? accountActionButton('unpinStore', [id, store.name], 'إلغاء التثبيت', 'rotate-left') : '',
+          storeDirectOrdersButton(id, store),
           store.pickupApp?.oldPhones > 0
             ? accountActionButton('clearStoreOldPhones', [id], 'مسح الجوالات القديمة', 'mobile-screen-button')
             : '',
@@ -11894,6 +11915,10 @@ async function closeStoreNow(id) {
 // «ثبّته أول القائمة»: js/store-pin.js.
 function pinStore(id, name, until) { openStorePin(id, name, until); }
 function unpinStore(id, name) { removeStorePin(id, name); }
+
+// «امنعه من طلب سائق مباشرة»: js/store-direct-orders.js.
+function blockStoreDirectOrders(id, name) { openStoreDirectOrdersBlock(id, name); }
+function allowStoreDirectOrders(id, name) { allowStoreDirectOrdersAgain(id, name); }
 
 // «اخفِ التقييم» and «رجّعه» on a rating's row: js/ratings.js.
 function hideRating(kind, accountId, id) { openHideRating(kind, accountId, id); }
@@ -12031,7 +12056,11 @@ async function openEditStore(id, fromRequest = '') {
     section.value = store.sectionId;
     fillEditGovernorateSelect(store.governorate || '', 'storeEditGovernorate');
     fillEditAreaSelect(store.governorate || '', store.area || '', 'storeEditArea');
-    document.getElementById('storeEditLocation').value = '';
+    const place = document.getElementById('storeEditLocation');
+    place.value = '';
+    // Where «حدّد على الخريطة» starts (store-place-map.js).
+    place.dataset.now = store.location ? `${Number(store.location.lat).toFixed(5)}, ${Number(store.location.lng).toFixed(5)}` : '';
+    document.getElementById('storeEditLocationNote').hidden = true;
     document.getElementById('storeEditLocationNow').innerHTML = store.location
       ? `الحالي: ${storeMapLink(store.location)}`
       : '';
@@ -12419,7 +12448,7 @@ async function loadStoreOrders(page) {
       const refused = order.status === 'refused' && order.refuseReason
         ? `<br><small>السبب: ${escapeHtml(order.refuseReason)}</small>`
         : cancelled || (order.status === 'expired'
-          ? `<br><small>${order.expiredWaitingFor === 'customer' ? 'لم يوافق الزبون على السعر خلال 30 دقيقة' : 'لم يرد المتجر خلال 10 دقائق'}</small>`
+          ? `<br><small>${order.expiredWaitingFor === 'customer' ? 'لم يوافق الزبون على السعر خلال' : 'لم يرد المتجر خلال'} ${escapeHtml(minutesCount(order.answerMinutes))}</small>`
           : '');
       return `<tr>
         <td><strong>${quickAccountLink('store', order.storeId, order.storeName || '—')}</strong><br><small>${quickStoreOrderLink(order.id)}</small></td>
@@ -13622,7 +13651,8 @@ async function loadStoreSections() {
       return;
     }
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
-    const rows = storeSectionsCache.map((section) => `<tr>
+    const rows = storeSectionsCache.map((section, index) => `<tr>
+        <td>${storeSectionOrderHtml(section, index, storeSectionsCache.length)}</td>
         <td>${storeImageHtml(section.imageUrl, section.name)}<strong>${escapeHtml(section.name)}</strong></td>
         <td>${section.active ? '<span class="paid-badge">ظاهر</span>' : '<span class="unpaid-badge">مخفي</span>'}</td>
         <td>${escapeHtml(storeSectionKindText(section))}</td>
@@ -13630,15 +13660,21 @@ async function loadStoreSections() {
         <td>${escapeHtml(section.pending)}</td>
         <td>${button('editStoreSection', section.id, 'info', 'fa-pen', 'تعديل')}${button('deleteStoreSection', section.id, 'danger', 'fa-trash', 'حذف')}</td>
       </tr>`).join('');
+    const backToArrow = keepStoreSectionArrow();
     container.innerHTML = `<h3>الأقسام</h3>
+      <p>هاد ترتيبها عند الزبون بصفحة «تسوّق»، وكل كبسة على سهم بتنحفظ فوراً. القسم اللي ما فيه متاجر بيضل بعد الأقسام اللي فيها متاجر.</p>
       <table class="commissions-table">
-        <thead><tr><th>القسم</th><th>الحالة</th><th>نموذج المنتجات</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
+        <thead><tr><th>الترتيب</th><th>القسم</th><th>الحالة</th><th>نموذج المنتجات</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
+    backToArrow();
   } catch (_) {
     container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الأقسام</p>';
   }
 }
+
+// The arrows of the order: js/store-section-order.js.
+function moveStoreSection(id, way) { saveStoreSectionMove(id, way); }
 
 function editStoreSection(id) {
   const section = storeSectionsCache.find((item) => item.id === String(id));
@@ -15375,6 +15411,10 @@ let adminAreasByGovernorate = {};
 // The Arabic name of each stored (English) village value, by its
 // governorate: two governorates may have a village of the same name.
 let adminAreaNatives = {};
+// Where each governorate and village is, named the same way, and the edges a
+// store's place must lie in (the server's; these until it answers).
+let adminPlacePoints = {};
+let adminPlaceBounds = { minLat: 31.0, maxLat: 32.8, minLng: 34.0, maxLng: 35.8 };
 
 // Folds the spellings people type either way (أ/ا, ة/ه, ى/ي, no diacritics,
 // no spaces or dashes), for the village search box above each list.
@@ -15428,10 +15468,17 @@ async function loadAreasForDropdown() {
       ]),
     );
     adminAreaNatives = {};
+    adminPlacePoints = {};
+    adminPlaceBounds = data.bounds || adminPlaceBounds;
+    const keepPoint = (state, place, point) => {
+      if (point) adminPlacePoints[`${state.name}|${place}`] = { lat: point[0], lng: point[1] };
+    };
     for (const state of states) {
       (state.cities || []).forEach((city, i) => {
         if (state.natives && state.natives[i]) adminAreaNatives[`${state.name}|${city}`] = state.natives[i];
+        keepPoint(state, city, state.points?.[i]);
       });
+      keepPoint(state, state.name, state.point);
     }
 
     // The driver's form and the store's form.

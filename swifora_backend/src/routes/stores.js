@@ -11,6 +11,8 @@ const User = require('../models/User');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
+const { SECTION_ORDER } = require('../services/storeSectionOrder');
+const { ownStoreBlock } = require('../services/storeDirectOrders');
 const sectionKinds = require('../services/sectionKinds');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
 const { imageOf, customerItemOut, customerCatalog } = require('../services/storeCatalog');
@@ -95,7 +97,7 @@ router.get('/status', async (req, res) => {
 // it, in every governorate (the app shows "أكثر من 80 متجراً").
 router.get('/sections', async (req, res) => {
   try {
-    const sections = await StoreSection.find({ active: true }).sort({ sortOrder: 1, createdAt: 1 }).lean();
+    const sections = await StoreSection.find({ active: true }).sort(SECTION_ORDER).lean();
     const counts = await storeCountsBySection(sections.map((section) => section._id));
     const countOf = (section) => counts.get(String(section._id)) || 0;
     // Sections with stores first, the empty ones («قريباً») after them
@@ -585,6 +587,8 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         publicId: owner?.publicId || '',
         verified: owner?.accountVerified === true,
         open: store.open === true,
+        // «اطلب سائق» stopped for this store: { reason, message }, or null.
+        directOrdersBlocked: ownStoreBlock(store),
         // Its working hours (null until set), for its editor in «حسابي»,
         // and whether they open and close it by themselves.
         hours: publicHours(store.hours),

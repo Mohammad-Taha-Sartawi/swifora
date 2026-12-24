@@ -26,7 +26,16 @@ const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require(
 const { feeFor } = require('./insurance');
 const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { priceChangeAsked, priceChangeAnswered, priceChangeDropped } = require('./orderPriceHistory');
-const { isPickup, waitedSince } = require('./storePickup');
+const { isPickup } = require('./storePickup');
+const {
+  customerMinutesOf,
+  customerTimeOver,
+  minutesText,
+  storeMinutesOf,
+  storeOrderTimes,
+  storeTimeOver,
+  waitStart,
+} = require('./storeOrderTimes');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -39,12 +48,11 @@ const MAX_REFUSE_REASON = 200;
 const MAX_PRICE_NOTE = 200;
 // A goods price in shekels: more than 0, at most 10,000, two decimals.
 const MAX_GOODS_PRICE = 10000;
-// How long each side has to answer (owner decision 2026-12-07): the store
-// 10 minutes to price or refuse a new order, the customer 30 minutes to
-// agree to the price. Then the order ends as "expired" and both are told.
-// Once the customer agreed there is no limit: the store is preparing it.
-const STORE_ANSWER_MINUTES = 10;
-const CUSTOMER_ANSWER_MINUTES = 30;
+// How long each side has to answer (owner decision 2026-12-07): the store to
+// price or refuse a new order (10 minutes unless the owner set another), the
+// customer to agree to the price (30): services/storeOrderTimes.js. Then the
+// order ends as "expired" and both are told. Once the customer agreed there
+// is no limit: the store is preparing it.
 const MINUTE = 60 * 1000;
 const EXPIRE_BATCH = 200;
 
@@ -54,17 +62,6 @@ function goodsPriceOf(value) {
   if (typeof price !== 'number' || !Number.isFinite(price)) return null;
   const rounded = Math.round(price * 100) / 100;
   return rounded > 0 && rounded <= MAX_GOODS_PRICE ? rounded : null;
-}
-
-// «وقت التحضير» (the owner, 2026-12-18): the store's choice when it
-// confirms or prices an order.
-const PREP_MINUTES = Object.freeze([10, 15, 20, 30, 45, 60]);
-
-/** null when not sent, undefined when not one of PREP_MINUTES. */
-function prepMinutesOf(value) {
-  if (value === undefined || value === null || value === '') return null;
-  const minutes = Number(value);
-  return PREP_MINUTES.includes(minutes) ? minutes : undefined;
 }
 
 /** When the order should be ready (while it is being prepared), or null. */
@@ -184,13 +181,11 @@ async function deliveryOrderFields(storeOrder, store, customer) {
 
 /** Until when the side the order waits for can answer, or null. */
 function answerDeadline(storeOrder) {
-  // Put back after it ended by mistake: counted from then.
-  const from = (at) => Math.max(new Date(at).getTime(), new Date(storeOrder.waitsFrom || 0).getTime());
   if (storeOrder.status === 'pending' && storeOrder.createdAt) {
-    return new Date(from(storeOrder.createdAt) + STORE_ANSWER_MINUTES * MINUTE);
+    return new Date(waitStart(storeOrder, storeOrder.createdAt) + storeMinutesOf(storeOrder) * MINUTE);
   }
   if (storeOrder.status === 'priced' && storeOrder.pricedAt) {
-    return new Date(from(storeOrder.pricedAt) + CUSTOMER_ANSWER_MINUTES * MINUTE);
+    return new Date(waitStart(storeOrder, storeOrder.pricedAt) + customerMinutesOf(storeOrder) * MINUTE);
   }
   return null;
 }
@@ -198,23 +193,24 @@ function answerDeadline(storeOrder) {
 /**
  * Ends the store orders nobody answered in time (all of them, or those
  * matching [match]): a new order the store did not price or refuse within
- * 10 minutes, a priced one the customer did not agree to within 30. Each
- * is one conditional update, so an answer that arrives first wins. Both
- * sides are told. Returns how many ended.
+ * its minutes, a priced one the customer did not agree to within theirs.
+ * Each is one conditional update, so an answer that arrives first wins, and
+ * so does a new price: its time starts again. Both sides are told. Returns
+ * how many ended.
  */
 async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {}) {
   const due = await StoreOrder.find({
     ...match,
     $or: [
-      { status: 'pending', ...waitedSince('createdAt', new Date(now.getTime() - STORE_ANSWER_MINUTES * MINUTE)) },
-      { status: 'priced', ...waitedSince('pricedAt', new Date(now.getTime() - CUSTOMER_ANSWER_MINUTES * MINUTE)) },
+      { status: 'pending', ...storeTimeOver(now) },
+      { status: 'priced', ...customerTimeOver('pricedAt', now) },
     ],
-  }).select('_id status').limit(EXPIRE_BATCH).lean();
+  }).select('_id status pricedAt').limit(EXPIRE_BATCH).lean();
   let ended = 0;
   for (const row of due) {
     const waitingFor = row.status === 'pending' ? 'store' : 'customer';
     const updated = await StoreOrder.findOneAndUpdate(
-      { _id: row._id, status: row.status },
+      { _id: row._id, status: row.status, pricedAt: row.pricedAt ?? null },
       { $set: { status: 'expired', expiredAt: now, expiredWaitingFor: waitingFor } },
       { returnDocument: 'after' },
     ).lean();
@@ -223,6 +219,7 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
     const store = await Store.findById(updated.storeId).select('name').lean();
     const storeName = store?.name || 'المتجر';
     const what = updated.description.slice(0, 200);
+    const time = minutesText(waitingFor === 'store' ? storeMinutesOf(updated) : customerMinutesOf(updated));
     emitChanged(io, updated);
     if (waitingFor === 'store') {
       notify(io, {
@@ -230,14 +227,14 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
         storeOrder: updated,
         type: 'store_order_expired',
         title: `${storeName} لم يرد على طلبك`,
-        body: `مرّت ${STORE_ANSWER_MINUTES} دقائق دون رد المتجر فأُلغي الطلب. يمكنك الطلب من متجر آخر.`,
+        body: `مرّت ${time} دون رد المتجر فأُلغي الطلب. يمكنك الطلب من متجر آخر.`,
       });
       notify(io, {
         userId: updated.storeUserId,
         storeOrder: updated,
         type: 'store_order_expired_store',
         title: 'أُلغي طلب لم ترد عليه',
-        body: `لم ترد خلال ${STORE_ANSWER_MINUTES} دقائق على: ${what}`,
+        body: `لم ترد خلال ${time} على: ${what}`,
       });
     } else {
       notify(io, {
@@ -245,14 +242,14 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
         storeOrder: updated,
         type: 'store_order_expired',
         title: 'انتهت مهلة الموافقة على السعر',
-        body: `لم توافق على سعر ${storeName} خلال ${CUSTOMER_ANSWER_MINUTES} دقيقة فأُلغي الطلب. يمكنك الطلب من جديد.`,
+        body: `لم توافق على سعر ${storeName} خلال ${time} فأُلغي الطلب. يمكنك الطلب من جديد.`,
       });
       notify(io, {
         userId: updated.storeUserId,
         storeOrder: updated,
         type: 'store_order_expired_store',
         title: 'لم يوافق الزبون على السعر',
-        body: `مرّت ${CUSTOMER_ANSWER_MINUTES} دقيقة دون موافقة الزبون فأُلغي الطلب: ${what}`,
+        body: `مرّت ${time} دون موافقة الزبون فأُلغي الطلب: ${what}`,
       });
     }
   }
@@ -272,9 +269,14 @@ async function priceStoreOrder({
   // The insurance on top of it (services/insurance.js), fixed now.
   const asked = await StoreOrder.findById(storeOrderId).select('customerId storeUserId').lean();
   const { fee: insuranceFee } = await feeFor({ customerId: asked?.customerId, storeUserId });
+  const { customerMinutes } = await storeOrderTimes();
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending', ...(seenText === null ? {} : { description: seenText }) },
-    { $set: { status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date(), prepMinutes } },
+    {
+      $set: {
+        status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date(), customerAnswerMinutes: customerMinutes, prepMinutes,
+      },
+    },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
@@ -514,13 +516,13 @@ async function openStoreOrderOf(customerId, storeId, { io = null } = {}) {
 
 /**
  * The store's price change waiting for the customer, or null: a new price
- * written after the customer agreed, for 30 minutes.
+ * written after the customer agreed, for the minutes they have to answer.
  */
 function pendingPriceChange(storeOrder, now = new Date()) {
   if (storeOrder.status !== 'preparing' || storeOrder.pendingGoodsPrice == null || !storeOrder.pendingPriceAt) {
     return null;
   }
-  const expiresAt = new Date(new Date(storeOrder.pendingPriceAt).getTime() + CUSTOMER_ANSWER_MINUTES * MINUTE);
+  const expiresAt = new Date(new Date(storeOrder.pendingPriceAt).getTime() + customerMinutesOf(storeOrder) * MINUTE);
   if (expiresAt <= now) return null;
   return {
     goodsPrice: storeOrder.pendingGoodsPrice,
@@ -535,7 +537,7 @@ function noPendingPriceChange(now = new Date()) {
   return {
     $or: [
       { pendingGoodsPrice: null },
-      { pendingPriceAt: { $lte: new Date(now.getTime() - CUSTOMER_ANSWER_MINUTES * MINUTE) } },
+      customerTimeOver('pendingPriceAt', now),
     ],
   };
 }
@@ -544,7 +546,7 @@ function noPendingPriceChange(now = new Date()) {
  * The store changes its price (the owner, 2026-12-08), for what the
  * customer added in the chat, say, until it presses "جاهز للتسليم".
  * Before the customer agreed (priced) the new price replaces the old one
- * and the customer's 30 minutes start again. Once agreed (preparing) it
+ * and the customer's minutes start again. Once agreed (preparing) it
  * waits for the customer's yes (answerStoreOrderPriceChange); a newer
  * change replaces one still waiting. Returns the order, { samePrice: true }
  * when nothing would change, or null when the order is not in either step.
@@ -559,15 +561,16 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
   if (!current) return null;
   if (goodsPrice === current.goodsPrice) return { samePrice: true };
   const now = new Date();
+  const { customerMinutes: customerAnswerMinutes } = await storeOrderTimes();
   const updated = current.status === 'priced'
     ? await StoreOrder.findOneAndUpdate(
       { _id: current._id, storeUserId, status: 'priced', goodsPrice: current.goodsPrice },
-      { $set: { goodsPrice, pricedAt: now, previousGoodsPrice: current.goodsPrice, priceNote: note } },
+      { $set: { goodsPrice, pricedAt: now, customerAnswerMinutes, previousGoodsPrice: current.goodsPrice, priceNote: note } },
       { returnDocument: 'after' },
     ).lean()
     : await StoreOrder.findOneAndUpdate(
       { _id: current._id, storeUserId, status: 'preparing' },
-      { $set: { pendingGoodsPrice: goodsPrice, pendingPriceNote: note, pendingPriceAt: now } },
+      { $set: { pendingGoodsPrice: goodsPrice, pendingPriceNote: note, pendingPriceAt: now, customerAnswerMinutes } },
       { returnDocument: 'after' },
     ).lean();
   if (!updated) return null;
@@ -581,6 +584,7 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
     newPrice: goodsPrice,
     note,
     askedAt: now,
+    answerMinutes: customerAnswerMinutes,
     answer: current.status === 'priced' ? 'direct' : 'waiting',
   });
 
@@ -599,7 +603,7 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
     storeOrder: updated,
     type: 'store_order_price_change',
     title: `${storeName} غيّر السعر مرة أخرى`,
-    body: `${change}. وافق على السعر الجديد أو ناقشه مع المتجر خلال ${CUSTOMER_ANSWER_MINUTES} دقيقة، وإلا بقي السعر المتفق عليه.`,
+    body: `${change}. وافق على السعر الجديد أو ناقشه مع المتجر خلال ${minutesText(customerAnswerMinutes)}، وإلا بقي السعر المتفق عليه.`,
   });
   return updated;
 }
@@ -705,7 +709,7 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = 
   if (!current) return null;
   // The delivery order carries the price: not while the customer has not
   // answered the store's new one.
-  if (pendingPriceChange(current)) return { priceChangePending: true };
+  if (pendingPriceChange(current)) return { priceChangePending: true, atMost: minutesText(customerMinutesOf(current)) };
   if (isPickup(current)) {
     // An app from before «استلام من المحل» would say "sent to the drivers".
     if (!pickupApp) return { pickupAppRequired: true };
@@ -810,8 +814,6 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = 
 }
 
 module.exports = {
-  CUSTOMER_ANSWER_MINUTES,
-  STORE_ANSWER_MINUTES,
   answerDeadline,
   expireStoreOrders,
   MAX_DESCRIPTION,
@@ -831,8 +833,6 @@ module.exports = {
   emitChanged,
   goodsPriceOf,
   markStoreOrderReady,
-  PREP_MINUTES,
-  prepMinutesOf,
   readyBy,
   typicalPrep,
   notify,

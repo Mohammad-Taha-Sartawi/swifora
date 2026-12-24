@@ -1501,15 +1501,15 @@ class AppLocalization {
     },
     'store_order_status_expired_store_body': {
       'ar':
-          'لم يرد المتجر خلال 10 دقائق فأُلغي الطلب. يمكنك الطلب من متجر آخر.',
+          'لم يرد المتجر خلال {time} فأُلغي الطلب. يمكنك الطلب من متجر آخر.',
       'en':
-          'The store did not answer within 10 minutes, so the order was cancelled. You can order from another store.',
+          'The store did not answer within {time}, so the order was cancelled. You can order from another store.',
     },
     'store_order_status_expired_customer_body': {
       'ar':
-          'لم توافق على السعر خلال 30 دقيقة فأُلغي الطلب. يمكنك الطلب من جديد.',
+          'لم توافق على السعر خلال {time} فأُلغي الطلب. يمكنك الطلب من جديد.',
       'en':
-          'You did not agree to the price within 30 minutes, so the order was cancelled. You can order again.',
+          'You did not agree to the price within {time}, so the order was cancelled. You can order again.',
     },
     // «استلام من المحل» (2026-12-22): the customer collects the order at the
     // store and pays the store; no driver. The customer's side.
@@ -1743,9 +1743,9 @@ class AppLocalization {
     },
     'store_price_change_agreed_info': {
       'ar':
-          'الزبون وافق على السعر: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر القديم.',
+          'الزبون وافق على السعر: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يلغي الطلب. إن لم يرد خلال {time} يبقى السعر القديم.',
       'en':
-          'The customer agreed already: the new price goes to them to accept, keep the old price or cancel the order. With no answer within 30 minutes, the old price stays.',
+          'The customer agreed already: the new price goes to them to accept, keep the old price or cancel the order. With no answer within {time}, the old price stays.',
     },
     'store_price_change_send': {'ar': 'حفظ السعر', 'en': 'Save price'},
     'store_price_change_send_ask': {
@@ -1863,13 +1863,16 @@ class AppLocalization {
       'ar': 'محادثة المتجر',
       'en': 'Chat with the store',
     },
+    // How long a side had to answer a store order (the owner sets it).
+    'store_answer_time_few': {'ar': '{n} دقائق', 'en': '{n} minutes'},
+    'store_answer_time_many': {'ar': '{n} دقيقة', 'en': '{n} minutes'},
     'store_order_past_expired_store': {
-      'ar': 'انتهت المهلة: لم ترد خلال 10 دقائق',
-      'en': 'Timed out: you did not answer within 10 minutes',
+      'ar': 'انتهت المهلة: لم ترد خلال {time}',
+      'en': 'Timed out: you did not answer within {time}',
     },
     'store_order_past_expired_customer': {
-      'ar': 'انتهت المهلة: لم يوافق الزبون خلال 30 دقيقة',
-      'en': 'Timed out: the customer did not agree within 30 minutes',
+      'ar': 'انتهت المهلة: لم يوافق الزبون خلال {time}',
+      'en': 'Timed out: the customer did not agree within {time}',
     },
     'store_ratings_title': {'ar': 'تقييم متجري', 'en': 'My store\'s rating'},
     'store_ratings_empty_title': {
@@ -4945,6 +4948,17 @@ class AppLocalization {
     'store_direct_order_row_body': {
       'ar': 'جيب أغراض لمتجرك أو ابعث إشي مع سائق',
       'en': 'Get things for your store, or send something with a driver',
+    },
+    // Stopped for this store by the team (the owner, 2026-12-24).
+    'store_direct_order_blocked_row': {
+      'ar': 'موقوف لمتجرك من فريق سويفورا',
+      'en': 'Stopped for your store by the Swifora team',
+    },
+    'store_direct_order_blocked': {
+      'ar':
+          'طلب السائق مباشرة موقوف لمتجرك. السبب: {reason}. طلبات زبائنك وتوصيلها شغّالة عادي. للاستفسار تواصل مع الدعم.',
+      'en':
+          'Requesting a driver is stopped for your store. Reason: {reason}. Your customers\' orders and their delivery go on as usual. Contact support to ask about it.',
     },
     'store_direct_order_note': {
       'ar':

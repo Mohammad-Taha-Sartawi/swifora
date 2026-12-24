@@ -3,9 +3,17 @@
 // window. The order holds only the last one, so changes from before the
 // history are shown from what the order still has.
 const OrderPriceChange = require('../models/OrderPriceChange');
+const { minutesText } = require('./storeOrderTimes');
 
-// How long the customer has to answer (orderPriceChange.js, storeOrders.js).
-const ANSWER_MS = 30 * 60 * 1000;
+// How long the customer has to answer (orderPriceChange.js), unless the
+// change says otherwise (a store's: storeOrders.js).
+const ANSWER_MINUTES = 30;
+const MINUTE = 60 * 1000;
+const minutesOf = (row) => row.answerMinutes ?? ANSWER_MINUTES;
+/** The changes whose time to answer was not over at [now]. */
+const stillOpenAt = (now) => ({
+  $expr: { $gt: [{ $add: ['$askedAt', { $multiply: [{ $ifNull: ['$answerMinutes', ANSWER_MINUTES] }, MINUTE] }] }, now] },
+});
 
 const ANSWER_LABELS = Object.freeze({
   waiting: 'بانتظار جواب الزبون',
@@ -14,10 +22,12 @@ const ANSWER_LABELS = Object.freeze({
   refused: 'رفض الزبون، وضل السعر القديم',
   replaced: 'انكتب سعر ثاني بداله قبل ما يجاوب الزبون',
   cancelled: 'لغى الزبون الطلب بسببه',
-  expired: 'ما جاوب الزبون خلال 30 دقيقة، وضل السعر القديم',
   closed: 'سقط لأن الطلب مشي أو تغيّر قبل ما يجاوب الزبون',
   applied: 'صار هو السعر',
 });
+const answerText = (row, answer) => (answer === 'expired'
+  ? `ما جاوب الزبون خلال ${minutesText(minutesOf(row))}، وضل السعر القديم`
+  : ANSWER_LABELS[answer]);
 
 /** Never lets a failed line stop the price change itself. */
 async function quietly(work) {
@@ -30,13 +40,13 @@ async function quietly(work) {
 
 /**
  * [change]: { kind, subject, customerId, stage, askedBy, oldPrice, newPrice,
- * note, askedAt, answer }. One still waiting is over: the newer took its place.
+ * note, askedAt, answerMinutes, answer }. One still waiting is over: the newer took its place.
  */
 function priceChangeAsked(change) {
   return quietly(async () => {
     const { kind, subject, askedAt } = change;
     await OrderPriceChange.updateMany(
-      { kind, subject, answer: 'waiting', askedAt: { $gt: new Date(askedAt.getTime() - ANSWER_MS) } },
+      { kind, subject, answer: 'waiting', ...stillOpenAt(askedAt) },
       { $set: { answer: 'replaced', answeredAt: askedAt } },
     );
     await OrderPriceChange.create(change);
@@ -53,14 +63,14 @@ function priceChangeAnswered({ kind, subject, askedAt, answer }) {
 
 /**
  * The order left [askedBy] (a driver, or the store) or ended: his
- * change nobody answered yet fell with it. Written now, because half an hour
- * later it would read as a customer who did not answer.
+ * change nobody answered yet fell with it. Written now, because once its
+ * time is over it would read as a customer who did not answer.
  */
 function priceChangeDropped({ kind, subject, askedBy }) {
   return quietly(async () => {
     const now = new Date();
     await OrderPriceChange.updateMany(
-      { kind, subject, askedBy: askedBy || null, answer: 'waiting', askedAt: { $gt: new Date(now.getTime() - ANSWER_MS) } },
+      { kind, subject, askedBy: askedBy || null, answer: 'waiting', ...stillOpenAt(now) },
       { $set: { answer: 'closed', answeredAt: now } },
     );
   });
@@ -79,7 +89,7 @@ function fromStoredFields(current, known) {
   }
   if (current.pending != null && current.pendingAt
     && !known.some((row) => new Date(row.askedAt).getTime() === new Date(current.pendingAt).getTime())) {
-    found.push({ ...base, oldPrice: current.price, newPrice: current.pending, note: current.pendingNote || '', askedAt: current.pendingAt, answer: 'waiting' });
+    found.push({ ...base, oldPrice: current.price, newPrice: current.pending, note: current.pendingNote || '', askedAt: current.pendingAt, answerMinutes: current.answerMinutes, answer: 'waiting' });
   }
   return found;
 }
@@ -94,13 +104,14 @@ function currentOf(kind, doc) {
     kind, stage: 'goods', askedBy: doc.storeUserId || null, waitingStatus: 'preparing', status: doc.status,
     price: doc.goodsPrice, previous: doc.previousGoodsPrice, note: doc.priceNote,
     pending: doc.pendingGoodsPrice, pendingNote: doc.pendingPriceNote, pendingAt: doc.pendingPriceAt,
+    answerMinutes: doc.customerAnswerMinutes,
   };
 }
 
 /** What became of a change nobody answered. */
 function answerNow(row, current, now) {
   if (row.answer !== 'waiting') return row.answer;
-  if (now - new Date(row.askedAt) >= ANSWER_MS) return 'expired';
+  if (now - new Date(row.askedAt) >= minutesOf(row) * MINUTE) return 'expired';
   const open = current.status === current.waitingStatus && current.pendingAt
     && new Date(current.pendingAt).getTime() === new Date(row.askedAt).getTime();
   return open ? 'waiting' : 'closed';
@@ -127,8 +138,8 @@ async function priceChangesOf(kind, doc, { now = new Date() } = {}) {
         askedAt: row.askedAt,
         answer,
         // A store's own order: the store is the one who answers.
-        answerText: doc.byStore ? ANSWER_LABELS[answer].replaceAll('الزبون', 'المتجر') : ANSWER_LABELS[answer],
-        answeredAt: row.answeredAt || (answer === 'expired' ? new Date(new Date(row.askedAt).getTime() + ANSWER_MS) : null),
+        answerText: doc.byStore ? answerText(row, answer).replaceAll('الزبون', 'المتجر') : answerText(row, answer),
+        answeredAt: row.answeredAt || (answer === 'expired' ? new Date(new Date(row.askedAt).getTime() + minutesOf(row) * MINUTE) : null),
       };
     });
 }

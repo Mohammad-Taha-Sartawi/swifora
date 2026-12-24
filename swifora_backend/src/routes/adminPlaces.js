@@ -8,11 +8,17 @@ const { getGovernorates } = require('../services/locationCatalog');
 const { PlaceError, addPlace, fixPlace, governorateCounts, isMainCity, wantedGovernorate } = require('../services/placeChanges');
 const { openPlace, stopArea, stopPlace, stoppablePlaces, stoppedList } = require('../services/placeStops');
 const { canonicalGovernorate } = require('../services/registrationLocation');
+const { BOUNDS } = require('../services/storeFields');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 
 const router = express.Router();
 
 const staffName = (req) => String(req.adminUser?.fullName || '').slice(0, 120);
+
+/** [lat, lng] of a governorate or a place, or null when not known. */
+const pointOf = ({ latitude, longitude }) => (
+  Number.isFinite(latitude) && Number.isFinite(longitude) ? [latitude, longitude] : null
+);
 
 /** Runs [work]; what it refuses is answered with its own words. */
 function answered(work) {
@@ -28,7 +34,8 @@ function answered(work) {
 
 // The places of every governorate for the forms' lists (adding a driver or a
 // store, editing an account), as public/data/areas.json has them, with the
-// owner's changes.
+// owner's changes; and where each is, for the map a store's place is chosen
+// on (js/store-place-map.js), with the edges every place must lie in.
 router.get('/catalog', answered(async (req, res) => {
   const governorates = await getGovernorates();
   res.set('Cache-Control', 'no-store');
@@ -37,7 +44,10 @@ router.get('/catalog', answered(async (req, res) => {
       name: canonicalGovernorate(row.name),
       cities: row.cities.map((city) => city.name),
       natives: row.cities.map((city) => city.native || city.name),
+      point: pointOf(row),
+      points: row.cities.map(pointOf),
     })),
+    bounds: BOUNDS,
   });
 }));
 

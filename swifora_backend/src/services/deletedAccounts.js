@@ -212,6 +212,12 @@ async function purgeDeletedAccount(archive) {
       StoreRating.deleteMany({ storeUserId: userId }),
       StoreOrderChatMessage.deleteMany({ storeUserId: userId }),
       StoreOrderChatImage.deleteMany({ storeUserId: userId }),
+      // Why it was not allowed to order drivers itself, as the team wrote it
+      // (services/storeDirectOrders.js): those lines are about the store.
+      DeletedAccount.distinct('storeId', { _id: archive._id }).then((stores) => StaffActivity.updateMany(
+        { 'target.id': { $in: stores.map(String) }, permission: 'stores.directOrders' },
+        { $set: { message: '', changes: [], details: [] } },
+      )),
     );
   }
   if (publicId) {

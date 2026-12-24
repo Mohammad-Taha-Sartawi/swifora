@@ -21,6 +21,7 @@ const {
   orderCreateIpLimiter,
 } = require('../security/actionRateLimit');
 const { ORDER_OWNER_ROLES } = require('../services/storeRequester');
+const { directOrderRefusalFor } = require('../services/storeDirectOrders');
 const {
   boundedTrimmedString,
   boundedFiniteNumber,
@@ -200,6 +201,11 @@ router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, asyn
 // Resend rejected order to other providers
 router.post('/:orderId/resend', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
+    // A store the team stopped from ordering drivers itself: sending its
+    // order again asks for a driver anew. The order stays as it is, with the
+    // offers it has.
+    const blocked = req.authUser?.role === 'store' ? await directOrderRefusalFor(req.userId) : null;
+    if (blocked) return res.status(blocked.status).json(blocked.body);
     const { order, closedOffers } = await lifecycle.resetOrderWithOffers({
       orderId: req.params.orderId,
       customerId: req.userId,

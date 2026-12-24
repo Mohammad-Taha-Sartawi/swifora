@@ -22,7 +22,7 @@ vm.runInContext([
   'let palestineFormatter = null;',
   main.match(/const AD_WEEKDAYS = \[[^\]]+\];/)[0],
   ...['palestineParts', 'isCalendarDate', 'toDisplayDateValue', 'formatDisplayDate', 'formatDisplayTime',
-    'adDay', 'adDayAndTime', 'adCount', 'adTimeSpan', 'adPeriodItem', 'adPeriodHtml'].map(fnIn),
+    'adDay', 'adDayAndTime', 'adCount', 'minutesCount', 'adTimeSpan', 'adPeriodItem', 'adPeriodHtml'].map(fnIn),
 ].join('\n'), context);
 const run = (code) => vm.runInContext(code, context);
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();

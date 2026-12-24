@@ -1,6 +1,6 @@
-// A small map of our own for the order window (js/order-window.js): street
-// tiles as in the app (OpenStreetMap), markers, dragging, + and −. No
-// library. Tile pictures come from tile.openstreetmap.org, which refuses a
+// A small map of our own for the order window (js/order-window.js) and for
+// choosing a store's place (js/store-place-map.js): street tiles as in the
+// app (OpenStreetMap), markers, dragging, + and −. No library. Tile pictures come from tile.openstreetmap.org, which refuses a
 // request that does not say what site it is for: hence referrerpolicy on
 // each one (the dashboard itself sends no referrer elsewhere).
 (function orderMap() {
@@ -9,6 +9,11 @@
   const MAX_ZOOM = 18;
   // The outermost points stay this far from the edges.
   const PADDING = 46;
+  // Choosing a place: a finger that moved less than this pressed (more: it
+  // moved the map), one this near the pin holds it, and an arrow key's step.
+  const PRESS_SLIP = 8;
+  const PIN_REACH = 28;
+  const KEY_STEP = 12;
 
   /** A place on the world picture at [zoom], in pixels (Web Mercator). */
   function project({ lat, lng }, zoom) {
@@ -68,9 +73,12 @@
   /**
    * Draws a map in [box]. Returns { show(markers) }, each marker
    * { lat, lng, kind, icon, label }: the first call fits them all, later
-   * ones only move them. [onUnavailable] when no tile could be loaded.
+   * ones only move them; with no marker, the first call starts at [start]
+   * ({ center, zoom }). [onUnavailable] when no tile could be loaded.
+   * [onPick]: the map chooses a place: pressing it, moving the pin (the
+   * only marker) or the arrow keys calls it with the new { lat, lng }.
    */
-  function createOrderMap(box, { onUnavailable = () => {} } = {}) {
+  function createOrderMap(box, { onUnavailable = () => {}, onPick = null } = {}) {
     box.classList.add('order-map');
     box.replaceChildren();
     const tileLayer = element('div', 'order-map-tiles', box);
@@ -149,28 +157,85 @@
       button.addEventListener('click', () => zoomBy(step));
     });
 
+    /** Where the pin is in the box, from its middle, in pixels. */
+    function pinOffset() {
+      const [middle, at] = [project(view.center, view.zoom), project(markers[0], view.zoom)];
+      return { x: at.x - middle.x, y: at.y - middle.y };
+    }
+
+    /** The place [x], [y] pixels from the middle of the box. */
+    function placeAt({ x, y }) {
+      const middle = project(view.center, view.zoom);
+      return unproject({ x: middle.x + x, y: middle.y + y }, view.zoom);
+    }
+
+    function pressedAt(event) {
+      const edge = box.getBoundingClientRect();
+      return { x: event.clientX - edge.left - edge.width / 2, y: event.clientY - edge.top - edge.height / 2 };
+    }
+
     // Dragging moves the map, by mouse or finger.
     let from = null;
     box.addEventListener('pointerdown', (event) => {
       if (!view || event.target.closest('button, a')) return;
-      from = { x: event.clientX, y: event.clientY, center: project(view.center, view.zoom) };
+      from = { x: event.clientX, y: event.clientY, center: project(view.center, view.zoom), moved: false, pin: null };
+      if (onPick && markers.length > 0) {
+        const [press, pin] = [pressedAt(event), pinOffset()];
+        if (Math.hypot(press.x - pin.x, press.y - pin.y) <= PIN_REACH) from.pin = pin;
+      }
       box.setPointerCapture(event.pointerId);
     });
     box.addEventListener('pointermove', (event) => {
       if (!from) return;
+      if (onPick && !from.moved) {
+        from.moved = Math.hypot(event.clientX - from.x, event.clientY - from.y) > PRESS_SLIP;
+        if (!from.moved) return;
+      }
+      if (from.pin) {
+        markers = [{ ...markers[0], ...placeAt({ x: from.pin.x + event.clientX - from.x, y: from.pin.y + event.clientY - from.y }) }];
+        draw();
+        return;
+      }
       view.center = unproject({
         x: from.center.x - (event.clientX - from.x),
         y: from.center.y - (event.clientY - from.y),
       }, view.zoom);
       draw();
     });
-    ['pointerup', 'pointercancel'].forEach((name) => box.addEventListener(name, () => { from = null; }));
+    ['pointerup', 'pointercancel'].forEach((name) => box.addEventListener(name, (event) => {
+      const press = from;
+      from = null;
+      if (!press || !onPick) return;
+      // A pin whose drag the phone cut short stays where it is seen.
+      if (press.pin && press.moved) onPick({ lat: markers[0].lat, lng: markers[0].lng });
+      else if (!press.moved && name === 'pointerup') onPick(placeAt(pressedAt(event)));
+    }));
+    if (onPick) {
+      // Without a mouse: the arrows move the pin, + and − the closeness.
+      const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+      box.tabIndex = 0;
+      box.addEventListener('keydown', (event) => {
+        if (!view || event.target !== box) return;
+        const arrow = ARROWS[event.key];
+        if (arrow) {
+          const pin = markers.length > 0 ? pinOffset() : { x: 0, y: 0 };
+          const step = markers.length > 0 ? KEY_STEP : 0;
+          const place = placeAt({ x: pin.x + arrow[0] * step, y: pin.y + arrow[1] * step });
+          onPick(place);
+          view.center = place;
+          draw();
+        } else if (event.key === '+' || event.key === '=') zoomBy(1);
+        else if (event.key === '-') zoomBy(-1);
+        else return;
+        event.preventDefault();
+      });
+    }
     if (typeof ResizeObserver === 'function') new ResizeObserver(draw).observe(box);
 
     return {
-      show(next) {
+      show(next, start = null) {
         markers = next;
-        if (!view && markers.length > 0) view = fitView(markers, box.clientWidth, box.clientHeight);
+        if (!view) view = markers.length > 0 ? fitView(markers, box.clientWidth, box.clientHeight) : start && { ...start };
         draw();
       },
     };

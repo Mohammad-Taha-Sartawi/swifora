@@ -14,6 +14,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const main = fs.readFileSync(path.join(root, 'src/public/js/main.js'), 'utf8');
 const ratingsJs = fs.readFileSync(path.join(root, 'src/public/js/ratings.js'), 'utf8');
+const directOrdersJs = fs.readFileSync(path.join(root, 'src/public/js/store-direct-orders.js'), 'utf8');
 const accountPageJs = fs.readFileSync(path.join(root, 'src/public/js/account-page.js'), 'utf8');
 
 function fn(name) {
@@ -71,6 +72,7 @@ function draw(kind, data, { owner = true, can = () => true } = {}) {
     block('const STORE_WEEKDAYS', 'function freezeStore'),
     fn('renderStoreFile'),
     ratingsJs,
+    directOrdersJs,
     accountPageJs,
     { driver: 'renderDriverResultFromDB(data);', user: 'renderUserResultFromDB(data);', store: 'renderStoreFile(data);' }[kind],
   ].join('\n'), { ...context, data });
@@ -327,8 +329,13 @@ test('the store page follows the same layout; its hours say whether it opens by 
   assert.match(draw('store', { ...store, open: true, openWithoutPhone: true }), /data-tone="bad">.*?فاتح وما بتوصله إشعارات</);
   assert.match(html, /<a class="action-btn call acct-phone-only" href="tel:0599000111">/);
   assert.deepEqual(sectionActions(html, 'manage'),
-    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'openAccountActivity', 'freezeStore']);
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'blockStoreDirectOrders', 'openAccountActivity', 'freezeStore']);
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteStore']);
+  // Stopped from ordering a driver itself: said at the top, with the way back.
+  const blocked = draw('store', { ...store, directOrdersBlock: { at: '2026-12-24', reason: 'طلبات وهمية', by: 'سامي' } });
+  assert.match(between(blocked, 'class="acct-name"', 'class="acct-layout"'), /ممنوع يطلب سائق مباشرة/);
+  assert.ok(sectionActions(blocked, 'manage').includes('allowStoreDirectOrders'));
+  assert.ok(!sectionActions(blocked, 'manage').includes('blockStoreDirectOrders'));
   // Support and the message reach the owner's account, not the store record.
   assert.match(html, /data-support-user="o1"/);
   assert.match(html, /data-direct-target="stores" data-direct-user="o1"/);
@@ -369,7 +376,7 @@ test('the store page says whether its app can do «استلام من المحل�
   // A phone on an old copy of the app: the field says so, the button is there.
   const oldPhones = draw('store', { ...store, pickupApp: { ready: false, capableAt: '2026-12-20', oldPhones: 2, lastOldAt: '2026-12-21' } });
   assert.deepEqual(sectionActions(oldPhones, 'manage'),
-    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'clearStoreOldPhones', 'openAccountActivity', 'freezeStore']);
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'blockStoreDirectOrders', 'clearStoreOldPhones', 'openAccountActivity', 'freezeStore']);
   assert.match(oldPhones, /غير متاح: 2 جوال على نسخة قديمة/);
   assert.match(manage(oldPhones), /<dt>المتجر الآن<\/dt><dd>مفتوح ويستقبل طلبات<\/dd><dt>استلام من المحل<\/dt><dd>غير متاح: 2 جوال على نسخة قديمة من التطبيق، آخر استعمال \[2026-12-21\]<\/dd>/);
   assert.match(oldPhones, /data-admin-action="clearStoreOldPhones" data-admin-arg-count="1" data-admin-arg-1="s1"><i class="fas fa-mobile-screen-button" aria-hidden="true"><\/i> مسح الجوالات القديمة<\/button>/);
@@ -381,7 +388,7 @@ test('the store page says whether its app can do «استلام من المحل�
   assert.match(manage(ready), /<dt>استلام من المحل<\/dt><dd>متاح: تطبيق المتجر محدَّث<\/dd>/);
   assert.equal(actions(ready).includes('clearStoreOldPhones'), false);
   assert.deepEqual(sectionActions(ready, 'manage'),
-    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'openAccountActivity', 'freezeStore']);
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'pinStore', 'blockStoreDirectOrders', 'openAccountActivity', 'freezeStore']);
   assert.deepEqual(sections(ready), allSections);
   assert.doesNotMatch(ready, /undefined/);
 

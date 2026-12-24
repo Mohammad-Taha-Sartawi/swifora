@@ -187,6 +187,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       if (mounted && round == _rounds[tab]) {
         setState(() {
           _lists[tab] = list;
+          _times = list.times;
           _errors.remove(tab);
           _readServerClock(list.serverNow);
         });
@@ -255,8 +256,11 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   /// «وقت التحضير» offered first: the store's last choice.
   int _prepMinutes = StorePrepPreference.fallback;
 
+  /// The owner's times, from the last answer (the usual ones before it).
+  StoreOrderTimes _times = const StoreOrderTimes();
+
   Future<void> _price(StoreOrderItem order) async {
-    final prep = ValueNotifier(_prepMinutes);
+    final prep = StorePrepChoice(_prepMinutes, choices: _times.prepChoices);
     final price = await showDialog<double>(
       context: context,
       builder: (_) => _GoodsPriceDialog(prep: prep, pickup: order.isPickup),
@@ -265,7 +269,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     prep.dispose();
     if (price == null || !mounted) return;
     _prepMinutes = minutes;
-    unawaited(StorePrepPreference.save(minutes));
+    unawaited(StorePrepPreference.save(minutes, choices: _times.prepChoices));
     await _run(
       order,
       () => _service.price(widget.token, order.id, price, prepMinutes: minutes),
@@ -277,7 +281,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   Future<void> _confirm(StoreOrderItem order) async {
     final total = order.listTotal;
     if (total == null) return;
-    final prep = ValueNotifier(_prepMinutes);
+    final prep = StorePrepChoice(_prepMinutes, choices: _times.prepChoices);
     final price = await showModalBottomSheet<double>(
       context: context,
       isScrollControlled: true,
@@ -292,7 +296,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     prep.dispose();
     if (price == null || !mounted) return;
     _prepMinutes = minutes;
-    unawaited(StorePrepPreference.save(minutes));
+    unawaited(StorePrepPreference.save(minutes, choices: _times.prepChoices));
     await _run(
       order,
       () => _service.confirm(
@@ -356,6 +360,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       infoKey: agreed
           ? 'store_price_change_agreed_info'
           : 'store_price_change_priced_info',
+      infoTime: storeAnswerTimeText(context, _times.customerMinutes),
       sendKey: agreed
           ? 'store_price_change_send_ask'
           : 'store_price_change_send',
@@ -1001,11 +1006,15 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             tone: AppTone.neutral,
           ),
           StoreOrderStatus.expired => (
-            label: t(
-              order.expiredWaitingFor == 'customer'
-                  ? 'store_order_past_expired_customer'
-                  : 'store_order_past_expired_store',
-            ),
+            label:
+                t(
+                  order.expiredWaitingFor == 'customer'
+                      ? 'store_order_past_expired_customer'
+                      : 'store_order_past_expired_store',
+                ).replaceAll(
+                  '{time}',
+                  storeAnswerTimeText(context, order.expiredMinutes),
+                ),
             icon: Icons.timer_off_outlined,
             tone: AppTone.neutral,
           ),
@@ -1605,7 +1614,7 @@ class StoreHandoverCodeBox extends StatelessWidget {
 /// The goods price the store writes when it accepts an order.
 class _GoodsPriceDialog extends StatefulWidget {
   /// «وقت التحضير» (the owner, 2026-12-18): the choice stays in it.
-  final ValueNotifier<int> prep;
+  final StorePrepChoice prep;
 
   /// «استلام من المحل»: the customer pays the store, not a driver.
   final bool pickup;

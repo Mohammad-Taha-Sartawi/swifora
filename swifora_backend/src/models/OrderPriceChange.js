@@ -25,6 +25,9 @@ const orderPriceChangeSchema = new mongoose.Schema({
   newPrice: { type: Number, required: true },
   note: { type: String, default: '', maxlength: 200 },
   askedAt: { type: Date, default: Date.now },
+  // How many minutes the customer had to answer; null: 30, as every driver's
+  // change (a store's follows the owner's setting, storeOrderTimes.js).
+  answerMinutes: { type: Number, default: null },
   answer: { type: String, enum: PRICE_CHANGE_ANSWERS, required: true },
   answeredAt: { type: Date, default: null },
 });

@@ -153,7 +153,7 @@ class StoreDiscountSheet extends StatefulWidget {
 
   /// «وقت التحضير» chips above the buttons (the owner, 2026-12-18), when
   /// given: the choice stays in it.
-  final ValueNotifier<int>? prep;
+  final StorePrepChoice? prep;
 
   const StoreDiscountSheet({
     super.key,

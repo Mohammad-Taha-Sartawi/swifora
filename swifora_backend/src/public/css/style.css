@@ -2806,6 +2806,12 @@ input::placeholder { line-height: 2; overflow: visible; }
 .order-map-button { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-strong); cursor: pointer; }
 .order-map-button:focus-visible, .order-driver-choice:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
 .order-map-credit { position: absolute; right: 0; bottom: 0; padding: 2px 8px; border-start-start-radius: 8px; background: var(--surface); color: var(--text-muted); font-size: 11px; }
+/* «حدّد على الخريطة»: a store's place by pressing the map. */
+.order-map.store-place-map { height: min(420px, 52vh); cursor: crosshair; }
+.order-map.store-place-map:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.store-place-map .order-map-pin { width: 40px; height: 40px; font-size: 16px; }
+.action-btn[data-place-use]:disabled { opacity: 0.5; cursor: default; }
+.store-place-button { align-self: start; min-height: 44px; margin-top: 8px; }
 .order-map-links { margin: 6px 0 0; font-size: 13px; line-height: 2; overflow-wrap: anywhere; }
 .order-action-body { margin-top: 14px; }
 .order-action-form { display: grid; gap: 12px; margin-top: 12px; }
@@ -2838,3 +2844,13 @@ input::placeholder { line-height: 2; overflow: visible; }
 .settings-card .quick-prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
 .settings-card .quick-prices legend { grid-column: 1 / -1; margin-bottom: 8px; color: var(--text-strong); font-weight: 700; }
 .settings-card .quick-prices input { text-align: center; }
+/* «رجّع للعادي»: fills the usual figures, the save button still saves them. */
+.settings-card .btn-action.settings-usual { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.settings-card .btn-action.settings-usual:hover:not(:disabled) { border-color: var(--primary); }
+.settings-card .btn-action.settings-usual:disabled { opacity: 0.5; cursor: default; }
+/* ---- The arrows that order the sections of «تسوّق» (2026-12-24) ---- */
+.section-order { display: inline-flex; align-items: center; gap: 6px; }
+.section-order strong { min-width: 24px; text-align: center; color: var(--text-strong); }
+.section-arrow { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--primary); font-size: 16px; cursor: pointer; }
+.section-arrow:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
+.section-arrow:disabled { opacity: 0.4; cursor: default; }

@@ -9,12 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/order/order_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/create_order_screen.dart';
+import 'package:swifora/screens/store_home_screen.dart';
 import 'package:swifora/screens/store_orders_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/store_order_service.dart';
+import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/order_card_parts.dart';
 
@@ -22,6 +25,22 @@ class _NoOrders extends StoreOrderService {
   @override
   Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) async =>
       const StoreOrderList();
+}
+
+class _Store extends StoreService {
+  _Store(this.blocked);
+
+  final Map<String, dynamic>? blocked;
+
+  @override
+  Future<StoreProfile> me(String token) async => StoreProfile.fromJson({
+    'id': 's1',
+    'name': 'روما',
+    'area': 'Al-Bireh',
+    'location': {'lat': 31.9, 'lng': 35.2},
+    // Not sent at all by a server from before it.
+    if (blocked != null) 'directOrdersBlocked': blocked,
+  });
 }
 
 Widget _app(Widget home) => BlocProvider(
@@ -171,5 +190,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('storeOrdersSection')), findsNothing);
     expect(find.byKey(const Key('storeOrdersTab-newOrders')), findsOneWidget);
+  });
+
+  Future<void> openHome(
+    WidgetTester tester,
+    Map<String, dynamic>? blocked,
+  ) async {
+    tester.view.physicalSize = const Size(900, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        BlocProvider(
+          create: (_) => NotificationBloc(),
+          child: StoreHomeScreen(
+            live: false,
+            orderService: _NoOrders(),
+            user: UserModel.fromJson({'id': 'u1', 'role': 'store'}),
+            token: 't',
+            service: _Store(blocked),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('storeDirectOrderRow')));
+    await tester.tap(find.byKey(const Key('storeDirectOrderRow')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  testWidgets('a store the team stopped sees why, not the order screen', (
+    tester,
+  ) async {
+    await openHome(tester, {'reason': 'طلبات وهمية', 'message': 'موقوف'});
+    expect(find.text('موقوف لمتجرك من فريق سويفورا'), findsOneWidget);
+    expect(find.textContaining('السبب: طلبات وهمية.'), findsOneWidget);
+    expect(find.byType(CreateOrderScreen), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('any other store orders as before', (tester) async {
+    await openHome(tester, null);
+    // The home is under the order screen that opened.
+    expect(
+      find.text('جيب أغراض لمتجرك أو ابعث إشي مع سائق', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(find.byType(CreateOrderScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 }

@@ -495,7 +495,7 @@ void main() {
     });
 
     testWidgets('the chips: one chosen, a tap picks another', (tester) async {
-      final prep = ValueNotifier(20);
+      final prep = StorePrepChoice(20);
       addTearDown(prep.dispose);
       await tester.pumpWidget(
         _app(Scaffold(body: StorePrepPicker(notifier: prep))),
@@ -513,12 +513,43 @@ void main() {
       );
     });
 
+    testWidgets('the owner\'s own times are the chips', (tester) async {
+      final times = StoreOrderTimes.fromJson({
+        'prepChoices': [5, 25],
+        'customerMinutes': 45,
+      });
+      final prep = StorePrepChoice(20, choices: times.prepChoices);
+      addTearDown(prep.dispose);
+      expect(prep.value, 25, reason: 'the nearest to the last choice');
+      expect(times.customerMinutes, 45);
+      await tester.pumpWidget(
+        _app(Scaffold(body: StorePrepPicker(notifier: prep))),
+      );
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('storePrep-5')));
+      expect(prep.value, 5);
+    });
+
+    test('a server that sends no times: the usual ones', () {
+      for (final json in [
+        null,
+        const {},
+        const {'prepChoices': []},
+      ]) {
+        final times = StoreOrderTimes.fromJson(json);
+        expect(times.prepChoices, [10, 15, 20, 30, 45, 60]);
+        expect(times.customerMinutes, 30);
+      }
+    });
+
     test('the store\'s last choice is offered again', () async {
       expect(await StorePrepPreference.load(), 20);
       await StorePrepPreference.save(45);
       expect(await StorePrepPreference.load(), 45);
       await StorePrepPreference.save(7);
       expect(await StorePrepPreference.load(), 45);
+      await StorePrepPreference.save(25, choices: const [5, 25]);
+      expect(await StorePrepPreference.load(), 25);
     });
   });
 

@@ -27,6 +27,7 @@ const { executeTransaction } = require('../services/transaction');
 const { orderForAdmin } = require('../services/moneyVisibility');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
 const { storeDeliveryEvent } = require('../services/storeHandover');
+const { teamResendProblem } = require('../services/storeDirectOrders');
 const { priceChangeDropped } = require('../services/orderPriceHistory');
 
 const router = express.Router();
@@ -364,12 +365,14 @@ router.post('/:id/resend', async (req, res) => {
     }
 
     const order = await Order.findById(req.params.id)
-      .select('customerId')
+      .select('customerId byStore')
       .lean();
 
     if (!order) {
       return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
     }
+    const blocked = await teamResendProblem(order);
+    if (blocked) return res.status(409).json({ success: false, code: 'STORE_DIRECT_ORDERS_BLOCKED', message: blocked });
 
     const { order: resent, closedOffers } = await lifecycle.resetOrderWithOffers({
       orderId: order._id,

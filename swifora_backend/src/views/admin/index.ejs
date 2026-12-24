@@ -96,7 +96,7 @@
       { page: 'store-deals', name: 'عروض المتاجر', about: 'الأصناف اللي حطّتها المتاجر في «خصومات وعروض المتاجر»: بتظهر للزبون فوراً وبتنتهي لحالها. إذا عرض غلط أو مضلّل أزله واكتب السبب، وبيوصل للمتجر.' },
     ] },
     { id: 'store-sections', door: 'accounts', icon: 'fa-shapes', name: 'أقسام المتاجر', desc: 'مطاعم، بقالة، صيدليات…', tabs: [
-      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة، وتظهر بترتيب إضافتها.' },
+      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة، والأسهم بترتّبها زي ما بدك.' },
     ] },
     { id: 'deletion', door: 'accounts', icon: 'fa-user-slash', name: 'حذف الحسابات', desc: 'طلبات الحذف والمحذوفة', tabs: [
       { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
@@ -221,6 +221,9 @@
     ] });
     subjects.push({ id: 'cannot-deliver-limit', door: 'orders', icon: 'fa-ban', name: 'حد «لا أستطيع التوصيل»', desc: 'كم مرة للسائق، وبكم يوم', tabs: [
       { page: 'cannot-deliver-limit', name: 'حد «لا أستطيع التوصيل»', about: 'كم مرة بيقدر السائق يكبس «لا أستطيع التوصيل». لما يخلصوا بيختفي الزر من عنده وبيوصلكم بلاغ. ولتصفّر عدّاد سائق واحد افتح ملفه.' },
+    ] });
+    subjects.push({ id: 'store-times', door: 'orders', icon: 'fa-clock', name: 'مهل طلبات المتاجر', desc: 'رد المتجر والزبون ووقت التحضير', tabs: [
+      { page: 'store-times', name: 'مهل طلبات المتاجر', about: 'كم دقيقة مع المتجر ليرد على طلب جديد، وكم دقيقة مع الزبون ليوافق على السعر، وأوقات التحضير اللي بيختار منها المتجر.' },
     ] });
     // «تواصل معنا» of the app, beside its texts: js/money-settings.js too.
     subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'legal'; }) + 1, 0, { id: 'contact-links', door: 'more', group: 'التطبيق', icon: 'fa-address-book', name: 'تواصل معنا', desc: 'أرقامك وروابطك بالتطبيق', tabs: [
@@ -695,7 +698,8 @@
             </div>
             <div class="form-group full-width"><label for="addStoreLocation"><span class="required">*</span> موقع المتجر</label>
               <input type="text" id="addStoreLocation" name="location" dir="ltr" placeholder="رابط المكان من خرائط Google، أو: 31.90, 35.20" required>
-              <small>افتح المكان في خرائط Google وانسخ رابطه، أو اضغط مطوّلاً على المكان وانسخ الإحداثيات. <button type="button" class="link-button" id="addStoreLocationCheck">افتح الموقع على الخريطة للتأكد</button></small>
+              <button type="button" class="action-btn store-place-button" id="addStorePlaceMap"><i class="fas fa-map-location-dot" aria-hidden="true"></i> حدّد على الخريطة</button>
+              <small>أو افتح المكان في خرائط Google وانسخ رابطه، أو اضغط مطوّلاً على المكان وانسخ الإحداثيات. <button type="button" class="link-button" id="addStoreLocationCheck">افتح الموقع على الخريطة للتأكد</button></small>
               <small id="addStoreLocationNote" role="status" hidden></small>
             </div>
             <div class="form-group full-width"><label for="addStoreDescription">وصف قصير (اختياري)</label><textarea id="addStoreDescription" name="description" maxlength="300" rows="3" placeholder="شو بيبيع المتجر"></textarea></div>
@@ -1082,6 +1086,7 @@
           </div>
         </form>
       </div>
+      <p id="storeSectionOrderStatus" class="settings-message success" role="status"></p>
       <div id="storeSectionsList" class="commissions-table-container"><p>جاري تحميل الأقسام...</p></div>
     </div>
 
@@ -1534,6 +1539,35 @@
       </div>
     </div>
 
+    <div id="page-store-times" class="page-section">
+      <div class="settings-card">
+        <p>إذا خلصت المهلة وما حدا جاوب، الطلب بينلغى لحاله وبيوصل خبر للزبون والمتجر.</p>
+        <p>التغيير بيمشي على الطلبات والأسعار الجديدة بس. اللي بيستنى جواب هلأ بيضل على مهلته.</p>
+        <p><strong>انتبه:</strong> التطبيقات القديمة بيضل فيها أوقات التحضير العادية وبتنقبل منها، والعدّاد فيها بيمشي على مهلتك الجديدة. بس جملة «انتهت المهلة» فيها بتضل تحكي 10 و30 دقيقة لحد ما تتحدّث.</p>
+        <form id="storeTimesForm" novalidate>
+          <label for="storeTimesStore">مهلة المتجر ليرد على طلب جديد (من 3 إلى 120 دقيقة)</label>
+          <input id="storeTimesStore" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <label for="storeTimesCustomer">مهلة الزبون ليوافق على السعر (من 5 إلى 240 دقيقة)</label>
+          <input id="storeTimesCustomer" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <fieldset class="quick-prices">
+            <legend>أوقات التحضير بالدقايق، من الأقل للأكثر (من 5 إلى 180)</legend>
+            <input id="storeTimesPrep1" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 1">
+            <input id="storeTimesPrep2" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 2">
+            <input id="storeTimesPrep3" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 3">
+            <input id="storeTimesPrep4" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 4">
+            <input id="storeTimesPrep5" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 5">
+            <input id="storeTimesPrep6" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 6">
+            <input id="storeTimesPrep7" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 7">
+            <input id="storeTimesPrep8" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 8">
+          </fieldset>
+          <p id="storeTimesUsual"></p>
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="btn-action settings-usual" id="storeTimesReset" disabled>رجّع للعادي</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+
     <div id="page-contact-links" class="page-section">
       <div class="settings-card">
         <p>بيظهروا بصفحة «تواصل معنا» عند الزبون والسائق والمتجر، وكمان قبل تسجيل الدخول، وبنفس هالترتيب. اللي بتتركه فاضي ما بيظهر.</p>
@@ -1830,6 +1864,9 @@
   <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-items.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-pin.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-direct-orders.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-place-map.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-section-order.js?v=<%= assetVersion %>"></script>
   <script src="/js/ratings.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>

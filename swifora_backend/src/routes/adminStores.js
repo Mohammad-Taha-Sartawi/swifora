@@ -11,6 +11,8 @@ const { PAY_VIA_LABELS, paymentExtras } = require('../services/paymentMethods');
 const { adminCan } = require('../services/adminPermissions');
 const { postponementView } = require('../services/postponement');
 const { pinView } = require('../services/storePin');
+const { SECTION_ORDER } = require('../services/storeSectionOrder');
+const { directOrdersBlockView } = require('../services/storeDirectOrders');
 const User = require('../models/User');
 const storeCart = require('../services/storeCart');
 const { reportPeriod } = require('../services/commissionReport');
@@ -22,7 +24,7 @@ const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
-const { storeText, storeLocationFromText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
+const { storeText, storeLocationFromText, storePlaceProblem, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { canonicalArea, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const { normalizePlan, DEFAULT_PLAN } = require('../services/commissionSettings');
@@ -84,6 +86,7 @@ const { findActiveAccountByPublicId } = require('../services/accountRelease');
 const { isValidAdminPublicId } = require('../utils/publicId');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
+const { customerMinutesOf, storeMinutesOf } = require('../services/storeOrderTimes');
 const { openStateFilter, openWithoutPhone, storeOrderSearch } = require('../services/storeListing');
 const storePickup = require('../services/storePickup');
 const { cancelReadyPickupByAdmin } = require('../services/storePickupFlow');
@@ -101,6 +104,10 @@ const router = express.Router();
 router.use(require('../services/freezePostponementRoutes')('stores'));
 // «ثبّت المتجر أول القائمة» (services/storePin.js).
 router.use(require('./adminStorePin'));
+// The arrows that order the sections (services/storeSectionOrder.js).
+router.use(require('./adminStoreSectionOrder'));
+// «منع من طلب سائق مباشرة» (services/storeDirectOrders.js).
+router.use(require('./adminStoreDirectOrders'));
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
 // A store order's file, details and notes (routes/adminOrderTeam.js).
@@ -140,7 +147,7 @@ router.get('/section-kinds', (req, res) => res.json({ kinds: sectionKinds.kindCh
 
 router.get('/sections', async (req, res) => {
   try {
-    const sections = await StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).lean();
+    const sections = await StoreSection.find().sort(SECTION_ORDER).lean();
     const [stores, pending] = await Promise.all([
       Store.aggregate([{ $group: { _id: '$sectionId', count: { $sum: 1 } } }]),
       PendingStore.aggregate([{ $group: { _id: '$sectionId', count: { $sum: 1 } } }]),
@@ -175,7 +182,7 @@ router.post('/sections', storeImageUpload('image'), async (req, res) => {
       imageUrl = await saveStoreImage(req.file);
       if (!imageUrl) return fail(res, 400, STORE_IMAGE_MESSAGE);
     }
-    // The order is automatic (owner, 2026-12-12): a new section comes last.
+    // A new section comes last; the arrows move it (services/storeSectionOrder.js).
     const last = await StoreSection.findOne().sort({ sortOrder: -1 }).select('sortOrder').lean();
     await StoreSection.create({ ...fields, imageUrl, sortOrder: (last?.sortOrder ?? -1) + 1 });
     return res.status(201).json({ success: true, message: `تمت إضافة القسم (${fields.name})` });
@@ -420,7 +427,7 @@ router.post('/', async (req, res) => {
     if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
     const location = storeLocationFromText(body.location);
     if (!location) {
-      return fail(res, 400, 'موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: 31.90, 35.20 (داخل فلسطين).');
+      return fail(res, 400, storePlaceProblem(body.location));
     }
     const plan = normalizePlan(body.commissionPlan) || DEFAULT_PLAN;
 
@@ -788,6 +795,8 @@ router.get('/orders', async (req, res) => {
           cancelledBy: row.cancelledBy || null,
           cancelReason: row.cancelReason || '',
           expiredWaitingFor: row.expiredWaitingFor || null,
+          // How long the side it waited for had (services/storeOrderTimes.js).
+          answerMinutes: row.expiredWaitingFor === 'customer' ? customerMinutesOf(row) : storeMinutesOf(row),
           orderId: row.orderId ? String(row.orderId) : null,
           orderStatus: deliveryOrder?.status || null,
           // The hand-over (services/storeHandover.js).
@@ -1307,7 +1316,7 @@ router.get('/:id', async (req, res) => {
     const [names, counts, sections, lastOrder, ratings, changeRequest, favoriteCount, salesMonth, pickupSwitch] = await Promise.all([
       sectionNames([store.sectionId]),
       storeOrderCounts([store._id]),
-      StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).select('name').lean(),
+      StoreSection.find().sort(SECTION_ORDER).select('name').lean(),
       StoreOrder.findOne({ storeId: store._id }).sort({ createdAt: -1 }).select('createdAt').lean(),
       storeRatings(store._id, { limit: 20, forTeam: true }),
       changeRequests.pendingRequest(store._id),
@@ -1358,6 +1367,8 @@ router.get('/:id', async (req, res) => {
         freezePostponed: adminCan(req.adminUser, 'storeBilling.view') ? postponementView(store.billing) : null,
         // On top of the customers' lists: { until, at, by }, or null.
         pin: pinView(store),
+        // May not order a driver itself: { at, reason, by }, or null.
+        directOrdersBlock: directOrdersBlockView(store),
         ownerName: owner.fullName || '',
         email: owner.email || '',
         publicId: owner.publicId || '',
@@ -1439,7 +1450,7 @@ router.put('/:id/profile', async (req, res) => {
     if (body.location !== undefined && String(body.location).trim() !== '') {
       const location = storeLocationFromText(String(body.location));
       if (!location) {
-        return fail(res, 400, 'موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: 31.90, 35.20 (داخل فلسطين).');
+        return fail(res, 400, storePlaceProblem(body.location));
       }
       place.location = location;
     }

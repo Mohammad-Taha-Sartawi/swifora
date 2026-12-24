@@ -143,12 +143,13 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
 /// [pickup] and [pickupStage]: an order the customer collects at the store
 /// («استلام من المحل») has its own words from the preparing step on: no
 /// drivers, come and collect it, handed over, or cancelled because the
-/// customer did not come.
+/// customer did not come. [expiredMinutes]: the time an expired one had.
 ({String title, String body, IconData icon, AppTone tone})
 customerStoreOrderStep(
   BuildContext context,
   StoreOrderStatus status, {
   String expiredWaitingFor = '',
+  int expiredMinutes = StoreOrderTimes.usualStoreMinutes,
   String cancelledBy = '',
   bool pickup = false,
   StorePickupStage? pickupStage,
@@ -232,7 +233,7 @@ customerStoreOrderStep(
         expiredWaitingFor == 'customer'
             ? 'store_order_status_expired_customer_body'
             : 'store_order_status_expired_store_body',
-      ),
+      ).replaceAll('{time}', storeAnswerTimeText(context, expiredMinutes)),
       icon: Icons.timer_off_outlined,
       tone: AppTone.neutral,
     ),
@@ -878,6 +879,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
       context,
       order.status,
       expiredWaitingFor: order.expiredWaitingFor,
+      expiredMinutes: order.expiredMinutes,
       cancelledBy: order.cancelledBy,
       pickup: order.isPickup,
       pickupStage: order.pickupStage,
@@ -1523,6 +1525,7 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
                             context,
                             order.status,
                             expiredWaitingFor: order.expiredWaitingFor,
+                            expiredMinutes: order.expiredMinutes,
                             cancelledBy: order.cancelledBy,
                             pickup: order.isPickup,
                             pickupStage: order.pickupStage,

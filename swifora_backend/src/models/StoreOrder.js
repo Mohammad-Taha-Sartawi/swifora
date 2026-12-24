@@ -13,8 +13,8 @@ const mongoose = require('mongoose');
 //             the store could not finish it while preparing, or the team
 //             cancelled it from the dashboard ([cancelledBy], [cancelReason]);
 //   expired   nobody answered in time: the store did not price a new order
-//             within 10 minutes, or the customer did not agree to the price
-//             within 30 (services/storeOrders.js, expireStoreOrders).
+//             in its minutes (10), or the customer did not agree to the price
+//             within theirs (30) (services/storeOrders.js, expireStoreOrders).
 // From "ready" on the order follows the usual delivery flow (Order); a
 // pickup has no Order: the store closes it itself (services/storePickupFlow.js).
 const STORE_ORDER_STATUSES = Object.freeze([
@@ -82,7 +82,7 @@ const storeOrderSchema = new mongoose.Schema({
   // The store may change its price until it presses "جاهز للتسليم" (the
   // owner, 2026-12-08), for what the customer added in the chat, say.
   // Before the customer agreed the new price simply replaces the old one;
-  // after, it waits here for the customer's yes, 30 minutes at most, and
+  // after, it waits here for the customer's yes (customerAnswerMinutes), and
   // meanwhile the store cannot press ready. Refused or unanswered, the
   // agreed price stays (services/storeOrders.js, changeStoreOrderPrice).
   pendingGoodsPrice: { type: Number, default: null },
@@ -114,6 +114,11 @@ const storeOrderSchema = new mongoose.Schema({
   // an app that does not know pickups (once per order, section 3.4).
   pickupOldAppAlertAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
+  // The minutes the store has to answer this order, and the customer to
+  // answer the price asked last: the owner's when each question was asked
+  // (services/storeOrderTimes.js). Null: the usual 10 and 30.
+  storeAnswerMinutes: { type: Number, default: null },
+  customerAnswerMinutes: { type: Number, default: null },
   pricedAt: { type: Date, default: null },
   agreedAt: { type: Date, default: null },
   // Agreed, its commission and insurance not booked yet: removed once they

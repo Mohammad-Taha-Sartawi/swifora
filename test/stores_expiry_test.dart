@@ -236,6 +236,29 @@ void main() {
     },
   );
 
+  testWidgets('an expired order names the minutes it had', (tester) async {
+    final order = StoreOrderItem.fromJson({
+      'id': 'a',
+      'status': 'expired',
+      'description': 'شاورما',
+      'expiredWaitingFor': 'store',
+      'storeAnswerMinutes': 25,
+      'customerAnswerMinutes': 45,
+    });
+    await tester.pumpWidget(
+      _app(
+        StoreOrderScreen(
+          token: 't',
+          orderId: 'a',
+          service: _FakeOrders([order]),
+          chatService: _NoChat(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('لم يرد المتجر خلال 25 دقيقة'), findsOneWidget);
+  });
+
   test('the timeout notifications open the right page', () {
     expect(
       NotificationRouter.storeOrderTabs['store_order_expired_store'],

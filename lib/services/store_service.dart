@@ -77,6 +77,10 @@ class StoreProfile {
   final StoreReviewedImage logo;
   final StoreReviewedImage cover;
 
+  /// Why «اطلب سائق» is stopped for this store by the team (the owner,
+  /// 2026-12-24); null when it is not.
+  final String? directOrdersBlockReason;
+
   const StoreProfile({
     required this.id,
     required this.name,
@@ -97,6 +101,7 @@ class StoreProfile {
     this.autoOpen = false,
     this.logo = const StoreReviewedImage(),
     this.cover = const StoreReviewedImage(),
+    this.directOrdersBlockReason,
   });
 
   factory StoreProfile.fromJson(Map<String, dynamic> json) {
@@ -123,6 +128,10 @@ class StoreProfile {
       autoOpen: json['autoOpen'] == true,
       logo: StoreReviewedImage.fromJson(json['logo']),
       cover: StoreReviewedImage.fromJson(json['cover']),
+      directOrdersBlockReason: switch (json['directOrdersBlocked']) {
+        final Map blocked => blocked['reason']?.toString() ?? '',
+        _ => null,
+      },
     );
   }
 }

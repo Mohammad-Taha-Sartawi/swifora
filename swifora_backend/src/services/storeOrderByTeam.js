@@ -12,6 +12,7 @@ const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
 const storeOrders = require('./storeOrders');
+const { prepMinutesOf, storeOrderTimes } = require('./storeOrderTimes');
 const { CartError, confirmCartOrder } = require('./storeCart');
 const { isPickup } = require('./storePickup');
 const { createUserNotification } = require('./mobileNotifications');
@@ -39,18 +40,19 @@ async function assertStoreCanWork(storeUserId) {
 
 /** What the team can do on [storeOrder] now, for the order window; null: nothing. */
 async function storeSteps(storeOrder) {
-  const steps = stepsNow(storeOrder);
+  const steps = await stepsNow(storeOrder);
   if (!steps || await storeCanWork(storeOrder.storeUserId)) return steps;
   return steps.refuse ? { frozen: true, refuse: true } : { frozen: true };
 }
 
-function stepsNow(storeOrder) {
+async function stepsNow(storeOrder) {
   if (storeOrder?.status === 'pending') {
+    const { prepChoices } = await storeOrderTimes();
     // An order from the store's list is accepted at its total; for one
     // written freely the store types the price.
     return storeOrder.kind === 'cart'
-      ? { accept: 'cart', total: storeOrder.listTotal, refuse: true, prepMinutes: storeOrders.PREP_MINUTES }
-      : { accept: 'price', text: storeOrder.description, refuse: true, prepMinutes: storeOrders.PREP_MINUTES };
+      ? { accept: 'cart', total: storeOrder.listTotal, refuse: true, prepMinutes: prepChoices }
+      : { accept: 'price', text: storeOrder.description, refuse: true, prepMinutes: prepChoices };
   }
   if (storeOrder?.status === 'preparing') {
     return { ready: true, pickup: isPickup(storeOrder), waitingPrice: Boolean(storeOrders.pendingPriceChange(storeOrder)) };
@@ -88,7 +90,7 @@ const what = (updated) => updated.description.replace(/\s+/g, ' ').slice(0, 160)
  * as the store would choose it.
  */
 async function acceptForStore({ io, storeOrderId, goodsPrice, seenText, seenTotal, prepMinutes, actor }) {
-  const minutes = storeOrders.prepMinutesOf(prepMinutes);
+  const minutes = await prepMinutesOf(prepMinutes);
   if (minutes === undefined) throw new OrderActionError(400, 'INVALID_PREP_MINUTES', 'اختر وقت التحضير من القائمة.');
   const { storeUserId, kind } = await orderToDo(storeOrderId);
   await assertStoreCanWork(storeUserId);
@@ -158,7 +160,7 @@ async function readyForStore({ io, storeOrderId, actor }) {
   }
   const result = await storeOrders.markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp: true });
   if (result?.priceChangePending) {
-    throw new OrderActionError(409, 'PRICE_CHANGE_PENDING', 'الزبون لسا ما جاوب على السعر الجديد. استنى جوابه (30 دقيقة على الأكثر).');
+    throw new OrderActionError(409, 'PRICE_CHANGE_PENDING', `الزبون لسا ما جاوب على السعر الجديد. استنى جوابه (${result.atMost} على الأكثر).`);
   }
   if (!result) throw new OrderActionError(409, 'ORDER_MOVED_ON', MOVED_ON);
   const updated = result.storeOrder;

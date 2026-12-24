@@ -346,6 +346,11 @@ test('a place added: the phones and the dashboard list it, people live there, an
   const catalog = (await request(app).get('/admin/places/catalog').expect(200)).body;
   assert.equal(catalog.states.length, 16);
   assert.ok(catalog.states.find((state) => state.name === RAMALLAH).natives.includes('خربة التجربة'));
+  // Where each is, for the map a store's place is chosen on.
+  for (const state of catalog.states) assert.equal(state.points.length, state.cities.length);
+  const nablus = catalog.states.find((state) => state.name === 'نابلس');
+  assert.ok(nablus.point[0] > 32 && nablus.point[1] > 35);
+  assert.ok(nablus.points.filter(Boolean).every(([lat, lng]) => lat >= catalog.bounds.minLat && lng <= catalog.bounds.maxLng));
 });
 
 test('a fixed Arabic name of a shipped place moves nothing: the stored value stays', async () => {

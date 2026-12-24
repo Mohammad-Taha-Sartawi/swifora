@@ -10,6 +10,8 @@
 //  - popups opened on top of each other stack: the newest is on top, and Esc
 //    closes that one only.
 (function popupClose() {
+  // As in style.css (.side-panel).
+  const SIDE_PANEL_LAYER = 1160;
   let topLayer = 1100;
   const overlays = () => [...document.querySelectorAll('.modal-overlay.show')];
   const topmost = () => overlays().sort((a, b) => (Number(b.style.zIndex) || 0) - (Number(a.style.zIndex) || 0))[0] || null;
@@ -61,6 +63,8 @@
         .sort((a, b) => (Number(a.style.zIndex) || 0) - (Number(b.style.zIndex) || 0))
         .forEach((item) => { topLayer += 1; item.style.zIndex = String(topLayer); });
     }
+    // Opened from a side panel («إضافة متجر»): over it, not behind.
+    if (document.body.classList.contains('side-panel-open')) topLayer = Math.max(topLayer, SIDE_PANEL_LAYER);
     topLayer += 1;
     overlay.style.zIndex = String(topLayer);
     overlay.dataset.dirty = '';

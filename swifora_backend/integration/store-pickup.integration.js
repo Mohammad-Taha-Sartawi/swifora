@@ -995,7 +995,7 @@ test('«جاهز» on a pickup waits for the customer\'s answer to a new price, 
 });
 
 // What an app was sent of a store order before pickups, to the customer
-// and to the store: a delivery's view has these and the two new fields.
+// and to the store: a delivery's view has these and the new fields.
 const VIEW_KEYS = Object.freeze([
   'agreedAt', 'answerBy', 'cancelReason', 'cancelledAt', 'cancelledBy', 'createdAt', 'customerEditedAt',
   'debtCharge', 'delivery', 'description', 'expiredAt', 'expiredWaitingFor', 'goodsPrice', 'id', 'insuranceFee',
@@ -1004,7 +1004,8 @@ const VIEW_KEYS = Object.freeze([
 ]);
 const CUSTOMER_VIEW_KEYS = Object.freeze([...VIEW_KEYS, 'canRate', 'myRating', 'phone', 'store']);
 const STORE_VIEW_KEYS = Object.freeze([...VIEW_KEYS, 'customer', 'driver']);
-const NEW_VIEW_KEYS = Object.freeze(['fulfillment', 'pickup']);
+// The last two since 2026-12-24: how long each side has to answer.
+const NEW_VIEW_KEYS = Object.freeze(['fulfillment', 'pickup', 'storeAnswerMinutes', 'customerAnswerMinutes']);
 
 test('what the apps are sent: a pickup has its stage and what to collect; a delivery has the fields it always had', async () => {
   const { shop, buyer, id, view } = await readyPickup({ debt: 10, pay: 4 });
