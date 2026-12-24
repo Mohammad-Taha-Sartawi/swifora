@@ -17,9 +17,11 @@ void main() {
   test(
     'admin broadcasts stay in notifications and never reach support chat',
     () {
-      final broadcast = File(
+      // The page's routes, and what writes each person's copy.
+      final broadcast = <String>[
         'swifora_backend/src/routes/adminBroadcast.js',
-      ).readAsStringSync();
+        'swifora_backend/src/services/broadcastDelivery.js',
+      ].map((path) => File(path).readAsStringSync()).join('\n');
 
       expect(broadcast, isNot(contains('ChatMessage')));
       expect(broadcast, isNot(contains('support_reply')));
