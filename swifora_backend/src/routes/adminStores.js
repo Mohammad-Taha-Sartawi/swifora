@@ -31,9 +31,10 @@ const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, freezeView, notifyAccountStatus } = require('../services/accountFreeze');
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
-const { freezeInput } = require('../services/timedFreeze');
+const { TimedFreezeError, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { resumeWorkHours } = require('../services/workHours');
 const { ListFilterError, storeListConditions } = require('../services/accountListFilters');
-const { ALREADY_FROZEN, freezeEndRoute } = require('../services/freezeEndRoute');
+const { daysRefusal, freezeEndRoute } = require('../services/freezeEndRoute');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
@@ -1539,12 +1540,17 @@ router.put('/:id/status', async (req, res) => {
     const status = req.body?.status === 'active' ? 'active' : 'blocked';
     const freeze = status === 'blocked' ? freezeInput(req.body) : { reason: '', until: null };
     if (freeze.error) return fail(res, 400, freeze.error);
-    if (owner.status === status && freeze.until) return fail(res, 409, ALREADY_FROZEN);
+    const refusedDays = daysRefusal(owner.status, freeze);
+    if (refusedDays) return fail(res, 409, refusedDays);
 
     const io = req.app.get('io');
+    // Before any block is added: those of a freeze for some days are lifted with it.
+    if (status === 'blocked') await freezeOpenly({ io, user: owner, reason: freeze.reason, admin: req.adminUser });
+    let byHours = false;
     if (owner.status !== status) {
       await rotateOwner(owner, { status, ...freezeFields(status, freeze.reason, { until: freeze.until, admin: req.adminUser }) });
       if (status === 'blocked') await Store.updateOne({ _id: store._id }, { $set: { open: false } });
+      else byHours = await resumeWorkHours(owner, { frozenAt: owner.frozenByStaffAt });
       try {
         await notifyAccountStatus({ io, userId: owner._id, status, reason: freeze.reason, until: freeze.until });
       } finally {
@@ -1559,9 +1565,10 @@ router.put('/:id/status', async (req, res) => {
       blocks,
       message: status === 'blocked'
         ? 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.'
-        : 'تم تفعيل المتجر. يفتح نفسه من التطبيق عندما يريد.',
+        : `تم تفعيل المتجر. ${byHours ? 'بيفتح لحاله حسب ساعات دوامه.' : 'يفتح نفسه من التطبيق عندما يريد.'}`,
     });
   } catch (err) {
+    if (err instanceof TimedFreezeError) return fail(res, err.status, err.message);
     return sendInternalServerFailure(res, err);
   }
 });

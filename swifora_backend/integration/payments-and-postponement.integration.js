@@ -443,3 +443,20 @@ for (const kind of ['drivers', 'stores']) {
     assert.deepEqual([paid.graceEndsAt, paid.postponedUntil], [null, null]);
   });
 }
+
+test('postponed while the account itself is frozen: nobody is told that it opened', async () => {
+  const frozen = () => running({ frozenAt: new Date(Date.now() - DAY), graceEndsAt: new Date(Date.now() - DAY) });
+  for (const [kind, make] of [['drivers', driver], ['stores', store]]) {
+    for (const status of ['active', 'blocked']) {
+      const who = await make(30, frozen());
+      const userId = who.userId || who._id;
+      await User.updateOne({ _id: userId }, { $set: { status } });
+      const { body } = await postpone(kind, who, { days: 5 }).expect(200);
+      const note = await Notification.findOne({ userId, title: 'تأجّل موعد الدفع' }).lean();
+      const open = status === 'active';
+      assert.equal(/فتحنا حسابك من جديد/.test(note.body), open, `${kind} ${status}`);
+      assert.equal(/حسابك لسا مجمّد/.test(note.body), !open);
+      assert.equal(/وانفتح حسابه/.test(body.message), open);
+    }
+  }
+});

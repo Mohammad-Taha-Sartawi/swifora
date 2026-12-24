@@ -75,6 +75,9 @@
     if (steps?.ready && !steps.waitingPrice) buttons.push(button('readyOrderForStore', '«جاهز» بدل المتجر', 'box', 'success'));
     if (file.edit) buttons.push(button('editOrderDetails', 'عدّل الطلب', 'pen', 'edit'));
     const notes = [];
+    if (steps?.frozen) {
+      notes.push(`المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. فعّله أول، أو ${steps.refuse ? 'ارفض الطلب' : 'الغِ الطلب'}.`);
+    }
     if (steps?.waitingPrice) notes.push('الزبون لسا ما جاوب على السعر الجديد، فما بينفع «جاهز» قبل جوابه.');
     if (kind === 'order' && file.driver.withGoods) notes.push('الأغراض مع السائق، فما بينفع تشيله أو تبدّله.');
     if (file.widen?.wide) {

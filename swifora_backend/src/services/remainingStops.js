@@ -1,0 +1,17 @@
+// What still keeps an account from working, in words for the person himself.
+// Three stops are lifted each by its own hand (the team's freeze, the freeze
+// for unpaid dues, a licence that ran out), so the notice that one is lifted
+// says «رجعت توصلك الطلبات» only when none of the others is left.
+const { dayText, licenceExpired } = require('./driverLicence');
+
+/** [duesFrozenAt]: a driver's commissionBilling.frozenAt, a store's billing.frozenAt. Empty when nothing is left. */
+function remainingStops({ status, duesFrozenAt = null, licenseExpiresOn = '' }, now = new Date()) {
+  return [
+    status !== 'active' && 'حسابك لسا مجمّد: للاستفسار تواصل مع فريق الدعم.',
+    duesFrozenAt && 'لسا عليك مستحقات للمنصة: ادفعها حتى ترجع توصلك الطلبات.',
+    licenceExpired({ licenseExpiresOn }, now)
+      && `رخصتك خلصت يوم ${dayText(licenseExpiresOn)}: ابعت صورة الجديدة للدعم حتى ترجع توصلك الطلبات.`,
+  ].filter(Boolean);
+}
+
+module.exports = { remainingStops };

@@ -71,8 +71,8 @@ const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests')
 const { licenceView } = require('../services/driverLicence');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
 const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
-const { freezeInput } = require('../services/timedFreeze');
-const { ALREADY_FROZEN, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
+const { TimedFreezeError, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { daysRefusal, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const PendingProvider = require('../models/PendingProvider');
 const {
   findActiveAccountByPublicId,
@@ -93,7 +93,7 @@ const {
   phoneListOf,
 } = require('../services/phoneNumbers');
 const { normalizeHours, publicHours } = require('../services/storeHours');
-const { applyDriverHours } = require('../services/workHours');
+const { applyDriverHours, resumeWorkHours } = require('../services/workHours');
 const { generatePublicId, isValidAdminPublicId } = require('../utils/publicId');
 const { profileReportStatus, clearProfileReports } = require('../services/profileReports');
 const { latestUndoableAction, actionSummary, commissionStateFilter, snapshot } = require('../services/commissionActions');
@@ -127,7 +127,7 @@ const { planOf } = require('../services/commissionSettings');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
-const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
+const { driverAnswerForAdmin, canSeeMoney, reasonTextsForAdmin } = require('../services/moneyVisibility');
 const { normalizeVehiclePlate, MAX_VEHICLE_PLATE_LENGTH } = require('../services/driverIdentity');
 const { VEHICLE_TYPES, normalizeVehicleType } = require('../services/vehicleMatch');
 const freeMonth = require('../services/freeMonth');
@@ -396,7 +396,7 @@ router.get('/', async (req, res) => {
         freeMonth: freeMonth.freeMonthView(driver.createdAt, driver.freeUntil),
         // Why no new orders reach them ([] when they do), when they last
         // used the app, and their licence's day.
-        stopped: reasons.get(String(driver._id)).map((reason) => reason.text),
+        stopped: reasonTextsForAdmin(req.adminUser, reasons.get(String(driver._id))),
         lastSeenAt: driver.lastSeenAt || null,
         licence: licenceView(driver),
       };
@@ -498,7 +498,7 @@ router.get('/search', async (req, res) => {
       licence: licenceView(match),
       // Why no new orders reach him, in words ([] when they do), and when he
       // last used the app.
-      stopped: (await reasonsOf([match])).get(String(match._id)).map((reason) => reason.text),
+      stopped: reasonTextsForAdmin(req.adminUser, (await reasonsOf([match])).get(String(match._id))),
       lastSeenAt: match.lastSeenAt || null,
       // A new name of his waiting for the team, or null.
       nameRequest: await waitingNameOf(match),
@@ -779,6 +779,8 @@ router.post('/', async (req, res) => {
   }
 });
 
+const STATUS_CHANGED = 'تغيّر حساب السائق (تجمّد أو رجع يشتغل) والصفحة مفتوحة عندك. حدّث الصفحة وعدّل من جديد.';
+
 router.put('/:id/profile', async (req, res) => {
   const hold = identityHold();
   try {
@@ -865,6 +867,11 @@ router.put('/:id/profile', async (req, res) => {
     const status = frozenState(requestedStatus) && frozenState(driver.status)
       ? driver.status
       : requestedStatus;
+    // The form sends the status it was opened with: a freeze that ended (or
+    // was made) meanwhile is not undone by a save of something else.
+    if (body.seenStatus !== undefined && frozenState(body.seenStatus) !== frozenState(driver.status)) {
+      return res.status(409).json({ success: false, code: 'DRIVER_CHANGED', message: STATUS_CHANGED });
+    }
 
     const governorateLevel =
       body.governorateLevel === undefined
@@ -1017,7 +1024,10 @@ router.put('/:id/profile', async (req, res) => {
       licenseNotAvailable,
       vehiclePlate,
       vehicleType,
-      isAvailable: status === 'active' ? isAvailableRequested : false,
+      // Frozen before and after: his switch waits as he left it.
+      isAvailable: status === 'active'
+        ? isAvailableRequested
+        : frozenState(driver.status) && driver.isAvailable !== false,
       status,
       ...(commissionAdjustment === null ? {} : { commissionAdjustment }),
     };
@@ -1048,6 +1058,9 @@ router.put('/:id/profile', async (req, res) => {
     const updated = await User.findOneAndUpdate(
       {
         _id: driver._id,
+        // Still as it was read (null: an old account without the field): a
+        // freeze may end by itself at any moment.
+        status: { $in: [driver.status, null] },
         $and: [emailUpdate?.filter || {}, commissionAdjustment === null ? {} : commissionStateFilter(dueState)],
       },
       {
@@ -1190,9 +1203,13 @@ router.put('/:id/status', async (req, res) => {
     }
     const statusChanged =
       driver.status !== newStatus;
-    if (!statusChanged && freeze.until) {
-      return res.status(409).json({ success: false, message: ALREADY_FROZEN });
+    const refusedDays = daysRefusal(driver.status, freeze);
+    if (refusedDays) {
+      return res.status(409).json({ success: false, message: refusedDays });
     }
+    // Before any block is added: those of a freeze for some days are lifted with it.
+    const openedUp = newStatus === 'blocked'
+      && await freezeOpenly({ io: req.app.get('io'), user: driver, reason: freeze.reason, admin: req.adminUser });
 
     if (statusChanged) {
       const rotationFilter =
@@ -1243,6 +1260,8 @@ router.put('/:id/status', async (req, res) => {
       });
     }
 
+    if (statusChanged && newStatus === 'active') await resumeWorkHours(driver, { frozenAt: driver.frozenByStaffAt });
+
     const blocks = await applyAccountBlocks(driver, newStatus, req.body, freeze.reason, req.adminUser);
 
     const io = req.app.get('io');
@@ -1272,10 +1291,11 @@ router.put('/:id/status', async (req, res) => {
     res.json({
       success: true,
       status: newStatus,
-      freezeReason: statusChanged ? freeze.reason : (driver.freezeReason || ''),
+      freezeReason: statusChanged || openedUp ? freeze.reason : (driver.freezeReason || ''),
       blocks,
     });
   } catch (err) {
+    if (err instanceof TimedFreezeError) return res.status(err.status).json({ success: false, message: err.message });
     sendInternalServerFailure(res, err);
   }
 });

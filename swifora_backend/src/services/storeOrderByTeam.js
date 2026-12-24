@@ -10,17 +10,41 @@
 // somebody standing in the store. The code itself is never answered here.
 const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
+const User = require('../models/User');
 const storeOrders = require('./storeOrders');
 const { CartError, confirmCartOrder } = require('./storeCart');
 const { isPickup } = require('./storePickup');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { OrderActionError, saveOrderEvent } = require('./orderEvents');
+const { settleTimedFreeze } = require('./timedFreeze');
 
 const MOVED_ON = 'الطلب تغيّر قبل ما تكمّل (المتجر أو الزبون أو زميلك سبقك). حدّث النافذة وشوف وين وصل.';
 
+/**
+ * Whether the store can open its app. One the team froze cannot: nobody there
+ * sees the order to prepare it, or the code the driver takes the goods with.
+ * (One frozen for its dues still opens its app.)
+ */
+async function storeCanWork(storeUserId) {
+  const owner = await User.findById(storeUserId).select('status deleted freezeReason frozenUntil').lean();
+  if (!owner || owner.deleted === true) return false;
+  return (await settleTimedFreeze(owner)).status === 'active';
+}
+
+async function assertStoreCanWork(storeUserId) {
+  if (await storeCanWork(storeUserId)) return;
+  throw new OrderActionError(409, 'STORE_FROZEN', 'المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. فعّله أول، أو ارفض/الغِ الطلب.');
+}
+
 /** What the team can do on [storeOrder] now, for the order window; null: nothing. */
-function storeSteps(storeOrder) {
+async function storeSteps(storeOrder) {
+  const steps = stepsNow(storeOrder);
+  if (!steps || await storeCanWork(storeOrder.storeUserId)) return steps;
+  return steps.refuse ? { frozen: true, refuse: true } : { frozen: true };
+}
+
+function stepsNow(storeOrder) {
   if (storeOrder?.status === 'pending') {
     // An order from the store's list is accepted at its total; for one
     // written freely the store types the price.
@@ -67,6 +91,7 @@ async function acceptForStore({ io, storeOrderId, goodsPrice, seenText, seenTota
   const minutes = storeOrders.prepMinutesOf(prepMinutes);
   if (minutes === undefined) throw new OrderActionError(400, 'INVALID_PREP_MINUTES', 'اختر وقت التحضير من القائمة.');
   const { storeUserId, kind } = await orderToDo(storeOrderId);
+  await assertStoreCanWork(storeUserId);
   const cart = kind === 'cart';
   const price = storeOrders.goodsPriceOf(cart ? seenTotal : goodsPrice);
   if (price === null) {
@@ -122,6 +147,7 @@ async function refuseForStore({ io, storeOrderId, reason, actor }) {
 /** «جاهز»: the drivers' search starts, or the customer of a pickup is told to come. */
 async function readyForStore({ io, storeOrderId, actor }) {
   const { storeUserId, storeId, ...current } = await orderToDo(storeOrderId);
+  await assertStoreCanWork(storeUserId);
   if (isPickup(current)) {
     // The store closes a pickup itself («تم التسليم»): not from an app that
     // does not know pickups, as when it presses «جاهز» there.

@@ -3388,6 +3388,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
       <div class="sub">${escapeHtml(driver.name)} — ${escapeHtml(driver.driverId)}</div>
       <form id="inlineDriverForm">
         <input type="hidden" id="inlineDriverId" value="${escapeHtml(driver._id)}">
+        <input type="hidden" id="inlineDriverSeenStatus" value="${status}">
         ${moneyHidden ? '' : `<input type="hidden" id="inlineDriverOriginalCommission" value="${escapeHtml(String(due))}">`}
         <div class="form-grid">
           <div class="form-group"><label>ID السائق (المعرف العام)</label><input id="inlineDriverPublicId" type="text" maxlength="50" value="${escapeHtml(driver.publicId || '')}" required></div>
@@ -3465,6 +3466,8 @@ async function saveInlineDriverEdits(event) {
     governorate: document.getElementById('inlineDriverGovernorate').value,
     area: document.getElementById('inlineDriverArea').value,
     status: document.getElementById('inlineDriverStatus').value,
+    // The status the form was opened with: the server refuses a save after it changed.
+    seenStatus: document.getElementById('inlineDriverSeenStatus').value,
     licenseNotAvailable:
       document.getElementById('inlineDriverLicenseNotAvailable').checked,
     isAvailable: document.getElementById('inlineDriverAvailable').checked,

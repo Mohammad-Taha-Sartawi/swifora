@@ -22,6 +22,7 @@ const {
   postponeDaysOf,
   postponementView,
 } = require('./postponement');
+const { remainingStops } = require('./remainingStops');
 const { isWorthAsking } = require('./wholeShekels');
 
 class PostponementError extends Error {
@@ -36,13 +37,13 @@ const SIDES = Object.freeze({
     path: 'commissionBilling',
     missing: 'السائق غير موجود',
     find: (id) => User.findOne({ _id: id, role: 'provider', deleted: { $ne: true } })
-      .select('fullName commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable').lean(),
+      .select('fullName commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable status licenseExpiresOn').lean(),
     Model: User,
     stage: billing.billingStage,
     owed: billing.unpaidCommission,
     reopened: billing.unfreezeFields,
     nameOf: (driver) => driver.fullName || '',
-    userId: (driver) => driver._id,
+    person: (driver) => driver,
     tell: (io, driver, notice) => createUserNotification({ io, userId: driver._id, type: 'commission_due', ...notice })
       .catch((error) => console.error('Postponement notice failed:', error.message)),
   },
@@ -55,6 +56,7 @@ const SIDES = Object.freeze({
     owed: (store) => storeBilling.balanceOf(store._id),
     reopened: storeBilling.unfreezeFields,
     nameOf: (store) => store.name || '',
+    person: (store) => User.findById(store.userId).select('status').lean(),
     tell: (io, store, notice) => storeBilling.notifyStore(io, store, { type: 'store_billing_changed', ...notice }, { pinned: false }),
   },
 });
@@ -134,11 +136,18 @@ async function postponeFreeze(kind, id, days, { admin = null, io = null, now = n
       wasFrozen && { ...line, type: 'billing_unfrozen' },
     ]);
   }
+  // Only the freeze for the dues is lifted here: what else stops him stays.
+  const person = wasFrozen ? await side.person(account) : null;
+  const unfrozen = person?.status === 'active';
+  const left = person ? remainingStops(person, now) : [];
   await side.tell(io, account, {
     title: 'تأجّل موعد الدفع',
-    body: `${wasFrozen ? 'فتحنا حسابك من جديد، و' : ''}تأجّل موعد دفع مستحقات المنصة لحد ${formatDeadline(until)}. ادفع قبلها حتى ما يتجمّد حسابك.`,
+    body: [
+      `${unfrozen ? 'فتحنا حسابك من جديد، و' : ''}تأجّل موعد دفع مستحقات المنصة لحد ${formatDeadline(until)}. ادفع قبلها حتى ما يتجمّد حسابك.`,
+      ...left,
+    ].join(' '),
   });
-  return { name: side.nameOf(account), until, unfrozen: wasFrozen };
+  return { name: side.nameOf(account), until, unfrozen };
 }
 
 /**

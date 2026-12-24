@@ -25,6 +25,7 @@ const { driverChangesWaiting, driverLicencesWaiting } = require('../services/dri
 const { pageRequest } = require('../services/listPage');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
+const { remainingStops } = require('../services/remainingStops');
 
 const RATINGS_PAGE = 10;
 const LICENCES_SHOWN = 500;
@@ -102,7 +103,7 @@ router.put('/:id/licence', async (req, res) => {
       },
       { $set: licenceFields(day) },
       { returnDocument: 'before', runValidators: true },
-    ).select('fullName licenseExpiresOn').lean();
+    ).select('fullName licenseExpiresOn status commissionBilling.frozenAt').lean();
     if (!before) {
       const exists = await User.exists({ _id: req.params.id, role: 'provider', deleted: { $ne: true } });
       return exists
@@ -120,14 +121,14 @@ router.put('/:id/licence', async (req, res) => {
     // His home reads the open orders again.
     if (wasStopped !== stopped && io) io.to(`user:${before._id}`).emit('provider_profile_updated', {});
     if (wasStopped && !stopped) {
+      const what = day ? 'سجّل فريق سويفورا رخصتك الجديدة' : 'شال فريق سويفورا تاريخ الرخصة من ملفك';
+      const left = remainingStops({ status: before.status, duesFrozenAt: before.commissionBilling?.frozenAt }, now);
       await createUserNotification({
         io,
         userId: before._id,
         type: 'account_status',
-        title: 'رجعت تستقبل الطلبات',
-        body: day
-          ? 'سجّل فريق سويفورا رخصتك الجديدة، ورجعت توصلك الطلبات.'
-          : 'شال فريق سويفورا تاريخ الرخصة من ملفك، ورجعت توصلك الطلبات.',
+        title: left.length > 0 ? 'تحدّثت رخصتك بملفك' : 'رجعت تستقبل الطلبات',
+        body: left.length > 0 ? `${what}. ${left.join(' ')}` : `${what}، ورجعت توصلك الطلبات.`,
       }).catch(() => {});
     }
     let message = `انحفظ: رخصة ${before.fullName} لحد ${dayText(day)}.`;

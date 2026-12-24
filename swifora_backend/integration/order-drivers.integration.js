@@ -392,3 +392,22 @@ test('each action needs its own permission', async () => {
   const staff = await h.dashboard(['orders.view', 'orders.driver']);
   assert.equal((await assign(staff, _id, driver)).status, 200);
 });
+
+test('that a driver did not pay is read only by who may see money', async () => {
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  await User.updateOne({ _id: driver.id }, { $set: { 'commissionBilling.frozenAt': new Date() } });
+  const { _id } = await h.order(customer);
+  const rights = ['drivers.view', 'orders.view', 'orders.driver'];
+  const [staff, money] = [await h.dashboard(rights), await h.dashboard([...rights, 'dashboard.money'])];
+  const texts = async (who) => [
+    (await who.get('/admin/drivers').expect(200)).body.drivers[0].stopped,
+    (await who.get(`/admin/drivers/search?id=${driver.publicId}`).expect(200)).body.driver.stopped,
+    (await who.get(`/admin/orders/${_id}/drivers?q=${driver.publicId}`).expect(200)).body.drivers[0].blockers,
+    [(await assign(who, _id, driver).expect(409)).body.message],
+  ].map((list) => list.join(' '));
+  for (const text of await texts(staff)) {
+    assert.match(text, /خدمته موقوفة: اسأل المدير/);
+    assert.doesNotMatch(text, /دفع|مستحق/);
+  }
+  for (const text of await texts(money)) assert.match(text, /ما دفع المستحق عليه/);
+});

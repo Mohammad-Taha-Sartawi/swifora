@@ -245,6 +245,10 @@ test('a store order: the store’s step is offered to the team when there is one
   await waiting.open();
   assert.doesNotMatch(waiting.parts.do.innerHTML, /<button/);
   assert.match(waiting.parts.do.innerHTML, /ما جاوب على السعر الجديد/);
+  const frozen = page({ ...storeOrder, storeSteps: { frozen: true, refuse: true } });
+  await frozen.open();
+  assert.match(frozen.parts.do.innerHTML, /ارفض بدل المتجر[\s\S]*المتجر مجمّد/);
+  assert.doesNotMatch(frozen.parts.do.innerHTML, /اقبل بدل المتجر|«جاهز»/);
 });
 
 test('money, price changes and events are drawn as text, never as HTML', async () => {

@@ -51,7 +51,7 @@ function freezeTimeFields(account) {
 }
 
 function freezeEndButton(kind, id, name, account) {
-  if (!account.freeze) return '';
+  if (!account.freeze?.canChange) return '';
   return accountActionButton('changeFreezeEnd', [kind, id, name || '', account.freeze.until || ''], 'غيّر مدة التجميد', 'calendar-day');
 }
 

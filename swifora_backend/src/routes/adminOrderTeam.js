@@ -69,7 +69,7 @@ orderRoutes.get('/:id/location', answer(async (req, res) => {
 
 orderRoutes.get('/:id/drivers', answer(async (req, res) => {
   const q = idText(req.query.q).slice(0, 100);
-  res.json({ success: true, ...await driversForOrder({ orderId: req.params.id, q }) });
+  res.json({ success: true, ...await driversForOrder({ orderId: req.params.id, q, adminUser: req.adminUser }) });
 }));
 
 orderRoutes.post('/:id/driver/remove', answer(async (req, res) => {
@@ -99,6 +99,7 @@ orderRoutes.post('/:id/driver/assign', answer(async (req, res) => {
       : idText(req.body?.reason).trim().slice(0, REASON_MAX),
     force: req.body?.force === true,
     actor: actorOf(req),
+    adminUser: req.adminUser,
   });
   res.json({ success: true, message: replaced ? `تبدّل السائق، والطلب صار مع ${driverName}.` : `الطلب صار مع السائق ${driverName}.` });
 }));
