@@ -17,12 +17,13 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   // What the team did on an order: the open order window reads it again.
   orderevents: ['orders', 'store-orders'],
-  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts'],
+  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts', 'outside-drivers', 'driver-papers'],
   // A phone or a number blocked, or let go.
   accountbans: ['stopped-accounts'],
   // Names and phones changed, and new names of drivers waiting.
   accountchanges: ['dashboard', 'driver-changes'],
   drivernamerequests: ['dashboard', 'driver-changes', 'drivers'],
+  rejectedsignups: ['refused-signups'],
   pendingproviders: ['dashboard', 'pending-providers'],
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   // A store opening or closing changes the home page's stores row.
@@ -68,7 +69,7 @@ const COLLECTION_TOPICS = Object.freeze({
 // User fields that change who can take orders (the customers' "drivers
 // available now" figure).
 const AVAILABILITY_FIELDS = Object.freeze([
-  'isAvailable', 'blockedUntil', 'status', 'deleted', 'licenseExpiresOn',
+  'isAvailable', 'blockedUntil', 'status', 'deleted', 'licenseExpiresOn', 'papersDue',
   'area', 'governorate', 'governorateLevel',
   // Drivers working in other governorates (the customers' card).
   'crossGovernorateOptIn', 'currentGovernorate',
@@ -79,7 +80,7 @@ const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
   'governorateLevel', 'licenseNotAvailable',
   'isAvailable', 'status', 'publicId', 'accountVerified',
-  'crossGovernorateOptIn',
+  'crossGovernorateOptIn', 'outsideBan',
   // The email was confirmed: the app drops its "confirm your email" notice.
   'verified',
 ]);
@@ -93,6 +94,8 @@ const PHONE_REPORT_FIELDS = Object.freeze([
   'updatedAt', '__v',
   // Nor with a dead notifications address (services/pushResults.js).
   'pushDroppedAt',
+  // Nor with a refused made-up place: read when its page or a file opens.
+  'fakePlace',
 ]);
 
 // Store fields customers see in the stores lists and on a store's page

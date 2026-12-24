@@ -21,7 +21,10 @@ const User = require('../src/models/User');
 const { driverPhoneChanges, markPhoneChangesSeen } = require('../src/services/accountChanges');
 const { changeText, deliver, withdraw } = require('../src/services/broadcastDelivery');
 const { isoDay } = require('../src/services/displayTime');
-const { expiredDriverIds, expiredLicenceFilter, licenceSoonFilter, runLicenceReminders } = require('../src/services/driverLicence');
+const { expiredLicenceFilter, licenceSoonFilter, runLicenceReminders } = require('../src/services/driverLicence');
+const { stoppedDriverIds } = require('../src/services/driverStops');
+const { runPapersRound } = require('../src/services/papersDue');
+const { driverPapersWaiting } = require('../src/services/driverWaiting');
 const { requestName, waitingNameOf } = require('../src/services/driverNameRequests');
 const { endTimedFreezes } = require('../src/services/timedFreeze');
 
@@ -132,7 +135,6 @@ test('the licences: who is told, whose ran out and the lists read the written da
   await drivers(4, { licenseExpiresOn: isoDay(new Date(now.getTime() + 20 * DAY)) });
   const real = { role: 'provider', deleted: { $ne: true }, demoKitId: null };
   for (const [work, found] of [
-    [() => expiredDriverIds(now), 3],
     [() => User.find({ ...real, ...expiredLicenceFilter(now) }).sort({ licenseExpiresOn: 1, _id: 1 }).lean(), 3],
     [() => User.find({ ...real, ...licenceSoonFilter(now) }).sort({ licenseExpiresOn: 1, _id: 1 }).lean(), 4],
   ]) {
@@ -143,6 +145,24 @@ test('the licences: who is told, whose ran out and the lists read the written da
   const told = await watch(User, () => runLicenceReminders({ now }));
   assert.equal(told.answer, 4);
   byIndex(told.reads, 'licenseExpiresOn: 1', 7);
+});
+
+test('the papers\' day: who it stops, the round and the stopped list read those with a day alone', async () => {
+  const now = new Date();
+  await drivers(OTHERS);
+  await drivers(2, { licenseExpiresOn: '2020-01-01' });
+  const due = { day: isoDay(new Date(now.getTime() + 20 * DAY)), kinds: ['driver_license'], setAt: now, toldAt: now };
+  await drivers(4, { papersDue: due });
+  await drivers(3, { papersDue: { ...due, frozenAt: now }, papersNewAt: now });
+  const stopped = await watch(User, () => stoppedDriverIds(now));
+  assert.equal(stopped.answer.length, 5);
+  byIndex(stopped.reads, 'papersDue.frozenAt: 1', 5);
+  const round = await watch(User, () => runPapersRound({ now }));
+  assert.equal(round.answer, 0);
+  byIndex(round.reads, 'papersDue.day: 1', 7);
+  const waiting = await watch(User, () => driverPapersWaiting());
+  assert.equal(waiting.answer, 3);
+  byIndex(waiting.reads, 'papersNewAt: 1', 3);
 });
 
 test('the numbers drivers changed: the ones not looked at and the last days, not the whole history', async () => {

@@ -46,7 +46,7 @@ test('resending an order broadcasts it to drivers again', () => {
   const announcement = source('src/services/orderAnnouncement.js');
   assert.match(offers, /await notifyOffersClosedByResend\(\{ io, order, closedOffers \}\);\s*announceOrderToDrivers\(io, order\)/);
   assert.match(announcement, /emit\('new_order'/);
-  assert.match(announcement, /governorate:\$\{value\.governorate\}/);
+  assert.match(announcement, /`governorate:\$\{governorate\}`/);
   assert.match(announcement, /sendPushToUsers/);
 });
 

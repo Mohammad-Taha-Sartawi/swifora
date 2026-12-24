@@ -56,7 +56,7 @@ const {
   mobileSessionVersionMatches,
 } = require('./services/mobileSession');
 const { settleTimedFreeze } = require('./services/timedFreeze');
-const { governorateKey } = require('./services/registrationLocation');
+const { driverOrderRooms } = require('./services/driverRooms');
 const { createOriginGuard, corsOptionsForRequest, socketOriginAllowed } = require('./security/originPolicy');
 const {
   isSafeUploadExtension,
@@ -442,6 +442,8 @@ function startOfferCleanup() {
     ['end timed freezes', () => require('./services/timedFreeze').endTimedFreezes({ io })],
     // Drivers whose licence runs out: a month, a week, the day (services/driverLicence.js).
     ['licence reminders', () => require('./services/driverLicence').runLicenceReminders({ io })],
+    // The owner's day for papers drivers miss (services/papersDue.js).
+    ['driver papers', () => require('./services/papersDue').runPapersRound({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
     // The owner's places: read again, and what was being saved while a name changed.
@@ -727,27 +729,14 @@ io.on('connection', async (socket) => {
     // Only the driver's registered area decides which new orders they hear
     // about. An area sent by the client is never trusted: it would let a
     // driver listen to another area's orders.
-    let area = '';
-    let governorate = '';
-    let governorateLevel = false;
     try {
       const u = await User.findById(
         socket.userId,
         'area governorate governorateLevel demoKitId',
       );
-      // «حساب عرض» (services/demoKits.js): its driver hears only its kit's
-      // orders, sent to the driver's own room; never the area's.
-      area = u?.demoKitId ? '' : typeof u?.area === 'string' ? u.area : '';
-      governorate = u?.demoKitId ? '' : governorateKey(u || {});
-      governorateLevel = u?.governorateLevel === true;
+      for (const room of driverOrderRooms(u || {})) socket.join(room);
     } catch {
-      area = '';
-    }
-    if (area) {
-      socket.join(`area:${area}`);
-    }
-    if (governorate && governorateLevel) {
-      socket.join(`governorate:${governorate}`);
+      // Without the account's place: its own room only.
     }
   }
   socket.join(`user:${socket.userId}`);
@@ -863,6 +852,8 @@ app.use('/admin', adminAuthRoutes);
 app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDriverRoutes);
 app.use('/admin/users', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminUserRoutes);
 // Everybody who is stopped: frozen, blocked, stopped from one thing.
+app.use('/admin/driver-papers', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminDriverPapers'));
+app.use('/admin/refused-signups', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminRefusedSignups'));
 app.use('/admin/stopped-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminStoppedAccounts'));
 app.use('/admin/reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminReportRoutes);
 app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionRoutes);

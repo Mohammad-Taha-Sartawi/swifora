@@ -51,6 +51,13 @@ const GOVERNORATE_DEFINITIONS = [
   { name: 'يافا', aliases: ['Jaffa'] },
 ];
 
+// The main cities whose name in the list is not a spelling of their
+// governorate («غزة» and «Gaza City»). شمال غزة has no city of its name.
+const MAIN_CITY = Object.freeze({
+  القدس: 'East Jerusalem',
+  غزة: 'Gaza City',
+});
+
 const aliasToGovernorate = new Map();
 
 for (const definition of GOVERNORATE_DEFINITIONS) {
@@ -118,6 +125,29 @@ function canonicalArea(governorate, area) {
   return placeRegistry.currentArea(canonical, place);
 }
 
+/**
+ * The one name of a town wherever two places are compared: its value today,
+ * and for a governorate's main city the governorate's own name, whether it
+ * was stored as «من نابلس نفسها» («نابلس») or from the list («Nablus»).
+ * '' without a place. What builds on it is in services/samePlace.js.
+ */
+function townKey(governorate, area) {
+  const place = canonicalArea(governorate, area);
+  const main = canonicalGovernorate(place);
+  if (main) return main;
+  return Object.keys(MAIN_CITY).find((name) => canonicalArea(name, MAIN_CITY[name]) === place) || place;
+}
+
+/** Every value the main city of [governorate] may be stored by. */
+function mainCityNames(governorate) {
+  const listed = MAIN_CITY[governorate];
+  if (!listed) return governorateAliases(governorate);
+  const today = canonicalArea(governorate, listed);
+  return [...new Set([
+    ...governorateAliases(governorate), listed, today, ...placeRegistry.oldNames(governorate, today),
+  ])];
+}
+
 function isValidAreaForGovernorate(governorate, area) {
   const canonical =
     canonicalGovernorate(governorate) || normalizeValue(governorate);
@@ -153,10 +183,11 @@ function resolveRegistrationLocation(record = {}) {
     || rawGovernorate
     || 'غير محدد';
 
+  const town = canonicalGovernorate(townKey(governorate, rawArea));
   const areaIsGovernorate = Boolean(rawArea)
     && (
-      governorateFromArea
-        ? governorateFromArea === (governorateFromField || governorate)
+      town
+        ? town === (governorateFromField || governorate)
         : rawArea === governorate || rawArea === rawGovernorate
     );
 
@@ -287,6 +318,8 @@ module.exports = {
   governorateAliases,
   governorateKey,
   legacyAreasForGovernorate,
+  mainCityNames,
+  townKey,
   isValidAreaForGovernorate,
   resolveRegistrationLocation,
   buildGovernorateStats,

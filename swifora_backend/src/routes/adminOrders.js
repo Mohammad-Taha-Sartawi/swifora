@@ -16,6 +16,7 @@ const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
 const deliveryPhoto = require('../services/deliveryPhoto');
 const { recordActivity } = require('../services/accountActivity');
+const { townFilter } = require('../services/samePlace');
 const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
@@ -81,9 +82,9 @@ router.get('/', async (req, res) => {
       filter.type = type;
     }
 
-    if (area) {
-      filter.area = area;
-    }
+    // One town by any of its names («نابلس» and «Nablus»).
+    const inTown = townFilter({ area });
+    if (inTown) Object.assign(filter, inTown);
 
     // Full or short order number, the customer's or driver's ID, a phone
     // number or text in the description (services/orderSearch.js).
@@ -95,7 +96,7 @@ router.get('/', async (req, res) => {
     // above the list (the owner, 2026-12-18), «طوّلت» among them.
     const base = {};
     if (type && type !== 'all') base.type = type;
-    if (area) base.area = area;
+    if (inTown) Object.assign(base, inTown);
     if (search) Object.assign(base, search);
     const overdue = await overdueOrdersFilter();
     const countsPromise = Promise.all([

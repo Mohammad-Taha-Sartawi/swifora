@@ -52,6 +52,8 @@ self.addEventListener('push', (event) => {
   const title = typeof data.title === 'string' && data.title ? data.title : 'سويفورا — تنبيه جديد';
   const body = typeof data.body === 'string' ? data.body : '';
   const page = typeof data.page === 'string' && PAGE_NAME.test(data.page) ? data.page : 'dashboard';
+  // Shown without a sound (services/adminAlerts.js).
+  const silent = data.quiet === true;
   const tag = typeof data.tag === 'string' && data.tag ? data.tag : 'swifora-admin';
 
   event.waitUntil((async () => {
@@ -63,7 +65,7 @@ self.addEventListener('push', (event) => {
       body,
       tag,
       renotify: true,
-      silent: false,
+      silent,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       lang: 'ar',

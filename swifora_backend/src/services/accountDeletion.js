@@ -23,6 +23,7 @@ const Notification = require('../models/Notification');
 const ChatMessage = require('../models/ChatMessage');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
+const RejectedSignup = require('../models/RejectedSignup');
 const Store = require('../models/Store');
 const StoreItem = require('../models/StoreItem');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
@@ -206,6 +207,8 @@ async function removeAccount(user, { io }) {
     // A leftover sign-up request with the same email would block a new one.
     PendingProvider.deleteMany({ email: user.email }),
     user.role === 'store' ? PendingStore.deleteMany({ email: user.email }) : null,
+    // An older refused sign-up of his keeps his name and phone.
+    RejectedSignup.deleteMany({ email: user.email }),
   ]);
   // The store leaves the customers' lists; its copy is in the archive.
   if (user.role === 'store') {

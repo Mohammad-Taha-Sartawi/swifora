@@ -39,6 +39,7 @@ const {
   isValidAreaForGovernorate,
   resolveRegistrationLocation,
 } = require('../services/registrationLocation');
+const { inDriversWords, sameTown } = require('../services/samePlace');
 const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
@@ -609,8 +610,9 @@ router.get('/:id', auth, async (req, res) => {
       order.outsideArea = Boolean(
         order.area
         && req.authUser.area
-        && order.area !== req.authUser.area,
+        && !sameTown(req.authUser, order),
       );
+      order.area = inDriversWords(req.authUser, order).area;
       order.providerArea = req.authUser.area || '';
       order.providerCity = providerLocation.city;
       order.providerGovernorate = providerLocation.governorate;

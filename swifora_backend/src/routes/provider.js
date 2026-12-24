@@ -15,6 +15,7 @@ const { attachStoreContacts } = require('../services/storeContacts');
 const { attachStoreRequesters } = require('../services/storeRequester');
 const auth = require('../middleware/auth');
 const { canonicalArea } = require('../services/registrationLocation');
+const { inDriversWords } = require('../services/samePlace');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
 const storeBatch = require('../services/storeBatch');
@@ -45,7 +46,8 @@ const { normalizeHours, publicHours } = require('../services/storeHours');
 const { applyDriverHours } = require('../services/workHours');
 const { attachPriceChanges } = require('../services/orderPriceChange');
 const { returnStateOf } = require('../services/storeReturns');
-const { LICENCE_EXPIRED, licenceExpired, licenceExpiredMessage } = require('../services/driverLicence');
+const { notePapersApp } = require('../services/driverPapers');
+const { STOP_FIELDS, driverStop, papersFrozen } = require('../services/driverStops');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -64,7 +66,7 @@ router.put('/availability', async (req, res) => {
     // payment is confirmed.
     if (available) {
       const current = await User.findById(req.userId)
-        .select('commissionBilling.frozenAt licenseExpiresOn')
+        .select(`commissionBilling.frozenAt ${STOP_FIELDS}`)
         .lean();
       if (isCommissionFrozen(current)) {
         return res.status(403).json({
@@ -72,11 +74,9 @@ router.put('/availability', async (req, res) => {
           code: 'COMMISSION_FROZEN',
         });
       }
-      if (licenceExpired(current)) {
-        return res.status(403).json({
-          error: licenceExpiredMessage(current.licenseExpiresOn),
-          code: LICENCE_EXPIRED,
-        });
+      const stop = driverStop(current);
+      if (stop) {
+        return res.status(403).json({ error: stop.message, code: stop.code });
       }
     }
 
@@ -295,6 +295,10 @@ router.get('/stats', async (req, res) => {
     ]);
     const t2 = Date.now();
 
+    // The app says it has «وثائقي» (?papersPage=1), so the owner knows who can
+    // send his papers himself before he sets a day.
+    if (req.query.papersPage === '1' && user.role === 'provider' && !user.papersAppAt) await notePapersApp(user._id, now);
+
     // Registered area is authoritative; GPS-detected area is a fallback only
     const qArea = user.area || req.query.area || '';
     const blocked = Boolean(user.blockedUntil && user.blockedUntil > now);
@@ -309,6 +313,7 @@ router.get('/stats', async (req, res) => {
       governorateLevel: user.governorateLevel === true,
       demoKitId: user.demoKitId || null,
       vehicleType: user.vehicleType,
+      outsideBan: user.outsideBan,
     });
     if (visibility) {
       areaFilter.$or = visibility.$or;
@@ -369,8 +374,8 @@ router.get('/stats', async (req, res) => {
         });
       }
     }
-    // None until the new licence is written (services/driverLicence.js).
-    if (licenceExpired(user, now)) pendingOrdersCount = 0;
+    // None until the new licence or the missing paper is there (services/driverStops.js).
+    if (driverStop(user, now)) pendingOrdersCount = 0;
     const t3 = Date.now();
 
     const totalSuccessful = monthlyOrders.filter(o => o.status === 'completed').length;
@@ -441,6 +446,9 @@ router.get('/stats', async (req, res) => {
       isAvailable: user.isAvailable !== false,
       // Periodic collection: notice, grace deadline and freeze.
       commissionBilling: billingState(user, now),
+      // The owner's day for papers he still misses, only when there is one
+      // (services/papersDue.js).
+      ...(user.papersDue?.day ? { papersDue: { day: user.papersDue.day, frozen: papersFrozen(user) } } : {}),
     });
   } catch (err) {
     console.error('Stats error:', err.message);
@@ -487,7 +495,7 @@ router.get('/pending-orders', async (req, res) => {
       if (batchOrderIds.length === 0) return res.json([]);
     }
 
-    if (user.isAvailable === false || isCommissionFrozen(user) || licenceExpired(user)) {
+    if (user.isAvailable === false || isCommissionFrozen(user) || driverStop(user)) {
       return res.json([]);
     }
 
@@ -504,6 +512,7 @@ router.get('/pending-orders', async (req, res) => {
       governorateLevel: user.governorateLevel === true,
       demoKitId: user.demoKitId || null,
       vehicleType: user.vehicleType,
+      outsideBan: user.outsideBan,
     });
     if (visibility) {
       areaFilter.$or = visibility.$or;
@@ -524,7 +533,7 @@ router.get('/pending-orders', async (req, res) => {
     await attachStoreContacts(orders);
     // A store ordering for itself: its photo and stars.
     await attachStoreRequesters(orders);
-    res.json(orders.map(maskedOrder));
+    res.json(orders.map((order) => maskedOrder(inDriversWords(user, order))));
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -551,7 +560,7 @@ router.get('/offered-orders', async (req, res) => {
     offers.forEach(o => { offerMap[o.orderId.toString()] = { id: o._id, price: o.price, estimatedTime: o.estimatedTime || 0 }; });
 
     const masked = orders.map(o => ({
-      ...maskedOrder(o),
+      ...maskedOrder(inDriversWords(req.authUser, o)),
       // The driver may change its price while it waits (PUT /api/offers/:id/price).
       offerId: offerMap[o._id.toString()]?.id || null,
       offeredPrice: offerMap[o._id.toString()]?.price || 0,
@@ -580,7 +589,7 @@ router.post('/orders/:orderId/reject', async (req, res) => {
 
     const provider = await User.findById(
       req.userId,
-      'area governorate governorateLevel demoKitId vehicleType',
+      'area governorate governorateLevel demoKitId vehicleType outsideBan',
     ).lean();
     if (!provider || !canProviderSeeOrder(provider, order)) {
       return res.status(403).json({ error: 'Order is outside your area' });

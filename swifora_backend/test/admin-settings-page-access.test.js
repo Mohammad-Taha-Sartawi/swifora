@@ -64,6 +64,6 @@ test('store pages refresh live when their records change', () => {
 test('an address ending in #add-store opens the add-store panel', () => {
   assert.match(
     read('src/public/js/main.js'),
-    /if \(initial === 'add-driver' \|\| initial === 'add-store' \|\| MOVED_PAGES\[initial\]\) \{\s*navigateTo\(initial, \{ push: false \}\);/,
+    /if \(initial === 'add-driver' \|\| initial === 'add-store' \|\| initial === 'add-customer' \|\| MOVED_PAGES\[initial\]\) \{\s*navigateTo\(initial, \{ push: false \}\);/,
   );
 });

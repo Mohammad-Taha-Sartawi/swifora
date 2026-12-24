@@ -7,6 +7,8 @@
 //  * If the request has an email, the reason is also sent there.
 //  * Signing up again is allowed at once; the new request replaces the
 //    refusal.
+//  * The request is kept with the refusal, so the team can put it back
+//    (services/refusedSignups.js).
 const bcrypt = require('bcryptjs');
 const RejectedSignup = require('../models/RejectedSignup');
 const { getPasswordRecoveryMailer } = require('./passwordRecoveryMailer');
@@ -28,15 +30,43 @@ function rejectionMessage(reason) {
   return `تم رفض طلب تسجيلك. السبب: ${reason}. يمكنك التسجيل من جديد بعد معالجة السبب.`;
 }
 
+/** What the refusal keeps of [pending]: the request itself, and what the list shows. */
+function refusedApplication(pending) {
+  const {
+    __v, password, providerDocuments, logoUrl, returned, ...application
+  } = typeof pending.toObject === 'function' ? pending.toObject() : pending;
+  return {
+    name: pending.fullName || pending.ownerName || '',
+    storeName: pending.storeName || '',
+    phone: pending.phone || '',
+    governorate: pending.governorate || '',
+    area: pending.area || '',
+    // Also what it lost at an earlier refusal, when it had been put back.
+    lostFiles: (providerDocuments || []).length + (logoUrl ? 1 : 0) + (returned?.lostFiles || 0),
+    kept: true,
+    application,
+  };
+}
+
 /**
  * Keeps the refusal of [pending] (a PendingProvider or PendingStore read with
- * its password) and emails the reason. The caller deletes the request.
+ * its password) by [admin] and emails the reason. The caller deletes the
+ * request.
  */
-async function recordRejection({ pending, role, reason, mailer = null }) {
+async function recordRejection({ pending, role, reason, admin = null, mailer = null }) {
   if (pending?.email && pending.password) {
     await RejectedSignup.findOneAndUpdate(
       { email: pending.email, role },
-      { $set: { password: pending.password, reason, rejectedAt: new Date() } },
+      {
+        $set: {
+          password: pending.password,
+          reason,
+          rejectedAt: new Date(),
+          rejectedById: admin?.id || null,
+          rejectedByName: admin?.fullName || admin?.email || '',
+          ...refusedApplication(pending),
+        },
+      },
       { upsert: true },
     );
   }

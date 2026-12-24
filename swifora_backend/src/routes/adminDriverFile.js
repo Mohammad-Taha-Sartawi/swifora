@@ -25,10 +25,11 @@ const { NameRequestError, approveName, rejectName, waitingNames } = require('../
 const { driverRatings } = require('../services/driverRatings');
 const { counted } = require('../services/arabicCount');
 const { restartReturnCount, returnAllowance } = require('../services/deliveryReturns');
-const { driverChangesWaiting, driverLicencesWaiting } = require('../services/driverWaiting');
+const { driverChangesWaiting, driverLicencesWaiting, driverPapersWaiting } = require('../services/driverWaiting');
 const { pageRequest } = require('../services/listPage');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
+const { settleDue } = require('../services/papersDue');
 const { remainingStops } = require('../services/remainingStops');
 
 const RATINGS_PAGE = 10;
@@ -107,7 +108,7 @@ router.put('/:id/licence', async (req, res) => {
       },
       { $set: licenceFields(day) },
       { returnDocument: 'before', runValidators: true },
-    ).select('fullName licenseExpiresOn status commissionBilling.frozenAt').lean();
+    ).select('fullName licenseExpiresOn status commissionBilling.frozenAt papersDue.frozenAt').lean();
     if (!before) {
       const exists = await User.exists({ _id: req.params.id, role: 'provider', deleted: { $ne: true } });
       return exists
@@ -126,7 +127,7 @@ router.put('/:id/licence', async (req, res) => {
     if (wasStopped !== stopped && io) io.to(`user:${before._id}`).emit('provider_profile_updated', {});
     if (wasStopped && !stopped) {
       const what = day ? 'سجّل فريق سويفورا رخصتك الجديدة' : 'شال فريق سويفورا تاريخ الرخصة من ملفك';
-      const left = remainingStops({ status: before.status, duesFrozenAt: before.commissionBilling?.frozenAt }, now);
+      const left = remainingStops({ status: before.status, duesFrozenAt: before.commissionBilling?.frozenAt, papersDue: before.papersDue }, now);
       await createUserNotification({
         io,
         userId: before._id,
@@ -135,6 +136,8 @@ router.put('/:id/licence', async (req, res) => {
         body: left.length > 0 ? `${what}. ${left.join(' ')}` : `${what}، ورجعت توصلك الطلبات.`,
       }).catch(() => {});
     }
+    // The licence may be the paper he still owed (services/papersDue.js).
+    await settleDue({ io, id: before._id, now });
     let message = `انحفظ: رخصة ${before.fullName} لحد ${dayText(day)}.`;
     if (!day) message = `انشال تاريخ رخصة ${before.fullName}: ما بينحسب عليه إشي.`;
     else if (stopped) message = `انحفظ: رخصة ${before.fullName} خلصت يوم ${dayText(day)}، فوقفت عنه الطلبات الجديدة لحد ما تكتبوا تاريخ جديد.`;
@@ -206,9 +209,9 @@ router.get('/changes', async (req, res) => {
 
 router.get('/waiting', async (req, res) => {
   try {
-    const [changes, licences] = await Promise.all([driverChangesWaiting(), driverLicencesWaiting()]);
+    const [changes, licences, papers] = await Promise.all([driverChangesWaiting(), driverLicencesWaiting(), driverPapersWaiting()]);
     res.set('Cache-Control', 'no-store');
-    return res.json({ success: true, changes: changes.count, licences: licences.count });
+    return res.json({ success: true, changes: changes.count, licences: licences.count, papers });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

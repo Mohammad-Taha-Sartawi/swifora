@@ -3,6 +3,7 @@ const nodemailer = require('nodemailer');
 const {
   loadPasswordRecoveryMailConfig,
 } = require('../config');
+const { isPhoneSignIn } = require('./phoneSignIn');
 
 function createPasswordRecoveryMailer({
   config =
@@ -51,11 +52,17 @@ function createPasswordRecoveryMailer({
       transportOptions,
     );
 
+  // A customer without an email has a sign-in name, not a mailbox
+  // (services/phoneSignIn.js): nothing is sent to it.
+  async function deliver(mail) {
+    return isPhoneSignIn(mail.to) ? null : transporter.sendMail(mail);
+  }
+
   async function sendRecoveryCode({
     to,
     code,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -70,7 +77,7 @@ function createPasswordRecoveryMailer({
   async function sendPasswordChangedNotice({
     to,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -86,7 +93,7 @@ function createPasswordRecoveryMailer({
     name,
     text,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -106,7 +113,7 @@ function createPasswordRecoveryMailer({
     reason,
   }) {
     const what = kind === 'store' ? 'طلب تسجيل متجرك' : 'طلب تسجيلك كسائق';
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -130,7 +137,7 @@ function createPasswordRecoveryMailer({
     const next = kind === 'store'
       ? 'سجّل دخولك في تطبيق Swifora بنفس البريد وكلمة المرور، ثم افتح متجرك لتبدأ باستقبال الطلبات.'
       : 'سجّل دخولك في تطبيق Swifora بنفس البريد وكلمة المرور، ثم شغّل «استقبال الطلبات» لتبدأ.';
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -149,7 +156,7 @@ function createPasswordRecoveryMailer({
     name,
     link,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -171,7 +178,7 @@ function createPasswordRecoveryMailer({
     name,
     link,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -193,7 +200,7 @@ function createPasswordRecoveryMailer({
     name,
     link,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -212,7 +219,7 @@ function createPasswordRecoveryMailer({
     to,
     name,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject:
@@ -231,7 +238,7 @@ function createPasswordRecoveryMailer({
     subject,
     text,
   }) {
-    return transporter.sendMail({
+    return deliver({
       from: smtpFrom,
       to,
       subject,

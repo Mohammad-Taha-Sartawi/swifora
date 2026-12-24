@@ -25,6 +25,7 @@ import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 import 'commission_plan_screen.dart';
+import 'driver_papers_screen.dart';
 import 'insurance_wallet_screen.dart';
 import '../widgets/ui/area_picker_field.dart';
 
@@ -622,6 +623,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       MaterialPageRoute<void>(
                         builder: (_) =>
                             CommissionPlanScreen(token: widget.token),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // «وثائقي»: his papers, sent and seen by himself.
+                  AppActionTile(
+                    key: const Key('profileDriverPapers'),
+                    icon: Icons.folder_shared_outlined,
+                    title: AppLocalization.get(context, 'papers_title'),
+                    subtitle: AppLocalization.get(context, 'papers_row_hint'),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => DriverPapersScreen(token: widget.token),
                       ),
                     ),
                   ),

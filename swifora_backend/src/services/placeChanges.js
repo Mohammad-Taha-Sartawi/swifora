@@ -20,7 +20,7 @@ const User = require('../models/User');
 const { getGovernorates } = require('./locationCatalog');
 const { moveDriverRooms } = require('./driverRooms');
 const { foldPlaceName, governorateOfArea, setPlaceChanges, startReading } = require('./placeRegistry');
-const { PRIMARY_GOVERNORATES, canonicalGovernorate, governorateAliases } = require('./registrationLocation');
+const { PRIMARY_GOVERNORATES, canonicalGovernorate, governorateAliases, townKey } = require('./registrationLocation');
 const { storeLocationFromText } = require('./storeFields');
 
 const NAME_MAX = 60;
@@ -63,7 +63,7 @@ async function placesOf(governorate) {
 
 /** A place that stands for its governorate («Hebron» in الخليل): its key says which one it is. */
 function isMainCity(key) {
-  return Boolean(canonicalGovernorate(key));
+  return Boolean(canonicalGovernorate(townKey('', key)));
 }
 
 const collapse = (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
@@ -89,7 +89,7 @@ function latinName(value) {
 function refuseTaken({ names, places, changes, except = null }) {
   const wanted = names.filter(Boolean).map(foldPlaceName);
   // The governorate's own city may carry its name («الخليل»), no other place.
-  const own = except ? canonicalGovernorate(except) : '';
+  const own = except ? canonicalGovernorate(townKey('', except)) : '';
   if (names.some((name) => name && canonicalGovernorate(name) && canonicalGovernorate(name) !== own)) {
     throw new PlaceError('هاد اسم محافظة. اكتب اسم القرية أو المدينة.', 409);
   }

@@ -27,7 +27,7 @@ const SUBJECT_TYPES = Object.freeze({
   ads: ['ad'],
   reports: ['report', 'feedback'],
   staff: ['staff'],
-  other: ['invoice', 'broadcast', 'deletionRequest', 'deletedAccount', 'pendingProvider'],
+  other: ['invoice', 'broadcast', 'deletionRequest', 'deletedAccount', 'pendingProvider', 'refusedSignup'],
 });
 
 // A session of the account itself, a page it opened, a setting of its own:

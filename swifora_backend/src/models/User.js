@@ -57,6 +57,10 @@ const providerDocumentSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  // Sent by the driver himself from the app (services/driverPapers.js), and
+  // whether the team lets customers see it (his personal photo).
+  byDriver: { type: Boolean, default: undefined },
+  shown: { type: Boolean, default: undefined },
 }, {
   _id: false,
 });
@@ -66,6 +70,35 @@ const partialStopSchema = new mongoose.Schema({
   at: { type: Date, required: true },
   until: { type: Date, default: null },
   reason: { type: String, default: '', maxlength: 300 },
+  byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  byName: { type: String, default: '', maxlength: 120 },
+}, { _id: false });
+
+// Forbidden to work outside his governorate (services/outsideGovernorate.js).
+const outsideBanSchema = new mongoose.Schema({
+  at: { type: Date, required: true },
+  reason: { type: String, default: '', maxlength: 300 },
+  byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  byName: { type: String, default: '', maxlength: 120 },
+  // When his switch last told him why (an older app does not say it itself).
+  toldAt: { type: Date, default: null },
+}, { _id: false });
+
+// The last day for papers he misses: which, what he was told, and since when
+// new orders are kept from him for it (services/papersDue.js).
+const papersDueSchema = new mongoose.Schema({
+  day: { type: String, required: true },
+  kinds: [{ type: String }],
+  setAt: { type: Date, required: true },
+  byName: { type: String, default: '', maxlength: 120 },
+  toldAt: { type: Date, default: null },
+  soonAt: { type: Date, default: null },
+  frozenAt: { type: Date, default: null },
+}, { _id: false });
+
+// A condition of the blue badge ticked by a staff member (services/badgeConditions.js).
+const badgeTickSchema = new mongoose.Schema({
+  at: { type: Date, required: true },
   byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   byName: { type: String, default: '', maxlength: 120 },
 }, { _id: false });
@@ -120,6 +153,18 @@ const userSchema = new mongoose.Schema({
     chat: { type: partialStopSchema, default: undefined },
     rating: { type: partialStopSchema, default: undefined },
   },
+  // What only a person can check for the blue badge (services/badgeConditions.js).
+  badgeTicks: {
+    page: { type: badgeTickSchema, default: undefined },
+    rated: { type: badgeTickSchema, default: undefined },
+    said: { type: badgeTickSchema, default: undefined },
+  },
+  // The owner's day for the required papers he misses (services/papersDue.js).
+  papersDue: { type: papersDueSchema, default: undefined },
+  // Papers he sent that nobody of the team looked at yet, since when; and
+  // since when his app has the page «وثائقي» (services/driverPapers.js).
+  papersNewAt: { type: Date, default: undefined },
+  papersAppAt: { type: Date, default: undefined },
   // The team signed him out of every phone: the last time, and who
   // (services/accountAccess.js).
   signedOutAt: { type: Date, default: null },
@@ -293,6 +338,8 @@ const userSchema = new mongoose.Schema({
   // (sharing GPS every 10 minutes while the app runs, which uses battery).
   crossGovernorateOptIn: { type: Boolean, default: false },
   crossGovernorateConsentAt: { type: Date, default: null },
+  // The team forbids it for him: his switch stays off (services/outsideRule.js).
+  outsideBan: { type: outsideBanSchema, default: undefined },
   // The app's tour of its buttons (the owner, 2026-12-17): when this account
   // finished or skipped it. Kept on the account so a new phone does not show
   // it again; «دليل الاستخدام» in the account menu replays it at any time.
@@ -315,6 +362,14 @@ const userSchema = new mongoose.Schema({
   lastLongitude: { type: Number },
   lastLocationUpdate: { type: Date },
   lastLocationMocked: { type: Boolean, default: false },
+  // Made-up places his phone sent, all refused: how many times, the first and
+  // the last, never where; and the day the team was told (services/fakePlace.js).
+  fakePlace: {
+    count: { type: Number, default: undefined },
+    first: { type: Date, default: undefined },
+    last: { type: Date, default: undefined },
+    alertDay: { type: String, default: undefined },
+  },
   // The free month of a driver (services/freeMonth.js): no commission or
   // subscription before it. Null: none (accounts from before 2026-12-19).
   freeUntil: { type: Date, default: null },
@@ -338,6 +393,11 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ status: 1 }, { partialFilterExpression: { status: { $gt: 'active' } } });
 userSchema.index({ 'commissionBilling.frozenAt': 1 }, { partialFilterExpression: { 'commissionBilling.frozenAt': { $gt: new Date(0) } } });
 userSchema.index({ 'partialStops.chat.at': 1 }, { partialFilterExpression: { 'partialStops.chat.at': { $exists: true } } });
+userSchema.index({ 'papersDue.day': 1 }, { partialFilterExpression: { 'papersDue.day': { $gt: '' } } });
+userSchema.index({ 'papersDue.frozenAt': 1 }, { partialFilterExpression: { 'papersDue.frozenAt': { $gt: new Date(0) } } });
+userSchema.index({ papersNewAt: 1 }, { partialFilterExpression: { papersNewAt: { $gt: new Date(0) } } });
+userSchema.index({ 'fakePlace.last': -1 }, { partialFilterExpression: { 'fakePlace.last': { $exists: true } } });
+userSchema.index({ 'outsideBan.at': 1 }, { partialFilterExpression: { 'outsideBan.at': { $exists: true } } });
 userSchema.index({ 'partialStops.rating.at': 1 }, { partialFilterExpression: { 'partialStops.rating.at': { $exists: true } } });
 // The accounts frozen for some days (services/timedFreeze.js) and the drivers
 // whose licence day is written (services/driverLicence.js): few of them each.

@@ -43,10 +43,10 @@ const PERMISSION_GROUPS = Object.freeze([
       ['drivers.add', 'إضافة سائق'],
       ['drivers.edit', 'تعديل بيانات السائق (الاسم، الهاتف، البريد، المنطقة، الخدمات، الرخصة، ID)'],
       ['drivers.status', 'تجميد وتفعيل السائقين'],
-      ['drivers.restrict', 'منع سائق من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
+      ['drivers.restrict', 'منع سائق من إشي واحد (المحادثة أو التقييم أو الطلبات برّا محافظته) بدون تجميد، وإرجاعه'],
       ['drivers.signOut', 'تخريج سائق من كل أجهزته'],
       ['drivers.availability', 'تغيير حالة توفر السائق (متاح / غير متاح)'],
-      ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق'],
+      ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق، وتعليم شروطها'],
       ['drivers.password', 'تغيير كلمة مرور سائق'],
       ['drivers.documents', 'عرض وثائق السائقين وطلبات التسجيل (الهوية والرخصة والصور)'],
       ['drivers.documentsManage', 'إضافة وحذف وثائق السائقين (صور وملفات PDF)'],
@@ -60,7 +60,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['registrations.view', 'عرض طلبات التسجيل الجديدة'],
       ['registrations.approve', 'قبول طلب تسجيل سائق'],
-      ['registrations.reject', 'رفض طلب تسجيل سائق'],
+      ['registrations.reject', 'رفض طلب تسجيل سائق، وترجيعه بعد الرفض'],
     ],
   },
   {
@@ -68,6 +68,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'المستخدمون (الزبائن)',
     permissions: [
       ['users.view', 'عرض قائمة المستخدمين والبحث فيها'],
+      ['users.add', 'إضافة زبون من اللوحة'],
       ['users.edit', 'تعديل بيانات المستخدم'],
       ['users.status', 'تجميد وتفعيل المستخدمين'],
       ['users.restrict', 'منع زبون من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
@@ -160,7 +161,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها'],
       ['stores.add', 'إضافة متجر من اللوحة'],
       ['stores.approve', 'قبول طلب تسجيل متجر'],
-      ['stores.reject', 'رفض طلب تسجيل متجر'],
+      ['stores.reject', 'رفض طلب تسجيل متجر، وترجيعه بعد الرفض'],
       ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وترتيبها وحذفها'],
       ['stores.edit', 'تعديل بيانات متجر'],
       ['stores.items', 'إضافة وتعديل وحذف أصناف المتاجر وصورها'],
@@ -413,6 +414,15 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/:id/blocks/:blockId', 'stores.status', 'رفع حظر جهاز أو رقم عن متجر', { target: ['store', 'id'] }),
   // His app and notifications, one thing stopped for him, and signing him out
   // of every phone (services/accountAccessRoutes.js).
+  // The file's other parts (services/accountFileParts.js).
+  R('GET', '/admin/drivers/:id/parts', 'drivers.view', 'عرض أقسام ملف سائق'),
+  R('GET', '/admin/stores/:id/parts', 'stores.view', 'عرض أقسام ملف متجر'),
+  R('PUT', '/admin/drivers/:id/badge-conditions/:key', 'drivers.verify', 'تعليم شرط من شروط الشارة الزرقاء', { target: ['driver', 'id'] }),
+  R('POST', '/admin/drivers/:id/outside/off', 'drivers.restrict', 'تسكير الطلبات برّا المحافظة لسائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/outside/ban', 'drivers.restrict', 'منع سائق من الطلبات برّا محافظته', { target: ['driver', 'id'] }),
+  R('DELETE', '/admin/drivers/:id/outside/ban', 'drivers.restrict', 'السماح لسائق بالطلبات برّا محافظته', { target: ['driver', 'id'] }),
+  R('GET', '/admin/drivers/fake-places', 'drivers.view', 'عرض السائقين اللي بعتوا مكان وهمي'),
+  R('GET', '/admin/drivers/outside', 'drivers.view', 'عرض السائقين اللي بياخدوا طلبات برّا محافظتهم'),
   R('GET', '/admin/drivers/:id/access', 'drivers.view', 'عرض تطبيق سائق وإشعاراته'),
   R('POST', '/admin/drivers/:id/sign-out', 'drivers.signOut', 'تخريج سائق من كل أجهزته', { target: ['driver', 'id'] }),
   R('PUT', '/admin/drivers/:id/stops/chat', 'drivers.restrict', 'منع سائق من المحادثة أو إرجاعها', { target: ['driver', 'id'] }),
@@ -429,6 +439,20 @@ const ROUTE_RULES = Object.freeze([
   // account may see, and names money only to who may see it
   // (routes/adminStoppedAccounts.js).
   R('GET', '/admin/stopped-accounts', 'self', 'عرض المجمّدين والمحظورين'),
+  // Papers of drivers (routes/adminDriverPapers.js): the day and what is
+  // required are the owner's.
+  R('GET', '/admin/driver-papers', 'drivers.view', 'عرض وثائق السائقين الناقصة'),
+  R('GET', '/admin/driver-papers/required', 'drivers.view', 'عرض الوثائق المطلوبة'),
+  R('PUT', '/admin/driver-papers/required', 'owner', 'تغيير الوثائق المطلوبة من السائقين'),
+  R('GET', '/admin/driver-papers/due/preview', 'owner', 'معاينة موعد الوثائق'),
+  R('POST', '/admin/driver-papers/due', 'owner', 'تحديد موعد لوثائق السائقين'),
+  R('POST', '/admin/driver-papers/due/cancel', 'owner', 'إلغاء موعد وثائق السائقين'),
+  R('POST', '/admin/driver-papers/:id/seen', 'drivers.documents', 'مشاهدة وثائق رفعها سائق', { target: ['driver', 'id'] }),
+  // Refused sign-ups (routes/adminRefusedSignups.js): the page shows the kinds
+  // this account may see; who may refuse one may put it back.
+  R('GET', '/admin/refused-signups', 'self', 'عرض طلبات الانضمام المرفوضة'),
+  R('POST', '/admin/refused-signups/drivers/:id/return', 'registrations.reject', 'ترجيع طلب سائق مرفوض', { target: ['refusedSignup', 'id'] }),
+  R('POST', '/admin/refused-signups/stores/:id/return', 'stores.reject', 'ترجيع طلب متجر مرفوض', { target: ['refusedSignup', 'id'] }),
 
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),
@@ -646,6 +670,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/drivers/documents/:id/files/:documentId', 'drivers.documents', 'فتح وثيقة سائق', { log: true, target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/documents/:id/files/:documentId/preview', 'drivers.documents', 'معاينة صورة وثيقة سائق'),
   R('POST', '/admin/drivers/documents/:id', 'drivers.documentsManage', 'رفع وثيقة لسائق', { target: ['driver', 'id'] }),
+  R('POST', '/admin/drivers/documents/:id/files/:documentId/show', 'drivers.documentsManage', 'إظهار صورة سائق للزبون', { target: ['driver', 'id'] }),
   R('DELETE', '/admin/drivers/documents/:id/files/:documentId', 'drivers.documentsManage', 'حذف وثيقة سائق', { target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/pending', 'registrations.view', 'عرض طلبات التسجيل'),
   R('POST', '/admin/drivers/pending/:id', 'registrations.approve', 'إدخال وثائق طلب تسجيل (متوقف)'),
@@ -702,6 +727,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Users (customers).
   R('GET', '/admin/users', 'users.view', 'عرض المستخدمين'),
+  R('POST', '/admin/users', 'users.add', 'إضافة زبون', { target: ['user', 'created'] }),
   R('GET', '/admin/users/search', 'users.view', 'البحث عن مستخدم'),
   R('POST', '/admin/users/:id/profile-reports/clear', 'users.clearReports', 'مسح إبلاغات ملف مستخدم', { target: ['user', 'id'] }),
   R('PUT', '/admin/users/:id/profile', 'users.edit', 'تعديل بيانات مستخدم', { target: ['user', 'id'] }),

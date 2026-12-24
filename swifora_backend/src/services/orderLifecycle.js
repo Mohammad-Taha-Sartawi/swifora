@@ -18,13 +18,9 @@ const {
   orderResponderFilter,
 } = require('./orderVisibility');
 const { driverVehicleFilter } = require('./vehicleMatch');
-const {
-  LICENCE_EXPIRED,
-  licenceExpired,
-  licenceExpiredMessage,
-  licenceValidFilter,
-} = require('./driverLicence');
-const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
+const { heldOutside } = require('./outsideRule');
+const { driverStop, notStoppedFilter } = require('./driverStops');
+const { TAKES_ORDERS_FIELDS, driverTakesOrders, offerStands } = require('./driverReach');
 const { minutesAt, minutesFrom, orderTimes, unansweredFilter, unconfirmedSince } = require('./orderTimes');
 
 const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
@@ -204,7 +200,7 @@ async function suspendIfUnanswered(order, now = new Date()) {
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
     $and: [
       {
         $or: [
@@ -594,7 +590,7 @@ async function acceptOffer({
         deleted: { $ne: true },
         ...(byTeam ? {} : { isAvailable: { $ne: false } }),
         'commissionBilling.frozenAt': null,
-        ...licenceValidFilter(),
+        ...notStoppedFilter(),
         ...freeUnlessJoining(batch),
       };
       const provider = await User.findOneAndUpdate(
@@ -602,7 +598,11 @@ async function acceptOffer({
         { $set: { blockedUntil: blockUntil } },
         { returnDocument: 'after', session },
       ).lean();
-      if (!provider) throw new LifecycleConflict('PROVIDER_BUSY', order._id);
+      // Forbidden to work outside his governorate since he offered: only the
+      // team may still give it to him (services/outsideRule.js).
+      if (!provider || (!byTeam && heldOutside(provider, order))) {
+        throw new LifecycleConflict('PROVIDER_BUSY', order._id);
+      }
 
       const competingOffers = await Offer.find({
         orderId: order._id,
@@ -813,12 +813,13 @@ async function acceptOffer({
           }
         }
 
-        // Switched off or frozen since the offer: it waits (hidden from the
-        // customer) and counts again if the driver comes back.
-        const driver = await User.findById(currentOffer.providerId)
-          .select(TAKES_ORDERS_FIELDS)
-          .lean();
-        if (driver && !driverTakesOrders(driver)) {
+        // Switched off, frozen or kept from this order since the offer: it
+        // waits (hidden from the customer) and counts again if that ends.
+        const [driver, order] = await Promise.all([
+          User.findById(currentOffer.providerId).select(TAKES_ORDERS_FIELDS).lean(),
+          Order.findById(currentOffer.orderId).select('crossGovernorate governorate area').lean(),
+        ]);
+        if (driver && !offerStands(driver, order)) {
           throw new LifecycleConflict('PROVIDER_UNAVAILABLE', currentOffer.orderId);
         }
       }
@@ -864,7 +865,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
       isAvailable: { $ne: false },
       // Frozen for unpaid commission (services/commissionBilling.js).
       'commissionBilling.frozenAt': null,
-      ...licenceValidFilter(now),
+      ...notStoppedFilter(now),
       ...freeUnlessJoining(batch, now),
       $and: [{
         $or: [
@@ -880,7 +881,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
 
     if (!provider) {
       const current = await User.findById(providerId)
-        .select('offerCooldownUntil blockedUntil isAvailable commissionBilling.frozenAt licenseExpiresOn')
+        .select('offerCooldownUntil blockedUntil isAvailable commissionBilling.frozenAt licenseExpiresOn papersDue.frozenAt')
         .session(session)
         .lean();
 
@@ -888,10 +889,11 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
         throw new LifecycleConflict('COMMISSION_FROZEN', orderId);
       }
 
-      if (licenceExpired(current, now)) {
-        const conflict = new LifecycleConflict(LICENCE_EXPIRED, orderId);
-        // Its day is in the words, which every app shows as they come.
-        conflict.message = licenceExpiredMessage(current.licenseExpiresOn);
+      const stop = driverStop(current, now);
+      if (stop) {
+        const conflict = new LifecycleConflict(stop.code, orderId);
+        // Why, and what to do, is in the words, which every app shows as they come.
+        conflict.message = stop.message;
         throw conflict;
       }
 
@@ -1656,6 +1658,7 @@ module.exports = {
   resetOrderWithOffers,
   REOFFERABLE_REJECTIONS,
   driverTakesOrders,
+  offerStands,
   cancelOrder,
   CUSTOMER_CANCEL_REASONS,
   STORE_ORDER_NOT_CANCELLABLE_MESSAGE,

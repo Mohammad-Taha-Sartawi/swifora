@@ -52,6 +52,7 @@
     { id: 'accounts', icon: 'fa-users', name: 'الحسابات', desc: 'السائقون والزبائن والمتاجر', actions: [
       { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق' },
       { page: 'add-store', icon: 'fa-store', label: 'إضافة متجر' },
+      { page: 'add-customer', icon: 'fa-user-plus', label: 'إضافة زبون' },
     ], tabs: [
       { page: 'drivers', name: 'السائقون', total: 'drivers', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
       { page: 'users', name: 'الزبائن', total: 'users', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
@@ -76,6 +77,7 @@
     { id: 'joining', door: 'accounts', icon: 'fa-user-clock', name: 'طلبات الانضمام', desc: 'سائقون ومتاجر بدهم ينضموا', tabs: [
       { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
       { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
+      { page: 'refused-signups', name: 'مرفوضة', about: 'طلبات الانضمام اللي رفضناها بآخر 30 يوم: مين، ومين رفضه، وليش. و«رجّعه» بترجّع الطلب يستنى قرارك من جديد.' },
     ] },
     { id: 'store-changes', door: 'accounts', icon: 'fa-pen-to-square', name: 'تغيير بيانات المتاجر', desc: 'متاجر طلبت تعديل بياناتها', tabs: [
       { page: 'store-changes', name: 'تغيير بيانات المتاجر', badge: 'storeChangesBadge', about: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها: «موافقة وتعديل» بتفتح بياناته وفوقها الطلب، والحفظ بيسكّر الطلب ويبلّغ المتجر.' },
@@ -85,6 +87,15 @@
     ] },
     { id: 'driver-licences', door: 'accounts', icon: 'fa-id-card', name: 'رخص السائقين', desc: 'مين خلصت رخصته أو قرّبت', tabs: [
       { page: 'driver-licences', name: 'رخص السائقين', badge: 'driverLicencesBadge', about: 'السائقون اللي خلصت رخصتهم أو بتخلص خلال شهر. اللي خلصت رخصته ما بتوصله طلبات جديدة لحد ما تكتب تاريخ الرخصة الجديدة.' },
+    ] },
+    { id: 'driver-papers', door: 'accounts', icon: 'fa-folder-open', name: 'وثائق السائقين', desc: 'مين ناقصه، ومين رفع من تطبيقه', tabs: [
+      { page: 'driver-papers', name: 'وثائق السائقين', badge: 'driverPapersBadge', about: 'السائق بيرفع وثائقه من «وثائقي» بتطبيقه وبتوصل ملفه فوراً. هون بتشوف مين ناقصه وثيقة مطلوبة، ومين رفع جديد، ومين إله موعد أو توقفت عنه الطلبات. صاحب التطبيق بس بيختار شو المطلوب وبيحط الموعد.' },
+    ] },
+    { id: 'outside', door: 'accounts', icon: 'fa-route', name: 'الشغل برّا المحافظة', desc: 'سائقين بياخدوا طلبات برّا محافظتهم', tabs: [
+      { page: 'outside-drivers', name: 'الشغل برّا المحافظة', about: 'السائقين اللي شغّلوا «الطلبات برّا محافظتي» من تطبيقهم، واللي منعتوهم منها. اضغط على الاسم بيفتح ملفه: من هناك بتسكّرها أو بتمنعه أو بتسمحله.' },
+    ] },
+    { id: 'fake-places', door: 'accounts', icon: 'fa-location-crosshairs', name: 'أماكن وهمية', desc: 'سائقين تلفونهم بعت مكان مش حقيقي', tabs: [
+      { page: 'fake-places', name: 'أماكن وهمية', about: 'كل سائق حاول تلفونه يبعت مكان وهمي: كم مرة، وأول وآخر مرة. المكان نفسه ما بينقبل ولا بينحفظ، وما حدا بيتجمّد لحاله. اضغط على الاسم بيفتح ملفه.' },
     ] },
     { id: 'stopped', door: 'accounts', icon: 'fa-user-lock', name: 'المجمّدين والمحظورين', desc: 'مين موقوف، ليش، ومن أيمتى', tabs: [
       { page: 'stopped-accounts', name: 'المجمّدين والمحظورين', about: 'كل زبون وسائق ومتجر موقوف بمكان واحد: مجمّد، أو ممنوع من المحادثة أو التقييم، أو رقمه أو جهازه محظور، أو رخصته خلصت. اضغط على الاسم بينفتح ملفه.' },
@@ -875,6 +886,58 @@
         <div class="archive-header"><h3><i class="fas fa-box-archive"></i> إشعارات التحديث المرسلة</h3></div>
         <div id="appUpdateArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
+    </div>
+
+    <!-- طلبات انضمام مرفوضة (js/refused-signups.js) -->
+    <div id="page-refused-signups" class="page-section">
+      <div class="top-header"><h1>طلبات انضمام مرفوضة <small>سائقين ومتاجر، لمدة 30 يوم من الرفض</small></h1></div>
+      <form data-list-search class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" placeholder="اسم، جوال، إيميل، أو اسم متجر" aria-label="بحث في الطلبات المرفوضة" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
+      <div class="status-chips" data-list-chips role="group" aria-label="مين نعرض"></div>
+      <div data-list-rows><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- الشغل برّا المحافظة (js/outside-drivers.js) -->
+    <div id="page-outside-drivers" class="page-section">
+      <div class="top-header"><h1>الشغل برّا المحافظة <small>مين مشغّله، ومين ممنوع منه</small></h1></div>
+      <form data-list-search class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" placeholder="اسم، ID، أو جوال" aria-label="بحث في السائقين" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
+      <div class="status-chips" data-list-chips role="group" aria-label="مين نعرض"></div>
+      <div data-list-rows><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- وثائق السائقين (js/driver-papers.js) -->
+    <div id="page-driver-papers" class="page-section">
+      <div class="top-header"><h1>وثائق السائقين <small>مين ناقصه، ومين رفع من تطبيقه</small></h1></div>
+      <div data-list-summary></div>
+      <form data-list-search class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" placeholder="اسم، ID، أو جوال" aria-label="بحث في السائقين" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
+      <div class="status-chips" data-list-chips role="group" aria-label="مين نعرض"></div>
+      <div data-list-rows><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- أماكن وهمية (js/fake-places.js) -->
+    <div id="page-fake-places" class="page-section">
+      <div class="top-header"><h1>أماكن وهمية <small>سائقين تلفونهم بعت مكان مش حقيقي</small></h1></div>
+      <form data-list-search class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" placeholder="اسم، ID، أو جوال" aria-label="بحث في السائقين" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
+      <div data-list-rows><p>جاري التحميل...</p></div>
     </div>
 
     <!-- المجمّدين والمحظورين (js/stopped-accounts.js) -->
@@ -1887,7 +1950,14 @@
   <script src="/js/cannot-deliver.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-changes.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-access.js?v=<%= assetVersion %>"></script>
+  <script src="/js/account-parts.js?v=<%= assetVersion %>"></script>
   <script src="/js/stopped-accounts.js?v=<%= assetVersion %>"></script>
+  <script src="/js/add-customer.js?v=<%= assetVersion %>"></script>
+  <script src="/js/account-lists.js?v=<%= assetVersion %>"></script>
+  <script src="/js/refused-signups.js?v=<%= assetVersion %>"></script>
+  <script src="/js/outside-drivers.js?v=<%= assetVersion %>"></script>
+  <script src="/js/fake-places.js?v=<%= assetVersion %>"></script>
+  <script src="/js/driver-papers.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>

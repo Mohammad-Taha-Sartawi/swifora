@@ -29,9 +29,11 @@ const { getCommissionConfig, getPlanSettings } = require('./commissionSettings')
 const { feeForOrder } = require('./insurance');
 const { MAX_OFFER_PRICE, offerPricing } = require('./offerPricing');
 const { canProviderSeeOrder, orderResponderFilter, sameKit } = require('./orderVisibility');
+const { isForbidden } = require('./outsideRule');
 const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const { SEEN_WINDOW_MS } = require('./driverPresence');
 const { dayText, licenceExpired } = require('./driverLicence');
+const { papersFrozen } = require('./driverStops');
 const { reachableDriversFilter } = require('./driverReach');
 const { reasonTextsForAdmin } = require('./moneyVisibility');
 const { findAccounts } = require('./accountSearch');
@@ -85,6 +87,7 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   if (driver.deleted === true || driver.status !== 'active') block('NOT_ACTIVE', 'حسابه مجمّد أو مش مفعّل');
   if (driver.commissionBilling?.frozenAt) block('FROZEN', 'خدمته مجمّدة لأنه ما دفع المستحق عليه');
   if (licenceExpired(driver, now)) block('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}. سجّل تاريخ الرخصة الجديدة بملفه أول`);
+  if (papersFrozen(driver)) block('PAPERS_MISSING', 'ناقصه وثائق مطلوبة وخلص موعدها. ارفعوها بملفه أو غيّروا موعدها أول');
   if (!sameKit(driver, order)) block('OTHER_KIT', 'حساب العرض إله طلباته وسائقه بس');
   if (!vehicleAllows(driver.vehicleType, order)) block('WRONG_VEHICLE', 'مركبته مش من النوع اللي طلبه الزبون');
 
@@ -108,6 +111,10 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   // Its area only: the vehicle and the kit were looked at above.
   if (!canProviderSeeOrder({ ...driver, vehicleType: '' }, order) && sameKit(driver, order)) {
     warn('OUT_OF_AREA', 'الطلب برّا منطقة شغله');
+  }
+  if (isForbidden(driver) && governorateKey(driver) !== governorateKey(order)) {
+    const reason = driver.outsideBan.reason;
+    warn('OUTSIDE_FORBIDDEN', `ممنوع يشتغل برّا محافظته${reason ? `: ${reason}` : ''}`);
   }
   if (Array.isArray(driver.serviceTypes) && driver.serviceTypes.length > 0 && !driver.serviceTypes.includes(order.type)) {
     warn('OTHER_SERVICE', 'ما بيشتغل بهالنوع من الطلبات حسب ملفه');

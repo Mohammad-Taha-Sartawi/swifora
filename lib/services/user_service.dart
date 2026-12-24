@@ -2,6 +2,17 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
 
+/// The team forbids this driver to take orders outside his governorate;
+/// [message] says why, as the server words it.
+class OutsideForbidden implements Exception {
+  const OutsideForbidden(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Drivers of the customer's governorate who are in other governorates.
 class AwayDriversSummary {
   const AwayDriversSummary({
@@ -115,8 +126,14 @@ class UserService {
       );
       return response.data is Map && response.data['enabled'] == true;
     } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map && data['code'] == 'OUTSIDE_FORBIDDEN') {
+        throw OutsideForbidden(data['error']?.toString() ?? '');
+      }
       throw Exception(
-        e.response?.data?['error'] ?? 'Failed to update the setting',
+        data is Map && data['error'] != null
+            ? data['error']
+            : 'Failed to update the setting',
       );
     }
   }

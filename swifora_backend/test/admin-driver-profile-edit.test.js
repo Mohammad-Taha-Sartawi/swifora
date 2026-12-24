@@ -38,8 +38,8 @@ test('admin profile updates synchronize socket rooms and notify the app', () => 
 
   assert.match(route, /fetchSockets\(\)/);
   assert.match(route, /socket\.leave\(room\)/);
-  assert.match(route, /socket\.join\(`area:/);
-  assert.match(route, /socket\.join\(`governorate:/);
+  // The rooms of his town and governorate (services/driverRooms.js).
+  assert.match(route, /driverOrderRooms\(updated\)\) socket\.join\(room\)/);
   assert.match(route, /provider_profile_updated/);
   assert.match(route, /publicMobileUser\(updated\)/);
 });

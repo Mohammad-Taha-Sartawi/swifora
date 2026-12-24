@@ -9,8 +9,8 @@
 const Store = require('../models/Store');
 const User = require('../models/User');
 const { PlaceError, wantedGovernorate } = require('./placeChanges');
-const { stopArea, stoppablePlaces } = require('./placeStops');
-const { PRIMARY_GOVERNORATES, governorateKey } = require('./registrationLocation');
+const { stoppablePlaces } = require('./placeStops');
+const { PRIMARY_GOVERNORATES, governorateKey, townKey } = require('./registrationLocation');
 
 // By the dashboard's target (stores: audit 2026-12-10).
 const BROADCAST_AUDIENCES = Object.freeze({
@@ -53,10 +53,10 @@ async function wantedPlaces({ governorate: chosen, areas } = {}) {
   }
   const governorate = wantedGovernorate(chosen);
   if (list.length === 0) return { governorate, areas: [] };
-  const known = new Set((await stoppablePlaces(governorate)).map((place) => stopArea(governorate, place.name)));
+  const known = new Set((await stoppablePlaces(governorate)).map((place) => townKey(governorate, place.name)));
   const wanted = [];
   for (const area of list) {
-    const key = typeof area === 'string' ? stopArea(governorate, area) : '';
+    const key = typeof area === 'string' ? townKey(governorate, area) : '';
     if (!known.has(key)) throw new PlaceError('في قرية أو مدينة مش موجودة بهالمحافظة. حدّث الصفحة واختر من جديد.');
     if (!wanted.includes(key)) wanted.push(key);
   }
@@ -69,7 +69,7 @@ function isInPlaces(record, { governorate, areas }) {
   if (governorateKey(record) !== governorate) return false;
   return areas.length === 0
     || record.governorateLevel === true
-    || areas.includes(stopArea(governorate, record.area || ''));
+    || areas.includes(townKey(governorate, record.area || ''));
 }
 
 /** The accounts of [target] in the chosen place, verified or not. */
@@ -98,7 +98,7 @@ async function placesToChoose() {
   return Promise.all(PRIMARY_GOVERNORATES.map(async (governorate) => ({
     name: governorate,
     places: (await stoppablePlaces(governorate))
-      .map((place) => ({ key: stopArea(governorate, place.name), name: place.native || place.name }))
+      .map((place) => ({ key: townKey(governorate, place.name), name: place.native || place.name }))
       .sort((a, b) => Number(b.key === governorate) - Number(a.key === governorate) || a.name.localeCompare(b.name, 'ar')),
   })));
 }
@@ -108,8 +108,8 @@ async function placesText({ governorate = '', areas = [] } = {}) {
   if (!governorate) return '';
   if (!areas?.length) return `محافظة ${governorate}`;
   const names = new Map((await stoppablePlaces(governorate))
-    .map((place) => [stopArea(governorate, place.name), place.native || place.name]));
-  return `${governorate}: ${areas.map((area) => names.get(stopArea(governorate, area)) || area).join('، ')}`;
+    .map((place) => [townKey(governorate, place.name), place.native || place.name]));
+  return `${governorate}: ${areas.map((area) => names.get(townKey(governorate, area)) || area).join('، ')}`;
 }
 
 module.exports = {

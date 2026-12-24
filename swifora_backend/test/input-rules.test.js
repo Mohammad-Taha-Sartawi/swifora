@@ -59,7 +59,7 @@ test('admin order search text is matched literally', () => {
 test('drivers join only their registered area room, never one the client names', () => {
   const index = source('src/index.js');
   assert.doesNotMatch(index, /handshake\.query\??\.area/);
-  assert.match(index, /if \(area\) \{\s*socket\.join\(`area:\$\{area\}`\);/);
+  assert.match(index, /for \(const room of driverOrderRooms\(u \|\| \{\}\)\) socket\.join\(room\);/);
 });
 
 test('every JWT verification is pinned to HS256', () => {

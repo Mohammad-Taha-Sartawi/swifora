@@ -21,6 +21,7 @@ const MODELS = {
   deletedAccount: 'DeletedAccount',
   pendingProvider: 'PendingProvider',
   pendingStore: 'PendingStore',
+  refusedSignup: 'RejectedSignup',
   storeSection: 'StoreSection',
   store: 'Store',
   storeOrder: 'StoreOrder',
@@ -54,11 +55,17 @@ const IGNORED_FIELDS = new Set([
   'lastLongitude',
   'lastLocationUpdate',
   'lastLocationMocked',
+  'fakePlace',
   'currentGovernorate',
   'currentGovernorateAt',
   // Told in their own words by their routes (services/accountAccessRoutes.js),
   // and a note the server makes on its own (services/pushResults.js).
   'partialStops',
+  'badgeTicks',
+  'outsideBan',
+  'papersDue',
+  'papersNewAt',
+  'papersAppAt',
   'signedOutAt',
   'signedOutByName',
   'pushDroppedAt',
@@ -426,6 +433,7 @@ function targetLabel(kind, record, id) {
   if (kind === 'pendingStore') {
     return `طلب تسجيل متجر: ${record.storeName || ''}${record.ownerName ? ` (صاحبه ${record.ownerName})` : ''}`.trim();
   }
+  if (kind === 'refusedSignup') return `طلب مرفوض: ${record.storeName || record.name || record.email || ''}`.trim();
   if (kind === 'pendingProvider') return `طلب تسجيل سائق: ${record.fullName || record.email || ''}`.trim();
   if (kind === 'staff') return `${record.fullName || ''} (${record.originalEmail || record.email || ''})`;
   if (kind === 'order') return `طلب #${short}`;
@@ -637,9 +645,13 @@ function logOnFinish(req, res, {
     written = true;
     const cutOff = !res.writableFinished;
     const { rule, params } = matched || { rule: null, params: {} };
-    const [kind, param] = rule?.target || [];
+    const [ruleKind, param] = rule?.target || [];
+    let kind = ruleKind;
     let id = '';
     if (kind) id = param === 'created' ? createdId(responseBody) : String(params[param] || '');
+    // An address about one account or all of them: the route says which
+    // (routes/adminDriverPapers.js).
+    if (req.activityTarget) [kind, id] = req.activityTarget;
     const ok = res.statusCode < 400 && responseBody?.success !== false;
     let after = null;
     // After a change: the record as it is now. After a read: its name.
@@ -648,7 +660,7 @@ function logOnFinish(req, res, {
     // A deleted account's archive goes away when it is restored, and a
     // request to sign up when it is accepted or refused: not a change to list
     // (the line says what happened, «حُذف» on each field confused the owner).
-    const gone = !after && (kind === 'pendingStore' || kind === 'pendingProvider');
+    const gone = !after && ['pendingStore', 'pendingProvider', 'refusedSignup'].includes(kind);
     // A part of the record kept elsewhere (an item of a store): the route
     // says what changed, { changes, details } (routes/adminStoreItems.js).
     const story = ok && !denied ? req.activityStory : null;

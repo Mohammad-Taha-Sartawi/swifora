@@ -24,6 +24,11 @@ function isActiveMobileAccount(
     && user.status === 'active';
 }
 
+/** Why the team forbids him to work outside his governorate; nothing for everyone else. */
+function outsideState(user) {
+  return user.outsideBan?.at ? { crossGovernorateForbidden: user.outsideBan.reason || '' } : {};
+}
+
 function publicMobileUser(user) {
   return {
     id:
@@ -42,6 +47,7 @@ function publicMobileUser(user) {
     accountVerified: user.accountVerified === true,
     // The driver receives orders while in other governorates.
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
+    ...outsideState(user),
     // The driver's vehicle (services/vehicleMatch.js): a private car is
     // warned before pricing a people order.
     vehicleType: user.vehicleType || '',
@@ -151,6 +157,7 @@ function mobileSessionRotationFilter(
 
 module.exports = {
   isActiveMobileAccount,
+  outsideState,
   publicMobileUser,
   mobileSessionVersion,
   tokenMobileSessionVersion,

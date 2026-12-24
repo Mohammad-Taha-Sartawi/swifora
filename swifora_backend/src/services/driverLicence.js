@@ -11,7 +11,6 @@
 //
 // Kept as text, "2027-01-31": a calendar day has no hour and no time zone, and
 // days written so compare in their own order.
-const mongoose = require('mongoose');
 const { dayStart, formatDate, isoDay } = require('./displayTime');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -154,23 +153,10 @@ async function runLicenceReminders({ io = null, now = new Date() } = {}) {
   return told;
 }
 
-/**
- * The ids of the drivers whose licence ran out: kept out of the live rooms.
- * All of them, wherever they are: an old account's place is written in other
- * ways than its room's name (driverRooms.js), and they are few.
- */
-async function expiredDriverIds(now = new Date()) {
-  if (mongoose.connection.readyState !== 1) return [];
-  const drivers = await require('../models/User')
-    .find({ role: 'provider', ...expiredLicenceFilter(now) }).select('_id').lean();
-  return drivers.map((driver) => String(driver._id));
-}
-
 module.exports = {
   LICENCE_EXPIRED,
   daysLeft,
   dayText,
-  expiredDriverIds,
   expiredLicenceFilter,
   licenceExpired,
   licenceExpiredMessage,

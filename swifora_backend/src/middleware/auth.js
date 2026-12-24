@@ -89,7 +89,7 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId demoKitId vehicleType freezeReason frozenUntil reviewHold licenseExpiresOn partialStops',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId demoKitId vehicleType freezeReason frozenUntil reviewHold licenseExpiresOn partialStops outsideBan papersDue.frozenAt',
       );
       // Frozen for some days that are over: open again from this request.
       user = await settleTimedFreeze(user, { UserModel });
