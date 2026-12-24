@@ -35,6 +35,7 @@ const { recordActivity } = require('./accountActivity');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { emitStoreDeliveryChanged } = require('./storeContacts');
+const { waitedSince } = require('./storePickup');
 const {
   DeliveryMovedOn,
   HandoverError,
@@ -397,7 +398,7 @@ async function alertUnansweredReturns({ io = null, now = new Date() } = {}) {
   const due = await StoreOrder.find({
     status: 'ready',
     returnCode: { $ne: null },
-    returnStartedAt: { $lte: new Date(now.getTime() - RETURN_ALERT_MS) },
+    ...waitedSince('returnStartedAt', new Date(now.getTime() - RETURN_ALERT_MS)),
     returnedAt: null,
     returnRefusedAt: null,
     returnAlertAt: null,

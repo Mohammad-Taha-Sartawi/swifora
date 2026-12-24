@@ -65,7 +65,7 @@ test('an offer keeps the minutes it was sent with; the next one gets the new one
     const { offer } = await lifecycle.submitOffer({ orderId: _id, providerId: driver.id, price: 20, estimatedTime: 15 });
     return Offer.findById(offer._id).lean();
   };
-  const lasts = (offer) => Math.round((offer.expiresAt - offer.updatedAt) / MINUTE);
+  const lasts = (offer) => Math.round((offer.expiresAt - offer.createdAt) / MINUTE);
   const before = await offerOf(first);
   assert.equal(lasts(before), 3);
   await save(owner, 'order-times', { offerMinutes: 10 });
@@ -78,15 +78,16 @@ test('a wait already running keeps its minutes, a new one goes by the new', asyn
   const customer = await h.account('customer');
   const running = await h.order(customer, { sentToDriversAt: ago(20 * MINUTE) });
   await save(owner, 'order-times', { unansweredMinutes: 10 });
-  await lifecycle.endUnansweredOrders(new Date());
-  assert.equal((await Order.findById(running._id).lean()).status, 'pending', '20 of its 30 minutes');
-  await lifecycle.endUnansweredOrders(new Date(Date.now() + 11 * MINUTE));
-  assert.notEqual((await Order.findById(running._id).lean()).status, 'pending');
+  // It stops waiting for offers: the customer may send it again.
+  const stopped = async ({ _id }, minutes) => {
+    await lifecycle.endUnansweredOrders({ now: new Date(Date.now() + minutes * MINUTE) });
+    return Boolean((await Order.findById(_id).lean()).offerSuspendedUntil);
+  };
+  assert.equal(await stopped(running, 0), false, '20 of its 30 minutes');
+  assert.equal(await stopped(running, 11), true);
   const next = await h.order(customer);
-  await lifecycle.endUnansweredOrders(new Date(Date.now() + 9 * MINUTE));
-  assert.equal((await Order.findById(next._id).lean()).status, 'pending');
-  await lifecycle.endUnansweredOrders(new Date(Date.now() + 11 * MINUTE));
-  assert.notEqual((await Order.findById(next._id).lean()).status, 'pending');
+  assert.equal(await stopped(next, 9), false);
+  assert.equal(await stopped(next, 11), true);
 });
 
 test('«طوّل»: the hours the owner set, in the list', async () => {

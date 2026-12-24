@@ -55,7 +55,20 @@ const KINDS = Object.freeze({
   customerEmail: { label: 'تغيير إيميل حساب زبون', permission: 'users.edit' },
   driverEmail: { label: 'تغيير إيميل حساب سائق', permission: 'drivers.edit' },
   storeEmail: { label: 'تغيير إيميل حساب متجر', permission: 'stores.edit' },
+  // Money comes back with the order (services/orderUndo.js).
+  orderUndo: { label: 'ترجيع طلب انلغى أو اكتمل بالغلط', permission: 'orders.undo' },
+  storeOrderUndo: { label: 'ترجيع طلب متجر انلغى أو اكتمل بالغلط', permission: 'orders.undo' },
 });
+
+/** The end of the order [id] that an undo would take back, and what it does. Late require: it loads the order flow. */
+async function endToUndo(kind, id) {
+  if (!validId(String(id || ''))) throw new StaffRequestError(404, 'الطلب غير موجود');
+  const { undoPlan } = require('./orderUndo');
+  const plan = await undoPlan({ kind: kind === 'orderUndo' ? 'order' : 'storeOrder', id })
+    .catch((error) => { throw error.status ? new StaffRequestError(error.status, error.message) : error; });
+  // The approval is for this end, and for what the owner read would happen.
+  return { plan, mode: plan.undone, actionId: plan.key };
+}
 
 /** { mode, days } of a free-month change, as the route reads it. */
 function freeMonthChange(input, { all = false } = {}) {
@@ -272,6 +285,15 @@ async function describe(kind, input = {}) {
       target: { kind: 'driver', id: driver._id, label },
       details: { actionId, actionType: action.type, amount: round2(action.amount || 0), actionAt: action.at },
       summary: `التراجع عن ${what} ${money(action.amount || 0)} للسائق ${label}، فيرجع المبلغ مستحقاً عليه كما كان.`,
+    };
+  }
+  if (kind === 'orderUndo' || kind === 'storeOrderUndo') {
+    const { plan, mode, actionId } = await endToUndo(kind, input.targetId);
+    const label = `#${String(input.targetId).slice(-8).toUpperCase()}`;
+    return {
+      target: { kind: kind === 'orderUndo' ? 'order' : 'storeOrder', id: new mongoose.Types.ObjectId(String(input.targetId)), label },
+      details: { mode, actionId },
+      summary: `ترجيع الطلب ${label} بعد ما ${mode === 'completed' ? 'اكتمل' : 'انلغى'}. ${plan.notes.join(' ')}`,
     };
   }
   if (kind === 'driverDueAdjust') {
@@ -647,6 +669,10 @@ async function matchFor(kind, req, params = req.params) {
       ? await CommissionAction.findById(params.actionId).select('driverId').lean()
       : null;
     return { targetId: action?.driverId, actionId: String(params.actionId || '') };
+  }
+  if (kind === 'orderUndo' || kind === 'storeOrderUndo') {
+    const { mode, actionId } = await endToUndo(kind, params.id);
+    return { targetId: new mongoose.Types.ObjectId(String(params.id)), mode, actionId };
   }
   if (kind === 'storeAdjust') {
     if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');

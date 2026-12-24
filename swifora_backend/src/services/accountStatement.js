@@ -59,6 +59,8 @@ const REASON_LABELS = {
   customer_deleted: 'حُذف حساب الزبون',
   auto_confirmed: 'اكتمل تلقائياً: لم يردّ الزبون على طلب تأكيد الاستلام',
   admin_completed: 'أكملته الإدارة',
+  undone_completed: 'كان مسجّل إنه اكتمل بالغلط',
+  undone_cancelled: 'كان ملغي بالغلط',
 };
 
 const PAYMENT_METHOD_LABELS = {
@@ -93,6 +95,7 @@ const TYPE_LABELS = {
   delivery_confirmed: { customer: 'تأكيد الاستلام', driver: 'أكد الزبون الاستلام' },
   delivery_rejected: { customer: 'رفض تأكيد الاستلام', driver: 'رفض الزبون تأكيد الاستلام' },
   order_completed: { customer: 'اكتمل الطلب', driver: 'اكتمل الطلب' },
+  order_undone: { customer: 'رجّعت الإدارة الطلب', driver: 'رجّعت الإدارة الطلب' },
   commission_paid: { driver: 'دفع عمولة المنصة' },
   commission_reset: { driver: 'تصفير عمولة المنصة (إعفاء)' },
   commission_undone: { driver: 'تراجع عن عملية على العمولة' },
@@ -504,6 +507,7 @@ function entryView(entry, perspective, names, payments) {
   }
   if (entry.estimatedTime) details.push(`الوقت المقدّر: ${entry.estimatedTime} دقيقة`);
   if (entry.note) details.push(entry.note);
+  if (entry.undoneAt) details.push('تراجعت الإدارة عنه بعدها');
   if (entry.timeUnknown) details.push('الوقت الدقيق غير مسجل');
   if (entry.type === 'order_cancelled' && !entry.by) details.push('الجهة الملغية غير مسجلة (قبل بدء السجل)');
   if (entry.type === 'offer_expired' && entry.source === 'record') details.push('السعر غير مسجل (قبل بدء السجل)');
@@ -525,8 +529,9 @@ function entryView(entry, perspective, names, payments) {
   };
 }
 
+/** Without the ends the team took back (services/orderUndo.js). */
 function countOf(entries, type) {
-  return entries.filter((entry) => entry.type === type).length;
+  return entries.filter((entry) => entry.type === type && !entry.undoneAt).length;
 }
 
 /**
@@ -547,12 +552,12 @@ function driverActivitySummary(entries, driverId) {
     rejectedByDriver: countOf(list, 'order_rejected_by_driver'),
     revoked: countOf(list, 'acceptance_revoked'),
     completed: countOf(list, 'delivery_confirmed') + countOf(list, 'order_completed'),
-    cancelledAfterAcceptance: list.filter((entry) => entry.type === 'order_cancelled' && entry.providerId).length,
+    cancelledAfterAcceptance: countOf(list.filter((entry) => entry.providerId), 'order_cancelled'),
   };
 }
 
 function customerActivitySummary(entries) {
-  const cancelled = entries.filter((entry) => entry.type === 'order_cancelled');
+  const cancelled = entries.filter((entry) => entry.type === 'order_cancelled' && !entry.undoneAt);
   return {
     ordersCreated: countOf(entries, 'order_created'),
     offersReceived: countOf(entries, 'offer_sent'),

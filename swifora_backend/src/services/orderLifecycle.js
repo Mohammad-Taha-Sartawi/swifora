@@ -668,6 +668,8 @@ async function acceptOffer({
           insuranceFee: Number(insuranceFee) > 0 ? Number(insuranceFee) : 0,
           estimatedTime: offer.estimatedTime || 0,
           acceptedAt,
+          // Of an earlier acceptance, put back once (services/orderUndo.js).
+          commissionBookedAt: null,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
           ...priceChangesForgotten,

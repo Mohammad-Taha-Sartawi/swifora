@@ -5921,6 +5921,8 @@ async function undoResetAll(batchId, drivers, amount) {
 // does that exact action once (the server checks it is the same action).
 // ================================================
 const OWNER_APPROVAL_KINDS = Object.freeze({
+  orderUndo: 'ترجيع طلب انلغى أو اكتمل بالغلط',
+  storeOrderUndo: 'ترجيع طلب متجر انلغى أو اكتمل بالغلط',
   commissionReset: 'تصفير عداد عمولة سائق',
   commissionPay: 'تسجيل دفع مستحقات سائق بدون رمز تأكيد',
   commissionUndo: 'التراجع عن دفع أو تصفير لسائق',

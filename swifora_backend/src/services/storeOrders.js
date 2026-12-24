@@ -26,7 +26,7 @@ const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require(
 const { currentFee } = require('./insurance');
 const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { priceChangeAsked, priceChangeAnswered, priceChangeDropped } = require('./orderPriceHistory');
-const { isPickup } = require('./storePickup');
+const { isPickup, waitedSince } = require('./storePickup');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -184,11 +184,13 @@ async function deliveryOrderFields(storeOrder, store, customer) {
 
 /** Until when the side the order waits for can answer, or null. */
 function answerDeadline(storeOrder) {
+  // Put back after it ended by mistake: counted from then.
+  const from = (at) => Math.max(new Date(at).getTime(), new Date(storeOrder.waitsFrom || 0).getTime());
   if (storeOrder.status === 'pending' && storeOrder.createdAt) {
-    return new Date(new Date(storeOrder.createdAt).getTime() + STORE_ANSWER_MINUTES * MINUTE);
+    return new Date(from(storeOrder.createdAt) + STORE_ANSWER_MINUTES * MINUTE);
   }
   if (storeOrder.status === 'priced' && storeOrder.pricedAt) {
-    return new Date(new Date(storeOrder.pricedAt).getTime() + CUSTOMER_ANSWER_MINUTES * MINUTE);
+    return new Date(from(storeOrder.pricedAt) + CUSTOMER_ANSWER_MINUTES * MINUTE);
   }
   return null;
 }
@@ -204,8 +206,8 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
   const due = await StoreOrder.find({
     ...match,
     $or: [
-      { status: 'pending', createdAt: { $lte: new Date(now.getTime() - STORE_ANSWER_MINUTES * MINUTE) } },
-      { status: 'priced', pricedAt: { $lte: new Date(now.getTime() - CUSTOMER_ANSWER_MINUTES * MINUTE) } },
+      { status: 'pending', ...waitedSince('createdAt', new Date(now.getTime() - STORE_ANSWER_MINUTES * MINUTE)) },
+      { status: 'priced', ...waitedSince('pricedAt', new Date(now.getTime() - CUSTOMER_ANSWER_MINUTES * MINUTE)) },
     ],
   }).select('_id status').limit(EXPIRE_BATCH).lean();
   let ended = 0;

@@ -1,10 +1,11 @@
 // What the team puts right in the order window (the owner, 2026-12-24): a
 // code that locked after wrong tries is opened, or its owner gets a new one.
 // The digits never come to the dashboard. An abusive message is taken out of
-// the order's chat. The server: routes/adminOrderFixes.js. Drawn by
+// the order's chat. An order that ended by mistake is put back within a day.
+// The server: routes/adminOrderFixes.js. Drawn by
 // js/order-window.js and main.js (the chats); who may press is the server's
 // word (adminFetch offers to ask the owner).
-// Uses main.js: adminFetch, adminConfirm, adminPrompt, adminAlert,
+// Uses main.js: adminFetch, adminConfirm, adminPrompt, adminAlert, askOwnerFirst,
 // escapeHtml, formatDisplayDateTime, viewStoreOrderChat; order-window.js:
 // orderWindowDone.
 
@@ -18,6 +19,12 @@ function orderCodesHtml(file) {
     : 'شغّال.'}</p>
       <div class="order-window-actions">${code.lockedUntil ? button(code, 'unlock', 'lock-open', 'فك القفل') : ''}${button(code, 'renew', 'key', `ابعت ${code.to} رمز جديد`)}</div>
     </div>`).join('');
+}
+
+/** «رجّع الطلب», for a day after its end. */
+function orderUndoHtml({ undo }) {
+  if (!undo) return '';
+  return `<div class="order-window-actions"><button type="button" class="action-btn warning" data-order-undo="${escapeHtml(undo.id)}" data-undo-kind="${escapeHtml(undo.kind)}"><i class="fas fa-rotate-left" aria-hidden="true"></i> ${undo.undone === 'completed' ? 'اكتمل بالغلط؟ رجّعه' : 'انلغى بالغلط؟ رجّعه'}</button></div>`;
 }
 
 /** Under a message of a chat: «احذفها», or who took it out, when and why. */
@@ -42,6 +49,37 @@ function chatRemovalHtml(kind, orderId, message) {
       const res = await adminFetch(`/admin/orders/${encodeURIComponent(codeOrder)}/codes/${encodeURIComponent(orderCode)}/${codeWork}`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       window.orderWindowDone(codeOrder, data.message || data.error || 'ما زبطت. جرّب مرة ثانية.');
+    } catch (_) {
+      adminAlert('ما في اتصال. حدّث النافذة وشوف شو صار قبل ما تعيد.');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  // What will happen is read first and shown; the server then does that, or nothing.
+  async function undoEnd(button) {
+    const { orderUndo: id, undoKind: kind } = button.dataset;
+    const url = `${kind === 'order' ? '/admin/orders' : '/admin/stores/orders'}/${encodeURIComponent(id)}/undo`;
+    button.disabled = true;
+    try {
+      const read = await adminFetch(url);
+      const { plan, message, error } = await read.json().catch(() => ({}));
+      if (!plan) {
+        adminAlert(message || error || 'ما قدرنا نعرف إذا بينفع يرجع الطلب. جرّب مرة ثانية.');
+        return;
+      }
+      const what = plan.notes.join('\n');
+      const match = { targetId: id, mode: plan.undone, actionId: plan.key };
+      if (await askOwnerFirst(kind === 'order' ? 'orderUndo' : 'storeOrderUndo', match, what)) return;
+      const reason = await adminPrompt(`${what}\nبيوصل خبر لكل واحد على الطلب.\nاكتب ليش بدك ترجّعه:`);
+      if (reason === null || reason === undefined) return;
+      const res = await adminFetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: plan.key, reason: String(reason).trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      window.orderWindowDone(id, data.message || data.error || 'ما رجع الطلب. جرّب مرة ثانية.');
     } catch (_) {
       adminAlert('ما في اتصال. حدّث النافذة وشوف شو صار قبل ما تعيد.');
     } finally {
@@ -79,6 +117,8 @@ function chatRemovalHtml(kind, orderId, message) {
     const target = event.target instanceof Element ? event.target : null;
     const code = target?.closest('[data-order-code]');
     if (code) workOnCode(code);
+    const ended = target?.closest('[data-order-undo]');
+    if (ended) undoEnd(ended);
     const message = target?.closest('[data-remove-message]');
     if (message) removeMessage(message);
   });

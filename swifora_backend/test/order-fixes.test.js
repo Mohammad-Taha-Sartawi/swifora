@@ -22,6 +22,8 @@ test('each repair has its own permission and names its order in the log', () => 
   const expected = [
     ['/admin/orders/:id/codes/delivery/unlock', 'orders.codes', 'order'],
     ['/admin/orders/:id/codes/delivery/renew', 'orders.codes', 'order'],
+    ['/admin/orders/:id/undo', 'orders.undo', 'order'],
+    ['/admin/stores/orders/:id/undo', 'orders.undo', 'storeOrder'],
     ['/admin/orders/:id/chat/:id/remove', 'orders.chat_remove', 'order'],
     ['/admin/stores/orders/:id/chat/:id/remove', 'orders.chat_remove', 'storeOrder'],
   ];
@@ -89,6 +91,33 @@ test('the window: buttons for a locked code, and a removed message with who and 
   };
   await press('[data-order-code]', { orderCode: 'delivery', codeWork: 'renew', codeOrder: ID });
   assert.deepEqual(calls.splice(0), [[`/admin/orders/${ID}/codes/delivery/renew`, undefined], ['done', ID, 'تم']]);
+  // «رجّع الطلب»: what will happen is read and shown, then that plan is sent.
+  assert.equal(context.orderUndoHtml({ undo: null }), '');
+  assert.match(context.orderUndoHtml({ undo: { kind: 'order', id: ID, undone: 'cancelled' } }), /انلغى بالغلط؟ رجّعه/);
+  const plan = { undone: 'cancelled', key: 'k1', notes: ['بيرجع مع نفس السائق.'] };
+  context.adminFetch = async (url, options) => {
+    calls.push([url, options?.body]);
+    return { ok: true, json: async () => (options ? { message: 'رجع' } : { plan }) };
+  };
+  context.adminPrompt = async (text) => { calls.push(['asked', text]); return ' غلط '; };
+  context.askOwnerFirst = async (kind, match) => { calls.push([kind, match.actionId]); return false; };
+  const undo = { orderUndo: ID, undoKind: 'storeOrder' };
+  await press('[data-order-undo]', undo);
+  const asked = calls.splice(0);
+  assert.match(asked[2][1], /نفس السائق/);
+  assert.deepEqual([asked[0][0], asked[1], ...asked.slice(3)], [
+    `/admin/stores/orders/${ID}/undo`, ['storeOrderUndo', 'k1'],
+    [`/admin/stores/orders/${ID}/undo`, '{"key":"k1","reason":"غلط"}'], ['done', ID, 'رجع'],
+  ]);
+  // Waiting for the owner, or not possible: nothing is sent.
+  context.askOwnerFirst = async () => true;
+  await press('[data-order-undo]', { ...undo, undoKind: 'order' });
+  assert.equal(calls.splice(0).length, 1);
+  context.adminFetch = async () => ({ ok: false, json: async () => ({ message: 'مرّ يوم' }) });
+  await press('[data-order-undo]', undo);
+  assert.deepEqual(calls.splice(0), [['alert', 'مرّ يوم']]);
+  context.adminPrompt = async () => ' شتيمة ';
+  context.adminFetch = async (url, options) => { calls.push([url, options.body]); return { ok: true, json: async () => ({ message: 'تم' }) }; };
   await press('[data-remove-message]', { removeMessage: 'm1', chatKind: 'storeOrder', chatOrder: ID });
   assert.deepEqual(calls.splice(0), [[`/admin/stores/orders/${ID}/chat/m1/remove`, '{"reason":"شتيمة"}'], ['alert', 'تم'], ['chat', ID]]);
 });

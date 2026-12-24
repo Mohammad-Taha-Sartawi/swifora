@@ -8,7 +8,7 @@
 // Uses main.js: adminFetch, adminPrompt, adminConfirm, adminAlert, adminCan,
 // accountActionButton, accountNotesSection, loadAccountNotes, escapeHtml,
 // shekels, formatDisplayDateTime, mapPointLink, showPopup; order-fixes.js:
-// orderCodesHtml.
+// orderCodesHtml, orderUndoHtml.
 (function orderWindow() {
   const LOCATION_EVERY_MS = 20 * 1000;
   // Many orders change together: the open one is read again at most so often.
@@ -160,7 +160,7 @@
       host.innerHTML = `<div class="order-window-do"></div>${file.map ? '<div class="order-window-map"></div>' : ''}<div class="order-window-money"></div>`;
       state.map = null;
     }
-    host.querySelector('.order-window-do').innerHTML = actionsHtml(file) + orderCodesHtml(file);
+    host.querySelector('.order-window-do').innerHTML = actionsHtml(file) + orderCodesHtml(file) + orderUndoHtml(file);
     host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + moneyHtml(file);
     // The order's text and prices above say the same: once is enough.
     overlayOf(host).querySelectorAll('[data-in-invoice]').forEach((row) => { row.hidden = Boolean(file.invoice); });

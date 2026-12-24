@@ -30,6 +30,7 @@ const {
   PICKUP_VOID_REPAIR_MS,
   noShowAllowedAt,
   openPickupFilter,
+  waitedSince,
 } = require('./storePickup');
 
 const SWEEP_BATCH = 100;
@@ -292,13 +293,13 @@ async function remindStoresOfWaitingPickups(io, now) {
  */
 async function closeUnconfirmedPickups(io, now, autoCloseMs) {
   const readyBefore = new Date(now.getTime() - autoCloseMs);
-  const due = await StoreOrder.find({ ...openPickupFilter(), readyAt: { $lte: readyBefore } })
+  const due = await StoreOrder.find({ ...openPickupFilter(), ...waitedSince('readyAt', readyBefore) })
     .select('_id').limit(SWEEP_BATCH).lean();
   let closed = 0;
   for (const row of due) {
     try {
       const updated = await closePickupUnsold({
-        match: { _id: row._id, readyAt: { $lte: readyBefore } },
+        match: { _id: row._id, ...waitedSince('readyAt', readyBefore) },
         by: 'admin',
         reason: PICKUP_AUTO_CLOSE_REASON,
         voidReason: 'pickup_unconfirmed',
