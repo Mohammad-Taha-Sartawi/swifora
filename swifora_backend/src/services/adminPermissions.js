@@ -455,6 +455,7 @@ const ROUTE_RULES = Object.freeze([
   // The support inbox lives under /api/chat/admin (routes/chat.js).
   R('GET', '/api/chat/admin/conversations', 'chat.view', 'عرض محادثات الدعم'),
   R('GET', '/api/chat/admin/messages/:userId', 'chat.view', 'قراءة محادثة دعم', { log: true, view: true, target: ['account', 'userId'] }),
+  R('GET', '/api/chat/admin/images/:imageId', 'chat.view', 'عرض صورة من محادثة دعم'),
   R('POST', '/api/chat/admin/messages/:userId/read', 'chat.view', 'تعليم محادثة كمقروءة', { quiet: true }),
   R('POST', '/api/chat/admin/reply/:userId', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'userId'] }),
   // Who the owner speaks as in a conversation (services/supportVoice.js).
@@ -579,6 +580,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/reports/:id/notes', 'reports.view', 'إضافة ملاحظة على بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id/notes/:noteId', 'reports.view', 'حذف ملاحظة من بلاغ', { target: ['report', 'id'] }),
   R('GET', '/admin/reports/detail/:id', 'reports.view', 'عرض تفاصيل بلاغ', { log: true, view: true, target: ['report', 'id'] }),
+  R('GET', '/admin/reports/images/:imageId', 'reports.view', 'عرض صورة من بلاغ'),
   R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
   R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id', 'reports.delete', 'حذف بلاغ', { target: ['report', 'id'] }),

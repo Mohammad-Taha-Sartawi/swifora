@@ -6,6 +6,8 @@ import '../services/support_chat_service.dart';
 import '../services/socket_service.dart';
 import '../services/localization_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/chat_picture.dart';
+import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/failed_message_retry.dart';
@@ -34,9 +36,30 @@ String supportSignatureLabel(
   ).replaceAll('{name}', signature['name']!).replaceAll('{title}', title);
 }
 
+/// What a line says: with a picture, the words written with it (its `text`
+/// is then for an app that cannot show pictures).
+String supportLineWords(Map<String, dynamic> message) =>
+    (message['imageId'] == null && message['picture'] == null
+            ? message['text']
+            : message['caption'])
+        ?.toString() ??
+    '';
+
 class SupportChatScreen extends StatefulWidget {
   final String token;
-  const SupportChatScreen({super.key, required this.token});
+
+  /// Replaced in tests; talks to the server otherwise.
+  final ChatService? service;
+
+  /// Replaced in tests; picks with the camera or gallery otherwise.
+  final ChatImagePicker? pickImage;
+
+  const SupportChatScreen({
+    super.key,
+    required this.token,
+    this.service,
+    this.pickImage,
+  });
 
   @override
   State<SupportChatScreen> createState() => _SupportChatScreenState();
@@ -58,7 +81,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   @override
   void initState() {
     super.initState();
-    _service = ChatService(widget.token);
+    _service = widget.service ?? ChatService(widget.token);
     _loadHistory();
     _markAdminRead();
     _refreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
@@ -152,49 +175,108 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
     _textController.clear();
-    await _sendText(text);
+    await _sendLine(text);
+  }
+
+  /// A picture from the camera or the gallery, sent at once with whatever is
+  /// typed in the box.
+  Future<void> _sendPicture() async {
+    final picked = await pickChatPicture(context, picker: widget.pickImage);
+    if (picked == null || !mounted) return;
+    final text = _textController.text.trim();
+    _textController.clear();
+    await _sendLine(text, picture: picked);
   }
 
   /// Sends a message that failed again, in its place at the end.
   void _retry(Map<String, dynamic> failed) {
     setState(() => _messages.remove(failed));
-    _sendText(failed['text']?.toString() ?? '');
+    _sendLine(
+      supportLineWords(failed),
+      picture: failed['picture'] as PickedChatImage?,
+    );
   }
 
-  Future<void> _sendText(String text) async {
-    setState(
-      () => _messages.add({
-        'sender': 'user',
-        'text': text,
-        'createdAt': DateTime.now().toIso8601String(),
-        'pending': true,
-      }),
-    );
+  Future<void> _sendLine(String text, {PickedChatImage? picture}) async {
+    final local = <String, dynamic>{
+      'sender': 'user',
+      'text': text,
+      if (picture != null) ...{'picture': picture, 'caption': text},
+      'createdAt': DateTime.now().toIso8601String(),
+      'pending': true,
+    };
+    setState(() => _messages.add(local));
     _scrollToBottom();
 
     try {
-      final sent = await _service.sendMessage(text);
+      final sent = picture == null
+          ? await _service.sendMessage(text)
+          : await _service.sendPicture(
+              bytes: picture.bytes,
+              name: picture.name,
+              text: text,
+              onProgress: (progress) {
+                if (mounted) setState(() => local['progress'] = progress);
+              },
+            );
       if (!mounted) return;
       setState(() {
-        final idx = _messages.indexWhere(
-          (m) => m['pending'] == true && m['text'] == text,
-        );
-        if (idx != -1) {
+        final idx = _messages.indexOf(local);
+        if (idx == -1) return;
+        if (_messages.any((m) => m['_id'] != null && m['_id'] == sent['_id'])) {
+          // Already here from the history read meanwhile.
+          _messages.removeAt(idx);
+        } else {
           _messages[idx] = Map<String, dynamic>.from(sent);
         }
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
-        final idx = _messages.indexWhere(
-          (m) => m['pending'] == true && m['text'] == text,
-        );
-        if (idx != -1) {
-          _messages[idx].remove('pending');
-          _messages[idx]['failed'] = true;
-        }
+        local.remove('pending');
+        local['failed'] = true;
       });
+      // Why the server refused the picture (its size, its kind).
+      if (e is SupportPictureException && e.message.isNotEmpty) {
+        AppFeedback.error(context, e.message);
+      }
     }
+  }
+
+  /// A line's picture: the server's, or the one on its way with how much of
+  /// it was sent.
+  Widget? _pictureOf(Map<String, dynamic> message) {
+    final imageId = message['imageId']?.toString() ?? '';
+    if (imageId.isNotEmpty) {
+      return ChatPicture(
+        key: Key('supportImage:$imageId'),
+        imageId: imageId,
+        load: () => _service.image(imageId),
+      );
+    }
+    final picture = message['picture'] as PickedChatImage?;
+    if (picture == null) return null;
+    final view = ChatPictureView(bytes: picture.bytes);
+    if (message['pending'] != true) return view;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        view,
+        const SizedBox(height: AppSpacing.xs),
+        SizedBox(
+          width: 220,
+          child: LinearProgressIndicator(
+            key: const Key('supportPictureProgress'),
+            value: (message['progress'] as double?)?.clamp(0.0, 1.0),
+            semanticsLabel: AppLocalization.get(
+              context,
+              'support_tick_sending',
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   void _scrollToBottom() {
@@ -246,6 +328,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       final m = _messages[i];
                       final isUser = m['sender'] == 'user';
                       final failed = m['failed'] == true;
+                      final picture = _pictureOf(m);
+                      final words = supportLineWords(m);
                       final bubbleColor = failed
                           ? failedTone.background
                           : (isUser
@@ -309,13 +393,17 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                     ),
                                   ),
                                 ),
-                              Text(
-                                m['text'] ?? '',
-                                style: TextStyle(
-                                  color: textColor,
-                                  fontSize: 14,
+                              ?picture,
+                              if (picture != null && words.isNotEmpty)
+                                const SizedBox(height: AppSpacing.xs),
+                              if (picture == null || words.isNotEmpty)
+                                Text(
+                                  words,
+                                  style: TextStyle(
+                                    color: textColor,
+                                    fontSize: 14,
+                                  ),
                                 ),
-                              ),
                               // Every line, sent or received: its day and time;
                               // the user's own lines also their ticks.
                               if (formatServerDate(
@@ -386,6 +474,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             child: SafeArea(
               child: Row(
                 children: [
+                  IconButton(
+                    key: const Key('supportAttach'),
+                    tooltip: AppLocalization.get(context, 'order_chat_attach'),
+                    onPressed: _sendPicture,
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _textController,

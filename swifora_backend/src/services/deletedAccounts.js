@@ -30,6 +30,7 @@ const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
+const { forgetPicturesOf } = require('./supportImages');
 const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
 const { splitCommission } = require('./commissionLedger');
 const { MONTH_DAYS, openPeriod } = require('./billingMonth');
@@ -150,6 +151,9 @@ async function purgeDeletedAccount(archive) {
     String(archive._id),
     ...(await AccountDeletionRequest.distinct('_id', { userId })).map(String),
   ];
+
+  // Before the reports about it go: their pictures are found through them.
+  await forgetPicturesOf(userId);
 
   const steps = [
     // Orders stay for the platform's figures, without who and where.

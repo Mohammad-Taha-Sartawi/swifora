@@ -111,12 +111,13 @@ test('legacy chat, report detail, and report replies encode message text', () =>
   assert.equal(
     (
       source.match(
-        /\$\{escapeHtml\(msg\.text\)\}/g,
+        /const words = msg\.imageId \? `\$\{escapeHtml\(msg\.caption \|\| ''\)\}\$\{supportPictureHtml\([^)]*\)\}` : escapeHtml\(msg\.text\);/g,
       )
       || []
     ).length,
     2,
   );
+  assert.equal((source.match(/<\/div>\$\{words\}/g) || []).length, 2);
 
   for (const marker of [
     '${escapeHtml(senderName)}',
@@ -272,7 +273,7 @@ test('STARS-011 preserves strict-CSP action capability and safe support chat ren
 
   assert.match(
     source,
-    /body\.textContent = text \|\| '';/,
+    /body\.textContent = words;/,
   );
 
   assert.match(

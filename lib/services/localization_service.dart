@@ -542,6 +542,11 @@ class AppLocalization {
       'ar': 'رقم ID للشخص الذي تبلغ عنه',
       'en': 'The ID of the person you are reporting',
     },
+    'report_add_picture': {
+      'ar': 'أضف صورة (اختياري)',
+      'en': 'Add a picture (optional)',
+    },
+    'report_remove_picture': {'ar': 'شيل الصورة', 'en': 'Remove the picture'},
     'report_content_label': {'ar': 'وصف المشكلة', 'en': 'What happened'},
     'report_content_hint': {
       'ar': 'اشرح المشكلة التي تواجهها',

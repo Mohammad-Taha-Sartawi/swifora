@@ -1,6 +1,7 @@
 const ChatMessage = require('../models/ChatMessage');
 const { sendPushToUser, supportReplyPush } = require('./pushNotifications');
 const { signatureFor } = require('./supportSignature');
+const { pictureFields, pictureView, previewOf, withPicture } = require('./supportImages');
 
 /**
  * A line the team wrote, shown to every dashboard with this conversation open
@@ -15,6 +16,7 @@ function showToSupport(io, conversationId, line) {
     createdAt: line.createdAt,
     ...(line.kind ? { kind: line.kind } : {}),
     ...(line.signature ? { signature: line.signature } : {}),
+    ...pictureView(line),
   });
 }
 
@@ -25,18 +27,19 @@ function showToSupport(io, conversationId, line) {
  * the chat, where the user can answer).
  */
 // [kind] 'end': the line that closes the conversation (models/ChatMessage.js).
-async function sendSupportMessage({ io, userId, text, adminUser, kind }) {
+// [picture]: sent with the line (services/supportImages.js); [text] may be empty then.
+async function sendSupportMessage({ io, userId, text, adminUser, kind, picture = null }) {
   // The name on the line: the owner's choice for this conversation, or a
   // staff account's own name (services/supportSignature.js).
   const signature = await signatureFor(adminUser, userId);
-  const msg = await ChatMessage.create({
+  const msg = await withPicture(picture, { userId, uploadedBy: 'admin' }, (imageId) => ChatMessage.create({
     userId,
     sender: 'admin',
-    text,
+    ...pictureFields(imageId, text, 'admin'),
     read: false,
     ...(kind ? { kind } : {}),
     ...(signature ? { signature } : {}),
-  });
+  }));
 
   if (io) {
     io.to(`user:${userId}`).emit('support_reply', {
@@ -47,12 +50,15 @@ async function sendSupportMessage({ io, userId, text, adminUser, kind }) {
       createdAt: msg.createdAt,
       ...(kind ? { kind } : {}),
       ...(signature ? { signature } : {}),
+      ...pictureView(msg),
     });
   }
 
-  showToSupport(io, userId, { _id: msg._id, text: msg.text, createdAt: msg.createdAt, kind, signature });
+  showToSupport(io, userId, {
+    _id: msg._id, text: msg.text, createdAt: msg.createdAt, kind, signature, imageId: msg.imageId, caption: msg.caption,
+  });
 
-  sendPushToUser(String(userId), supportReplyPush(text)).catch(() => {});
+  sendPushToUser(String(userId), supportReplyPush(previewOf(msg))).catch(() => {});
   return msg;
 }
 

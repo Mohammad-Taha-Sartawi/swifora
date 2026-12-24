@@ -846,6 +846,15 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-without-code { color: var(--warning-text); font-weight: 700; }
 .order-section-title { color: var(--text-strong); font-weight: 700; margin: 18px 0 8px; font-size: 15px; }
 .order-chat-image { display: block; max-width: 220px; max-height: 220px; margin-top: 6px; border-radius: 8px; object-fit: cover; }
+/* A picture with a support line or a report (support-pictures.js). */
+.support-picture-link { display: inline-block; max-width: 100%; }
+.support-picture-link .order-chat-image { max-width: min(220px, 100%); }
+.support-picture-gone { display: block; margin-top: 6px; font-size: 12.5px; color: var(--text-muted); }
+.support-picture { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.support-picture-chosen { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-size: 13px; color: var(--text); }
+.support-picture-chosen[hidden] { display: none; }
+.support-picture-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.support-picture .support-picture-chosen button { min-width: 32px; min-height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; }
 .order-offer-row { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .order-offer-row .line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--text); font-size: 13px; }
 .order-offer-row .line .muted { color: var(--text-muted); }

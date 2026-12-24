@@ -11,6 +11,8 @@ const { sendSupportMessage, showToSupport } = require('../services/supportMessag
 const supportLock = require('../services/supportLock');
 const { endVoice, setVoiceMode, voiceFor, voiceView } = require('../services/supportVoice');
 const { retentionEnd } = require('../services/dataRetention');
+const { sendImage } = require('../services/orderChat');
+const supportImages = require('../services/supportImages');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const requireAdminSession = require('../middleware/requireAdminSession');
@@ -157,13 +159,13 @@ router.get('/history', auth, requireRole('customer', 'provider', 'store'), async
   }
 });
 
-router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSendLimiter, chatSendIpLimiter, async (req, res) => {
+router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSendLimiter, chatSendIpLimiter, supportImages.readPicture, async (req, res) => {
   try {
     const text = typeof req.body?.text === 'string'
       ? req.body.text.trim()
       : '';
 
-    if (!text) {
+    if (!text && !req.picture) {
       return res.status(400).json({ error: 'Message is required' });
     }
 
@@ -174,11 +176,15 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
       });
     }
 
-    const msg = await ChatMessage.create({
-      userId: req.userId,
-      sender: 'user',
-      text,
-    });
+    const msg = await supportImages.withPicture(
+      req.picture,
+      { userId: req.userId, uploadedBy: 'user' },
+      (imageId) => ChatMessage.create({
+        userId: req.userId,
+        sender: 'user',
+        ...supportImages.pictureFields(imageId, text, 'user'),
+      }),
+    );
     alertAdmins('support');
 
     // Writing back means the support lines were seen.
@@ -200,6 +206,7 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
         userRole: user?.role || '',
         text: msg.text,
         createdAt: msg.createdAt,
+        ...supportImages.pictureView(msg),
       });
     }
     // Whoever holds the conversation has an hour to answer.
@@ -208,6 +215,18 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
     res.status(201).json(msg.toObject());
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// A picture of the signed-in account: from its support chat, or from a
+// report it sent (services/supportImages.js).
+router.get('/images/:imageId', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
+  try {
+    const image = await supportImages.pictureForUser(req.params.imageId, req.userId);
+    if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
+    return sendImage(res, image);
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -253,7 +272,7 @@ router.get('/admin/conversations', async (req, res) => {
       {
         $group: {
           _id: '$userId',
-          lastMessage: { $first: '$text' },
+          lastMessage: { $first: supportImages.PREVIEW_EXPRESSION },
           lastTime: { $first: '$createdAt' },
           unread: {
             $sum: {
@@ -388,6 +407,17 @@ router.get('/admin/messages/:userId', async (req, res) => {
     res.json(messages);
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// A picture from a support conversation, open or in the archive.
+router.get('/admin/images/:imageId', async (req, res) => {
+  try {
+    const image = await supportImages.chatPicture(req.params.imageId);
+    if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
+    return sendImage(res, image);
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -529,12 +559,18 @@ router.post('/admin/lock/:userId/release', async (req, res) => {
   }
 });
 
-router.post('/admin/reply/:userId', async (req, res) => {
+router.post('/admin/reply/:userId', supportImages.readPicture, async (req, res) => {
   try {
     const rawConversationId = req.params.userId;
 
     const contactId = parseContactConversationId(rawConversationId);
     if (contactId) {
+      // A guest reads the answer by email or without an account: no private
+      // way to show them a picture.
+      if (req.picture) {
+        const message = 'الزائر ما عنده حساب، فما بتنبعتله صور. ابعتله نص.';
+        return res.status(400).json({ success: false, error: message, message, code: 'GUEST_NO_PICTURES' });
+      }
       const checked = boundedMessageText(req.body?.text);
       if (checked.error) return res.status(400).json(checked);
 
@@ -591,7 +627,7 @@ router.post('/admin/reply/:userId', async (req, res) => {
       ? req.body.text.trim()
       : '';
 
-    if (!text) {
+    if (!text && !req.picture) {
       return res.status(400).json({ error: 'Message is required' });
     }
 
@@ -605,7 +641,7 @@ router.post('/admin/reply/:userId', async (req, res) => {
     const io = req.app.get('io');
     const msg = await supportLock.replyUnderLock(
       { io, key: rawConversationId, adminUser: req.adminUser },
-      () => sendSupportMessage({ io, userId: rawConversationId, text, adminUser: req.adminUser }),
+      () => sendSupportMessage({ io, userId: rawConversationId, text, adminUser: req.adminUser, picture: req.picture }),
     );
 
     res.status(201).json(msg.toObject());
@@ -768,10 +804,9 @@ async function resolveUserConversation(req, userId) {
     });
   }
   const resolvedAt = new Date();
-  await ChatMessage.updateMany(
-    { userId, resolvedAt: null },
-    { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt) } },
-  );
+  const expiresAt = retentionEnd(resolvedAt);
+  await ChatMessage.updateMany({ userId, resolvedAt: null }, { $set: { resolvedAt, expiresAt } });
+  await supportImages.keepChatPicturesUntil(userId, resolvedAt, expiresAt);
   await markSeen(req, userId, 'user');
   // The next conversation gets the next staff name (services/supportVoice.js).
   await endVoice(userId);
@@ -906,7 +941,7 @@ router.get('/admin/archive', async (req, res) => {
         {
           $group: {
             _id: { userId: '$userId', resolvedAt: '$resolvedAt' },
-            lastMessage: { $first: '$text' },
+            lastMessage: { $first: supportImages.PREVIEW_EXPRESSION },
             lastTime: { $first: '$createdAt' },
             messageCount: { $sum: 1 },
             expiresAt: { $first: '$expiresAt' },

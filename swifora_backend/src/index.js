@@ -276,6 +276,7 @@ const Offer = require('./models/Offer');
 const RejectedOrder = require('./models/RejectedOrder');
 const Notification = require('./models/Notification');
 const ChatMessage = require('./models/ChatMessage');
+const SupportImage = require('./models/SupportImage');
 const ContactRequest = require('./models/ContactRequest');
 const BroadcastMessage = require('./models/BroadcastMessage');
 const CommissionPayment = require('./models/CommissionPayment');
@@ -342,6 +343,7 @@ async function ensureMongoIndexes() {
     RejectedOrder.createIndexes(),
     Notification.createIndexes(),
     ChatMessage.createIndexes(),
+    SupportImage.createIndexes(),
     ContactRequest.createIndexes(),
     BroadcastMessage.createIndexes(),
     Report.createIndexes(),

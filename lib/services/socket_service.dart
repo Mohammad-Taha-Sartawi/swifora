@@ -198,6 +198,9 @@ class SocketService {
   @visibleForTesting
   void debugReceiveSupportRead(Map<String, dynamic> event) =>
       _supportReadController.add(event);
+  @visibleForTesting
+  void debugReceiveSupportReply(Map<String, dynamic> event) =>
+      _supportReplyController.add(event);
   Stream<Map<String, dynamic>> get onBroadcast => _broadcastController.stream;
   Stream<void> get onAccountDeleted => _accountDeletedController.stream;
   Stream<void> get onSessionRevoked => _sessionRevokedController.stream;

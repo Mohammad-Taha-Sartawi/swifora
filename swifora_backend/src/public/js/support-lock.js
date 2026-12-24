@@ -148,6 +148,9 @@ function supportReplyRefused(userId, status, data) {
     if ('lock' in data) setSupportLock(userId, data.lock);
     return `ما انبعت ردّك: ${data.lock?.text || 'موظف ثاني يباشر مع المستخدم'}.`;
   }
+  if (typeof supportPictureRefusal === 'function' && supportPictureRefusal(data)) {
+    return `ما انبعت ردّك. ${supportPictureRefusal(data)}`;
+  }
   return `ما انبعت ردّك. ${status === 403 && data?.message ? data.message : 'صار خطأ بالسيرفر، جرّب كمان مرة.'}`;
 }
 

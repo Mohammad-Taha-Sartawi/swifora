@@ -1,37 +1,18 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../services/localization_service.dart';
 import '../services/order_chat_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/chat_picture.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/failed_message_retry.dart';
-import '../widgets/ui/sized_picture.dart';
 
-/// A picture chosen to send: its bytes and file name.
-typedef PickedChatImage = ({Uint8List bytes, String name});
-
-/// Picks a picture from the camera or the gallery; null when cancelled.
-typedef ChatImagePicker = Future<PickedChatImage?> Function(ImageSource source);
-
-Future<PickedChatImage?> _pickWithImagePicker(ImageSource source) async {
-  // Scaled and compressed on the phone: a chat picture does not need the
-  // camera's full size, and stays well under the server's 3 MB limit.
-  final file = await ImagePicker().pickImage(
-    source: source,
-    maxWidth: 1600,
-    maxHeight: 1600,
-    imageQuality: 75,
-  );
-  if (file == null) return null;
-  return (bytes: await file.readAsBytes(), name: file.name);
-}
+export '../widgets/chat_picture.dart' show ChatImagePicker, PickedChatImage;
 
 /// Suggested messages, by who is writing. Tapping one only puts it in the
 /// box, to change or add to before sending: the chat itself is free text.
@@ -264,46 +245,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
   }
 
   Future<void> _attach() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('chatPickCamera'),
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(
-                AppLocalization.get(sheetContext, 'order_chat_camera'),
-              ),
-              onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
-            ),
-            ListTile(
-              key: const Key('chatPickGallery'),
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(
-                AppLocalization.get(sheetContext, 'order_chat_gallery'),
-              ),
-              onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (source == null || !mounted) return;
-    PickedChatImage? picked;
-    try {
-      picked = await (widget.pickImage ?? _pickWithImagePicker)(source);
-    } catch (_) {
-      if (mounted) {
-        AppFeedback.error(
-          context,
-          AppLocalization.get(context, 'order_chat_pick_failed'),
-        );
-      }
-      return;
-    }
+    final picked = await pickChatPicture(context, picker: widget.pickImage);
     if (picked == null || !mounted) return;
     setState(() => _sendingImage = true);
     try {
@@ -597,11 +539,10 @@ class _ChatBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (imageId.isNotEmpty)
-              _ChatImage(
+              ChatPicture(
                 key: Key('chatImage:$imageId'),
-                orderId: orderId,
                 imageId: imageId,
-                service: service,
+                load: () => service.image(orderId, imageId),
               ),
             if (text.isNotEmpty)
               Padding(
@@ -617,97 +558,6 @@ class _ChatBubble extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// A picture from the chat, loaded with the session; tap to see it large.
-class _ChatImage extends StatefulWidget {
-  const _ChatImage({
-    super.key,
-    required this.orderId,
-    required this.imageId,
-    required this.service,
-  });
-
-  final String orderId;
-  final String imageId;
-  final OrderChatService service;
-
-  @override
-  State<_ChatImage> createState() => _ChatImageState();
-}
-
-class _ChatImageState extends State<_ChatImage> {
-  // Pictures never change: loaded once per screen.
-  static final Map<String, Future<Uint8List>> _cache = {};
-  late Future<Uint8List> _bytes;
-
-  @override
-  void initState() {
-    super.initState();
-    _bytes = _cache.putIfAbsent(
-      widget.imageId,
-      () => widget.service.image(widget.orderId, widget.imageId),
-    );
-  }
-
-  void _retry() {
-    _cache.remove(widget.imageId);
-    setState(() {
-      _bytes = _cache.putIfAbsent(
-        widget.imageId,
-        () => widget.service.image(widget.orderId, widget.imageId),
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<Uint8List>(
-      future: _bytes,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return TextButton.icon(
-            onPressed: _retry,
-            icon: const Icon(Icons.broken_image_outlined),
-            label: Text(
-              AppLocalization.get(context, 'order_chat_image_failed'),
-            ),
-          );
-        }
-        final bytes = snapshot.data;
-        if (bytes == null) {
-          return const SizedBox(
-            width: 200,
-            height: 150,
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        return Semantics(
-          button: true,
-          label: AppLocalization.get(context, 'order_chat_image'),
-          child: GestureDetector(
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (dialogContext) => Dialog(
-                insetPadding: const EdgeInsets.all(12),
-                child: InteractiveViewer(child: Image.memory(bytes)),
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: Image(
-                image: sizedPicture(context, MemoryImage(bytes), width: 220),
-                width: 220,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    const Icon(Icons.broken_image_outlined, size: 48),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }
