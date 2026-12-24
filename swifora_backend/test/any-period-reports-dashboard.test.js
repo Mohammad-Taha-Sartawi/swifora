@@ -198,3 +198,11 @@ test('the platform: each number beside the period before it, and the commission 
   assert.match(page.out.innerHTML, /اليوم لسا ما خلص/, 'part of a day beside whole days is said');
   assert.doesNotMatch(page.out.innerHTML, /₪|NaN|undefined/);
 });
+
+test('an order ended by the store: the window says the store, and the reason says where the goods went', () => {
+  const context = vm.createContext({ adminOrderDate: () => '10/12' });
+  vm.runInContext([fn('escapeHtml'), fn('adminOrderEnding')].join('\n'), context);
+  const html = context.adminOrderEnding({ cancelledAt: 1, cancelledBy: 'store', cancelReason: 'رفض المتجر استرجاع البضاعة، فبقيت مع السائق.' });
+  assert.match(html, /ألغاه المتجر<\/strong><p>السبب: رفض المتجر استرجاع البضاعة/);
+  assert.doesNotMatch(html, /أعاد السائق/);
+});

@@ -24,6 +24,7 @@ const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
 const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
 const { currentFee } = require('./insurance');
+const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { priceChangeAsked, priceChangeAnswered, priceChangeDropped } = require('./orderPriceHistory');
 const { isPickup } = require('./storePickup');
 const {
@@ -288,11 +289,11 @@ async function priceStoreOrder({
   return updated;
 }
 
-/** The store refuses a new order (before pricing it). */
-async function refuseStoreOrder({ io, storeUserId, storeOrderId, reason = '' }) {
+/** The store refuses a new order (before pricing it); [refusedBy] 'admin': the team, for it. */
+async function refuseStoreOrder({ io, storeUserId, storeOrderId, reason = '', refusedBy = null }) {
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending' },
-    { $set: { status: 'refused', refuseReason: reason, refusedAt: new Date() } },
+    { $set: { status: 'refused', refuseReason: reason, refusedBy, refusedAt: new Date() } },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
@@ -381,7 +382,7 @@ async function cancelStoreOrdersOfDeletedCustomer({ io = null, customerId }) {
           status: 'cancelled',
           cancelledAt: new Date(),
           cancelledBy: 'customer',
-          cancelReason: 'حُذف حساب الزبون',
+          cancelReason: CUSTOMER_DELETED_REASON,
           pendingGoodsPrice: null,
           pendingPriceNote: '',
           pendingPriceAt: null,

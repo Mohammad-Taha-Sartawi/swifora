@@ -280,7 +280,8 @@ const userSchema = new mongoose.Schema({
 
 // The accounts frozen for some days (services/timedFreeze.js) and the drivers
 // whose licence day is written (services/driverLicence.js): few of them each.
-userSchema.index({ frozenUntil: 1 }, { partialFilterExpression: { frozenUntil: { $type: 'date' } } });
+// A query must ask for the same $gt, or MongoDB leaves the index aside.
+userSchema.index({ frozenUntil: 1 }, { partialFilterExpression: { frozenUntil: { $gt: new Date(0) } } });
 userSchema.index({ licenseExpiresOn: 1 }, { partialFilterExpression: { licenseExpiresOn: { $gt: '' } } });
 // Who signed up in a period (services/platformReport.js).
 userSchema.index({ role: 1, createdAt: 1 });

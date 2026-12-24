@@ -19,6 +19,7 @@ const accountChangeSchema = new mongoose.Schema({
 });
 
 accountChangeSchema.index({ userId: 1, at: -1 });
-accountChangeSchema.index({ at: -1 }, { partialFilterExpression: { unseen: true } });
+// Those not looked at and the last days' (driverPhoneChanges, markPhoneChangesSeen).
+accountChangeSchema.index({ unseen: -1, at: -1 });
 
 module.exports = mongoose.model('AccountChange', accountChangeSchema);

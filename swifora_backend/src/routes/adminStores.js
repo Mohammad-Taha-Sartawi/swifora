@@ -777,6 +777,7 @@ router.get('/orders', async (req, res) => {
           location: row.location,
           goodsPrice: row.goodsPrice ?? null,
           refuseReason: row.refuseReason || '',
+          refusedBy: row.refusedBy || null,
           cancelledBy: row.cancelledBy || null,
           cancelReason: row.cancelReason || '',
           expiredWaitingFor: row.expiredWaitingFor || null,

@@ -33,6 +33,7 @@ const DeletedAccount = require('../models/DeletedAccount');
 const DriverNameRequest = require('../models/DriverNameRequest');
 const { archiveAccount } = require('./deletedAccounts');
 const { reopenIfNoLiveOffer } = require('./orderLifecycle');
+const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { storeDeletionBlock } = require('./storeDeletion');
 const { customerDebt } = require('./insurance');
 const { isWorthAsking } = require('./wholeShekels');
@@ -145,7 +146,14 @@ async function removeAccount(user, { io }) {
     // Open requests would otherwise stay visible to drivers forever.
     const result = await Order.updateMany(
       { customerId: user._id, status: { $in: OPEN_ORDER_STATUSES } },
-      { $set: { status: 'cancelled' } },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          cancelledBy: 'customer',
+          cancelReason: CUSTOMER_DELETED_REASON,
+        },
+      },
     );
     cancelledOrders = result.modifiedCount || 0;
     // Orders at a store not agreed yet: cancelled, and the store told.

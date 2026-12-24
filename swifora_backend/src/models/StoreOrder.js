@@ -93,6 +93,9 @@ const storeOrderSchema = new mongoose.Schema({
   previousGoodsPrice: { type: Number, default: null },
   priceNote: { type: String, default: '', maxlength: 200 },
   refuseReason: { type: String, default: '', maxlength: 200 },
+  // 'admin': the team refused it for the store (services/storeOrderByTeam.js).
+  // Null: the store itself, as every refused order from before 2026-12-24.
+  refusedBy: { type: String, enum: ['admin', null], default: null },
   // Who cancelled it, and why (the store and the team must say).
   cancelledBy: { type: String, enum: ['customer', 'store', 'admin', null], default: null },
   cancelReason: { type: String, default: '', maxlength: 200 },

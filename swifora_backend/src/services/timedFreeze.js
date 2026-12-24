@@ -101,7 +101,8 @@ function recordStatus(user, entry) {
 
 /** One round: every freeze whose time is over. Returns how many came back. */
 async function endTimedFreezes({ io = null, now = new Date() } = {}) {
-  const due = await User.find({ frozenUntil: { $ne: null, $lte: now }, deleted: { $ne: true } })
+  // From the first date on, as its index is written (models/User.js).
+  const due = await User.find({ frozenUntil: { $gt: new Date(0), $lte: now }, deleted: { $ne: true } })
     .select('role status frozenUntil').limit(200).lean();
   let back = 0;
   for (const user of due) {

@@ -9146,7 +9146,7 @@ function adminOrderOffersTable(order, offers) {
 // What ended the order (cancelled or completed by the team or the system).
 function adminOrderEnding(order) {
   if (order.cancelledAt) {
-    const who = order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر (أعاد السائق البضاعة)' : (order.cancelledByAdminId?.fullName || 'الإدارة'));
+    const who = order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر' : (order.cancelledByAdminId?.fullName || 'الإدارة'));
     return `<div class="order-ending" data-tone="danger"><i class="fas fa-ban" aria-hidden="true"></i><div><strong>أُلغي ${escapeHtml(adminOrderDate(order.cancelledAt))} · ألغاه ${escapeHtml(who)}</strong><p>السبب: ${escapeHtml(order.cancelReason || 'غير مسجل')}</p></div></div>`;
   }
   if (order.completedBy) {
@@ -12203,6 +12203,7 @@ const STORE_PICKUP_STAGE_LABELS = Object.freeze({
 
 /** The words of a store order's state; a pickup has its own once ready. */
 function storeOrderStatusText(order) {
+  if (order.status === 'refused' && order.refusedBy === 'admin') return 'رفضها الفريق بدل المتجر';
   return STORE_PICKUP_STAGE_LABELS[order.pickupStage] || STORE_ORDER_STATUS_LABELS[order.status] || order.status;
 }
 
@@ -12266,7 +12267,8 @@ async function loadStoreOrders(page) {
       const pickupCounts = data.pickupCounts || {};
       const pickupReady = (Number(pickupCounts.waiting) || 0) + (Number(pickupCounts.handedOver) || 0);
       const summary = Object.keys(STORE_ORDER_STATUS_LABELS)
-        .map((key) => `${STORE_ORDER_STATUS_LABELS[key]}: ${key === 'ready' ? Math.max(0, (counts.ready || 0) - pickupReady) : counts[key] || 0}`)
+        // Refused by the store, or by the team for it: one number for both.
+        .map((key) => `${key === 'refused' ? 'مرفوضة' : STORE_ORDER_STATUS_LABELS[key]}: ${key === 'ready' ? Math.max(0, (counts.ready || 0) - pickupReady) : counts[key] || 0}`)
         .join(' · ')
         + ` · استلام من المحل بانتظار الزبون: ${pickupCounts.waiting || 0}`
         + (pickupCounts.handedOver > 0 ? ` · ${STORE_PICKUP_STAGE_LABELS.handed_over}: ${pickupCounts.handedOver}` : '');

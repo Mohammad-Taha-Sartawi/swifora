@@ -45,10 +45,24 @@ void main() {
     }
   });
 
-  test('the photo texts name every use: chat, delivery, store items', () {
+  test('the photo texts name every use: chats, reports, delivery, store', () {
     const uses = {
-      'ar': ['محادثة الطلب', 'تسليمه', 'متجرك', 'أصنافه'],
-      'en': ["order's chat", 'delivered order', "store's photos", 'item'],
+      'ar': [
+        'محادثة الطلب',
+        'تسليمه',
+        'متجرك',
+        'أصنافه',
+        'محادثة الدعم',
+        'البلاغات',
+      ],
+      'en': [
+        "order's chat",
+        'delivered order',
+        "store's photos",
+        'item',
+        'support chat',
+        'report',
+      ],
     };
     for (final MapEntry(key: language, value: words) in uses.entries) {
       final strings = stringsOf(language);

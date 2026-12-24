@@ -983,6 +983,7 @@ const STORE_INVOICE_SUMMARY = Object.freeze([
   ['agreed', 'طلبات وافق عليها الزبون'],
   ['delivered', 'طلبات توصّلت للزبون'],
   ['refused', 'طلبات رفضها المتجر'],
+  ['refusedByTeam', 'طلبات رفضها الفريق بدل المتجر'],
   ['cancelled', 'طلبات انلغت'],
   ['expired', 'طلبات انتهت مهلتها'],
   ['returned', 'طلبات رجعت للمتجر'],
@@ -1019,7 +1020,7 @@ async function invoicePeriodStart(store, lines) {
 
 /**
  * The period's activity for the invoice: the counts (received, priced,
- * agreed, delivered, refused, cancelled, expired, returned: orders made in
+ * agreed, delivered, refused, refusedByTeam, cancelled, expired, returned: orders made in
  * the period) and its sales: each order agreed in the period, or settled
  * by one of [lines] (left open by an earlier partial payment), with its
  * goods price and what the platform took on it.
@@ -1032,7 +1033,7 @@ async function invoiceActivity(store, from, to, lines) {
     .filter((line) => line.storeOrderId && (line.kind === 'commission' || line.kind === 'insurance'))
     .map((line) => String(line.storeOrderId)))];
   const [rows, sold] = await Promise.all([
-    StoreOrder.find(made).select('status pricedAt agreedAt returnedAt orderId fulfillment deliveredAt').lean(),
+    StoreOrder.find(made).select('status refusedBy pricedAt agreedAt returnedAt orderId fulfillment deliveredAt').lean(),
     StoreOrder.find({
       storeId: store._id,
       $or: [
@@ -1055,7 +1056,8 @@ async function invoiceActivity(store, from, to, lines) {
     priced: rows.filter((row) => row.pricedAt || row.agreedAt).length,
     agreed: rows.filter((row) => row.agreedAt).length,
     delivered: rows.filter(isDelivered).length,
-    refused: rows.filter((row) => row.status === 'refused').length,
+    refused: rows.filter((row) => row.status === 'refused' && row.refusedBy !== 'admin').length,
+    refusedByTeam: rows.filter((row) => row.status === 'refused' && row.refusedBy === 'admin').length,
     cancelled: rows.filter((row) => row.status === 'cancelled').length,
     expired: rows.filter((row) => row.status === 'expired').length,
     returned: rows.filter((row) => row.returnedAt).length,
@@ -1522,7 +1524,10 @@ function invoiceView(invoice, { names = false } = {}) {
     // The period's activity (null on invoices from before it was kept) and
     // its orders, as on the driver's invoice.
     summaryRows: invoice.summary
-      ? STORE_INVOICE_SUMMARY.map(([key, label]) => ({ key, label, value: Number(invoice.summary[key]) || 0 }))
+      ? STORE_INVOICE_SUMMARY
+        // Rare: its line is there only when the team did refuse one.
+        .filter(([key]) => key !== 'refusedByTeam' || invoice.summary[key] > 0)
+        .map(([key, label]) => ({ key, label, value: Number(invoice.summary[key]) || 0 }))
       : null,
     orders,
     goodsTotal: round2(invoice.goodsTotal || orders.reduce((sum, order) => sum + order.goodsPrice, 0)),

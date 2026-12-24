@@ -57,6 +57,8 @@ const notificationSchema = new mongoose.Schema({
 notificationSchema.index({ userId: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, read: 1 });
 notificationSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
-notificationSchema.index({ broadcastId: 1 }, { partialFilterExpression: { broadcastId: { $type: 'objectId' } } });
+// Only the copies of dashboard messages. $exists, not $type: MongoDB does not
+// use a $type index for a plain { broadcastId } query.
+notificationSchema.index({ broadcastId: 1 }, { partialFilterExpression: { broadcastId: { $exists: true } } });
 
 module.exports = mongoose.model('Notification', notificationSchema);

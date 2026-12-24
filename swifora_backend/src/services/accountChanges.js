@@ -91,7 +91,7 @@ async function driverPhoneChanges(now = new Date()) {
   const changes = await AccountChange.find({
     by: 'self',
     field: { $ne: 'name' },
-    $or: [{ unseen: true }, { at: { $gte: new Date(now.getTime() - RECENT_MS) } }],
+    $or: [{ unseen: true }, { unseen: false, at: { $gte: new Date(now.getTime() - RECENT_MS) } }],
   }).sort({ unseen: -1, at: -1 }).limit(SHOWN * 2).lean();
   const drivers = await User.find({
     _id: { $in: changes.map((change) => change.userId) }, role: 'provider', deleted: { $ne: true }, demoKitId: null,
