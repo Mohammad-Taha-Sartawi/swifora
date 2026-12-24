@@ -146,3 +146,10 @@ test('the shipped texts cover the stores as the app works (2026-12-12)', () => {
   // But on a pickup, once agreed (storePickup.customerPhoneForStore, 2026-12-23).
   assert.ok(privacy.includes('إلا في طلبيات «الاستلام من المحل»، فيظهر له رقم هاتف العميل بعد الاتفاق على السعر وحتى إغلاق الطلب.'));
 });
+
+test('a frozen account still owes what it owes (the owner, 2026-12-25)', () => {
+  const { DEFAULT_LEGAL_TEXT } = require('../src/services/legalDefaults');
+  const article = DEFAULT_LEGAL_TEXT.terms.split(/^المادة 21: /m)[1].split(/^المادة 22: /m)[0];
+  assert.match(article, /ولا يؤدي تجميد الحساب أو تعليقه أو إغلاقه أو حذفه إلى إسقاط/);
+  assert.match(article, /العمولات ورسوم المتاجر ومبالغ التأمين والديون، ويبقى المبلغ ديناً في ذمة صاحب الحساب حتى سداده كاملاً/);
+});
