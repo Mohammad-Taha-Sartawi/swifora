@@ -1,9 +1,10 @@
 // One part of the app stopped alone («المتاجر» and «الطلبات الجديدة»), under
 // maintenance in its window, one kind of order («وقف نوع طلبات», the owner's
-// own window, with the governorates it is stopped in), and the banner that
+// own window, with the governorates it is stopped in), one feature («ميزات
+// التطبيق», the owner's too), and the banner that
 // says on every page what is stopped now: a part, a kind, a place («القرى
 // والمدن»), or maintenance that waits for its time. The server: routes/adminMaintenance.js,
-// services/appPauses.js, services/typeStops.js.
+// services/appPauses.js, services/typeStops.js, services/featureSwitches.js.
 // maintenance.js reads the state and hands it over (admin:stops-state); a
 // change here or in places.js asks it to read again (admin:stops-changed).
 // Uses main.js: adminFetch, adminDialog, formatDisplayDateTime,
@@ -53,10 +54,12 @@
       later.length ? `بيوقف بموعده: ${later.join('، ')}.` : '',
     ].filter(Boolean).join(' ');
     const stopped = Object.entries(data.parts || {}).filter(([, state]) => state.enabled).map(([part]) => part);
-    const isType = (part) => part.startsWith('types/');
-    banner.querySelector('[data-goto-page="maintenance"]').hidden = !(stopped.some((part) => !isType(part)) || data.enabled);
-    const types = banner.querySelector('[data-goto-page="order-types"]');
-    if (types) types.hidden = !stopped.some(isType);
+    const hasOf = (group) => stopped.some((part) => part.startsWith(group));
+    banner.querySelector('[data-goto-page="maintenance"]').hidden = !(stopped.some((part) => !part.includes('/')) || data.enabled);
+    for (const [page, group] of [['order-types', 'types/'], ['app-features', 'features/']]) {
+      const link = banner.querySelector(`[data-goto-page="${page}"]`);
+      if (link) link.hidden = !hasOf(group);
+    }
     banner.querySelector('[data-goto-page="places"]').hidden = !(data.places || []).length;
   }
 
@@ -65,8 +68,12 @@
     item.note.className = `settings-message${tone ? ` ${tone}` : ''}`;
   }
 
-  function statusLine(state) {
-    if (state.active) return `موقوفة الآن${until(state)}. الطلبات الجارية بتكمل عادي.`;
+  // A feature stopped touches no order.
+  const runningGoOn = (item) => (item.part.startsWith('features/') ? '' : ' الطلبات الجارية بتكمل عادي.');
+
+  function statusLine(item) {
+    const { state } = item;
+    if (state.active) return `موقوفة الآن${until(state)}.${runningGoOn(item)}`;
     if (state.enabled) return `بتوقف لحالها ${formatDisplayDateTime(state.startsAt)}${until(state)}.`;
     return 'شغّالة عادي.';
   }
@@ -77,7 +84,7 @@
     item.toggle.setAttribute('aria-checked', state?.enabled ? 'true' : 'false');
     item.toggle.disabled = !state || item.saving || item.toggle.classList.contains('perm-locked');
     item.label.textContent = state ? (state.active ? 'موقوفة' : state.enabled ? 'إلها موعد' : 'شغّالة') : '...';
-    item.status.textContent = state ? statusLine(state) : 'تعذر معرفة الحالة. حدّث الصفحة.';
+    item.status.textContent = state ? statusLine(item) : 'تعذر معرفة الحالة. حدّث الصفحة.';
   }
 
   /** The governorates as boxes to tick, once. */
@@ -130,7 +137,7 @@
     }
     if (paused && !item.state.enabled) {
       const sure = await adminDialog({
-        message: `بدك توقف ${name}${item.startsAt.value ? ' بالموعد اللي كتبته' : ''}؟ الزبائن بيشوفوا رسالتك، والطلبات الجارية بتكمل عادي.`,
+        message: `بدك توقف ${name}${item.startsAt.value ? ' بالموعد اللي كتبته' : ''}؟ الناس بيشوفوا رسالتك.${runningGoOn(item)}`,
         kind: 'confirm',
         danger: true,
       });

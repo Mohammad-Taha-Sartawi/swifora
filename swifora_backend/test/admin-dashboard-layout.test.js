@@ -70,7 +70,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   });
   assert.deepEqual(options('more'), {
     ads: ['ads'], 'app-update': ['app-update', 'old-apps'], 'code-deadline': ['code-deadline'], legal: ['legal'], 'contact-links': ['contact-links'], 'email-confirm': ['email-confirm'], maintenance: ['maintenance'],
-    figures: ['dashboard'], 'platform-report': ['platform-report'], server: ['server-health'], backup: ['backup-status'], problems: ['problems'], demo: ['demo-kits'], staff: ['staff-requests', 'staff', 'staff-activity'],
+    figures: ['dashboard'], 'platform-report': ['platform-report'], server: ['server-health'], backup: ['backup-status'], 'app-features': ['app-features'], problems: ['problems'], demo: ['demo-kits'], staff: ['staff-requests', 'staff', 'staff-activity'],
   });
 
   // Every page is in exactly one tab, and says what it is for.

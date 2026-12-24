@@ -112,6 +112,7 @@ const APP_DELAY_MS = Object.freeze({
   earnings_changed: 1000,
   stores_changed: 1000,
   store_menu_changed: 1500,
+  features_changed: 1000,
 });
 
 function changedFields(change) {
@@ -165,6 +166,14 @@ function planLiveEffects(change) {
   // that store, if open, reads it again.
   if (collection === 'storeitems' || collection === 'storecategories') {
     appEvents.push({ room: 'role:customer', event: 'store_menu_changed' });
+  }
+
+  // The owner turned a feature off or on (services/featureSwitches.js): the
+  // apps ask which are off now.
+  if (collection === 'appfeatures') {
+    for (const role of ['customer', 'provider', 'store']) {
+      appEvents.push({ room: `role:${role}`, event: 'features_changed' });
+    }
   }
 
   if (collection === 'commissionsettings') {

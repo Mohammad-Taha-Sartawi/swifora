@@ -195,6 +195,9 @@
     subjects.push({ id: 'problems', door: 'more', group: 'المنصة', icon: 'fa-bug', name: 'الأعطال', desc: 'أخطاء السيرفر والبريد اللي ما وصل', tabs: [
       { page: 'problems', name: 'الأعطال', about: 'أخطاء السيرفر مجموعة: شو صار، وين، كم مرة. والبريد اللي ما وصل لصاحبه وبتقدر تبعته مرة ثانية.' },
     ] });
+    subjects.push({ id: 'app-features', door: 'more', group: 'التطبيق', icon: 'fa-toggle-on', name: 'ميزات التطبيق', desc: 'وقّف المحادثة أو الصور أو التقييم...', tabs: [
+      { page: 'app-features', name: 'ميزات التطبيق', about: 'توقف ميزة وحدة بالتطبيق مع رسالتك، وباقي التطبيق ماشي عادي. كلها شغّالة بالعادة.' },
+    ] });
     // The owner's money settings (2026-12-24): js/money-settings.js.
     subjects.push({ id: 'payment-contact', door: 'money', icon: 'fa-credit-card', name: 'رقم وطريقة الدفع', desc: 'وين بيدفع السائق والمتجر', tabs: [
       { page: 'payment-contact', name: 'رقم وطريقة الدفع', about: 'رقم الواتساب اللي بيبعتوا عليه الدفع، وحساب البنك والمحفظة إذا بدك يحوّلوا عليهم. بيظهروا بشاشة الدفع عند السائق والمتجر.' },
@@ -281,7 +284,7 @@
       <span id="pausesBannerText"></span>
       <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance">الصيانة</button>
       <button type="button" class="maintenance-banner-link" data-goto-page="places" data-perm-any="areas.view">القرى والمدن</button>
-      <% if (isOwner) { %><button type="button" class="maintenance-banner-link" data-goto-page="order-types">أنواع الطلبات</button><% } %>
+      <% if (isOwner) { %><button type="button" class="maintenance-banner-link" data-goto-page="order-types">أنواع الطلبات</button><button type="button" class="maintenance-banner-link" data-goto-page="app-features">ميزات التطبيق</button><% } %>
     </div>
     <% if (isOwner) { %>
     <!-- On every page while the server runs out of room (js/server-health.js). -->
@@ -1626,6 +1629,22 @@
         <p class="server-health-note">لما التطبيق يسكّر لحاله على جوال حدا، الخبر بيوصل على Firebase Crashlytics:
           <a href="https://console.firebase.google.com/project/swiforaa/crashlytics" target="_blank" rel="noopener noreferrer">افتح Crashlytics <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a></p>
       </div>
+    </div>
+
+    <!-- المزيد ← ميزات التطبيق (js/app-pauses.js, services/featureSwitches.js) -->
+    <div id="page-app-features" class="page-section">
+      <p class="server-health-note">التطبيق الجديد بيخبّي زر الميزة الموقوفة لحاله، وبيرجّعه لما ترجع. بالنسخة القديمة الزر بيضل، ولما حدا يكبسه بتطلعله رسالتك.
+        وقف المتاجر نفسها مكانه <button type="button" class="maintenance-banner-link" data-goto-page="maintenance">الصيانة</button></p>
+      <% [
+        { part: 'features/chat', icon: 'fa-comments', title: 'وقّف محادثة الطلب', hint: 'بين الزبون والسائق، وبين الزبون والمتجر. ما حدا بيبعت رسالة جديدة، والرسائل القديمة بتضل تنقرأ. محادثة الدعم ما بتوقف.' },
+        { part: 'features/pictures', icon: 'fa-image', title: 'وقّف الصور بالمحادثات', hint: 'الصور اللي بيبعتها الناس بمحادثة الطلب ومحادثة الدعم ومع البلاغ. صورة التسليم وأوراق السائق وصور المتاجر وأصنافها ما بتوقف، وفريقك بيضل يبعت صور من الدعم.' },
+        { part: 'features/ratings', icon: 'fa-star', title: 'وقّف التقييم', hint: 'ما في تقييم جديد لسائق ولا زبون ولا متجر. التقييمات القديمة بتضل ظاهرة، والطلب بيكمل بدون تقييم.' },
+        { part: 'features/favorites', icon: 'fa-heart', title: 'وقّف المتاجر المفضلة', hint: 'القلب عند المتجر وقائمة «متاجري المفضلة». المحفوظ ما بيروح وبيرجع معها.' },
+        { part: 'features/deals', icon: 'fa-tags', title: 'وقّف خصومات المتاجر', hint: 'كل الأصناف بترجع لسعرها العادي. الطلب اللي انبعت قبل الوقف بيضل على سعره، حتى لو المتجر لسا ما رد. السلة اللي لسا ما انبعتت: التطبيق بيقول لصاحبها إنه الأسعار تغيّرت وبيراجعها قبل ما يبعت. العروض بتضل محفوظة، بس مدتها بتمشي حتى وهي موقوفة.' },
+        { part: 'features/orderEdit', icon: 'fa-pen', title: 'وقّف تعديل الطلب', hint: 'زر «عدّل الطلب» عند الزبون قبل ما حدا يرد عليه. بيضل يقدر يلغي ويطلب من جديد. المتجر وفريقك بيضلوا يقدروا يعدّلوا.' },
+      ].forEach(function (pause) { %>
+      <%- include('partials/pause-panel', { pause: pause, permission: 'owner' }) %>
+      <% }); %>
     </div>
 
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->

@@ -755,8 +755,8 @@ io.on('connection', async (socket) => {
     }
   }
   socket.join(`user:${socket.userId}`);
-  if (socket.userRole === 'customer' || socket.userRole === 'provider') {
-    // Audience-wide live events (ads changed, available drivers changed).
+  if (['customer', 'provider', 'store'].includes(socket.userRole)) {
+    // Audience-wide live events (ads changed, a feature turned off).
     socket.join(`role:${socket.userRole}`);
   }
 });

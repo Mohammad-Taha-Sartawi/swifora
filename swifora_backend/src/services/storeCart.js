@@ -11,6 +11,7 @@ const StoreItem = require('../models/StoreItem');
 const StoreOrder = require('../models/StoreOrder');
 const Store = require('../models/Store');
 const { storeText } = require('./storeFields');
+const { withDealsAsAllowed } = require('./featureSwitches');
 const { activeDeal, priceNow } = require('./storeDealPrice');
 const { bookAgreedOrder } = require('./storeBilling');
 const { SOLD_STORE_ORDER, STORE_ORDER_NOT_COMPLETED } = require('./storeOrderSales');
@@ -85,7 +86,7 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
   if (cart.length > MAX_LINES) throw bad(`السلة تقبل ${MAX_LINES} سطراً على الأكثر.`);
   const ids = cart.map((entry) => entry?.itemId);
   if (ids.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) throw bad('صنف غير موجود.', 'ITEM_NOT_FOUND');
-  const items = await StoreItem.find({ _id: { $in: ids }, storeId }).lean();
+  const items = await withDealsAsAllowed(await StoreItem.find({ _id: { $in: ids }, storeId }).lean());
   const byId = new Map(items.map((item) => [String(item._id), item]));
   return cart.map((entry) => {
     const item = byId.get(entry.itemId);

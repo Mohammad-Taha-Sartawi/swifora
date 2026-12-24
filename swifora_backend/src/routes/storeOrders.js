@@ -34,6 +34,7 @@ const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport'
 
 const { dropoffPoint } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
+const { refuseWhenOff } = require('../services/featureSwitches');
 const { refuseStopped } = require('../services/partialStops');
 const { SOLD_STORE_ORDER } = require('../services/storeOrderSales');
 
@@ -996,7 +997,7 @@ router.put('/:id/cancel', requireRole('customer'), async (req, res) => {
 // a list order's lines as the store edits them ([keep] { index, quantity },
 // [add] from its list). The store is told; its answer then goes by the new
 // order.
-router.put('/:id/content', requireRole('customer'), async (req, res) => {
+router.put('/:id/content', requireRole('customer'), refuseWhenOff('orderEdit'), async (req, res) => {
   const notEditable = () => res.status(409).json({
     error: 'المتجر ردّ على طلبك، فما عاد بتقدر تعدّله. إذا في غلط ألغِه واطلب من جديد.',
     code: 'ORDER_NOT_EDITABLE',
@@ -1057,7 +1058,7 @@ router.put('/:id/content', requireRole('customer'), async (req, res) => {
 
 // The customer rates the store: 1-5 stars and an optional comment, once
 // the order is ready (also after delivery); once per order.
-router.post('/:id/rating', requireRole('customer'), refuseStopped('rating'), async (req, res) => {
+router.post('/:id/rating', requireRole('customer'), refuseStopped('rating'), refuseWhenOff('ratings'), async (req, res) => {
   try {
     await storeRatings.rateStore({
       io: req.app.get('io'),

@@ -6,8 +6,8 @@
 // activity log (middleware/requireAdminPermission.js).
 //
 // Beside it, one part of the app stopped alone (services/appPauses.js), one
-// kind of order (services/typeStops.js, the owner only), and what is stopped
-// now, places too (services/placeStops.js), for the banner.
+// kind of order (services/typeStops.js, the owner only), one feature
+// (services/featureSwitches.js, the owner only), and what is stopped now, places too (services/placeStops.js), for the banner.
 const express = require('express');
 const {
   DEFAULT_MESSAGE,
@@ -20,6 +20,7 @@ const { PARTS, pauseInput, pauseStates, setPause } = require('../services/appPau
 const { formatDateTime } = require('../services/displayTime');
 const { isOnNow, isSwitchedOn } = require('../services/pauseWindow');
 const { stoppedList } = require('../services/placeStops');
+const { FEATURES, featureStates, setFeature } = require('../services/featureSwitches');
 const { TYPES, setTypeStop, stopName, typeStates, typeStopInput } = require('../services/typeStops');
 const { PRIMARY_GOVERNORATES } = require('../services/registrationLocation');
 const { sendInternalServerFailure } = require('../security/errorResponse');
@@ -56,13 +57,18 @@ const typesPayload = (states) => Object.fromEntries(Object.entries(TYPES).map(([
   { name: stopName(type, states[type]), governorates: states[type].governorates, ...stopPayload(states[type], defaultMessage) },
 ]));
 
+/** Each feature as a part is; its address is its name here. */
+const featuresPayload = (states) => Object.fromEntries(Object.entries(FEATURES).map(([name, feature]) => [
+  `features/${name}`, { name: feature.name, ...stopPayload(states[name], feature.defaultMessage) },
+]));
+
 router.get('/', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    const [state, parts, types, places] = await Promise.all([
-      maintenanceState({ fresh: true }), pauseStates({ fresh: true }), typeStates({ fresh: true }), stoppedList(),
+    const [state, parts, types, features, places] = await Promise.all([
+      maintenanceState({ fresh: true }), pauseStates({ fresh: true }), typeStates({ fresh: true }), featureStates({ fresh: true }), stoppedList(),
     ]);
-    return res.json({ ...payload(state), parts: { ...partsPayload(parts), ...typesPayload(types) }, places, governorates: PRIMARY_GOVERNORATES });
+    return res.json({ ...payload(state), parts: { ...partsPayload(parts), ...typesPayload(types), ...featuresPayload(features) }, places, governorates: PRIMARY_GOVERNORATES });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -84,11 +90,13 @@ router.put('/', async (req, res) => {
   }
 });
 
-const partStopped = (name, state) => {
+const RUNNING_GO_ON = ' الطلبات الجارية بتكمل عادي.';
+
+const partStopped = (name, state, after = RUNNING_GO_ON) => {
   if (!isSwitchedOn(state)) return `رجعت ${name} تشتغل.`;
   const until = state.endsAt ? ` وبترجع لحالها ${formatDateTime(state.endsAt)}` : '';
   return isOnNow(state)
-    ? `وقفت ${name}${until}. الطلبات الجارية بتكمل عادي.`
+    ? `وقفت ${name}${until}.${after}`
     : `انحفظ الموعد: بتوقف ${name} لحالها ${formatDateTime(state.startsAt)}${until}.`;
 };
 
@@ -126,6 +134,26 @@ router.put('/types/:type', async (req, res) => {
       success: true,
       parts: typesPayload(await typeStates()),
       message: changed ? partStopped(stopName(type, state), state) : 'تم حفظ الرسالة.',
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// PUT /admin/maintenance/features/chat { paused, text, startsAt, endsAt }
+router.put('/features/:feature', async (req, res) => {
+  try {
+    const { feature } = req.params;
+    if (!Object.hasOwn(FEATURES, feature)) return res.status(404).json({ success: false, message: 'هالميزة غير موجودة.' });
+    const input = pauseInput(req.body);
+    if (input.error) return res.status(400).json({ success: false, message: input.error });
+    const before = (await featureStates({ fresh: true }))[feature];
+    const state = await setFeature(feature, input);
+    const changed = isSwitchedOn(state) || isSwitchedOn(before);
+    return res.json({
+      success: true,
+      parts: featuresPayload(await featureStates()),
+      message: changed ? partStopped(FEATURES[feature].name, state, '') : 'تم حفظ الرسالة.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);

@@ -63,6 +63,7 @@ const { openStoreOrderOf, typicalPrep } = require('../services/storeOrders');
 const { pickupAvailableFor } = require('../services/storePickup');
 const { feeFor } = require('../services/insurance');
 const { storesOpen, storesRefusal } = require('../services/orderGate');
+const { featureRefusal, refuseWhenOff, withDealsAsAllowed } = require('../services/featureSwitches');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
 const { applyStoreHours } = require('../services/workHours');
@@ -363,6 +364,8 @@ router.get('/deals', auth, requireRole('customer'), storesOpen, async (req, res)
     const sectionNames = new Map(sections.map((section) => [String(section._id), section.name]));
     const shown = stores.filter((store) => sectionNames.has(String(store.sectionId)));
     const byId = new Map(shown.map((store) => [String(store._id), store]));
+    const off = await featureRefusal('deals');
+    if (off) return res.json({ deals: [], sections: [], count: 0, maxPercent: 0, message: off.body.message });
     const found = await runningDeals({
       storeIds: shown.map((store) => store._id),
       arrange: (all) => pinnedDealsFirst(all, ({ item }) => byId.get(String(item.storeId))),
@@ -394,11 +397,11 @@ router.get('/deals', auth, requireRole('customer'), storesOpen, async (req, res)
 const ITEM_SEARCH_LIMIT = 30;
 
 async function findItems(search, sectionIds, sectionNames, governorate, viewer) {
-  const items = await StoreItem.find({
+  const items = await withDealsAsAllowed(await StoreItem.find({
     status: { $in: ['available', 'sold_out'] },
     adminHidden: { $ne: true },
     name: { $regex: storeNamePattern(search), $options: 'i' },
-  }).limit(ITEM_SEARCH_LIMIT * 10).lean();
+  }).limit(ITEM_SEARCH_LIMIT * 10).lean());
   if (items.length === 0) return { rows: [], total: 0 };
   const stores = await Store.aggregate([
     { $match: { _id: { $in: [...new Set(items.map((item) => String(item.storeId)))].map((id) => new mongoose.Types.ObjectId(id)) }, sectionId: { $in: sectionIds } } },
@@ -760,6 +763,8 @@ function favoriteCountOf(storeId) {
 
 router.get('/favorites', auth, requireRole('customer'), async (req, res) => {
   try {
+    // Off for now (services/featureSwitches.js): the row goes from the home, the list is kept.
+    if (await featureRefusal('favorites')) return res.json({ stores: [] });
     const user = await User.findById(req.userId).select('favoriteStores').lean();
     const ids = (user?.favoriteStores || []).map(String);
     if (ids.length === 0) return res.json({ stores: [] });
@@ -784,7 +789,7 @@ router.get('/favorites', auth, requireRole('customer'), async (req, res) => {
 
 // ♡ on a store's page: adds it to the front of the favourites, or takes it
 // out. Answers with whether it is a favourite now.
-router.put('/:id/favorite', auth, requireRole('customer'), async (req, res) => {
+router.put('/:id/favorite', auth, requireRole('customer'), refuseWhenOff('favorites'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });

@@ -306,6 +306,7 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/maintenance/stores', 'settings.maintenance', 'وقف أو تشغيل المتاجر مؤقتاً'),
   R('PUT', '/admin/maintenance/orders', 'settings.maintenance', 'وقف أو تشغيل الطلبات الجديدة مؤقتاً'),
   R('PUT', '/admin/maintenance/types/:type', 'owner', 'وقف أو تشغيل نوع طلبات'),
+  R('PUT', '/admin/maintenance/features/:feature', 'owner', 'وقف أو تشغيل ميزة بالتطبيق'),
   // The last day of the old driver apps (services/codeDeadlineSettings.js).
   R('GET', '/admin/code-deadline', 'owner', 'عرض موعد رمز الاستلام'),
   R('PUT', '/admin/code-deadline', 'owner', 'تغيير موعد رمز الاستلام'),

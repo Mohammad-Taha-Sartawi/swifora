@@ -7,6 +7,7 @@ const requireRole = require('../middleware/requireRole');
 const { sendInternalServerError } = require('../security/errorResponse');
 const { orderChatSendLimiter, orderChatSendIpLimiter } = require('../security/actionRateLimit');
 const orderChat = require('../services/orderChat');
+const { featureRefusal, refuseWhenOff } = require('../services/featureSwitches');
 const { refuseStopped } = require('../services/partialStops');
 
 const router = express.Router();
@@ -46,7 +47,7 @@ router.get('/:orderId', async (req, res) => {
 });
 
 // A message: `text` and/or one picture (`image`, multipart).
-router.post('/:orderId/messages', refuseStopped('chat'), orderChatSendLimiter, orderChatSendIpLimiter, (req, res) => {
+router.post('/:orderId/messages', refuseStopped('chat'), refuseWhenOff('chat'), orderChatSendLimiter, orderChatSendIpLimiter, (req, res) => {
   upload(req, res, async (uploadError) => {
     if (uploadError) {
       if (uploadError.code === 'LIMIT_FILE_SIZE') {
@@ -55,6 +56,8 @@ router.post('/:orderId/messages', refuseStopped('chat'), orderChatSendLimiter, o
       return res.status(400).json({ code: 'IMAGE_INVALID', message: 'تعذر قراءة الصورة. حاول مرة أخرى.' });
     }
     try {
+      const refused = req.file ? await featureRefusal('pictures') : null;
+      if (refused) return res.status(refused.status).json(refused.body);
       const message = await orderChat.sendMessage({
         io: req.app.get('io'),
         orderId: req.params.orderId,
