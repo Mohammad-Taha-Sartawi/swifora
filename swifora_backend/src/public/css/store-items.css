@@ -1,0 +1,66 @@
+/* «أصناف المتجر» (js/store-items.js): the list, one item, and its form.
+   Colours and shared parts (chips, buttons, form groups) are style.css's. */
+.store-items-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+/* Clear of the round × at the top. */
+.store-items-popup .quick-list-title { min-height: 44px; margin-bottom: 14px; }
+.store-items-chips { flex-wrap: wrap; }
+.store-items-tools[hidden], .store-items-search[hidden], .store-item-form [hidden] { display: none; }
+.store-items-search { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; }
+.store-items-search:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.store-items-list { display: flex; flex-direction: column; gap: 8px; }
+.store-item-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.store-item-open { flex: 1 1 260px; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.store-item-open:hover strong { color: var(--primary-text); }
+.store-item-open:focus-visible, .store-item-zoom:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 10px; }
+.store-item-thumb { flex: none; width: 60px; height: 60px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; overflow: hidden; background: var(--surface-2); color: var(--text-muted); font-size: 20px; }
+.store-item-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.store-item-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.store-item-what strong { color: var(--text-strong); overflow-wrap: anywhere; }
+.store-item-price small, .store-item-price s { color: var(--text-muted); }
+.store-item-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.store-item-buttons, .store-item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.store-item-actions { margin: 12px 0; }
+.store-items-popup .action-btn { min-width: 44px; min-height: 44px; padding: 8px 14px; justify-content: center; }
+/* Quiet buttons: the coloured ones are the main step and the deleting one. */
+.store-items-popup .action-btn:not(.info):not(.success):not(.danger):not(.delete) { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+.store-items-popup .action-btn:hover { transform: none; }
+/* A change is being saved: the next one waits for it. */
+.store-items-busy .store-items-popup .action-btn, .store-items-busy .store-items-popup .btn-submit-driver { opacity: 0.6; cursor: wait; }
+.store-items-busy .store-item-add-picture { pointer-events: none; }
+
+.store-item-note { margin: 8px 0; color: var(--text-muted); line-height: 1.7; }
+.store-item-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.store-item-picture { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.store-item-zoom { padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--surface-2); cursor: zoom-in; }
+.store-item-zoom img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; }
+.store-item-zoom.small { width: 72px; }
+.store-item-waiting { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 10px; }
+.store-item-waiting small, .store-item-add small { color: var(--text-muted); line-height: 1.6; }
+.store-item-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.store-item-add-picture { cursor: pointer; }
+.store-item-big { display: block; max-width: 100%; max-height: 65vh; margin: 0 auto; border-radius: 12px; }
+
+.store-item-group { padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border-subtle); border-radius: 12px; }
+.store-item-group small { color: var(--text-muted); }
+.store-item-group ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.store-item-group li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
+.store-item-group li span { overflow-wrap: anywhere; }
+.store-item-group li b { white-space: nowrap; }
+
+.store-item-form textarea { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; resize: vertical; }
+.store-item-form textarea:focus { border-color: var(--primary); outline: none; }
+.store-item-group-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; }
+.store-item-group-edit > .action-btn { align-self: flex-start; }
+.store-item-group-head { display: grid; grid-template-columns: 1fr 150px auto; gap: 8px; }
+.store-item-options { display: flex; flex-direction: column; gap: 8px; }
+.store-item-option { display: grid; grid-template-columns: 1fr 100px auto; gap: 8px; }
+
+@media (max-width: 600px) {
+  .store-item-open { flex-basis: 100%; }
+  .store-item-buttons { width: 100%; }
+  .store-item-buttons .action-btn, .store-item-actions .action-btn { flex: 1 1 calc(50% - 8px); }
+  .store-item-group-head { grid-template-columns: 1fr auto; }
+  .store-item-group-head input { grid-column: 1 / -1; }
+  .store-item-option { grid-template-columns: 1fr 84px auto; }
+}

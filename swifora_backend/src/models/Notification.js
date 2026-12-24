@@ -43,6 +43,11 @@ const notificationSchema = new mongoose.Schema({
   // (services/notificationWindow.js), so nothing is kept longer either.
   expireAt: { type: Date, default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) },
   createdAt: { type: Date, default: Date.now },
+  // Several quick changes told in one notification (the team editing one
+  // item of a store, services/storeItemNotices.js): what it is about, and
+  // the changes its text is written from. Never sent to the apps.
+  groupKey: { type: String, select: false },
+  groupFacts: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
 });
 
 notificationSchema.index({ userId: 1, createdAt: -1 });

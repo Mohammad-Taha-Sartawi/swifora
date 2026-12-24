@@ -11681,66 +11681,18 @@ async function deleteStore(id, name) {
 
 /** The store is gone: its file and its account, open in a popup, close. */
 function closeStorePopups() {
-  for (const id of ['quickAccount-store', 'quickAccount-billing', 'storeItemsPopup']) {
+  for (const id of ['quickAccount-store', 'quickAccount-billing', 'storeItemFormPopup', 'storeItemPopup', 'storeItemsPopup']) {
     const popup = document.getElementById(id);
     if (popup?.classList.contains('show')) popup.querySelector('[data-quick-close-btn]')?.click();
   }
 }
 
-// ---- A store's items, to hide one that breaks the rules or show it again
-// (services/storeCatalog.js setAdminHidden; the store is told why) ----
-const STORE_ITEM_STATES = Object.freeze({ sold_out: 'نفد', hidden: 'مخفي من المتجر' });
-
-function storeItemRowHtml(storeId, item) {
-  const state = item.adminHidden
-    ? `<span class="unpaid-badge">أخفيناه عن الزبائن</span>${item.adminHiddenReason ? `<small>السبب: ${escapeHtml(item.adminHiddenReason)}</small>` : ''}`
-    : `<small>${escapeHtml(STORE_ITEM_STATES[item.status] || 'ظاهر للزبائن')}</small>`;
-  return `<div class="money-due-row">
-      <span class="money-due-avatar store" aria-hidden="true"><i class="fas fa-tag"></i></span>
-      <span class="money-due-who"><strong>${escapeHtml(item.name)}</strong>${state}</span>
-      <span class="money-due-amount">${shekels(item.price)}</span>
-      ${item.adminHidden
-    ? accountActionButton('showStoreItem', [storeId, item.id], 'رجّعه للزبائن', 'eye')
-    : accountActionButton('hideStoreItem', [storeId, item.id], 'إخفاء', 'eye-slash')}
-    </div>`;
-}
-
+// ---- A store's items: the list and everything done to an item is in
+// js/store-items.js; hiding one that breaks the rules, or showing it again,
+// is here (services/storeCatalog.js setAdminHidden; the store is told why) ----
+/** The popup of the store's items; without a name, only read again. */
 async function openStoreItems(storeId, name = '') {
-  let overlay = document.getElementById('storeItemsPopup');
-  if (!overlay) {
-    overlay = document.createElement('div');
-    overlay.id = 'storeItemsPopup';
-    overlay.className = 'modal-overlay quick-popup';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'أصناف المتجر');
-    overlay.innerHTML = '<div class="modal-box quick-list-box"><h2 class="quick-list-title"></h2><div class="quick-list-body money-due-list"></div><button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button></div>';
-    overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => overlay.classList.remove('show'));
-    document.body.append(overlay);
-  }
-  // Read again after a change comes without the name: the title stays.
-  if (name || overlay.dataset.storeId !== storeId) {
-    overlay.querySelector('.quick-list-title').textContent = `أصناف ${name || 'المتجر'}`;
-  }
-  overlay.dataset.storeId = storeId;
-  const body = overlay.querySelector('.quick-list-body');
-  if (overlay.classList.contains('show')) window.popupToTop?.(overlay);
-  else {
-    body.innerHTML = '<p class="quick-loading">جاري التحميل…</p>';
-    overlay.classList.add('show');
-  }
-  try {
-    const res = await adminFetch(`/admin/stores/${encodeURIComponent(storeId)}/catalog`);
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(`Catalogue failed with HTTP ${res.status}`);
-    if (overlay.dataset.storeId !== storeId) return;
-    const sections = (data.categories || []).filter((category) => category.items.length > 0);
-    body.innerHTML = sections.length
-      ? sections.map((category) => `<h3>${escapeHtml(category.name)}</h3>${category.items.map((item) => storeItemRowHtml(storeId, item)).join('')}`).join('')
-      : '<p class="follow-up-empty">ما في أصناف عند هالمتجر.</p>';
-  } catch (_) {
-    if (overlay.dataset.storeId === storeId) body.innerHTML = '<p class="dash-problem" role="alert">ما قدرنا نحمّل أصناف المتجر. جرّب كمان شوي.</p>';
-  }
+  await showStoreItems(storeId, name);
 }
 
 async function setStoreItemHidden(storeId, itemId, body) {

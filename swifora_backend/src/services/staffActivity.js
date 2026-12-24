@@ -178,6 +178,12 @@ const FIELD_LABELS = {
   companyName: 'اسم الشركة',
   companyDealerNumber: 'رقم المشتغل المرخص',
   companyAddress: 'عنوان الشركة',
+  // An item of a store (routes/adminStoreItems.js).
+  itemName: 'الصنف',
+  categoryName: 'القسم',
+  unit: 'وحدة البيع',
+  sellBy: 'طريقة البيع',
+  optionGroups: 'الخيارات',
 };
 
 const VALUE_LABELS = {
@@ -209,6 +215,12 @@ const VALUE_LABELS = {
   // «false» meant nothing to him).
   true: 'نعم',
   false: 'لا',
+  // A store item's state and how it is sold.
+  available: 'متوفر',
+  sold_out: 'نفد',
+  hidden: 'مخفي',
+  piece: 'بالحبة',
+  weight: 'بالوزن',
   // An ad's audience.
   all: 'الكل',
   customers: 'الزبائن',
@@ -592,14 +604,17 @@ function logOnFinish(req, res, {
     // request to sign up when it is accepted or refused: not a change to list
     // (the line says what happened, «حُذف» on each field confused the owner).
     const gone = !after && (kind === 'pendingStore' || kind === 'pendingProvider');
-    const changes = denied || req.method === 'GET' || kind === 'deletedAccount' || gone
+    // A part of the record kept elsewhere (an item of a store): the route
+    // says what changed, { changes, details } (routes/adminStoreItems.js).
+    const story = ok && !denied ? req.activityStory : null;
+    const changes = story?.changes || (denied || req.method === 'GET' || kind === 'deletedAccount' || gone
       ? []
-      : await withAccountNames(diffRecords(before, after)).catch(() => diffRecords(before, after));
+      : await withAccountNames(diffRecords(before, after)).catch(() => diffRecords(before, after)));
     const record = after || before;
     const message = typeof responseBody?.message === 'string'
       ? responseBody.message
       : typeof responseBody?.error === 'string' ? responseBody.error : '';
-    const details = req.method === 'GET' ? [] : requestDetails(req.body);
+    const details = story ? [...story.details] : req.method === 'GET' ? [] : requestDetails(req.body);
     // A team note that was removed: what it said (services/accountNotes.js).
     if (ok && !denied && req.method === 'DELETE' && typeof responseBody?.note === 'string') {
       details.push({ key: 'note', label: FIELD_LABELS.note, value: clip(responseBody.note) });

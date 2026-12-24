@@ -182,6 +182,13 @@ const EXACT = {
     return { what: message.slice('تم '.length), icon: 'rotate-left' };
   },
   'تجميد أو تفعيل متجر': freezeOrActivate,
+  'إضافة صنف لمتجر': storeItem('إضافة', 'plus', 'لأصناف'),
+  'تعديل صنف لمتجر': storeItem('تعديل', 'pen'),
+  'تغيير صنف لمتجر إلى «نفد» أو «متوفر»': storeItem('تغيير حالة', 'pen'),
+  'حذف صنف لمتجر': storeItem('حذف', 'trash'),
+  'إضافة صورة لصنف متجر': storeItem('إضافة صورة إلى', 'plus'),
+  'حذف صورة لصنف متجر': storeItem('حذف صورة', 'trash'),
+  'تغيير الصورة الرئيسية لصنف متجر': storeItem('تغيير الصورة الرئيسية لـ', 'pen'),
   'تشغيل أو إيقاف إعلان': (entry, subject) => {
     const on = valueOf(entry, 'isActive');
     if (on === undefined) return null;
@@ -248,6 +255,19 @@ function asAnswered(entry) {
   const message = String(entry.message || '');
   if (entry.success === false || entry.denied || !message) return null;
   return { what: message.replace(/\.$/, ''), icon: entry.action.startsWith('تأجيل') ? 'hourglass-half' : 'pen' };
+}
+
+/** An item of a store (routes/adminStoreItems.js): «كعك» at «مخبز الأمل». */
+function storeItem(verb, icon, where = 'من أصناف') {
+  return (entry, subject) => {
+    const name = detailOf(entry, 'itemName')?.value;
+    if (!name || !subject.label) return null;
+    return {
+      what: `${verb} «${name}» ${where} ${subject.label.replace(/^متجر: /, 'متجر ')}`,
+      note: changesNote(entry.changes || []),
+      icon,
+    };
+  };
 }
 
 /** "تشغيل وضع الصيانة" or "إيقاف وضع الصيانة", from what was sent. */
