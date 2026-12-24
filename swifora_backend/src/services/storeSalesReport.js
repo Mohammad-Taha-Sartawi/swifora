@@ -10,6 +10,7 @@ const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
 const { SOLD_STORE_ORDER, STORE_ORDER_NOT_COMPLETED } = require('./storeOrderSales');
+const { PICKUP_AUTO_CLOSE_REASON } = require('./storePickup');
 
 const TOP_ITEMS = 20;
 const TOP_STORES = 20;
@@ -25,6 +26,7 @@ const NOT_COMPLETED = Object.freeze({
   afterReady: 'انلغت بعد ما صارت جاهزة',
   returned: 'رجعت للمتجر',
   noShow: 'الزبون ما إجا ياخذها',
+  pickupUnconfirmed: 'استلام من المحل، والمتجر ما أكّد التسليم',
   undelivered: 'ما لقت سائق يوصّلها',
 });
 
@@ -34,6 +36,10 @@ const NOT_COMPLETED_WHY = Object.freeze({
       { case: { $eq: ['$status', 'refused'] }, then: 'refused' },
       { case: { $and: [{ $eq: ['$status', 'expired'] }, { $eq: ['$expiredWaitingFor', 'customer'] }] }, then: 'customerSilent' },
       { case: { $eq: ['$status', 'expired'] }, then: 'storeSilent' },
+      // Both close the order as cancelled, by the store or by the team
+      // (services/storePickupFlow.js closePickupUnsold): asked first.
+      { case: { $gt: ['$noShowAt', null] }, then: 'noShow' },
+      { case: { $eq: ['$cancelReason', PICKUP_AUTO_CLOSE_REASON] }, then: 'pickupUnconfirmed' },
       {
         case: { $eq: ['$status', 'cancelled'] },
         then: { $ifNull: ['$cancelledBy', 'customer'] },
@@ -41,7 +47,6 @@ const NOT_COMPLETED_WHY = Object.freeze({
       { case: { $gt: ['$returnedAt', null] }, then: 'returned' },
       // By the customer or by the team: the order does not say which.
       { case: { $gt: ['$deliveryCancelledAt', null] }, then: 'afterReady' },
-      { case: { $gt: ['$noShowAt', null] }, then: 'noShow' },
     ],
     default: 'undelivered',
   },

@@ -30,7 +30,7 @@
     const compare = (title, icon, rows, note) => reportTable(
       title,
       icon,
-      ['الرقم', 'هالفترة', 'الفترة اللي قبلها', 'الفرق', ...(sameLastMonth ? ['نفس الأيام الشهر الماضي'] : [])],
+      ['الرقم', 'هالفترة', 'الفترة اللي قبلها', 'الفرق', ...(sameLastMonth ? ['قبل شهر'] : [])],
       rows.map(([label, read, show = money]) => [
         escapeHtml(label),
         `<strong>${show(read(now))}</strong>`,
@@ -52,7 +52,7 @@
     const ended = Object.entries(resultLabels).filter(([key]) => key !== 'completed');
 
     return `
-      <p class="report-sub">${escapeHtml(reportDaysText(now.range))}، مقارنة مع ${escapeHtml(reportDaysText(previous.range))}${sameLastMonth ? `، ونفس الأيام من الشهر الماضي: ${escapeHtml(reportDaysText(sameLastMonth.range))}` : ''}</p>
+      <p class="report-sub">${escapeHtml(reportDaysText(now.range))}، مقارنة مع ${escapeHtml(reportDaysText(previous.range))}${sameLastMonth ? `، ونفس الأيام قبل شهر: ${escapeHtml(reportDaysText(sameLastMonth.range))}` : ''}.${data.unfinished ? ' اليوم لسا ما خلص، فطبيعي أرقامه تكون أقل من يوم كامل.' : ''}</p>
       <div class="acct-kpis">
         ${accountKpi('طلبات التوصيل', money(now.orders.total))}
         ${accountKpi('تمّت', `${money(now.orders.completed)} <small>${percentText(now.orders.completedPercent)}</small>`)}

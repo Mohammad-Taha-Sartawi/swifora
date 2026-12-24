@@ -232,7 +232,15 @@ async function platformReport({ range, withMoney }) {
   const now = await periodFigures(range, options);
   const previous = await periodFigures(before, options);
   const sameLastMonth = another ? await periodFigures(lastMonth, options) : null;
-  return { resultLabels: RESULTS, now, previous, sameLastMonth, moneyHidden: !withMoney };
+  return {
+    resultLabels: RESULTS,
+    now,
+    previous,
+    sameLastMonth,
+    // Today is in it: compared with whole days, its last one is not over.
+    unfinished: range.to > new Date(),
+    moneyHidden: !withMoney,
+  };
 }
 
 module.exports = { platformReport };

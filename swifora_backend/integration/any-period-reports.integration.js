@@ -28,6 +28,7 @@ const { computeStats } = require('../src/services/dashboardStats');
 const { isoDay } = require('../src/services/displayTime');
 const { reportRange } = require('../src/services/reportRange');
 const { salesFigures } = require('../src/services/storeCart');
+const { PICKUP_AUTO_CLOSE_REASON, PICKUP_NO_SHOW_REASON } = require('../src/services/storePickup');
 
 const NABLUS = 'نابلس';
 const RAMALLAH = 'رام الله والبيرة';
@@ -123,7 +124,10 @@ async function octoberSales() {
   await storeOrder(bakery, { status: 'cancelled', cancelledBy: 'store', goodsPrice: 7 });
   await storeOrder(grocer, { goodsPrice: 40, deliveryCancelledAt: noon('10-10'), deliveryClosedAt: noon('10-10') });
   await storeOrder(grocer, { goodsPrice: 40, returnedAt: noon('10-10') });
-  await storeOrder(grocer, { goodsPrice: 40, fulfillment: 'pickup', noShowAt: noon('10-10'), deliveryClosedAt: noon('10-10') });
+  // As services/storePickupFlow.js closes them: cancelled, by the store and by the system.
+  const unsold = { goodsPrice: 40, fulfillment: 'pickup', status: 'cancelled', cancelledAt: noon('10-10'), deliveryClosedAt: noon('10-10') };
+  await storeOrder(grocer, { ...unsold, cancelledBy: 'store', cancelReason: PICKUP_NO_SHOW_REASON, noShowAt: noon('10-10') });
+  await storeOrder(grocer, { ...unsold, cancelledBy: 'admin', cancelReason: PICKUP_AUTO_CLOSE_REASON });
   await storeOrder(grocer, { goodsPrice: 40, deliveryClosedAt: noon('10-10') });
   return { bakery, grocer, demo };
 }
@@ -138,9 +142,9 @@ test('all the stores: sold, not completed and why, the best stores and items', a
     [report.orders, report.done, report.onTheWay, report.pickup, report.sales, report.discounts, report.averageOrder],
     [4, 3, 1, 1, 157.35, 2, 39.34],
   );
-  assert.equal(report.notCompleted, 8);
+  assert.equal(report.notCompleted, 9);
   assert.deepEqual(Object.fromEntries(report.notCompletedWhy.map((row) => [row.key, row.count])), {
-    refused: 1, storeSilent: 1, customerSilent: 1, store: 1, afterReady: 1, returned: 1, noShow: 1, undelivered: 1,
+    refused: 1, storeSilent: 1, customerSilent: 1, store: 1, afterReady: 1, returned: 1, noShow: 1, pickupUnconfirmed: 1, undelivered: 1,
   });
   assert.deepEqual(report.topStores.map((row) => [row.storeName, row.orders, row.sales, row.discounts]), [['بقالة', 2, 130, 0], ['مخبز', 2, 27.35, 2]]);
   assert.deepEqual(report.topItems.map((row) => [row.name, row.storeName, row.quantity, row.byWeight, row.orders, row.sales]), [
@@ -224,7 +228,8 @@ test('the platform: orders by type, result and governorate, why they ended, and 
     { ...returned, providerId: demoDriver._id, reason: 'other' },
   ]);
 
-  const { now, previous, sameLastMonth } = await get(`/platform-report?${OCTOBER}`);
+  const { now, previous, sameLastMonth, unfinished } = await get(`/platform-report?${OCTOBER}`);
+  assert.equal(unfinished, false);
   assert.equal(now.orders.total, 8);
   assert.deepEqual([now.orders.completed, now.orders.completedPercent], [1, 13]);
   assert.deepEqual(now.orders.results, {
@@ -270,6 +275,7 @@ test('its numbers are the ones the dashboard shows elsewhere', async () => {
   for (const type of ['product', 'people', 'goods']) assert.equal(report.now.orders.types[type].total, home[type].month, type);
   assert.equal(report.now.commission.driverOrders, stats.money.monthCommission);
   assert.equal(report.now.commission.driverOrders, 11.75);
+  assert.equal(report.unfinished, true);
   const today = (await get('/platform-report?range=today')).now;
   assert.equal(today.commission.driverOrders, (await commissionTotal(reportRange({ range: 'today' }).range)).total);
   const [year, month] = isoDay(now).split('-').map(Number);

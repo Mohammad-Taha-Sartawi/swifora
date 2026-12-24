@@ -188,12 +188,13 @@ test('the platform: each number beside the period before it, and the commission 
   assert.match(html, /دخل المنصة[\s\S]*15\.00 ₪/);
   assert.match(html, /&lt;u&gt;سبب/);
   assert.match(html, /<progress class="report-bar" max="10" value="10"/);
-  assert.doesNotMatch(html, /نفس الأيام الشهر الماضي|NaN|undefined/);
+  assert.doesNotMatch(html, /<th>قبل شهر|NaN|undefined|لسا ما خلص/);
 
-  answer = { success: true, resultLabels: LABELS, now: platform(0), previous: platform(8), sameLastMonth: platform(3) };
+  answer = { success: true, resultLabels: LABELS, now: platform(0), previous: platform(8), sameLastMonth: platform(3), unfinished: true };
   page.press('today');
   await settle();
-  assert.match(page.out.innerHTML, /نفس الأيام الشهر الماضي/);
+  assert.match(page.out.innerHTML, /<th>قبل شهر/);
   assert.match(page.out.innerHTML, /نقص 8 <small>\(100٪\)/);
+  assert.match(page.out.innerHTML, /اليوم لسا ما خلص/, 'part of a day beside whole days is said');
   assert.doesNotMatch(page.out.innerHTML, /₪|NaN|undefined/);
 });
