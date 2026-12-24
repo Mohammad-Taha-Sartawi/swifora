@@ -115,6 +115,7 @@ async function start(name) {
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.use('/admin/ratings', ...gate, require('../src/routes/adminRatings'));
   app.use('/admin/texts', ...gate, require('../src/routes/adminTexts'));
+  app.use('/admin/ready-texts', ...gate, require('../src/routes/adminReadyTexts'));
   app.use('/admin/broadcast', ...gate, require('../src/routes/adminBroadcast'));
   app.use('/admin/feedback', ...gate, require('../src/routes/adminFeedback'));
   app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));

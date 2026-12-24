@@ -127,6 +127,7 @@ const adminDemoKitRoutes = require('./routes/adminDemoKits');
 const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { templateOf } = require('./services/noticeTexts');
+const { offered: readyTextsOffered } = require('./services/readyTexts');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
 const { startBroadcastSchedule, stopBroadcastSchedule } = require('./services/broadcastSchedule');
@@ -907,6 +908,8 @@ app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireA
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
 // The owner's texts: the automatic notices (services/noticeTexts.js).
 app.use('/admin/texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminTexts'));
+// The dashboard's ready reasons and messages (services/readyTexts.js).
+app.use('/admin/ready-texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminReadyTexts'));
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
@@ -918,9 +921,11 @@ app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdm
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, async (req, res) => {
   // As the owner worded it, for the preview in the freeze window.
-  const freezeNotice = await templateOf('account_frozen');
+  const [freezeNotice, readyTexts] = await Promise.all([templateOf('account_frozen'), readyTextsOffered()]);
   res.render('index', {
     freezeNotice,
+    // What the refusal, freeze and cancel windows offer (js/ready-texts.js).
+    readyTexts: JSON.stringify(readyTexts),
     page: 'dashboard',
     adminTimeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
     // A saved device, and when this session ends: the page signs itself

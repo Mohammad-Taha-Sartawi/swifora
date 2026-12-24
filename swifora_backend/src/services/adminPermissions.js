@@ -341,6 +341,10 @@ const ROUTE_RULES = Object.freeze([
   // The owner's texts (routes/adminTexts.js).
   R('GET', '/admin/texts/notices', 'owner', 'عرض نصوص الإشعارات التلقائية'),
   R('PUT', '/admin/texts/notices/:key', 'owner', 'تغيير نص إشعار تلقائي أو رنّته'),
+  // The ready reasons and messages (routes/adminReadyTexts.js).
+  R('GET', '/admin/ready-texts', 'self', 'الأسباب والرسائل الجاهزة', { quiet: true }),
+  R('GET', '/admin/ready-texts/manage', 'owner', 'عرض قوائم الأسباب والرسائل الجاهزة'),
+  R('PUT', '/admin/ready-texts/:list', 'owner', 'تغيير قائمة أسباب أو رسائل جاهزة'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
 

@@ -4,7 +4,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { CAME_BY, KINDS } = require('../src/services/teamReports');
+const { CAME_BY } = require('../src/services/teamReports');
+const { offeredFrom } = require('../src/services/readyTexts');
+
+const KINDS = offeredFrom({})['report-kinds'].map((kind) => kind.text);
 const { openPage } = require('./pageDom');
 
 const PEOPLE = [{ id: 'a1', name: 'سامي السائق', role: 'provider', publicId: '777', place: 'نابلس' }];

@@ -395,6 +395,7 @@
   async function removeDriver(file) {
     const answer = await adminPrompt(`بدك تشيل السائق ${file.people.driver?.name || ''} عن الطلب؟ الطلب بيرجع للسائقين، وما بيرجع يوصل لهاد السائق، وبينبعت خبر إله وللزبون.\nاكتب السبب:`, {
       checkbox: 'أظهر السبب للزبون والسائق (وإلا بيضل للفريق بس)',
+      ready: 'driver-remove',
     });
     if (answer === null || answer === undefined) return;
     const res = await send(`${pathOf('order', file.id)}/driver/remove`, 'POST', {
@@ -631,7 +632,7 @@
   }
 
   async function refuseForStore(file) {
-    const reason = await adminPrompt('ليش بدك ترفض الطلب بدل المتجر؟ السبب بيوصل للزبون، والمتجر بيوصله إنكم رفضتوه بداله:');
+    const reason = await adminPrompt('ليش بدك ترفض الطلب بدل المتجر؟ السبب بيوصل للزبون، والمتجر بيوصله إنكم رفضتوه بداله:', { ready: 'store-order-refuse' });
     if (reason === null || reason === undefined) return;
     const res = await send(`${pathOf(file.kind, file.id)}/refuse`, 'POST', { reason: String(reason) });
     done(file.kind, file.id, refusal(res, 'ما انرفض الطلب. حاول مرة ثانية.'));

@@ -11,15 +11,11 @@ const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
 const { findAccounts, looseNamePattern } = require('./accountSearch');
+const { wordsOf } = require('./readyTexts');
 const { withPictures } = require('./supportImages');
 
 const ROLES = Object.freeze({ driver: 'provider', user: 'customer', store: 'store' });
 const CAME_BY = Object.freeze({ phone: 'مكالمة', whatsapp: 'واتساب', other: 'طريقة ثانية' });
-// What it is about. The words are kept with the report.
-const KINDS = Object.freeze([
-  'تأخير', 'معاملة مش منيحة', 'خلاف على السعر أو الفلوس', 'الطلب ناقص أو غلط',
-  'ضاع إشي أو انكسر', 'أمان وسلامة', 'إشي ثاني',
-]);
 const NAME_MAX = 60;
 const CONTENT_MAX = 2000;
 const PEOPLE_SHOWN = 8;
@@ -94,7 +90,8 @@ async function readForm(body) {
   const content = typeof body?.content === 'string' ? body.content.trim() : '';
   if (!content) return refuse('اكتب شو صار.');
   if (content.length > CONTENT_MAX) return refuse(`النص أطول من ${CONTENT_MAX} حرف.`);
-  if (!KINDS.includes(body?.category)) return refuse('اختر نوع البلاغ.');
+  // What it is about, from the owner's list; the words are kept with the report.
+  if (!(await wordsOf('report-kinds')).includes(body?.category)) return refuse('اختر نوع البلاغ.');
   if (!Object.hasOwn(CAME_BY, body?.cameBy)) return refuse('اختر كيف وصلت الشكوى.');
 
   const about = await accountOf(body.aboutId, ROLES[type]);
@@ -157,4 +154,4 @@ function forReporter(report) {
   return shown;
 }
 
-module.exports = { CAME_BY, KINDS, forReporter, openTeamReport, peopleToChoose, readForm };
+module.exports = { CAME_BY, forReporter, openTeamReport, peopleToChoose, readForm };

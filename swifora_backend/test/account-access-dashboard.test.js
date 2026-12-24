@@ -44,6 +44,7 @@ function page(files, { elements = {}, ...globals } = {}) {
     quickAccountLink: (kind, id, name) => `<a ${kind}:${escapeHtml(id)}>${escapeHtml(name)}</a>`,
     listPageToLoad: (list, asked) => asked || 1,
     listPagePastEnd: () => false,
+    readyTexts: (list) => [{ text: `سبب من ${list}` }],
     rememberListPage: (list, data) => data,
     ...globals,
   });
@@ -145,6 +146,7 @@ test('stopping: a reason and the days are asked for; the open file shows it afte
     : reply(access())), { elements });
   context.openStopWindow('driver', 'd1', 'سامي', 'chat', '');
   assert.match(elements.listModalContent.innerHTML, /محادثة الدعم ما بتتأثر/);
+  assert.match(elements.listModalContent.innerHTML, /data-stop-reason="سبب من stop-chat"/);
   await form.fire('submit');
   assert.match(elements.stopThingError.textContent, /اكتب السبب/);
   elements.stopThingReason.value = '  كلام   غير لائق ';

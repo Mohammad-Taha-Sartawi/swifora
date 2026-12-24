@@ -4,86 +4,31 @@
 // phone — the messages app (sms:) or WhatsApp — or copied. Nothing is sent
 // by the server. The contact comes with the answer
 // (services/signupContact.js); main.js calls showSignupMessage.
-// Uses main.js: adminAlert.
+// Uses main.js: adminAlert; ready-texts.js: readyTexts, fillReadyText.
 
 const SIGNUP_MESSAGE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.swifora.app';
 
 /** The ready texts for this contact: [{ label, text }], the last one empty. */
 function signupMessageChoices(contact) {
-  const name = String(contact?.name || '').trim();
-  const hello = name ? `أهلاً ${name}،` : 'أهلاً،';
-  const store = contact?.role === 'store';
+  const role = contact?.role === 'store' ? 'store' : 'driver';
   const own = { label: 'رسالة من عندي', text: '' };
   // The email confirmation link, when the email has not been confirmed
   // (services/emailVerification.js): it works once, for 24 hours.
   const link = /^https?:\/\/\S+$/.test(String(contact?.confirmLink || '')) ? contact.confirmLink : '';
 
-  if (contact?.outcome === 'confirm') {
-    if (!link) return [own];
-    return [
-      {
-        label: 'رابط التأكيد',
-        text: `${hello} هذا رابط تأكيد بريدك في سويفورا. اضغطه مرة وحدة (بيشتغل 24 ساعة): ${link} وبعدها ارجع للتطبيق وكمّل.`,
-      },
-      {
-        label: 'قصيرة',
-        text: `رابط تأكيد حسابك في سويفورا: ${link}`,
-      },
-      own,
-    ];
-  }
-
-  if (contact?.outcome === 'rejected') {
-    const reason = String(contact.reason || '').trim().replace(/[.。]+$/, '');
-    const what = store ? 'طلب تسجيل متجرك' : 'طلب تسجيلك كسائق';
-    return [
-      {
-        label: 'اعتذار مع السبب',
-        text: `${hello} نعتذر، لم تتم الموافقة على ${what} في سويفورا. السبب: ${reason}. تقدر تسجّل من جديد بعد ما تعالج السبب.`,
-      },
-      {
-        label: 'طلب تعديل',
-        text: `${hello} ${what} في سويفورا بحاجة لتعديل: ${reason}. عدّله وسجّل من جديد، وإذا عندك سؤال رد على هالرسالة.`,
-      },
-      {
-        label: 'قصيرة',
-        text: `${hello} ما تمت الموافقة على ${what} في سويفورا. السبب: ${reason}.`,
-      },
-      {
-        label: 'سجّل من جديد من التطبيق',
-        text: `${hello} ${what} في سويفورا ما انقبل لأنه: ${reason}. صلّحها وسجّل من جديد من التطبيق، وإذا مش عندك أو بدّه تحديث نزّله من هون: ${SIGNUP_MESSAGE_PLAY_URL}`,
-      },
-      {
-        label: 'اتصل فينا',
-        text: `${hello} بخصوص ${what} في سويفورا: ${reason}. ردّ على هالرسالة أو احكينا لنساعدك تكمّل التسجيل صح.`,
-      },
-      own,
-    ];
-  }
-
-  const start = store
-    ? 'ادخل للتطبيق بنفس البريد وكلمة المرور، وافتح متجرك لتبدأ تستقبل الطلبات.'
-    : 'ادخل للتطبيق بنفس البريد وكلمة المرور، وشغّل «استقبال الطلبات» لتبدأ.';
-  const withLink = link ? [{
-    label: 'ترحيب مع رابط تأكيد البريد',
-    text: `${hello} تمت الموافقة على ${store ? 'متجرك' : 'تسجيلك كسائق'} في سويفورا ✅ ضايل خطوة وحدة: اضغط هالرابط لتأكيد بريدك (بيشتغل مرة وحدة خلال 24 ساعة): ${link} وبعدها ادخل للتطبيق بنفس البريد وكلمة المرور.`,
-  }] : [];
-  return [
-    ...withLink,
-    {
-      label: 'ترحيب وكيف يبدأ',
-      text: `${hello} تمت الموافقة على ${store ? 'متجرك' : 'تسجيلك كسائق'} في سويفورا ✅ ${start}`,
-    },
-    {
-      label: 'مبروك قصيرة',
-      text: `${name ? `مبروك ${name}!` : 'مبروك!'} ${store ? 'متجرك صار فعّال' : 'حسابك كسائق صار فعّال'} على سويفورا 🎉 افتح التطبيق وسجّل دخول، وبالتوفيق.`,
-    },
-    {
-      label: 'مع رابط التطبيق',
-      text: `${hello} وافقنا على ${store ? 'متجرك' : 'حسابك'} في سويفورا ✅ إذا التطبيق مش عندك أو بدّه تحديث، نزّله من هون: ${SIGNUP_MESSAGE_PLAY_URL}`,
-    },
-    own,
-  ];
+  const parts = {
+    الاسم: String(contact?.name || '').trim(),
+    السبب: String(contact?.reason || '').trim().replace(/[.。]+$/, ''),
+    رابط_التأكيد: link,
+    رابط_التطبيق: SIGNUP_MESSAGE_PLAY_URL,
+  };
+  const list = { confirm: 'message-confirm', rejected: `message-refused-${role}` }[contact?.outcome] || `message-accepted-${role}`;
+  const needsLink = (choice) => choice.text.includes('{رابط_التأكيد}');
+  // Without a link its texts are not offered; with one they come first.
+  const choices = readyTexts(list).filter((choice) => link || !needsLink(choice));
+  return [...choices.filter(needsLink), ...choices.filter((choice) => !needsLink(choice))]
+    .map(({ label, text }) => ({ label, text: fillReadyText(text, parts) }))
+    .concat(own);
 }
 
 /** What the box asks for, under the server's message. */
@@ -242,31 +187,7 @@ function showSignupMessage(done, contact) {
 
 /** The ready reasons for a driver ('provider') or a store: [{ label, text }]. */
 function signupRejectReasons(role) {
-  const shared = [
-    { label: 'رقم الجوال غلط', text: 'رقم الجوال غلط أو ما بيرد' },
-    { label: 'المنطقة مش مغطاة', text: 'منطقتك لسّا مش مغطاة عنّا' },
-    { label: 'معلومات ناقصة', text: 'في معلومات ناقصة أو غلط بالتسجيل' },
-  ];
-  if (role === 'store') {
-    return [
-      { label: 'اسم المتجر مش مزبوط', text: 'اسم المتجر مش مزبوط أو مش واضح' },
-      { label: 'اسم صاحب المتجر مش مزبوط', text: 'اسم صاحب المتجر مش مزبوط، لازم يكون زي ما هو بالهوية' },
-      { label: 'الموقع على الخريطة غلط', text: 'موقع المتجر على الخريطة غلط' },
-      { label: 'المحافظة أو المنطقة غلط', text: 'المحافظة أو المنطقة المكتوبة مش مزبوطة' },
-      { label: 'الشعار مش مناسب', text: 'الشعار أو الصورة مش واضحة أو مش مناسبة' },
-      { label: 'شو بيبيع مش واضح', text: 'نوع المتجر مش واضح، احكيلنا شو بتبيع بالزبط' },
-      ...shared,
-      { label: 'متجر مكرر', text: 'المتجر مسجّل عنّا من قبل' },
-    ];
-  }
-  return [
-    { label: 'الاسم مش مزبوط', text: 'الاسم المكتوب مش مزبوط أو مش كامل، لازم يكون زي ما هو بالهوية' },
-    { label: 'صورة الهوية مش واضحة', text: 'صورة الهوية مش واضحة أو ناقصة' },
-    { label: 'الرخصة ناقصة أو منتهية', text: 'رخصة القيادة مش واضحة أو ناقصة أو منتهية' },
-    { label: 'الرخصة ما بتناسب الخدمة', text: 'نوع رخصتك ما بيناسب الخدمة اللي اخترتها' },
-    ...shared,
-    { label: 'حساب مكرر', text: 'عندك حساب ثاني مسجّل عنّا' },
-  ];
+  return readyTexts(role === 'store' ? 'signup-store' : 'signup-driver');
 }
 
 /**
@@ -416,30 +337,22 @@ function deletionRefusalReasons(request) {
   const blockers = typeof deletionBlockers === 'function' ? deletionBlockers(request) : [];
   return [
     ...blockers.map((blocker) => ({ label: blocker.label, text: blocker.reason, fix: blocker.fix, picked: true })),
-    { label: 'لازم نحكي معه أول', text: 'بدنا نحكي معك قبل ما نحذف حسابك', picked: false },
+    ...readyTexts('deletion').map(({ label, text }) => ({ label, text, picked: false })),
   ];
 }
 
 /** The ready messages for [request] refused for [reason]: [{ label, text }], the last one empty. */
 function deletionRefusalMessages(request, reason, fixes = []) {
-  const name = String(request?.fullName || '').trim();
-  const hello = name ? `أهلاً ${name}،` : 'أهلاً،';
-  const why = String(reason || '').trim().replace(/[.。]+$/, '') || '…';
-  const steps = signupRejectionText(fixes, '');
+  const parts = {
+    الاسم: String(request?.fullName || '').trim(),
+    السبب: String(reason || '').trim().replace(/[.。]+$/, '') || '…',
+    الخطوات: signupRejectionText(fixes, ''),
+  };
   const owes = fixes.some((fix) => /ادفع|سدّد/.test(fix));
-  const messages = [];
-  if (steps) {
-    messages.push({
-      label: owes ? 'مع طريقة السداد' : 'مع الخطوات',
-      text: `${hello} ما قدرنا نحذف حسابك بسويفورا لأنه ${why}. ${steps}، وبعدها ابعت طلب الحذف من جديد من التطبيق. لأي سؤال ردّ على هالرسالة.`,
-    });
-  }
-  messages.push(
-    { label: 'قصيرة', text: `${hello} ما تمت الموافقة على حذف حسابك بسويفورا. السبب: ${why}. حسابك لسّا شغّال.` },
-    { label: 'اتصل فينا', text: `${hello} بخصوص طلب حذف حسابك بسويفورا: ${why}. ردّ على هالرسالة أو احكينا لنساعدك.` },
-    { label: 'رسالة من عندي', text: '' },
-  );
-  return messages;
+  return readyTexts('message-deletion')
+    .filter(({ text, only }) => (parts.الخطوات || !text.includes('{الخطوات}')) && (!only || only === (owes ? 'owes' : 'steps')))
+    .map(({ label, text }) => ({ label, text: fillReadyText(text, parts) }))
+    .concat({ label: 'رسالة من عندي', text: '' });
 }
 
 /**

@@ -8,14 +8,15 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { signupContact, toInternational } = require('../src/services/signupContact');
+const { readyTextsPage } = require('./readyTextsPage');
 
 const root = path.join(__dirname, '..');
 const script = fs.readFileSync(path.join(root, 'src/public/js/signup-message.js'), 'utf8');
 const main = fs.readFileSync(path.join(root, 'src/public/js/main.js'), 'utf8');
 const view = fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8');
 
-function page() {
-  const context = {};
+function page(saved) {
+  const context = readyTextsPage(saved);
   vm.createContext(context);
   vm.runInContext(script, context);
   return context;

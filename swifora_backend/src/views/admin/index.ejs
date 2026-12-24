@@ -233,6 +233,10 @@
     subjects.push({ id: 'notice-texts', door: 'support', icon: 'fa-bell', name: 'الإشعارات التلقائية', desc: 'نص كل إشعار ورنّته', tabs: [
       { page: 'notice-texts', name: 'الإشعارات التلقائية', about: 'كل إشعار بيبعته السيرفر لحاله: لمين، ومتى، وشو مكتوب فيه. غيّر الكلام أو طفّي الرنّة، وبأي وقت بترجّعه للأصلي.' },
     ] });
+    // Every list of ready reasons and messages: js/ready-texts-page.js.
+    subjects.push({ id: 'ready-texts', door: 'support', icon: 'fa-list-check', name: 'الأسباب والرسائل الجاهزة', desc: 'اللي بتختار منها بدل ما تكتب', tabs: [
+      { page: 'ready-texts', name: 'الأسباب والرسائل الجاهزة', about: 'كل الأسباب الجاهزة (رفض تسجيل، تجميد، إلغاء، رفض صورة...) والرسائل اللي بتبعتها من جوالك. غيّر الكلام، ضيف، خبّي، ورتّب. الفريق بيستعملها، وإنت بس بتغيّرها.' },
+    ] });
     // «حساب عرض» (the owner, 2026-12-18): js/demo-kits.js.
     subjects.push({ id: 'demo', door: 'more', group: 'المنصة', icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'لشخص بيشرح التطبيق', tabs: [
       { page: 'demo-kits', name: 'حساب عرض', about: 'اسم مستخدم وكلمة سر وحدة بتفتح زبون وسائق ومتجر، وفوق بالتطبيق شريط للتبديل بينهم. مسكّر على حاله: طلباته ما بتوصل لحدا غيره، ومتجره ما بيشوفه غيره. بتوقفه وبتشغّله من هون، وبيوقف لحاله لما تخلص مدته.' },
@@ -261,7 +265,7 @@
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
-<body data-freeze-notice="<%= locals.freezeNotice || '' %>" data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+<body data-freeze-notice="<%= locals.freezeNotice || '' %>" data-ready-texts="<%= locals.readyTexts || '{}' %>" data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <%- include('partials/sidebar', { doors }) %>
@@ -1485,6 +1489,13 @@
       </div>
     </div>
 
+    <div id="page-ready-texts" class="page-section">
+      <div class="settings-card text-settings">
+        <p>اكبس على قائمة لتغيّرها. الفريق بيقدر دايماً يكتب سبب من عنده بدل الجاهز. ردود محادثة الدعم الجاهزة إلها مكانها: زر ⚡ بالمحادثة.</p>
+        <div id="readyTextsBody"></div>
+      </div>
+    </div>
+
     <div id="page-notice-texts" class="page-section" data-texts="notices">
       <div class="settings-card text-settings">
         <p><strong>طفّيت إشعار؟</strong> بيوقف رنين الجوال بس. السطر بصفحة الإشعارات جوّا التطبيق بيضل ينكتب. اللي مكتوب جنبه «رنّة بس» ما إله سطر هناك: رسالة المحادثة بتضل بمحادثتها، بس صاحبها ما بيرنّ جواله.</p>
@@ -1874,6 +1885,7 @@
   <script src="/js/team-reports.js?v=<%= assetVersion %>"></script>
   <script src="/js/feedback-reply.js?v=<%= assetVersion %>"></script>
   <script src="/js/table-cards.js?v=<%= assetVersion %>"></script>
+  <script src="/js/ready-texts.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/app-pauses.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
@@ -1915,5 +1927,6 @@
   <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/text-settings.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/ready-texts-page.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

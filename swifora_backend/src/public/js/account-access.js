@@ -20,7 +20,6 @@ const STOP_THINGS = Object.freeze({
     stop: 'وقّف عنه المحادثة',
     back: 'رجّعله المحادثة',
     hint: 'ما بيقدر يبعت رسائل ولا صور بمحادثات الطلبات. بيضل يقرأ الرسائل ويتصل، ومحادثة الدعم ما بتتأثر.',
-    reasons: ['كلام غير لائق', 'رسائل مزعجة', 'صور غير لائقة', 'اتفاق على السعر برّا التطبيق'],
   },
   rating: {
     name: 'التقييم',
@@ -28,7 +27,6 @@ const STOP_THINGS = Object.freeze({
     stop: 'وقّف عنه التقييم',
     back: 'رجّعله التقييم',
     hint: 'ما بيقدر يبعت تقييم أو تعليق جديد. تقييماته القديمة بتضل، وطلباته ماشية عادي.',
-    reasons: ['تقييمات مش صحيحة', 'كلام غير لائق بالتعليق', 'تقييمات للضغط أو الانتقام'],
   },
 });
 
@@ -188,7 +186,7 @@ function openStopWindow(kind, id, name, what, seen) {
   document.getElementById('listModalContent').innerHTML = `
     <form class="freeze-form" id="stopThingForm" novalidate>
       <p class="freeze-hint">${escapeHtml(words.hint)} بيوصله إشعار فيه السبب والمدة.</p>
-      <div class="freeze-chips">${words.reasons.map((reason) => `<button type="button" class="freeze-chip" data-stop-reason="${escapeHtml(reason)}">${escapeHtml(reason)}</button>`).join('')}</div>
+      <div class="freeze-chips">${readyTexts(`stop-${what}`).map(({ text }) => `<button type="button" class="freeze-chip" data-stop-reason="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}</div>
       <div class="form-group">
         <label class="freeze-label" for="stopThingReason">السبب <span class="freeze-optional">(بيوصله)</span></label>
         <textarea id="stopThingReason" rows="2" maxlength="${STOP_REASON_MAX}" placeholder="اكتب السبب أو اختار من فوق"></textarea>

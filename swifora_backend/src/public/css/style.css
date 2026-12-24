@@ -2932,3 +2932,15 @@ button.report-person:focus-visible { outline: 2px solid var(--primary); outline-
 .feedback-reply small { color: var(--text-muted); }
 .feedback-reply-form { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 8px; font-weight: 600; }
 .feedback-reply-form textarea { box-sizing: border-box; width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-weight: 400; line-height: 1.7; resize: vertical; }
+
+/* Ready reasons and messages (js/ready-texts-page.js; 2026-12-24). */
+.ready-reasons { margin-bottom: 12px; }
+.ready-items { display: flex; flex-direction: column; gap: 10px; }
+.ready-item { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 14px; background: var(--surface-2); }
+.ready-item.is-hidden { border-style: dashed; }
+.ready-item.is-hidden .admin-dialog-input { opacity: 0.55; }
+.ready-item .admin-dialog-input { margin: 0; }
+.ready-item-label { font-weight: 700; }
+.ready-item small { color: var(--text-muted); line-height: 1.6; }
+.ready-item-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.ready-item-tools .action-btn { min-width: 44px; min-height: 40px; }

@@ -13,7 +13,8 @@ const { sendSupportMessage } = require('../services/supportMessage');
 const { assertMayWrite, sendLockedError } = require('../services/supportLock');
 const { sendImage } = require('../services/orderChat');
 const supportImages = require('../services/supportImages');
-const { CAME_BY, KINDS, openTeamReport, peopleToChoose, readForm } = require('../services/teamReports');
+const { wordsOf } = require('../services/readyTexts');
+const { CAME_BY, openTeamReport, peopleToChoose, readForm } = require('../services/teamReports');
 const { HolderError, hand, handBack, staffToChoose } = require('../services/reportHolders');
 const { accountNotesRoutes, removeNotesOf } = require('../services/accountNotes');
 
@@ -25,8 +26,8 @@ const replyHeading = (reportId) => `بخصوص بلاغك #${reportId}:\n`;
 
 // ---- Opened by the team (services/teamReports.js) ----
 
-router.get('/find/kinds', (_req, res) => {
-  res.json({ success: true, kinds: KINDS, cameBy: CAME_BY });
+router.get('/find/kinds', async (_req, res) => {
+  res.json({ success: true, kinds: await wordsOf('report-kinds'), cameBy: CAME_BY });
 });
 
 router.get('/find/people', async (req, res) => {

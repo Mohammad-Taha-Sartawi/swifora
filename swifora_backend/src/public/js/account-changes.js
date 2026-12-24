@@ -152,7 +152,7 @@ async function confirmDriverName(driverId, requestId, name) {
 }
 
 async function refuseDriverName(driverId, requestId) {
-  const answer = await adminPrompt('ليش بترفض الاسم؟ (السبب بيوصل للسائق)');
+  const answer = await adminPrompt('ليش بترفض الاسم؟ (السبب بيوصل للسائق)', { ready: 'driver-name' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3 || reason.length > 200) {

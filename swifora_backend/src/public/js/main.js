@@ -9,7 +9,7 @@
 // [checkbox]: a prompt with a tick box under its field; it then answers
 // { text, checked }.
 // [multiline]: a prompt with a box for a few lines (Enter adds a line).
-function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '' }) {
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '', ready = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -34,6 +34,9 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
       input.className = 'admin-dialog-input';
       input.autocomplete = password ? 'new-password' : 'off';
       input.setAttribute('aria-label', String(message ?? ''));
+      // Ready reasons to press instead of typing (ready-texts.js).
+      const reasons = ready ? readyReasonButtons(ready, input) : null;
+      if (reasons) box.append(reasons);
       box.append(input);
     }
 
@@ -106,7 +109,8 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
         event.preventDefault();
         close(cancelValue);
       } else if (event.key === 'Enter' && document.activeElement !== cancel
-        && !(multiline && document.activeElement === input)) {
+        && !(multiline && document.activeElement === input)
+        && !(ready && document.activeElement?.closest('.ready-reasons'))) {
         event.preventDefault();
         close(okValue());
       }
@@ -175,8 +179,8 @@ function adminSelect(message, options, selected = '') {
   return adminDialog({ message, kind: 'select', options, selected });
 }
 
-function adminPrompt(message, { password = false, checkbox = '', multiline = false } = {}) {
-  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline });
+function adminPrompt(message, { password = false, checkbox = '', multiline = false, ready = '' } = {}) {
+  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline, ready });
 }
 
 const adminCsrfToken =
@@ -592,6 +596,7 @@ const pages = {
   'late-orders': document.getElementById('page-late-orders'),
   'cannot-deliver-limit': document.getElementById('page-cannot-deliver-limit'),
   'notice-texts': document.getElementById('page-notice-texts'),
+  'ready-texts': document.getElementById('page-ready-texts'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -901,6 +906,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'late-orders': ['owner'],
   'cannot-deliver-limit': ['owner'],
   'notice-texts': ['owner'],
+  'ready-texts': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -7988,44 +7994,23 @@ async function loadAppUpdates(page) {
 // Freezing: a window with an optional reason (typed, or one of the
 // suggestions), shown to the account owner in the notice and at sign-in.
 const FREEZE_REASON_MAX = 300;
-const FREEZE_REASONS = [
-  'كثرة البلاغات',
-  'مخالفة شروط الاستخدام',
-  'سلوك غير لائق مع الزبائن',
-  'معلومات أو وثائق غير صحيحة',
-  'نشاط مشبوه',
-  'عدم دفع عمولة المنصة',
-  'بطلب من صاحب الحساب',
-];
 const FREEZE_KINDS = {
   driver: {
     path: 'drivers',
     title: 'تجميد حساب السائق',
     done: 'تم تجميد حساب السائق.',
-    reasons: FREEZE_REASONS,
     refresh: (id) => searchDriverById(id),
   },
   user: {
     path: 'users',
     title: 'تجميد حساب الزبون',
     done: 'تم تجميد حساب الزبون.',
-    reasons: FREEZE_REASONS.filter((reason) => reason !== 'عدم دفع عمولة المنصة')
-      .map((reason) => (reason === 'سلوك غير لائق مع الزبائن' ? 'سلوك غير لائق مع السائقين' : reason)),
     refresh: (id) => searchUserById(id),
   },
   store: {
     path: 'stores',
     title: 'تجميد المتجر',
     done: 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.',
-    reasons: [
-      'كثرة البلاغات',
-      'مخالفة شروط الاستخدام',
-      'سلوك غير لائق مع الزبائن',
-      'معلومات غير صحيحة عن المتجر',
-      'لا يرد على الطلبات',
-      'نشاط مشبوه',
-      'بطلب من صاحب المتجر',
-    ],
     refresh: (id) => afterStoreChange(id),
   },
 };
@@ -8047,17 +8032,19 @@ function openFreezeWindow(kind, id, who) {
   const modal = document.getElementById('listModal');
   const content = document.getElementById('listModalContent');
   if (!config || !modal || !content) return;
+  // The owner's ready reasons (ready-texts.js); the reason is optional, so there may be none.
+  const reasons = readyTexts(kind === 'user' ? 'freeze-customer' : `freeze-${kind}`);
   document.getElementById('listModalTitle').textContent = config.title;
   document.getElementById('listModalSub').textContent = who || '';
   content.innerHTML = `
     <form class="freeze-form" id="freezeForm" novalidate>
       <p class="freeze-hint">يخرج صاحب الحساب من التطبيق ولا يستطيع الدخول لحد ما يرجع حسابه. تصله رسالة في الإشعارات وعلى هاتفه.</p>
-      <div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
+      ${reasons.length === 0 ? '' : `<div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
         <span class="freeze-label" id="freezeSuggestLabel">أسباب مقترحة</span>
         <div class="freeze-chips">
-          ${config.reasons.map((reason) => `<button type="button" class="freeze-chip" aria-pressed="false" data-reason="${escapeHtml(reason)}">${escapeHtml(reason)}</button>`).join('')}
+          ${reasons.map(({ text }) => `<button type="button" class="freeze-chip" aria-pressed="false" data-reason="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}
         </div>
-      </div>
+      </div>`}
       <div class="form-group">
         <label class="freeze-label" for="freezeReasonInput">سبب التجميد <span class="freeze-optional">(اختياري)</span></label>
         <textarea id="freezeReasonInput" rows="3" maxlength="${FREEZE_REASON_MAX}" placeholder="اكتب السبب أو اختر من المقترحات"></textarea>
@@ -9505,6 +9492,7 @@ async function adminCancelOrder(orderId) {
   // the box is ticked (the owner, 2026-12-10).
   const answer = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء:', {
     checkbox: 'أظهر السبب للزبون والسائق في إشعار الإلغاء (وإلا يبقى للإدارة فقط)',
+    ready: 'order-cancel',
   });
   if (answer === null || answer === undefined) return;
   const reason = String(answer.text).replace(/\s+/g, ' ').trim();
@@ -9517,7 +9505,7 @@ async function adminCancelOrder(orderId) {
 
 async function adminCompleteOrder(orderId) {
   // Typing the reason is the confirmation; it is kept for the team only.
-  const typed = await adminPrompt('تأكد أولاً من الزبون أنه استلم. لإكمال الطلب دون تأكيده اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:');
+  const typed = await adminPrompt('تأكد أولاً من الزبون أنه استلم. لإكمال الطلب دون تأكيده اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:', { ready: 'order-complete' });
   if (typed === null || typed === undefined) return;
   const reason = String(typed).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -12003,7 +11991,7 @@ async function clearStoreOldPhones(id) {
 }
 
 async function cancelStoreOrderByAdmin(id) {
-  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):');
+  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):', { ready: 'store-order-cancel' });
   if (reason === null || reason === undefined) return;
   if (reason.trim().length < 3) { adminAlert('اكتب سبب الإلغاء (3 أحرف على الأقل).'); return; }
   try {
@@ -12089,7 +12077,7 @@ async function setStoreItemHidden(storeId, itemId, body) {
 }
 
 async function hideStoreItem(storeId, itemId) {
-  const answer = await adminPrompt('ليش بدك تخفي هالصنف؟ (السبب بيوصل للمتجر)');
+  const answer = await adminPrompt('ليش بدك تخفي هالصنف؟ (السبب بيوصل للمتجر)', { ready: 'item-hide' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) { adminAlert('ما أخفيناه: اكتب السبب (3 أحرف على الأقل).'); return; }
@@ -13329,7 +13317,7 @@ function approveStoreChange(storeId) {
 }
 
 async function rejectStoreChange(storeId, requestId) {
-  const answer = await adminPrompt('سبب رفض طلب تغيير البيانات (يصل للمتجر):');
+  const answer = await adminPrompt('سبب رفض طلب تغيير البيانات (يصل للمتجر):', { ready: 'store-change' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13596,7 +13584,7 @@ async function approveStoreImage(storeId, kind, itemId, pendingUrl) {
 }
 
 async function rejectStoreImage(storeId, kind, itemId, pendingUrl) {
-  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):');
+  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):', { ready: 'picture' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13640,7 +13628,7 @@ async function loadStoreDeals() {
 }
 
 async function removeStoreDeal(storeId, itemId) {
-  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):');
+  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):', { ready: 'deal-remove' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
