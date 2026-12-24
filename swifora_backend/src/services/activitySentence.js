@@ -157,6 +157,11 @@ const EXACT = {
   }),
   // The server's answer says from what to what, or until when.
   'تغيير رقم وطريقة الدفع': asAnswered,
+  'تسجيل مصروف أو سحب أو زيادة': asAnswered,
+  'تعديل مصروف أو سحب أو زيادة': asAnswered,
+  'إلغاء مصروف أو سحب أو زيادة': asAnswered,
+  'إرجاع مصروف أو سحب أو زيادة': asAnswered,
+  'تغيير حصص الشركاء': asAnswered,
   'تغيير أقل سعر توصيل وأزرار الأسعار': asAnswered,
   'تغيير الأيام المجانية للجداد': asAnswered,
   'تغيير عدد مرات الرفض قبل التجميد': asAnswered,

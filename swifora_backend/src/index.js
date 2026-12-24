@@ -120,6 +120,7 @@ const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
 const adminPlaceRoutes = require('./routes/adminPlaces');
 const adminMoneySettingsRoutes = require('./routes/adminMoneySettings');
+const adminMoneyAccountRoutes = require('./routes/adminMoneyAccount');
 const adminServerHealthRoutes = require('./routes/adminServerHealth');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
@@ -894,6 +895,8 @@ app.use('/admin/code-deadline', requireAdminSession, adminCsrfProtection, requir
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 // The owner's money settings (services/ownerSettings.js).
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
+// «حساب المصاري»: the owner's page (services/moneyAccount.js).
+app.use('/admin/money-account', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneyAccountRoutes);
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.

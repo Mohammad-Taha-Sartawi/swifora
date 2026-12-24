@@ -1,0 +1,251 @@
+// «حساب المصاري» in the dashboard (src/public/js/money-account.js), run as
+// it is on a small fake page: what it shows for what the server sent, what it
+// says when nothing came, and what each form sends.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '../src/public/js/money-account.js'), 'utf8');
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const settle = async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); };
+/** What a person reads: no tags, one space between words. */
+const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+const zero = { charged: 0, received: 0, owed: 0 };
+function answer(change = {}) {
+  const { report = {}, ...rest } = change;
+  return {
+    success: true,
+    today: '2026-12-24',
+    report: {
+      range: { key: 'month', fromDay: '2026-12-01', toDay: '2026-12-24', days: 24 },
+      squares: { received: 1700, insurance: 400, insuranceReceived: 405.2, insuranceGivenBack: 5.2, wallets: 12, without: 1294.8, vat: 68.8 },
+      net: { total: 1000, parts: { received: 1294.8, vat: -68.8, refunds: 0, platform: 0, expense: -226, withdrawal: 0, addition: 0 }, owner: 600, partner: 400, percents: [{ percent: 60, fromDay: '' }] },
+      rows: ['driverCommission', 'storeCommission', 'driverSubscription', 'storeSubscription', 'commissionVat', 'subscriptionVat'].map((key) => ({ key, ...zero })),
+      totals: ['without', 'insurance', 'total'].map((key) => ({ key, ...zero })),
+      vatPercents: { commission: [16], subscription: [] },
+      owedByGone: 0,
+      waiting: 0,
+      ...report,
+    },
+    entries: [],
+    entriesTotal: 0,
+    share: { percent: 60, ownerName: '', partnerName: '', version: 2, steps: [{ percent: 60, fromDay: '' }] },
+    ...rest,
+  };
+}
+const entry = (change = {}) => ({
+  id: 'e1', kind: 'expense', amount: 226, purpose: 'ads', purposeText: '', title: 'إعلانات', day: '2026-12-10', payVia: 'cash', note: '', version: 1, cancelledAt: null, history: [], ...change,
+});
+
+function element() {
+  const listeners = {};
+  return {
+    innerHTML: '', textContent: '', className: '', hidden: true, attributes: {}, dataset: {},
+    addEventListener: (type, run) => { listeners[type] = run; },
+    fire: (type, event) => listeners[type](event),
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    focus: () => {},
+  };
+}
+
+/** The script on a page of its own. [answers]: one for each request, in turn. */
+function load(answers = []) {
+  const seen = { sent: [], alerts: [], confirmed: [], popup: null, yes: true };
+  const parts = Object.fromEntries(['moneyAccount', 'moneyAccountBody', 'moneyAccountMessage', 'moneyAccountDays'].map((id) => [id, element()]));
+  const buttons = ['today', 'month', 'lastMonth', 'all', 'days'].map((key) => Object.assign(element(), { dataset: { maPeriod: key } }));
+  parts.moneyAccount.querySelectorAll = () => buttons;
+  parts.moneyAccountDays.elements = { from: { value: '', focus: () => {} }, to: { value: '' } };
+  const listeners = {};
+  const context = vm.createContext({
+    URLSearchParams,
+    escapeHtml,
+    crypto: { randomUUID: () => 'press-1' },
+    shekels: (value) => `${Number(value).toFixed(2)} ₪`,
+    formatDisplayDate: (value) => String(value).split('-').reverse().map(Number).join('/'),
+    formatDisplayDateTime: (value) => `[${value}]`,
+    reportDaysText: ({ fromDay, toDay }) => `${fromDay} ${toDay}`,
+    PAY_VIA_LABELS: { cash: 'كاش', transfer: 'تحويل', wallet: 'محفظة' },
+    PAY_NOTE_MAX: 300,
+    adminFetch: async (url, options) => {
+      seen.sent.push([options?.method || 'GET', url, options?.body ? JSON.parse(options.body) : null]);
+      const next = await answers.shift();
+      if (next === 'offline') throw new TypeError('Failed to fetch');
+      const { status = 200, ...body } = next;
+      return { ok: status < 400, json: async () => body };
+    },
+    adminAlert: (text) => seen.alerts.push(text),
+    adminConfirm: async (text) => { seen.confirmed.push(text); return seen.yes; },
+    openActionPopup: (title, html) => {
+      const [form, error, button, free] = [element(), element(), element(), element()];
+      form.elements = [];
+      form.querySelector = (selector) => ({ '.form-error': error, 'button[type="submit"]': button, '[data-ma-free]': free })[selector] || null;
+      seen.popup = {
+        title, html, form, error, closed: false, overlay: { dataset: {} }, content: { querySelector: () => form },
+        close() { this.closed = true; },
+        /** Types [values] and presses «احفظ». */
+        async save(values) {
+          form.elements = Object.entries(values).map(([name, value]) => ({ name, value }));
+          form.fire('submit', { preventDefault: () => {} });
+          await settle();
+        },
+      };
+      return seen.popup;
+    },
+    document: { getElementById: (id) => parts[id], addEventListener: (type, run) => { listeners[type] = run; } },
+  });
+  context.window = context;
+  vm.runInContext(source, context);
+  const press = async (dataset) => {
+    parts.moneyAccount.fire('click', { target: { closest: (selector) => (selector === ('maPeriod' in dataset ? '[data-ma-period]' : '[data-ma-action]') ? { dataset } : null) } });
+    await settle();
+  };
+  return {
+    seen, press, buttons,
+    days: parts.moneyAccountDays,
+    body: () => parts.moneyAccountBody.innerHTML,
+    said: () => parts.moneyAccountMessage.textContent,
+    open: async () => { listeners['admin:page-open']({ detail: { page: 'money-account' } }); await settle(); },
+  };
+}
+
+test('opened, it shows this month: the squares, the net with only what is not zero, and the shares', async () => {
+  const page = load([answer()]);
+  await page.open();
+  assert.deepEqual(page.seen.sent, [['GET', '/admin/money-account?range=month', null]]);
+  assert.equal(page.buttons[1].attributes['aria-pressed'], 'true');
+  const text = words(page.body());
+  for (const part of ['كل اللي وصلنا 1700.00 ₪', 'على جنب: التأمينات 400.00 ₪', 'ممنوع نتصرف فيها', 'منه ضريبة 68.80 ₪', 'الصافي إلكم: 1000.00 ₪', 'ناقص المصاريف −226.00 ₪', 'حصتك (60%) 600.00 ₪', 'حصة شريكك (40%) 400.00 ₪', 'عمولات السائقين بدون الضريبة', 'ضريبة العمولات 16%', 'ضريبة الاشتراكات اليوم 0%', 'اللي عليهم اليوم، مهما كانت الفترة', 'سجّل مصروف', 'سجّل سحب', 'زيد مصاري', 'أي مبلغ بينكتب هون بينحسب عليكم الثنين، مين ما دفعه.', 'ما في إشي مسجّل بهالفترة.']) assert.ok(text.includes(part), part);
+  for (const part of ['السحوبات −', 'الزيادات', 'رجّعناها لزبائن', 'فروقات قديمة', 'تعديلات يدوية', 'خسارة']) assert.ok(!words(page.body().replace(/<h3 id="maEntriesTitle">.*?<\/h3>/, '')).includes(part), part);
+});
+
+test('a loss is said to be one, and two percents in a period are both written', async () => {
+  const net = { ...answer().report.net, total: -300, owner: -180, partner: -120 };
+  const page = load([answer({ report: { net } }), answer({ report: { net: { ...net, percents: [{ percent: 50, fromDay: '' }, { percent: 60, fromDay: '2026-12-10' }] } } })]);
+  await page.open();
+  const text = words(page.body());
+  assert.ok(text.includes('خسارة عليكم: 300.00 ₪') && text.includes('ما في ربح ينقسم') && text.includes('حصتك من الخسارة (60%) 180.00 ₪'), text);
+  assert.ok(!text.includes('الصافي إلكم'));
+  await page.open();
+  assert.ok(words(page.body()).includes('50%، وبعدين 60% من 10/12/2026'));
+});
+
+test('nothing read: no figure, the reason, and a button that reads again', async () => {
+  const page = load(['offline', { status: 500, success: false, message: 'الخدمة مش متاحة <b>' }, answer()]);
+  await page.open();
+  assert.ok(words(page.body()).includes('ما في اتصال') && !/₪/.test(page.body()));
+  await page.press({ maAction: 'retry' });
+  assert.ok(page.body().includes('الخدمة مش متاحة &#60;b&#62;') && !/₪/.test(page.body()));
+  await page.press({ maAction: 'retry' });
+  assert.ok(words(page.body()).includes('كل اللي وصلنا'));
+});
+
+test('two periods pressed fast: the last one stays, whichever answer comes first', async () => {
+  let late;
+  const page = load([new Promise((resolve) => { late = resolve; }), answer({ report: { range: { key: 'today', fromDay: '2026-12-24', toDay: '2026-12-24' } } })]);
+  await page.open();
+  assert.equal(page.said(), 'جاري التحميل...');
+  await page.press({ maPeriod: 'today' });
+  late(answer());
+  await settle();
+  assert.ok(page.body().includes('2026-12-24 2026-12-24'));
+  assert.equal(page.buttons[0].attributes['aria-pressed'], 'true');
+});
+
+test('from day to day: nothing is shown until both are written right', async () => {
+  const page = load([answer(), answer()]);
+  await page.open();
+  await page.press({ maPeriod: 'days' });
+  assert.equal(page.body(), '');
+  assert.equal(page.days.hidden, false);
+  page.days.elements.from.value = '1/12/2026';
+  page.days.elements.to.value = 'بكرا';
+  page.days.fire('submit', { preventDefault: () => {} });
+  assert.match(page.said(), /يوم\/شهر\/سنة/);
+  page.days.elements.to.value = '09/12/2026';
+  page.days.fire('submit', { preventDefault: () => {} });
+  await settle();
+  assert.equal(page.seen.sent.at(-1)[1], '/admin/money-account?from=2026-12-01&to=2026-12-09');
+});
+
+test('an expense: what is missing is asked for, a refusal keeps what was typed, a save reads the figures again', async () => {
+  const page = load([answer(), 'offline', { success: true, message: 'انسجّل المصروف.', entry: entry({ day: '2026-11-02' }) }, answer()]);
+  await page.open();
+  await page.press({ maAction: 'add', maKind: 'expense' });
+  const { popup } = page.seen;
+  assert.equal(popup.title, 'سجّل مصروف');
+  assert.ok(popup.html.includes('السيرفر والتطبيق') && popup.html.includes('24/12/2026'));
+  const typed = { amount: '12.5', purpose: 'ads', purposeText: '', day: '2/11/2026', payVia: 'cash', note: 'حملة' };
+  for (const [wrong, said] of [[{ amount: '' }, /المبلغ/], [{ purpose: '' }, /لشو المصروف/], [{ purpose: 'other' }, /لشو المبلغ/], [{ day: '2026' }, /يوم\/شهر\/سنة/]]) {
+    await popup.save({ ...typed, ...wrong });
+    assert.match(popup.error.textContent, said);
+  }
+  assert.equal(page.seen.sent.length, 1, 'nothing was sent yet');
+  await popup.save(typed);
+  assert.match(popup.error.textContent, /ما في اتصال/);
+  assert.deepEqual([popup.closed, popup.overlay.dataset.dirty], [false, '1']);
+  await popup.save(typed);
+  assert.equal(popup.closed, true);
+  const [first, second] = page.seen.sent.slice(1, 3);
+  assert.deepEqual(first, second, 'the same press, so it is written once');
+  assert.deepEqual(first, ['POST', '/admin/money-account/entries', { ...typed, day: '2026-11-02', kind: 'expense', requestId: 'press-1' }]);
+  assert.equal(page.seen.sent.length, 4);
+  assert.match(page.seen.alerts[0], /برّا الفترة المعروضة/);
+});
+
+test('a withdrawal asks what it is for, and nobody’s name', async () => {
+  const page = load([answer(), { success: true, message: 'انسجّل السحب.', entry: entry({ kind: 'withdrawal' }) }, answer()]);
+  await page.open();
+  await page.press({ maAction: 'add', maKind: 'withdrawal' });
+  const { popup } = page.seen;
+  assert.equal(popup.title, 'سجّل سحب');
+  assert.ok(!popup.html.includes('name="purpose"') && popup.html.includes('name="purposeText"') && !popup.html.includes('مين'));
+  await popup.save({ amount: '50', purposeText: 'سلفة', day: '24/12/2026', payVia: '', note: '' });
+  assert.equal(page.seen.sent[1][2].kind, 'withdrawal');
+  assert.equal(page.said(), 'انسجّل السحب.');
+});
+
+test('the list: escaped, cancelled ones stay with «رجّعه», and what an edit replaced', async () => {
+  const entries = [
+    entry({ note: '<img src=x>', history: [{ amount: 300, title: 'رواتب', day: '2026-12-09', payVia: '', note: '', at: 'T' }] }),
+    entry({ id: 'e2', kind: 'addition', title: 'رأس مال', cancelledAt: '2026-12-11' }),
+  ];
+  const page = load([answer({ entries, entriesTotal: 700 }), { success: true, message: 'رجع.' }, answer()]);
+  await page.open();
+  assert.ok(!page.body().includes('<img'));
+  const text = words(page.body());
+  assert.ok(text.includes('−226.00 ₪') && text.includes('300.00 ₪ · رواتب') && text.includes('ملغي، مش محسوب') && text.includes('هاي آخر 2 من 700'), text);
+  await page.press({ maAction: 'restore', maId: 'e2' });
+  assert.deepEqual(page.seen.sent[1], ['POST', '/admin/money-account/entries/e2/restore', { version: 1 }]);
+});
+
+test('cancelling asks first; changed on another screen, the edit says what it is now', async () => {
+  const page = load([answer({ entries: [entry()] }), { status: 409, success: false, code: 'ENTRY_CHANGED', message: 'تغيّر' }, answer({ entries: [entry({ version: 2, amount: 90 })] }), { success: true, message: 'انحفظ.', entry: entry() }, answer()]);
+  await page.open();
+  page.seen.yes = false;
+  await page.press({ maAction: 'cancel', maId: 'e1' });
+  assert.match(page.seen.confirmed[0], /226\.00 ₪/);
+  assert.equal(page.seen.sent.length, 1);
+  await page.press({ maAction: 'edit', maId: 'e1' });
+  const typed = { amount: '80', purpose: 'ads', purposeText: '', day: '10/12/2026', payVia: '', note: '' };
+  await page.seen.popup.save(typed);
+  assert.match(page.seen.popup.error.textContent, /شاشة ثانية، وصار 90\.00 ₪/);
+  await page.seen.popup.save(typed);
+  assert.equal(page.seen.sent.filter(([method]) => method === 'PUT').at(-1)[2].version, 2);
+  assert.equal(page.seen.popup.closed, true);
+});
+
+test('the shares: his percent from a day, with the version he read', async () => {
+  const page = load([answer(), { success: true, message: 'انحفظت الحصص.' }, answer()]);
+  await page.open();
+  await page.press({ maAction: 'share' });
+  const { popup } = page.seen;
+  await popup.save({ percent: '101', fromDay: '24/12/2026', ownerName: '', partnerName: '' });
+  assert.match(popup.error.textContent, /من 0 إلى 100/);
+  await popup.save({ percent: '70', fromDay: '20/12/2026', ownerName: '', partnerName: 'سامر' });
+  assert.deepEqual(page.seen.sent[1], ['PUT', '/admin/money-account/share', { percent: '70', fromDay: '2026-12-20', ownerName: '', partnerName: 'سامر', version: 2 }]);
+  assert.equal(page.said(), 'انحفظت الحصص.');
+});
