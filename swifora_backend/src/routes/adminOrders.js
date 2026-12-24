@@ -27,6 +27,7 @@ const { executeTransaction } = require('../services/transaction');
 const { orderForAdmin } = require('../services/moneyVisibility');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
 const { storeDeliveryEvent } = require('../services/storeHandover');
+const { priceChangeDropped } = require('../services/orderPriceHistory');
 
 const router = express.Router();
 // The order window's team actions, file and notes (routes/adminOrderTeam.js).
@@ -260,6 +261,7 @@ router.post('/:id/cancel', async (req, res) => {
         message: 'تغيّرت حالة الطلب للتو ولم يُلغَ. حدّث الصفحة وتأكد من حالته قبل المحاولة مرة ثانية.',
       });
     }
+    await priceChangeDropped({ kind: 'order', subject: order._id, askedBy: order.providerId });
 
     await recordActivity([
       {

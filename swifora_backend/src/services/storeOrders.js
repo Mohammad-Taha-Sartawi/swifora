@@ -24,7 +24,7 @@ const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
 const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
 const { currentFee } = require('./insurance');
-const { priceChangeAsked, priceChangeAnswered } = require('./orderPriceHistory');
+const { priceChangeAsked, priceChangeAnswered, priceChangeDropped } = require('./orderPriceHistory');
 const { isPickup } = require('./storePickup');
 const {
   PRIMARY_GOVERNORATES,
@@ -434,6 +434,7 @@ async function storeCancelStoreOrder({ io, storeUserId, storeOrderId, reason }) 
     { by: 'store', reason },
   );
   if (!updated) return null;
+  await priceChangeDropped({ kind: 'storeOrder', subject: updated._id, askedBy: updated.storeUserId });
   const store = await Store.findById(updated.storeId).select('name').lean();
   emitChanged(io, updated);
   notify(io, {
@@ -459,6 +460,7 @@ async function adminCancelStoreOrder({ io, storeOrderId, reason }) {
     { by: 'admin', reason },
   );
   if (!updated) return null;
+  await priceChangeDropped({ kind: 'storeOrder', subject: updated._id, askedBy: updated.storeUserId });
   emitChanged(io, updated);
   const body = `السبب: ${reason}`.slice(0, 300);
   notify(io, {

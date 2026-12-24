@@ -10,7 +10,8 @@ const { bookedCommission, driverCommissionConfig, planOf } = require('./commissi
 const { recordActivity } = require('./accountActivity');
 const { isFreeAt } = require('./freeMonth');
 const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
-const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
+const { CLEARED: priceChangeCleared, FORGOTTEN: priceChangesForgotten, noPendingOrderPriceChange } = require('./orderPriceChange');
+const { priceChangeDropped } = require('./orderPriceHistory');
 const { recordAcceptedFee, settleCompletedOrder } = require('./insurance');
 const {
   providerVisibilityFilter,
@@ -688,12 +689,7 @@ async function acceptOffer({
           acceptedAt,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
-          // Nothing left from an earlier acceptance's price change.
-          pendingPrice: null,
-          pendingPriceNote: '',
-          pendingPriceAt: null,
-          previousPrice: null,
-          priceNote: '',
+          ...priceChangesForgotten,
         },
       }, { session });
       if (orderUpdate.modifiedCount !== 1) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', order._id);
@@ -1099,6 +1095,7 @@ async function withdrawOfferTransaction({ orderId, providerId }) {
  */
 async function revokeAcceptance({ orderId, customerId }) {
   const result = await revokeAcceptanceTransaction({ orderId, customerId });
+  await priceChangeDropped({ kind: 'order', subject: result.orderId, askedBy: result.providerId });
   await recordActivity({
     type: 'acceptance_revoked',
     by: 'customer',
@@ -1132,6 +1129,7 @@ async function revokeAcceptanceTransaction({ orderId, customerId, byTeam = null 
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
           sentToDriversAt: new Date(),
+          ...priceChangesForgotten,
         },
       },
       { returnDocument: 'before', session },
@@ -1296,6 +1294,7 @@ async function cancelOrder({ orderId, customerId, reason = '' }) {
     }
     return order;
   });
+  await priceChangeDropped({ kind: 'order', subject: updated._id, askedBy: assignedProviderId });
   await recordActivity(closedOrderLog('order_cancelled', updated, offers, {
     by: 'customer',
     reason: 'order_cancelled',

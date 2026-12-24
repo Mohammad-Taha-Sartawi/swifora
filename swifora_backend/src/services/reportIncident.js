@@ -7,7 +7,8 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const User = require('../models/User');
 const Report = require('../models/Report');
-const { orderMoments, reportsOf, returnMoments, shortText } = require('./orderTimeline');
+const { eventsOf } = require('./orderEvents');
+const { eventMoment, orderMoments, reportsOf, returnMoments, shortText, withoutRepeats } = require('./orderTimeline');
 const { previewOf } = require('./supportImages');
 
 const PERSON_FIELDS = 'fullName publicId role email phoneNumbers area governorate vehiclePlate licenseType lastLatitude lastLongitude lastLocationUpdate';
@@ -90,21 +91,46 @@ async function replyPeople(report) {
   return { people: await reportPeople(report, order), order };
 }
 
+/** What the team did on the order, and on the store's order it came from. */
+function teamEventsOf(order) {
+  return order ? eventsOf([
+    { kind: 'order', subject: order._id },
+    ...(order.storeOrderId ? [{ kind: 'storeOrder', subject: order.storeOrderId }] : []),
+  ]) : [];
+}
+
+/** The drivers the team's events name who are not among the report's people. */
+async function otherDrivers(events, people) {
+  const known = new Set(people.map((person) => person.id));
+  const ids = events.flatMap((event) => [event.providerId, event.previousProviderId])
+    .filter((id) => id && !known.has(String(id)));
+  if (ids.length === 0) return [];
+  const users = await User.find({ _id: { $in: ids } }).select('fullName publicId role').lean();
+  return users.map((user) => ({
+    id: String(user._id), name: user.fullName || user.publicId || '', roleName: ROLE_NAMES[user.role] || '',
+  }));
+}
+
 /** The whole file: people, order, and what happened when (oldest first). */
 async function incidentFile(report) {
   const order = await reportOrder(report);
   const people = await reportPeople(report, order);
+  const events = await teamEventsOf(order);
+  const named = [...people, ...await otherDrivers(events, people)];
   const nameOf = (id) => {
-    const person = people.find((p) => p.id === String(id || ''));
+    const person = named.find((p) => p.id === String(id || ''));
     return person ? personLabel(person) : '';
   };
-  const timeline = [];
+  let timeline = [];
   const add = (at, text, kind = 'order') => { if (at) timeline.push({ at, text, kind }); };
 
   if (order) {
     timeline.push(
       ...orderMoments(order, { customer: nameOf(order.customerId), driver: nameOf(order.providerId) }),
       ...await returnMoments(order._id, nameOf),
+      // An edit without the old and new number or address: whoever may not see
+      // contacts reads these lines too (incidentForStaff).
+      ...events.map((event) => eventMoment(event, nameOf, { withValues: false })),
     );
 
     // Every report on this order, this one too.
@@ -122,7 +148,10 @@ async function incidentFile(report) {
     const to = Array.isArray(reply.to) && reply.to.length ? ` لـ ${reply.to.join('، ')}` : '';
     add(reply.at, `ردّ فريق سويفورا${to}: «${shortText(previewOf(reply))}»`, 'reply');
   }
-  timeline.sort((a, b) => new Date(a.at) - new Date(b.at));
+  // Giving the order to a driver is not told again as an accepted offer.
+  timeline = withoutRepeats(timeline, order, events)
+    .map(({ at, text, kind }) => ({ at, text, kind }))
+    .sort((a, b) => new Date(a.at) - new Date(b.at));
 
   return {
     people,

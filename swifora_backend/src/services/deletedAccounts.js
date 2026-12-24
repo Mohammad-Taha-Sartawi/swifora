@@ -40,6 +40,7 @@ const { canonicalArea } = require('./registrationLocation');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
 const Store = require('../models/Store');
 const PendingStore = require('../models/PendingStore');
+const StoreOrder = require('../models/StoreOrder');
 const StoreRating = require('../models/StoreRating');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreOrderChatImage = require('../models/StoreOrderChatImage');
@@ -163,6 +164,9 @@ async function purgeDeletedAccount(archive) {
       { customerId: userId },
       { $set: { phone: '', location: '', description: '—', deliveryRejectionReason: '' } },
     ),
+    // A store's order holds the same number and address. None is still open:
+    // an account with one is not deleted (services/accountDeletion.js).
+    StoreOrder.updateMany({ customerId: userId }, { $set: { phone: '', location: '', dropoff: null } }),
     OrderChatMessage.deleteMany({ $or: [{ customerId: userId }, { providerId: userId }] }),
     OrderChatImage.deleteMany({ $or: [{ customerId: userId }, { providerId: userId }] }),
     // Ratings about the person go; the ones they gave others keep the

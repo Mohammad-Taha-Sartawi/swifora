@@ -249,9 +249,20 @@ async function compensate({ insuranceCase, beneficiary, amount, session, now, or
 
 // ---- The order's life --------------------------------------------------------
 
-/** The customer accepted a driver's price: the fee waits for the delivery. */
+/**
+ * The customer accepted a driver's price: the fee waits for the delivery.
+ * Without a fee (switched off since), one from an earlier driver's
+ * acceptance is dropped: nobody collects it.
+ */
 async function recordAcceptedFee({ order, fee, acceptedAt, session = null }) {
-  if (!(fee > 0)) return;
+  if (!(fee > 0)) {
+    await InsuranceEntry.updateOne(
+      { orderId: order._id, kind: 'fee', source: 'delivery', state: 'pending' },
+      { $set: { state: 'voided', settledAt: acceptedAt } },
+      { session },
+    );
+    return;
+  }
   await InsuranceEntry.updateOne(
     { orderId: order._id, kind: 'fee', source: 'delivery' },
     {

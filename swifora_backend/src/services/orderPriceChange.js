@@ -47,6 +47,9 @@ function noPendingOrderPriceChange(now = new Date()) {
 }
 
 const CLEARED = { pendingPrice: null, pendingPriceNote: '', pendingPriceAt: null };
+// The order leaves its driver, or gets one: nothing of an earlier
+// acceptance's price changes stays on it.
+const FORGOTTEN = { ...CLEARED, previousPrice: null, priceNote: '' };
 
 /** Adds `priceChange` to orders read for the app. */
 function attachPriceChanges(orders, now = new Date()) {
@@ -254,6 +257,7 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPri
 module.exports = {
   ANSWER_MINUTES,
   CLEARED,
+  FORGOTTEN,
   MAX_PRICE_NOTE,
   answerOrderPriceChange,
   attachPriceChanges,

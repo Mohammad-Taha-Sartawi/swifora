@@ -168,8 +168,12 @@ function changeText({ field, from, to }) {
   return `${EDIT_LABELS[field] || field}: من «${shortText(from) || 'فاضي'}» إلى «${shortText(to) || 'فاضي'}»`;
 }
 
-/** What the team did on it (models/OrderEvent.js). */
-function eventMoment(event, nameOf) {
+/**
+ * What the team did on it (models/OrderEvent.js). [withValues]: an edit with
+ * what each field was and became, which may be a number or an address; without
+ * them, the names of the fields alone.
+ */
+function eventMoment(event, nameOf, { withValues = true } = {}) {
   const who = event.adminName ? `فريق سويفورا (${event.adminName})` : 'فريق سويفورا';
   const driver = withName('السائق', nameOf(event.providerId));
   const reason = event.reason ? ` (السبب: ${event.reason})` : '';
@@ -178,7 +182,7 @@ function eventMoment(event, nameOf) {
     driver_assigned: () => (event.previousProviderId
       ? `بدّل ${who} ${withName('السائق', nameOf(event.previousProviderId))} وعيّن ${driver} بسعر ${shekels(event.price)}${reason}`
       : `عيّن ${who} ${driver} بسعر ${shekels(event.price)}${reason}`),
-    edited: () => `عدّل ${who} الطلب. ${event.changes.map(changeText).join('، ')}`,
+    edited: () => `عدّل ${who} الطلب. ${event.changes.map((change) => (withValues ? changeText(change) : EDIT_LABELS[change.field] || change.field)).join('، ')}`,
     widened: () => `بعت ${who} الطلب لكل سائقين المحافظة`,
     store_accepted: () => `قبل ${who} الطلبية بدل المتجر بثمن بضاعة ${shekels(event.price)}`,
     store_refused: () => `رفض ${who} الطلبية بدل المتجر${reason}`,
@@ -271,4 +275,4 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     .sort((a, b) => new Date(a.at) - new Date(b.at));
 }
 
-module.exports = { orderMoments, orderTimeline, reportsOf, returnMoments, shortText };
+module.exports = { eventMoment, orderMoments, orderTimeline, reportsOf, returnMoments, shortText, withoutRepeats };

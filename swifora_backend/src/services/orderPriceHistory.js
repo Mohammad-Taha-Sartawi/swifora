@@ -51,13 +51,30 @@ function priceChangeAnswered({ kind, subject, askedAt, answer }) {
   ));
 }
 
+/**
+ * The order left [askedBy] (a driver, or the store) or was cancelled: his
+ * change nobody answered yet fell with it. Written now, because half an hour
+ * later it would read as a customer who did not answer.
+ */
+function priceChangeDropped({ kind, subject, askedBy }) {
+  return quietly(async () => {
+    const now = new Date();
+    await OrderPriceChange.updateMany(
+      { kind, subject, askedBy: askedBy || null, answer: 'waiting', askedAt: { $gt: new Date(now.getTime() - ANSWER_MS) } },
+      { $set: { answer: 'closed', answeredAt: now } },
+    );
+  });
+}
+
 const same = (a, b) => Math.abs(Number(a) - Number(b)) < 0.005;
 
 /** What an order from before the history still says of its last change. */
 function fromStoredFields(current, known) {
   const found = [];
   const base = { stage: current.stage, askedBy: current.askedBy };
-  if (current.previous != null && !known.some((row) => same(row.newPrice, current.price) && same(row.oldPrice, current.previous))) {
+  // Open again without a driver, a delivery has no price: nothing "became" it.
+  const hasPrice = current.kind !== 'order' || (current.askedBy && Number(current.price) > 0);
+  if (hasPrice && current.previous != null && !known.some((row) => same(row.newPrice, current.price) && same(row.oldPrice, current.previous))) {
     found.push({ ...base, oldPrice: current.previous, newPrice: current.price, note: current.note || '', askedAt: null, answer: 'applied' });
   }
   if (current.pending != null && current.pendingAt
@@ -115,4 +132,4 @@ async function priceChangesOf(kind, doc, { now = new Date() } = {}) {
     });
 }
 
-module.exports = { priceChangeAnswered, priceChangeAsked, priceChangesOf };
+module.exports = { priceChangeAnswered, priceChangeAsked, priceChangeDropped, priceChangesOf };
