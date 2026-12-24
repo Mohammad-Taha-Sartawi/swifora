@@ -4,7 +4,7 @@
 // The server: services/freezePostponement.js. A staff member asks the owner
 // each time.
 // Uses main.js: adminFetch, adminPrompt, adminConfirm, adminAlert, adminCan,
-// askOwnerFirst, escapeHtml, formatDisplayDate.
+// askOwnerFirst, escapeHtml, formatDisplayDate, accountFileShown.
 const POSTPONE_MAX_DAYS = 30;
 const POSTPONE_SIDES = Object.freeze({
   drivers: { who: 'السائق', permission: 'commissions.view', kind: 'driverPostpone' },
@@ -40,9 +40,11 @@ function postponeButtons(kind, id, name, postponed, className = 'action-btn') {
   function refresh(kind, id) {
     const open = (page) => document.getElementById(`page-${page}`)?.classList.contains('active-page');
     if (open('money-due')) loadMoneyDue();
-    if (kind === 'drivers' && open('drivers')) searchDriverById(id);
+    // Pressed in a file too: on its page, or in a popup over another one.
+    if (kind === 'drivers' && accountFileShown('driver')) searchDriverById(id);
     if (kind === 'stores' && open('store-billing')) openStoreBilling(id);
-    if (kind === 'stores' && open('stores')) openStoreFile(id);
+    else if (kind === 'stores' && accountFileShown('billing')) loadStoreBillingDetail(id);
+    if (kind === 'stores' && accountFileShown('store')) openStoreFile(id);
   }
 
   async function change(mode, kind, id, name) {

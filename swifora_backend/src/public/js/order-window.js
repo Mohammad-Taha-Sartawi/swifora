@@ -7,7 +7,7 @@
 // routes/adminStoreOrderSteps.js. A store's lines: js/order-invoice.js.
 // Uses main.js: adminFetch, adminPrompt, adminConfirm, adminAlert, adminCan,
 // accountActionButton, accountNotesSection, loadAccountNotes, escapeHtml,
-// shekels, formatDisplayDateTime, mapPointLink.
+// shekels, formatDisplayDateTime, mapPointLink, showPopup.
 (function orderWindow() {
   const LOCATION_EVERY_MS = 20 * 1000;
   // Many orders change together: the open one is read again at most so often.
@@ -348,7 +348,7 @@
     overlay.querySelector('.order-action-title').textContent = title;
     const content = overlay.querySelector('.order-action-body');
     content.innerHTML = body;
-    overlay.classList.add('show');
+    showPopup(overlay);
     return { overlay, content, close: () => { overlay.dataset.dirty = ''; overlay.classList.remove('show'); } };
   }
 
@@ -625,10 +625,6 @@
   function writeMessage(file, who) {
     const person = file.people[who];
     if (!person) return;
-    if (!adminCan('chat.send')) {
-      adminAlert(PERMISSION_DENIED_MESSAGE);
-      return;
-    }
     const owner = adminAccount?.isOwner === true;
     const popup = actionPopup(`رسالة ${PEOPLE[who][1]}`, `
       <p class="order-window-note">بتوصل ${escapeHtml(person.name)} بمحادثة الدعم بتطبيقه، وجوابه بيرجعلك بمحادثات الدعم.</p>

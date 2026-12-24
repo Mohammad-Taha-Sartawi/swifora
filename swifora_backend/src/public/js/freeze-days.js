@@ -3,7 +3,7 @@
 // changing the end. «تفعيل» ends it now, as always.
 // The server: services/timedFreeze.js.
 // Uses main.js: adminFetch, adminAlert, escapeHtml, formatDisplayDateTime,
-// accountActionButton, closeListModal, FREEZE_KINDS.
+// accountActionButton, closeListModal, showPopup, FREEZE_KINDS.
 const FREEZE_MAX_DAYS = 365;
 const FREEZE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -68,7 +68,7 @@ function openFreezeEndWindow(kind, id, name, until) {
       <p class="form-error" id="freezeEndError" role="alert"></p>
       <div class="freeze-actions"><button type="submit" class="action-btn success" id="freezeEndSubmit"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button></div>
     </form>`;
-  document.getElementById('listModal').classList.add('show');
+  showPopup(document.getElementById('listModal'));
   const form = document.getElementById('freezeEndForm');
   const error = document.getElementById('freezeEndError');
   const submit = document.getElementById('freezeEndSubmit');

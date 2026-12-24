@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 const displayTime = require('../services/displayTime');
 const { newAccountFreeDays } = require('../services/newAccountFreeDays');
 const { PAY_VIA_LABELS, paymentExtras } = require('../services/paymentMethods');
+const { adminCan } = require('../services/adminPermissions');
 const { postponementView } = require('../services/postponement');
 const { pinView } = require('../services/storePin');
 const User = require('../models/User');
@@ -1299,8 +1300,9 @@ router.get('/:id', async (req, res) => {
           const state = storeBilling.billingState(store);
           return { plan: state.plan, pendingPlan: state.pendingPlan };
         })(),
-        // «أجّل التجميد»: { until, at, by }, or null.
-        freezePostponed: postponementView(store.billing),
+        // «أجّل التجميد»: { until, at, by }, or null. It tells that the store
+        // owes: only for who may see its account with the platform.
+        freezePostponed: adminCan(req.adminUser, 'storeBilling.view') ? postponementView(store.billing) : null,
         // On top of the customers' lists: { until, at, by }, or null.
         pin: pinView(store),
         ownerName: owner.fullName || '',

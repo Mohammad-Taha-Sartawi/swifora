@@ -2,7 +2,8 @@
 // many count in his file, the list with the order of each, and «ابدأ العدّ
 // من صفر». The server: services/customerRefusals.js.
 // Uses main.js: adminFetch, adminConfirm, adminAlert, adminCan, escapeHtml,
-// formatDisplayDateTime, accountSection, accountFields, searchUserById.
+// formatDisplayDateTime, accountSection, accountFields, searchUserById,
+// showPopup.
 
 /** The section of a customer's file; none for one who never refused. */
 function storeRefusalsSection(user) {
@@ -30,7 +31,7 @@ function storeRefusalsSection(user) {
     document.getElementById('listModalTitle').textContent = 'طلبيات متاجر ما استلمها';
     document.getElementById('listModalSub').textContent = 'كل طلبية جهّزها متجر والزبون ما أخذها';
     content.innerHTML = '<p class="loading">جاري التحميل...</p>';
-    document.getElementById('listModal').classList.add('show');
+    showPopup(document.getElementById('listModal'));
     try {
       const res = await adminFetch(`/admin/users/${encodeURIComponent(id)}/store-refusals`);
       const data = await res.json();

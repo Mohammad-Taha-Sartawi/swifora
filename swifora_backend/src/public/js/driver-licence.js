@@ -2,8 +2,8 @@
 // and the page «رخص السائقين» with those that ran out or will within a month.
 // The server: routes/adminDriverFile.js, services/driverLicence.js.
 // Uses main.js: adminFetch, adminAlert, closeListModal, escapeHtml, formatDisplayDate,
-// accountChip, accountActionButton, arabicDays, searchDriverById,
-// refreshDriverWaitingBadges; quick-access.js opens data-open-account.
+// accountChip, accountActionButton, accountFileShown, arabicDays,
+// searchDriverById, showPopup, refreshDriverWaitingBadges; quick-access.js opens data-open-account.
 
 /** «خلصت من 3 أيام» or «بتخلص بعد 12 يوم», from { state, daysLeft }. */
 function licenceLeftText(licence) {
@@ -48,7 +48,7 @@ function openLicenceWindow(id, name, day) {
         ${day ? '<button type="button" class="action-btn" id="licenceClear"><i class="fas fa-eraser" aria-hidden="true"></i> شيل التاريخ</button>' : ''}
       </div>
     </form>`;
-  document.getElementById('listModal').classList.add('show');
+  showPopup(document.getElementById('listModal'));
   const input = document.getElementById('licenceDay');
   const error = document.getElementById('licenceError');
   let busy = false;
@@ -67,7 +67,7 @@ function openLicenceWindow(id, name, day) {
       if (!res.ok || !data.success) throw new Error(data.message);
       closeListModal();
       adminAlert(data.message);
-      if (document.getElementById('page-drivers')?.classList.contains('active-page')) searchDriverById(id);
+      if (accountFileShown('driver')) searchDriverById(id);
       if (document.getElementById('page-driver-licences')?.classList.contains('active-page')) loadDriverLicences();
       refreshDriverWaitingBadges();
     } catch (problem) {

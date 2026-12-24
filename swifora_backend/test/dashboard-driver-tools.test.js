@@ -12,6 +12,8 @@ const { formatDateTime } = require('../src/services/displayTime');
 const js = (name) => fs.readFileSync(path.join(__dirname, '../src/public/js', name), 'utf8');
 const main = js('main.js').replace(/\r\n/g, '\n');
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** main.js's own helpers for popups and open files. */
+const popupHelpers = ['showPopup', 'accountFileShown'].map((name) => main.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`))[0]).join('');
 const settle = async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
 const reply = (body, ok = true) => ({ ok, json: async () => body });
 
@@ -51,7 +53,7 @@ function page(files, { elements = {}, selectors = {}, ...globals } = {}) {
     quickAccountLink: (kind, id, name) => `<a ${kind}:${escapeHtml(id)}>${escapeHtml(name)}</a>`,
     ...globals,
   });
-  vm.runInContext(files.map(js).join('\n'), context);
+  vm.runInContext(popupHelpers + files.map(js).join('\n'), context);
   const target = (hits) => Object.assign(new Element(), { closest: (asked) => hits[asked] || null });
   return { context, document, target };
 }

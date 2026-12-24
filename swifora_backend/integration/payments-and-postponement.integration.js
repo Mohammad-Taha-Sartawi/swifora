@@ -258,6 +258,19 @@ test('store: how the payment came and its note, the double press, the undo figur
   assert.equal(await stores.balanceOf(s._id), 0);
 });
 
+test('store: its file tells of the postponement only who may see its account with the platform', async () => {
+  const s = await store(30, running({ graceEndsAt: new Date(Date.now() + DAY), dueSince: new Date() }));
+  await postpone('stores', s, { days: 5 }).expect(200);
+  const postponedFor = async (who) => {
+    admin = who;
+    return (await request(app).get(`/admin/stores/${s._id}`).expect(200)).body.store.freezePostponed;
+  };
+  const staff = (...permissions) => ({ ...STAFF, permissions });
+  assert.equal((await postponedFor(OWNER)).by, 'صاحب المنصة');
+  assert.equal((await postponedFor(staff('stores.view', 'storeBilling.view'))).by, 'صاحب المنصة');
+  assert.equal(await postponedFor(staff('stores.view')), null, 'it would tell that the store owes');
+});
+
 for (const kind of ['drivers', 'stores']) {
   const isDriver = kind === 'drivers';
   const make = (owes, fields, when) => (isDriver ? driver(owes, fields, when) : store(owes, fields, when));

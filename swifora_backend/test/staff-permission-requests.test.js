@@ -303,7 +303,7 @@ test('the dashboard sends a refused change to the owner, and hears the decision'
   assert.match(main, /headers\.set\('X-Owner-Request', '1'\);/);
   assert.match(main, /headers\.set\('X-Owner-Request-Reason', encodeURIComponent\(/);
   // A click on a change the account lacks goes on to the server.
-  assert.match(main, /if \(adminCanAskToView\(permission\)\) \{\s+askOwnerToView\(permission, '', \{ kind: 'action', name: action, arg: args\[0\] \}\);\s+return;\s+\}\s+if \(!adminCanAskOwner\(permission\)\) \{/);
+  assert.match(main, /if \(!CHANGE_ACTIONS\.has\(action\) && adminCanAskToView\(permission\)\) \{\s+askOwnerToView\(permission, '', \{ kind: 'action', name: action, arg: args\[0\] \}\);\s+return;\s+\}\s+if \(!adminCanAskOwner\(permission\)\) \{/);
   // The staff member hears the owner's decision.
   assert.match(main, /supportSocket\.on\('staff_request_decided', onMyRequestDecided\);/);
   assert.match(main, /document\.addEventListener\('DOMContentLoaded', \(\) => checkMyDecisions\(\)\);/);
