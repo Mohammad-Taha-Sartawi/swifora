@@ -9,12 +9,14 @@ const Admin = require('../src/models/Admin');
 const Feedback = require('../src/models/Feedback');
 const RejectedSignup = require('../src/models/RejectedSignup');
 const Report = require('../src/models/Report');
+const ScheduledBroadcast = require('../src/models/ScheduledBroadcast');
 const StaffRequest = require('../src/models/StaffRequest');
 const Store = require('../src/models/Store');
 const StoreCategory = require('../src/models/StoreCategory');
 const StoreItem = require('../src/models/StoreItem');
 const User = require('../src/models/User');
 const { ALL_PERMISSIONS, ROUTE_RULES, ruleFor } = require('../src/services/adminPermissions');
+const { isoDay } = require('../src/services/displayTime');
 const { providerDocumentId } = require('../src/services/providerDocumentStorage');
 const { PARTS, partOf } = require('../src/services/requestSubject');
 const { seenBy, staleBecause } = require('../src/services/staleRequests');
@@ -287,4 +289,27 @@ test('every part of a record a request may be about is found, said and noticed w
   await mongoose.model('AccountNote').collection.insertOne({ _id: record, kind: 'driver', subject: id(), text: 'سر' });
   assert.equal((await partOf(ruleFor('DELETE', `/admin/drivers/${account}/notes/${record}`))).text, '');
   assert.deepEqual(PARTS.filter((part) => !ROUTE_RULES.some((rule) => rule.path.includes(part.inPath)) || (part.read && !ALL_PERMISSIONS.includes(part.read))), []);
+});
+
+test('sending a group message: with a day and a time it needs the same yes, and so does changing one that waits', async () => {
+  const boss = await h.owner();
+  await h.user('customer');
+  const staff = await h.browserOf(await h.staffAccount(['broadcast.view', 'broadcast.users']));
+  const text = { title: 'عرض', body: 'توصيل بنص السعر', audience: 'all' };
+  const sendAt = `${isoDay(new Date(Date.now() + 5 * 24 * 60 * 60 * 1000))}T20:00`;
+  const url = '/admin/broadcast/users/scheduled';
+  const { id: before } = (await staff.post(url, { ...text, sendAt }).expect(201)).body;
+  await add(boss, 'POST /admin/broadcast/:target');
+  await staff.post('/admin/broadcast/users', text).expect(403);
+  const refused = await staff.post(url, { ...text, sendAt }).expect(403);
+  assert.equal(refused.body.requestable, true);
+  await staff.put(`${url}/${before}`, { ...text, body: 'كلام ثاني', sendAt, seen: 1 }).expect(403);
+  assert.deepEqual((await ScheduledBroadcast.find().lean()).map((one) => one.body), [text.body]);
+
+  await staff.post(url, { ...text, title: 'بموافقة', sendAt }, h.askOwner()).expect(202);
+  const [waiting] = (await boss.get('/admin/staff-requests?status=pending')).body.requests;
+  await boss.post(`/admin/staff-requests/${waiting.id}/approve`).expect(200);
+  assert.equal((await ScheduledBroadcast.findOne({ title: 'بموافقة' }).lean()).ownerApproved, true);
+  // Taking one back sends nothing: it is his own line on the list.
+  await staff.post(`${url}/${before}/cancel`).expect(200);
 });

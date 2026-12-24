@@ -130,7 +130,11 @@ test('at a day and a time; a waiting one is changed in the form and saved with i
   const list = page.elements.userForm.parentElement.querySelectorAll('.broadcast-scheduled').find((node) => !node.hidden);
   assert.match(list.textContent, /ما انبعتت \(موعدها كان الاثنين 8:00 PM\)\. السيرفر كان واقف وقتها/);
   assert.match(list.textContent, /بتنبعت الاثنين 8:00 PM/);
-  const pressed = (text) => list.querySelectorAll('button').filter((node) => node.textContent === text).map((node) => [node.dataset.adminAction, node.dataset.adminArg1, node.dataset.adminArg2]);
+  // As main.js reads them when a button is pressed (adminActionArgs).
+  const main = read('src/public/js/main.js');
+  const from = main.indexOf('function adminActionArgs(');
+  const argsOf = vm.runInNewContext(`(${main.slice(from, main.indexOf('\n}', from) + 2)})`);
+  const pressed = (text) => list.querySelectorAll('button').filter((node) => node.textContent === text).map((node) => [node.dataset.adminAction, ...argsOf(node)]);
   assert.deepEqual(pressed('عدّلها'), [['editScheduledBroadcast', 'users', 'm1']]);
   assert.deepEqual(pressed('اختر لها وقت جديد'), [['editScheduledBroadcast', 'users', 'm2']]);
   assert.deepEqual(pressed('تمام، شفتها'), [['seenScheduledBroadcast', 'users', 'm2']]);

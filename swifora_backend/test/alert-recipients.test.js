@@ -96,6 +96,10 @@ test('the open dashboard follows the same choices, and says nothing new when non
   };
   assert.deepEqual(dashboardAlertsOf(staff(['chat.view'])), { offPages: [], quiet: null, loudPages: [] });
   assert.equal(page({}, '03:00').rings('support-chat'), true);
+  // A report handed to him leads to the three pages: it is not what a new one rings for.
+  const noReports = staff(['reports.view'], { alertsOff: ['driver-report', 'user-report', 'store-report'] });
+  assert.deepEqual(dashboardAlertsOf(noReports).offPages, ['driver-reports', 'user-reports', 'store-reports']);
+  assert.deepEqual(dashboardAlertsOf(staff(['reports.view'], { alertsOff: ['report-given'] })).offPages, []);
   const wishes = dashboardAlertsOf(owner({ alertsOff: ['support', 'driver-name-change'], quietHours: NIGHT }));
   assert.deepEqual(wishes.offPages, ['support-chat'], 'a new number still rings on the drivers\' changes');
   const noon = page(wishes, '12:00');

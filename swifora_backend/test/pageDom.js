@@ -56,7 +56,14 @@ class Node {
   set textContent(value) { this.children = []; this.own = String(value ?? ''); }
   get options() { return this.children; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
-  getAttribute(name) { return this.attributes[name] ?? null; }
+  /** What data-* holds is written through dataset, by the browser's rule: a capital is a dash and its small letter. */
+  getAttribute(name) {
+    if (name.startsWith('data-')) {
+      const key = Object.keys(this.dataset).find((one) => `data-${one.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` === name);
+      if (key !== undefined) return String(this.dataset[key]);
+    }
+    return this.attributes[name] ?? null;
+  }
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
   dispatchEvent(event) { return this.fire(event.type, event); }

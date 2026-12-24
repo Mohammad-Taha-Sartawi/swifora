@@ -972,6 +972,7 @@ async function applyStaffActivityRetention() {
 
 module.exports = {
   applyStaffActivityRetention,
+  createdId,
   staffActivityKeepSeconds,
   FIELD_LABELS,
   actorFields,

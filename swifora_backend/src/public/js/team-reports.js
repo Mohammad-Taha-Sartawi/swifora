@@ -94,7 +94,7 @@ const REPORT_ROLE_NAMES = Object.freeze({ provider: 'سائق', customer: 'زب�
 const personText = (person) => [person.name || 'بدون اسم', REPORT_ROLE_NAMES[person.role], person.publicId && `ID ${person.publicId}`, person.place].filter(Boolean).join(' · ');
 
 /** The window «افتح بلاغ»; [type]: about whom, as the page it was opened from. */
-async function openNewReport(type) {
+async function openReportForm(type) {
   let lists;
   try {
     const res = await adminFetch('/admin/reports/find/kinds');

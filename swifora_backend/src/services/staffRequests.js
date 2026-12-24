@@ -547,6 +547,8 @@ async function finishAction(request, result, now = new Date()) {
         status: ok ? 'used' : 'failed',
         usedAt: ok ? now : null,
         'call.body': '',
+        // An account it added: what was asked goes with it (services/staffRequestPurge.js).
+        ...(result?.made ? { 'target.kind': result.made.kind, 'target.id': result.made.id } : {}),
         result: {
           ok,
           statusCode: Number(result?.statusCode) || 0,

@@ -7,6 +7,8 @@
 const StaffActivity = require('../models/StaffActivity');
 const StaffRequest = require('../models/StaffRequest');
 const StaffRequestFile = require('../models/StaffRequestFile');
+const { phoneForms, phoneKey } = require('./accountIdentity');
+const { normalizePhoneNumber } = require('./phoneNumbers');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -23,24 +25,38 @@ function figuresOnly(details = {}) {
 /** The staff log's lines about [request]: sending it, and what became of it. */
 async function forgetLogLines(request) {
   const said = [{ path: { $regex: `^/admin/staff-requests/${request._id}(/|$)` } }];
-  // Sending it has no id in its address: found by what it said. (A long
-  // summary is cut in the log, so its beginning is enough.)
-  if (request.kind === 'action' && request.call?.path) {
-    said.push({ path: request.call.path.split('?')[0], actorId: request.adminId, statusCode: 202 });
-  }
+  // Sending it does not name the request in its address: found by what it said.
+  // (A long summary is cut in the log, so its beginning is enough.) The same
+  // address may be about others too: «إضافة زبون» is one for all of them.
   if (request.summary) {
-    said.push({ path: '/admin/staff-requests', actorId: request.adminId, message: { $regex: escapeRegex(request.summary.slice(0, 80)) } });
+    said.push({
+      path: request.kind === 'action' && request.call?.path ? request.call.path.split('?')[0] : '/admin/staff-requests',
+      actorId: request.adminId,
+      message: { $regex: escapeRegex(request.summary.slice(0, 240)) },
+    });
   }
   await StaffActivity.updateMany({ $or: said }, { $set: { message: '', details: [] } });
 }
 
-/** [targets]: the ids of the records the requests were about. */
-async function forgetStaffRequestsAbout(targets) {
-  // An action whose rule names no record (deleting the archive for good) says it in its address.
+/** What a form about the person holds of him, whichever way it was typed. */
+const typed = (value) => {
+  const text = String(value ?? '').trim().toLowerCase();
+  return phoneKey(normalizePhoneNumber(text)) || text;
+};
+
+/**
+ * [targets]: the ids of the records the requests were about. [reach]: his
+ * email and numbers, for the forms that name no record.
+ */
+async function forgetStaffRequestsAbout(targets, reach = []) {
+  // An action whose rule names no record says it in its address (deleting the
+  // archive for good) or in what it sends (adding him, a report about him).
   const ids = new Set(targets.map(String));
-  const nameless = await StaffRequest.find({ kind: 'action', 'target.id': null }).select('call.path').lean();
-  const byAddress = nameless.filter((request) => String(request.call?.path).split(/[/?]/).some((part) => ids.has(part)));
-  const about = { $or: [{ 'target.id': { $in: targets } }, { _id: { $in: byAddress.map((request) => request._id) } }] };
+  const his = new Set([...ids, ...reach.map(typed)].filter(Boolean));
+  const nameless = await StaffRequest.find({ kind: 'action', 'target.id': null }).select('call.path details.fields').lean();
+  const found = nameless.filter((request) => String(request.call?.path).split(/[/?]/).some((part) => ids.has(part))
+    || (request.details?.fields || []).some((field) => his.has(typed(field.value))));
+  const about = { $or: [{ 'target.id': { $in: targets } }, { _id: { $in: found.map((request) => request._id) } }] };
   // One still waiting has nothing left to change: withdrawn.
   await StaffRequest.updateMany({ ...about, status: 'pending' }, { $set: { status: 'cancelled' } });
   const requests = await StaffRequest.find(about).select('adminId kind summary details call.path').lean();
@@ -58,4 +74,17 @@ async function forgetStaffRequestsAbout(targets) {
   }
 }
 
-module.exports = { forgetStaffRequestsAbout };
+/**
+ * The staff log's lines of forms that name the person and no record: adding
+ * him, refused at first or for a number that was taken, and a report about him.
+ * So do the lines about his shop that hold his number.
+ */
+async function forgetFormLines(userId, { email = '', phones = [] } = {}) {
+  const values = [String(userId), email, ...phones, ...phones.flatMap((phone) => phoneForms(phoneKey(phone)))].filter(Boolean);
+  await StaffActivity.updateMany(
+    { $or: ['details.value', 'changes.from', 'changes.to'].map((field) => ({ [field]: { $in: values } })) },
+    { $set: { message: '', changes: [], details: [] } },
+  );
+}
+
+module.exports = { forgetFormLines, forgetStaffRequestsAbout };

@@ -594,11 +594,12 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
 
   // Broadcast messages.
-  R('POST', '/admin/broadcast/:target', broadcastPermission, 'إرسال رسالة جماعية'),
-  // One with a day and a time (services/broadcastSchedule.js): as sending now.
+  R('POST', '/admin/broadcast/:target', broadcastPermission, 'إرسال رسالة جماعية', { approvalName: 'إرسال رسالة جماعية، هلأ أو بموعد' }),
+  // One with a day and a time (services/broadcastSchedule.js): as sending now,
+  // and on the owner's list of approvals with it (approvalWith), since it goes by itself.
   R('GET', '/admin/broadcast/scheduled/:target', 'broadcast.view', 'عرض الرسائل الجماعية المجدولة'),
-  R('POST', '/admin/broadcast/:target/scheduled', broadcastPermission, 'جدولة رسالة جماعية'),
-  R('PUT', '/admin/broadcast/:target/scheduled/:id', broadcastPermission, 'تعديل رسالة جماعية مجدولة', { target: ['scheduledBroadcast', 'id'] }),
+  R('POST', '/admin/broadcast/:target/scheduled', broadcastPermission, 'جدولة رسالة جماعية', { approvalWith: 'POST /admin/broadcast/:target' }),
+  R('PUT', '/admin/broadcast/:target/scheduled/:id', broadcastPermission, 'تعديل رسالة جماعية مجدولة', { target: ['scheduledBroadcast', 'id'], approvalWith: 'POST /admin/broadcast/:target' }),
   R('POST', '/admin/broadcast/:target/scheduled/:id/cancel', broadcastPermission, 'إلغاء رسالة جماعية مجدولة', { target: ['scheduledBroadcast', 'id'] }),
   R('POST', '/admin/broadcast/:target/scheduled/:id/seen', 'owner', 'الاطلاع على رسالة مجدولة ما انبعتت', { target: ['scheduledBroadcast', 'id'] }),
   // The names of those who did not read it yet: whoever may see that list of accounts.

@@ -94,7 +94,9 @@ function alertSettingsChanges(before, after) {
 function dashboardAlertsOf(admin) {
   const off = new Set(admin.alertsOff || []);
   const byPage = new Map();
-  for (const kind of kindsFor(admin)) byPage.set(infoOf(kind).page, [...(byPage.get(infoOf(kind).page) || []), kind]);
+  // «بلاغ صار معك» is no new report: it opens whichever page the report is on,
+  // and what rings there are the new ones.
+  for (const kind of kindsFor(admin).filter((one) => one !== 'report-given')) byPage.set(infoOf(kind).page, [...(byPage.get(infoOf(kind).page) || []), kind]);
   const quiet = quietOf(admin);
   return {
     // A page is silent when every kind that leads to it is off.

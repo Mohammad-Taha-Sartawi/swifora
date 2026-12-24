@@ -254,3 +254,28 @@ test('a sign-up is an acceptance: a customer at once, a driver when approved; it
   assert.deepEqual(await rows(customer._id), []);
   assert.equal(await LegalAppSeen.countDocuments({ userId: customer._id }), 0);
 });
+
+test('a sign-up that was refused and put back keeps what he accepted, a driver and a store', async () => {
+  const PendingStore = require('../src/models/PendingStore');
+  const RejectedSignup = require('../src/models/RejectedSignup');
+  const StoreSection = require('../src/models/StoreSection');
+  const { returnRefusedSignup } = require('../src/services/refusedSignups');
+  const legalAccepted = { terms: 1, privacy: 1, at: new Date('2026-12-01T10:00:00Z') };
+  const place = { area: AREA, governorate: GOVERNORATE };
+  const driver = await PendingProvider.create({ fullName: 'سامي', email: 'back-driver@gmail.com', password: 'x', phone: '0590000041', emailVerified: true, legalAccepted, ...place });
+  const section = await StoreSection.create({ name: 'مخابز للفحص', icon: 'store' });
+  const store = await PendingStore.create({
+    ownerName: 'ريم', email: 'back-store@gmail.com', password: 'x', storeName: 'مخبز ريم', sectionId: section._id, phone: '0590000042', location: harness.PLACE, emailVerified: true, legalAccepted, ...place,
+  });
+  for (const [role, address, id, email] of [
+    ['provider', '/admin/drivers/pending', driver._id, driver.email], ['store', '/admin/stores/requests', store._id, store.email],
+  ]) {
+    await owner.del(`${address}/${id}/reject`).send({ reason: 'الصورة غير واضحة' }).expect(200);
+    const { _id } = await RejectedSignup.findOne({ email }).lean();
+    await returnRefusedSignup({ id: String(_id), role, admin: { fullName: 'المدير' } });
+    await owner.post(`${address}/${id}/approve`).expect(200);
+    const { _id: userId } = await User.findOne({ email }).lean();
+    const kept = await LegalAcceptance.find({ userId }).sort({ key: 1 }).lean();
+    assert.deepEqual(kept.map(({ key, number, at }) => [key, number, at.toISOString()]), [['privacy', 1, legalAccepted.at.toISOString()], ['terms', 1, legalAccepted.at.toISOString()]], role);
+  }
+});

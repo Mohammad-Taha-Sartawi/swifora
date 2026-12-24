@@ -18,6 +18,7 @@ const { requestFiles } = require('./permissionRequests');
 const emptyBody = require('../middleware/emptyBody');
 const requireAdminPermission = require('../middleware/requireAdminPermission');
 const { ruleFor } = require('./adminPermissions');
+const { createdId } = require('./staffActivity');
 const { staleBecause } = require('./staleRequests');
 const { outsideWork } = require('./staffWorkTime');
 const { expandPermissions, permissionsOf } = require('./permissionVersions');
@@ -222,7 +223,8 @@ async function sendForm({ port, method, path, form, key }) {
 
 /**
  * Runs an approved action ([request], status 'using') as its staff member:
- * { ok, statusCode, message }.
+ * { ok, statusCode, message, made }. [made]: { kind, id } of the record it
+ * created, or null.
  */
 async function runApprovedAction(app, request) {
   const staff = await Admin.findOne({
@@ -264,7 +266,9 @@ async function runApprovedAction(app, request) {
     const ok = statusCode < 400 && json?.success !== false;
     const message = typeof json?.message === 'string' ? json.message
       : typeof json?.error === 'string' ? json.error : '';
-    return { ok, statusCode, message: message || (ok ? 'تم التنفيذ.' : 'تعذّر التنفيذ.') };
+    const [kind, param] = ruleFor(method, path)?.rule.target || [];
+    const id = ok && param === 'created' ? createdId(json) : '';
+    return { ok, statusCode, message: message || (ok ? 'تم التنفيذ.' : 'تعذّر التنفيذ.'), made: id ? { kind, id } : null };
   } catch (error) {
     console.error('Approved staff request failed:', String(error?.message || error).split('\n')[0]);
     return { ok: false, statusCode: 0, message: 'تعذّر الوصول إلى الإجراء لتنفيذه.' };

@@ -61,15 +61,16 @@ const ACTIONS = (() => {
   for (const rule of changing) {
     const permissions = permissionsOfRule(rule);
     if (!permissions.every((permission) => PERMISSION_LABELS.has(permission)) || NOT_CARRIED.has(ruleId(rule))) continue;
-    // Two addresses of the same action (a support reply) are one line.
+    // Two addresses of the same action (a support reply) are one line, and so
+    // is another way to do it (approvalWith: a message sent at a time).
     const sense = `${permissions}|${rule.action}`;
-    const action = rule.approval ? byKey.get(rule.approval) : bySense.get(sense);
+    const action = byKey.get(rule.approval || rule.approvalWith) || bySense.get(sense);
     if (action) {
       action.rules.push(ruleId(rule));
       continue;
     }
     const added = {
-      key: ruleId(rule), kind: '', action: rule.action, permissions, byDefault: false, locked: '', rules: [ruleId(rule)],
+      key: ruleId(rule), kind: '', action: rule.approvalName || rule.action, permissions, byDefault: false, locked: '', rules: [ruleId(rule)],
     };
     byKey.set(added.key, added);
     bySense.set(sense, added);

@@ -2138,7 +2138,7 @@ router.delete('/pending/:id/reject', async (req, res) => {
             _id: req.params.id,
           })
           .select(
-            '+providerDocuments +password +signupPush',
+            '+providerDocuments +password +signupPush +legalAccepted',
           );
 
       if (!pending) {

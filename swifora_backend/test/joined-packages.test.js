@@ -150,3 +150,21 @@ test('forbidding a driver outside his governorate offers the owner\'s ready reas
     assert.equal(closed, 1);
   });
 });
+
+test('every action of the dashboard is there when main.js loads, before the scripts after it', () => {
+  // A name that only a later script has stops main.js in the middle, and the whole dashboard with it.
+  const main = read('public/js/main.js');
+  const from = main.indexOf('const adminActionHandlers = Object.freeze({');
+  const names = [...main.slice(from, main.indexOf('\n});', from)).matchAll(/^ {2}(\w+),$/gm)].map(([, name]) => name);
+  assert.ok(names.length > 170, String(names.length));
+  assert.deepEqual(names.filter((name) => !new RegExp(`^(?:async )?function ${name}\\(`, 'm').test(main)), []);
+  // And no later script takes the place of one of them.
+  const later = fs.readdirSync(path.join(src, 'public/js')).filter((file) => file.endsWith('.js') && file !== 'main.js').map((file) => read(`public/js/${file}`)).join('\n');
+  assert.deepEqual(names.filter((name) => new RegExp(`^(?:async )?function ${name}\\(`, 'm').test(later)), []);
+});
+
+test('a hidden button of the team\'s windows is not seen, and the hint under a list does not climb on it', () => {
+  const css = read('public/css/style.css');
+  assert.match(css, /^\.staff-btn\[hidden\] \{ display: none; \}$/m);
+  assert.match(css, /^\.badge-conditions \+ \.acct-hint \{ margin-top: 8px; \}$/m);
+});

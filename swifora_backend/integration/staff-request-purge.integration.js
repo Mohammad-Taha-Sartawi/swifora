@@ -174,3 +174,104 @@ test('everything the packages of 2026-12-24 keep about a person goes with his ac
   }
   assert.deepEqual(left, []);
 });
+
+/** What in the whole database still matches [words]. */
+async function saying(words) {
+  const left = [];
+  for (const collection of await mongoose.connection.db.collections()) {
+    // eslint-disable-next-line no-await-in-loop
+    for (const row of await collection.find().toArray()) if (words.test(JSON.stringify(row))) left.push(`${collection.collectionName}: ${JSON.stringify(row)}`);
+  }
+  return left;
+}
+const settled = () => new Promise((resolve) => { setTimeout(resolve, 300); });
+const purge = async (userId) => { await settled(); await purgeDeletedAccount(await DeletedAccount.findOne({ userId }).lean()); };
+
+test('a customer a staff member asked to add: the asking goes with him, another\'s stays', async () => {
+  const boss = await h.owner();
+  const staff = await h.browserOf(await h.staffAccount(['users.view']));
+  const form = (fullName, phone) => ({ fullName, phone, governorate: 'رام الله والبيرة', area: 'Al-Bireh', password: 'Zebra!Moon2026x', passwordConfirm: 'Zebra!Moon2026x' });
+  const ask = async (body, answer) => {
+    // As from the page: refused first, then asked.
+    await staff.post('/admin/users', body).expect(403);
+    const { id } = (await staff.post('/admin/users', body, h.askOwner(`${body.fullName} حكى معنا`)).expect(202)).body.request;
+    await boss.post(`/admin/staff-requests/${id}/${answer}`, { note: '' }).expect(200);
+    return id;
+  };
+  const refused = await ask(form('نبيل المحذوف', '0590000881'), 'reject');
+  const added = await ask(form('نبيل المحذوف', '0590000881'), 'approve');
+  const other = await ask(form('هيثم الباقي', '0590000882'), 'approve');
+  const nabil = await h.logged({ action: 'إضافة زبون', statusCode: 201, 'target.label': /نبيل/ });
+  const account = nabil.target.id;
+  assert.equal(String((await StaffRequest.findById(added).lean()).target.id), account, 'the request knows whom it made');
+  await boss.del(`/admin/users/${account}`).expect(200);
+  await purge(account);
+  assert.deepEqual(await saying(/نبيل|0590000881/), []);
+  assert.deepEqual((await StaffRequest.find({ _id: { $in: [refused, added] } }).lean()).map((row) => row.status).sort(), ['rejected', 'used']);
+  // Another whose number changed since: found by the account it made.
+  const salwa = (await staff.post('/admin/users', form('سلوى الزايلة', '0590000886'), h.askOwner()).expect(202)).body.request.id;
+  await boss.post(`/admin/staff-requests/${salwa}/approve`).expect(200);
+  const { target } = await StaffRequest.findById(salwa).lean();
+  await mongoose.model('User').updateOne({ _id: target.id }, { $set: { email: 's@example.test', phoneNumbers: [{ number: '0590000887', primary: true }] } });
+  await boss.del(`/admin/users/${target.id}`).expect(200);
+  await purge(target.id);
+  assert.deepEqual(await saying(/سلوى|0590000886/), []);
+  const stays = await StaffRequest.findById(other).lean();
+  assert.match(stays.summary, /هيثم الباقي/);
+  assert.match((await StaffActivity.findOne({ statusCode: 202, message: /هيثم/ }).lean()).message, /0590000882/);
+});
+
+test('a driver and a store a staff member asked to add, and a report he asked to open', async () => {
+  const StoreSection = require('../src/models/StoreSection');
+  const boss = await h.owner();
+  const staff = await h.browserOf(await h.staffAccount(['drivers.view', 'stores.view', 'reports.view']));
+  const section = await StoreSection.create({ name: 'مخابز للفحص', icon: 'store' });
+  const secret = 'Zebra!Moon2026x';
+  const place = { governorate: 'رام الله والبيرة', area: 'Al-Bireh' };
+  const yes = async (res) => {
+    assert.equal(res.status, 202, res.text);
+    const answer = (await boss.post(`/admin/staff-requests/${res.body.request.id}/approve`).expect(200)).body.request;
+    assert.equal(answer.status, 'used', JSON.stringify(answer.result));
+  };
+  await yes(await staff.post('/admin/drivers', {
+    driverName: 'جمال المحذوف', driverEmail: 'jamal@example.test', driverPhone: '0590000883', driverPassword: secret, driverPasswordConfirm: secret, driverNoLicense: true, driverGovernorate: place.governorate, driverArea: place.area,
+  }, h.askOwner('جمال حكى معنا')));
+  await yes(await staff.post('/admin/stores', {
+    ownerName: 'عصام الزايل', email: 'essam@example.test', phone: '0590000884', password: secret, passwordConfirm: secret, storeName: 'مخبز الحي', sectionId: String(section._id), location: '31.9038,35.2034', ...place,
+  }, h.askOwner('عصام حكى معنا')));
+  const User = mongoose.model('User');
+  const driver = await User.findOne({ email: 'jamal@example.test' }).lean();
+  await yes(await staff.post('/admin/reports', { type: 'driver', aboutId: String(driver._id), fromName: 'أبو جمال', cameBy: 'phone', category: 'تأخير', content: 'السائق جمال تأخر ساعة عن الموعد', key: '1766600000000-abc123' }, h.askOwner('عن جمال')));
+  assert.equal(await Report.countDocuments(), 1);
+  await boss.del(`/admin/drivers/${driver._id}`).expect(200);
+  await purge(driver._id);
+  assert.deepEqual(await saying(/جمال|jamal|0590000883/), []);
+  const owner = await User.findOne({ email: 'essam@example.test' }).lean();
+  await boss.del(`/admin/stores/${(await mongoose.model('Store').findOne({ userId: owner._id }).lean())._id}`).expect(200);
+  await purge(owner._id);
+  assert.deepEqual(await saying(/عصام|essam|0590000884/), []);
+});
+
+test('a refused sign-up a staff member asked to put back, and then to accept: gone with the account it became', async () => {
+  const boss = await h.owner();
+  const staff = await h.browserOf(await h.staffAccount(['registrations.view']));
+  const waiting = await PendingProvider.create({ fullName: 'زياد المحذوف', email: 'ziad@example.test', password: 'x', phone: '0590000885', area: 'Al-Bireh', governorate: 'رام الله والبيرة', emailVerified: true });
+  await boss.del(`/admin/drivers/pending/${waiting._id}/reject`).send({ reason: 'الصورة غير واضحة' }).expect(200);
+  const refusal = await RejectedSignup.findOne().lean();
+  // Another with the same name, still waiting: his is left alone.
+  const namesake = await PendingProvider.create({ fullName: 'زياد المحذوف', email: 'other@example.test', password: 'x', phone: '0590000889', area: 'Al-Bireh', governorate: 'رام الله والبيرة', emailVerified: true });
+  const his = (await staff.post(`/admin/drivers/pending/${namesake._id}/approve`, {}, h.askOwner()).expect(202)).body.request.id;
+  for (const url of [`/admin/refused-signups/drivers/${refusal._id}/return`, `/admin/drivers/pending/${waiting._id}/approve`]) {
+    const { id } = (await staff.post(url, {}, h.askOwner('زياد حكى معنا')).expect(202)).body.request;
+    assert.equal((await boss.post(`/admin/staff-requests/${id}/approve`).expect(200)).body.request.status, 'used');
+  }
+  const { _id } = await mongoose.model('User').findOne({ email: 'ziad@example.test' }).lean();
+  await boss.del(`/admin/drivers/${_id}`).expect(200);
+  await purge(_id);
+  const left = await StaffRequest.findById(his).lean();
+  assert.deepEqual([left.status, /زياد/.test(left.summary)], ['pending', true]);
+  assert.deepEqual((await StaffRequest.find({ _id: { $ne: his } }).lean()).map((row) => row.status), ['used', 'used']);
+  await PendingProvider.deleteOne({ _id: namesake._id });
+  await StaffRequest.deleteOne({ _id: his });
+  assert.deepEqual(await saying(/زياد|ziad|0590000885/), []);
+});

@@ -384,7 +384,7 @@ router.delete('/requests/:id/reject', async (req, res) => {
     // The reason reaches the owner (signing in and email).
     const { reason, error } = rejectionReasonFrom(req.body);
     if (error) return fail(res, 400, error);
-    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password +signupPush').lean();
+    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password +signupPush +legalAccepted').lean();
     if (!pending) return fail(res, 404, 'طلب التسجيل غير موجود');
     await deleteStoreImage(pending.logoUrl);
     const { emailed } = await recordRejection({ pending, role: 'store', reason, admin: req.adminUser });

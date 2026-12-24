@@ -29,13 +29,14 @@ const AdEventUser = require('../models/AdEventUser');
 const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
+const StaffRequest = require('../models/StaffRequest');
 const AccountChange = require('../models/AccountChange');
 const LegalAcceptance = require('../models/LegalAcceptance');
 const LegalAppSeen = require('../models/LegalAppSeen');
 const DriverNameRequest = require('../models/DriverNameRequest');
 const { forgetFailedMails } = require('./failedMails');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
-const { forgetStaffRequestsAbout } = require('./staffRequestPurge');
+const { forgetFormLines, forgetStaffRequestsAbout } = require('./staffRequestPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
 const { forgetPicturesOf } = require('./supportImages');
 const { emailHolder, identityHold, phoneForms, phoneInUse, phoneKey } = require('./accountIdentity');
@@ -139,23 +140,29 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', reas
 /**
  * The log's lines about its application, refused, put back or accepted. The
  * application is gone and had another id: found by the name on the line,
- * up to the moment the account was opened.
+ * up to the moment the account was opened. Returns the ids of what staff
+ * asked the owner about by the same name, for those requests.
  */
 async function forgetApplicationLines(archive) {
   const kept = await DeletedAccount.findById(archive._id).select('account.createdAt storeName fullName').lean();
   const opened = kept?.account?.createdAt;
   const names = [kept?.fullName, kept?.storeName].filter(Boolean);
-  if (!opened || !names.length) return;
+  if (!opened || !names.length) return [];
   const { targetLabel } = require('./staffActivity');
   const labels = names.flatMap((name) => [
     targetLabel('refusedSignup', { name }), targetLabel('pendingProvider', { fullName: name }), targetLabel('pendingStore', { storeName: name }),
     ...names.map((ownerName) => targetLabel('pendingStore', { storeName: name, ownerName })),
   ]);
+  // (The line of its approval is written a moment after.)
+  const until = { $lte: new Date(new Date(opened).getTime() + 60 * 1000) };
   await StaffActivity.updateMany(
-    // (The line of its approval is written a moment after.)
-    { 'target.label': { $in: labels }, at: { $lte: new Date(new Date(opened).getTime() + 60 * 1000) } },
+    { 'target.label': { $in: labels }, at: until },
     { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
   );
+  const asked = await StaffRequest.distinct('target.id', { 'target.label': { $in: labels }, createdAt: until });
+  // An application that is still there is another person's of the same name.
+  const others = (await Promise.all([PendingProvider, PendingStore, RejectedSignup].map((Model) => Model.distinct('_id', { _id: { $in: asked } })))).flat().map(String);
+  return asked.filter((id) => id && !others.includes(String(id)));
 }
 
 /**
@@ -187,7 +194,7 @@ async function purgeDeletedAccount(archive) {
     $or: [{ email: archive.email || null }, { phone: { $in: (archive.phones || []).flatMap((phone) => phoneForms(phoneKey(phone))) } }],
   });
   logTargets.push(...refusals.map(String));
-  await forgetApplicationLines(archive);
+  const applications = await forgetApplicationLines(archive);
 
   // The reports about it and the ones it sent, its suggestions and its
   // insurance cases: what the team did and asked about those names it as
@@ -207,7 +214,8 @@ async function purgeDeletedAccount(archive) {
   // and asked about them, are found through them.
   await Promise.all([
     forgetPicturesOf(userId),
-    forgetStaffRequestsAbout([...sent, ...cases, ...refusals]),
+    forgetStaffRequestsAbout([...sent, ...cases, ...refusals, ...applications], [archive.email, ...(archive.phones || [])]),
+    forgetFormLines(userId, archive),
     // The staff log keeps what was done, not to whom.
     StaffActivity.updateMany(
       { 'target.id': { $in: logTargets } },

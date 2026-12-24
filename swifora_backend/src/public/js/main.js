@@ -6934,6 +6934,7 @@ async function changeReport(type, path, options, done) {
 }
 
 // js/team-reports.js
+function openNewReport(type) { return openReportForm(type); }
 function takeReport(type, id) { takeThisReport(type, id); }
 function handBackMyReport(type, id) { handThisBack(type, id); }
 function freeReport(type, id, seen) { freeThisReport(type, id, seen); }

@@ -43,6 +43,8 @@ router.post('/', supportImages.readPictures, async (req, res) => {
     const { error, status, ...fields } = await readForm(req.body);
     if (error) return res.status(status).json({ success: false, message: error });
     const { report, existing } = await openTeamReport(fields, req.pictures || [], req.adminUser);
+    // The staff log knows it by its number.
+    req.activityTarget = ['report', report.reportId];
     if (!existing && req.body.mine === '1') {
       // The report is there whatever happens to this.
       await hand(report.reportId, String(req.adminUser.id), { by: req.adminUser }).catch(() => {});

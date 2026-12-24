@@ -26,6 +26,7 @@ const { storeIsGone } = require('./broadcastButton');
 const { sendToGroup } = require('./broadcastSending');
 const { outsideWork } = require('./staffWorkTime');
 const { retentionEnd } = require('./dataRetention');
+const { noteProblem } = require('./serverProblems');
 const { formatDateTime, palestineMoment } = require('./displayTime');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -226,6 +227,7 @@ async function sendDue({ io = null, now = () => new Date() } = {}) {
       await sendOne(io, message, now());
     } catch (error) {
       // Still «sending»: tried again when its beat is old.
+      noteProblem(error, { source: 'scheduled messages' });
       console.error('Scheduled message not sent:', String(error?.message || error).split('\n')[0]);
     }
   }
@@ -256,6 +258,7 @@ async function round(io) {
       await dropOldPictures();
     }
   } catch (error) {
+    noteProblem(error, { source: 'scheduled messages: round' });
     console.error('Scheduled messages not looked at:', String(error?.message || error).split('\n')[0]);
   } finally {
     working = false;

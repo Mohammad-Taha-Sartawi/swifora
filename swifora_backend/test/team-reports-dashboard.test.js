@@ -48,7 +48,7 @@ test('the form: whom, from whom, and one report however many times it is pressed
   let answer = { status: 400, body: { success: false, message: 'ما لقينا طلب بهالرقم للحساب اللي البلاغ عنه.' } };
   const { page, reloaded } = reportsPage(async () => answer);
   const { context, elements } = page;
-  await context.openNewReport('driver');
+  await context.openReportForm('driver');
   const window = elements.listModalContent;
   assert.match(window.textContent, /اللي البلاغ عنه ما بيوصله إشي/);
   const said = () => window.querySelector('.form-error').textContent;
@@ -84,7 +84,7 @@ test('the form: whom, from whom, and one report however many times it is pressed
 
 test('the one who complained has an account: his name is not asked, and it is said what he sees', async () => {
   const { page } = reportsPage(async () => ({ body: { success: true } }));
-  await page.context.openNewReport('store');
+  await page.context.openReportForm('store');
   const window = page.elements.listModalContent;
   assert.equal(field(window, 'عن مين').value, 'store');
   await page.type(field(window, 'مين اشتكى'), '777');

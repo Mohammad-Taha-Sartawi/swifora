@@ -357,7 +357,7 @@ function scheduledCard(target, message) {
   const button = (action, name, tone = '') => {
     const node = broadcastEl('button', `staff-btn${tone}`, name);
     node.type = 'button';
-    Object.assign(node.dataset, { adminCapability: adminActionCapability || '', adminAction: action, adminArgCount: '2', adminArg1: target, adminArg2: message._id });
+    Object.assign(node.dataset, { adminCapability: adminActionCapability || '', adminAction: action, adminArgCount: '2', 'adminArg-1': target, 'adminArg-2': message._id });
     actions.append(node);
   };
   if (message.state === 'waiting') button('editScheduledBroadcast', 'عدّلها');

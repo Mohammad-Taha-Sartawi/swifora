@@ -69,6 +69,7 @@ const JOBS = Object.freeze([
   [/^store-re/, 'رجوع طلبات المتاجر'],
   [/^work hours/, 'مواعيد الدوام التلقائية'],
   [/^driver reminders/, 'تذكير السائقين'],
+  [/^scheduled messages/, 'الرسائل المجدولة'],
   [/^deleted accounts/, 'تنظيف الحسابات المحذوفة'],
   [/^server check/, 'مراقبة السيرفر'],
   [/^database/, 'قاعدة البيانات'],
