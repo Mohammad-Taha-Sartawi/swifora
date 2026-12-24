@@ -37,6 +37,8 @@ import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/money.dart';
+import '../services/money_settings_service.dart';
+import '../services/offer_service.dart';
 import '../services/order_chat_service.dart';
 import 'driver_route_screen.dart';
 import 'order_chat_screen.dart';
@@ -65,6 +67,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(MoneySettingsService().refreshPricing(widget.token));
     _loadOrders();
     _loadCannotDeliverStatus();
     _loadChatSummary();
@@ -374,8 +377,8 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     final change = await showPriceChangeDialog(
       context,
       current: (order['price'] as num?)?.toDouble(),
-      min: 9,
-      max: 100000,
+      min: MoneySettingsService.pricing.value.minPrice.toDouble(),
+      max: OfferService.maxOfferPrice.toDouble(),
       invalidKey: 'driver_price_change_invalid',
       infoKey: 'driver_price_change_info',
       sendKey: 'store_price_change_send_ask',

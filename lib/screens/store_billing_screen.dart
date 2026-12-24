@@ -8,12 +8,14 @@ import '../services/date_format.dart';
 import '../services/live_refresh.dart';
 import '../services/localization_service.dart';
 import '../services/money.dart';
+import '../services/money_settings_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_invoice_pdf.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/invoice_company_header.dart';
 import '../widgets/pay_now_text.dart';
+import '../widgets/payment_contact.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -29,7 +31,15 @@ class StoreBillingScreen extends StatefulWidget {
   final String token;
   final StoreService? service;
 
-  const StoreBillingScreen({super.key, required this.token, this.service});
+  /// Replaces the server call for how to pay (tests).
+  final PaymentContactLoader? loadContact;
+
+  const StoreBillingScreen({
+    super.key,
+    required this.token,
+    this.service,
+    this.loadContact,
+  });
 
   @override
   State<StoreBillingScreen> createState() => _StoreBillingScreenState();
@@ -138,7 +148,11 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                     // Under one shekel waits for next time.
                     if (billing.payableNow >= 1 || billing.frozen) ...[
                       const SizedBox(height: AppSpacing.md),
-                      _contactCard(context),
+                      PaymentContactBuilder(
+                        token: widget.token,
+                        load: widget.loadContact,
+                        builder: _contactCard,
+                      ),
                       const SizedBox(height: AppSpacing.md),
                       _StoreCodeCard(
                         token: widget.token,
@@ -158,7 +172,10 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
     );
   }
 
-  Widget _contactCard(BuildContext context) {
+  Widget _contactCard(BuildContext context, PaymentContact contact) {
+    final whatsapp = contact.whatsapp.isEmpty
+        ? CommissionPaymentScreen.salesWhatsApp
+        : contact.whatsapp;
     final theme = Theme.of(context);
     return Card(
       child: Padding(
@@ -177,7 +194,7 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    CommissionPaymentScreen.salesWhatsApp,
+                    whatsapp,
                     textDirection: TextDirection.ltr,
                     textAlign: TextAlign.start,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -190,11 +207,7 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                   tooltip: AppLocalization.get(context, 'copy_whatsapp_number'),
                   icon: const Icon(Icons.copy_rounded),
                   onPressed: () async {
-                    await Clipboard.setData(
-                      const ClipboardData(
-                        text: CommissionPaymentScreen.salesWhatsApp,
-                      ),
-                    );
+                    await Clipboard.setData(ClipboardData(text: whatsapp));
                     if (context.mounted) {
                       AppFeedback.info(
                         context,
@@ -205,6 +218,7 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                 ),
               ],
             ),
+            PaymentAccounts(contact: contact),
           ],
         ),
       ),

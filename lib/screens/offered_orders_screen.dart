@@ -24,6 +24,8 @@ import '../widgets/ui/rating_summary_bar.dart';
 import 'rejected_orders_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/money.dart';
+import '../services/money_settings_service.dart';
+import '../services/offer_service.dart';
 
 class OfferedOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -57,6 +59,7 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(MoneySettingsService().refreshPricing(widget.token));
 
     context.read<NotificationBloc>().add(
       LoadNotifications(token: widget.token),
@@ -352,8 +355,8 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
     final change = await showPriceChangeDialog(
       context,
       current: (o['offeredPrice'] as num?)?.toDouble(),
-      min: 9,
-      max: 100000,
+      min: MoneySettingsService.pricing.value.minPrice.toDouble(),
+      max: OfferService.maxOfferPrice.toDouble(),
       invalidKey: 'driver_price_change_invalid',
       infoKey: 'driver_offer_price_info',
       sendKey: 'store_price_change_send',
