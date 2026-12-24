@@ -177,6 +177,7 @@ function page(file, { ok = true } = {}) {
     },
     escapeHtml: (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
     shekels: (value) => `${value} ₪`,
+    minutesCount: (minutes) => `${minutes} دقيقة`,
     formatDisplayDateTime: () => 'وقت',
     accountActionButton: (action, args, label) => `<button data-admin-action="${action}" data-args="${args.join('|')}">${label}</button>`,
     accountNotesSection: (kind, id) => `<section data-notes="${kind}-${id}"></section>`,

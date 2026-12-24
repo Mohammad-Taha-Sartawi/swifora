@@ -24,7 +24,7 @@ const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
-const { storeText, storeLocationFromText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
+const { storeText, storeLocationFromText, storePlaceProblem, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { canonicalArea, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const { normalizePlan, DEFAULT_PLAN } = require('../services/commissionSettings');
@@ -421,7 +421,7 @@ router.post('/', async (req, res) => {
     if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
     const location = storeLocationFromText(body.location);
     if (!location) {
-      return fail(res, 400, 'موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: 31.90, 35.20 (داخل فلسطين).');
+      return fail(res, 400, storePlaceProblem(body.location));
     }
     const plan = normalizePlan(body.commissionPlan) || DEFAULT_PLAN;
 
@@ -1399,7 +1399,7 @@ router.put('/:id/profile', async (req, res) => {
     if (body.location !== undefined && String(body.location).trim() !== '') {
       const location = storeLocationFromText(String(body.location));
       if (!location) {
-        return fail(res, 400, 'موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: 31.90, 35.20 (داخل فلسطين).');
+        return fail(res, 400, storePlaceProblem(body.location));
       }
       place.location = location;
     }

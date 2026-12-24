@@ -2201,6 +2201,8 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('keydown', (event) => {
   const panel = document.getElementById('page-add-driver');
+  // Esc closed a popup over the panel (popup-close.js): the panel stays.
+  if (event.defaultPrevented) return;
   if (event.key === 'Escape' && panel && !panel.hidden) closeAddDriverPanel();
   const storePanel = document.getElementById('page-add-store');
   if (event.key === 'Escape' && storePanel && !storePanel.hidden) closeAddStorePanel();
@@ -2284,6 +2286,10 @@ function storeLocationPoint(value) {
 /** Why a pasted place that carries no point is not taken. */
 function storeLocationProblem(value) {
   const example = '\u206631.90, 35.20\u2069';
+  // What WhatsApp and the phone's map share (storeFields.js storePlaceProblem).
+  if (/(?:^|[\s/])(?:maps\.app\.goo\.gl|goo\.gl|g\.co|maps\.apple)\//i.test(String(value || ''))) {
+    return 'هذا رابط قصير (مثل الذي يصل على الواتساب) لا يحمل إحداثيات المكان. الأسهل: اضغط «حدّد على الخريطة» وضع الدبوس على المتجر. أو افتح الرابط في المتصفح، وانتظر حتى تفتح الخريطة، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا.';
+  }
   return /^https?:\/\/\S+$/i.test(String(value || '').trim())
     ? `هذا الرابط لا يحمل إحداثيات المكان (الرابط القصير لا يحملها). افتحه، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا، أو الصق الإحداثيات مثل: ${example}`
     : `الموقع غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: ${example}`;
@@ -11959,7 +11965,11 @@ async function openEditStore(id, fromRequest = '') {
     section.value = store.sectionId;
     fillEditGovernorateSelect(store.governorate || '', 'storeEditGovernorate');
     fillEditAreaSelect(store.governorate || '', store.area || '', 'storeEditArea');
-    document.getElementById('storeEditLocation').value = '';
+    const place = document.getElementById('storeEditLocation');
+    place.value = '';
+    // Where «حدّد على الخريطة» starts (store-place-map.js).
+    place.dataset.now = store.location ? `${Number(store.location.lat).toFixed(5)}, ${Number(store.location.lng).toFixed(5)}` : '';
+    document.getElementById('storeEditLocationNote').hidden = true;
     document.getElementById('storeEditLocationNow').innerHTML = store.location
       ? `الحالي: ${storeMapLink(store.location)}`
       : '';
@@ -15292,6 +15302,10 @@ let adminAreasByGovernorate = {};
 // The Arabic name of each stored (English) village value, by its
 // governorate: two governorates may have a village of the same name.
 let adminAreaNatives = {};
+// Where each governorate and village is, named the same way, and the edges a
+// store's place must lie in (the server's; these until it answers).
+let adminPlacePoints = {};
+let adminPlaceBounds = { minLat: 31.0, maxLat: 32.8, minLng: 34.0, maxLng: 35.8 };
 
 // Folds the spellings people type either way (أ/ا, ة/ه, ى/ي, no diacritics,
 // no spaces or dashes), for the village search box above each list.
@@ -15345,10 +15359,17 @@ async function loadAreasForDropdown() {
       ]),
     );
     adminAreaNatives = {};
+    adminPlacePoints = {};
+    adminPlaceBounds = data.bounds || adminPlaceBounds;
+    const keepPoint = (state, place, point) => {
+      if (point) adminPlacePoints[`${state.name}|${place}`] = { lat: point[0], lng: point[1] };
+    };
     for (const state of states) {
       (state.cities || []).forEach((city, i) => {
         if (state.natives && state.natives[i]) adminAreaNatives[`${state.name}|${city}`] = state.natives[i];
+        keepPoint(state, city, state.points?.[i]);
       });
+      keepPoint(state, state.name, state.point);
     }
 
     // The driver's form and the store's form.

@@ -319,7 +319,7 @@ test('a store added from the dashboard is active at once; its owner signs in and
     location: 'https://www.google.com/maps/place/x/@31.9,35.2,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d31.90385!4d35.20542',
   };
   for (const [change, message] of [
-    [{ location: 'https://maps.app.goo.gl/abc' }, /موقع المتجر غير مفهوم/],
+    [{ location: 'https://maps.app.goo.gl/abc' }, /رابط قصير.*«حدّد على الخريطة»/],
     [{ location: '0, 0' }, /موقع المتجر غير مفهوم/],
     [{ passwordConfirm: 'Other!Tree2026#Shop' }, /غير متطابقتين/],
     [{ sectionId: '' }, /اختر قسم المتجر/],
