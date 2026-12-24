@@ -92,7 +92,7 @@ const PHONE_REPORT_FIELDS = Object.freeze([
 const STORE_PUBLIC_FIELDS = Object.freeze([
   'open', 'name', 'sectionId', 'logo', 'cover', 'logoUrl', 'description',
   'phone', 'governorate', 'area', 'location', 'hours', 'catalogCount',
-  'ratingSum', 'ratingCount',
+  'ratingSum', 'ratingCount', 'pin',
 ]);
 
 const ADMIN_DELAY_MS = 1000;

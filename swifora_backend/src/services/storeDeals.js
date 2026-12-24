@@ -53,9 +53,12 @@ async function stopDeal(storeId, itemId) {
 /**
  * The running offers customers see: items shown and available, of stores
  * customers can open ([storeMatch]: the same stores as their lists), in
- * [storeIds] when given. Biggest discount first.
+ * [storeIds] when given. Biggest discount first; [arrange] may move them
+ * before the list is cut to [limit] (the pinned stores, services/storePin.js).
  */
-async function runningDeals({ storeIds = null, now = new Date(), limit = DEALS_LIMIT } = {}) {
+async function runningDeals({
+  storeIds = null, now = new Date(), limit = DEALS_LIMIT, arrange = (rows) => rows,
+} = {}) {
   const match = {
     'deal.endsAt': { $gt: now },
     status: 'available',
@@ -64,10 +67,10 @@ async function runningDeals({ storeIds = null, now = new Date(), limit = DEALS_L
   };
   if (storeIds) match.storeId = { $in: storeIds };
   const items = await StoreItem.find(match).limit(DEALS_LIMIT * 5).lean();
-  return items
+  const rows = items
     .map((item) => ({ item, percent: percentOff(item.price, item.deal.price) }))
     .sort((a, b) => b.percent - a.percent || a.item.deal.endsAt - b.item.deal.endsAt)
-    .slice(0, limit);
+  return arrange(rows).slice(0, limit);
 }
 
 module.exports = {

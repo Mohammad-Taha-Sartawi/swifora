@@ -91,6 +91,7 @@ async function start(name) {
   app.use('/api/offers', require('../src/routes/offers'));
   app.use('/api/provider', require('../src/routes/provider'));
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
+  app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/notifications', require('../src/routes/notifications'));
   app.use(cookieParser());
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));

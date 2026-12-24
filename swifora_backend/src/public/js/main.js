@@ -974,6 +974,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
   closeStoreNow: 'stores.status',
+  pinStore: 'stores.pin',
+  unpinStore: 'stores.pin',
   clearStoreOldPhones: 'stores.edit',
   cancelStoreOrderByAdmin: 'stores.cancelOrder',
   changeStorePassword: 'stores.password',
@@ -2716,6 +2718,8 @@ const adminActionHandlers = Object.freeze({
   freezeStore,
   activateStore,
   closeStoreNow,
+  pinStore,
+  unpinStore,
   clearStoreOldPhones,
   cancelStoreOrderByAdmin,
   changeStorePassword,
@@ -11297,7 +11301,7 @@ async function loadStoresList(page) {
         <td dir="ltr">${escapeHtml(store.phone)}</td>
         <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
         <td>${storeMapLink(store.location)}</td>
-        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}${storeUnreachedMark(store)}</td>
+        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}${storeUnreachedMark(store)}${store.pin ? `<br>${storePinnedChip(store.pin)}` : ''}</td>
         <td>${storeOrderCountsHtml(store.orders)}</td>
         ${freeMonthCell('store', store.id, store.freeMonth)}
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
@@ -11376,7 +11380,7 @@ function renderStoreFile(store) {
       name: store.name,
       badge: verifiedBadge(store),
       sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
+      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.pin ? storePinnedChip(store.pin) : '', store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
       phone: store.phone,
       email: store.email,
     }),
@@ -11496,6 +11500,7 @@ function renderStoreFile(store) {
         fields: accountFields([
           ['حالة الحساب', getStatusBadge(store.status)],
           ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+          store.pin && ['مثبّت أول القائمة', storePinText(store.pin)],
           store.openWithoutPhone && ['الإشعارات', 'ما في جوال مسجّل على حسابه: الطلب بييجي وهو ما بيعرف. اتصل فيه يفتح التطبيق ويسمح بالإشعارات.'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
           ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
@@ -11506,6 +11511,8 @@ function renderStoreFile(store) {
           accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified }),
           accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
           store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
+          accountActionButton('pinStore', [id, store.name, store.pin?.until || ''], store.pin ? 'غيّر يوم التثبيت' : 'ثبّته أول القائمة', 'thumbtack'),
+          store.pin ? accountActionButton('unpinStore', [id, store.name], 'إلغاء التثبيت', 'rotate-left') : '',
           store.pickupApp?.oldPhones > 0
             ? accountActionButton('clearStoreOldPhones', [id], 'مسح الجوالات القديمة', 'mobile-screen-button')
             : '',
@@ -11617,6 +11624,10 @@ async function closeStoreNow(id) {
   if (!await adminConfirm('إغلاق المتجر الآن؟ لا يستقبل طلبات جديدة حتى يفتح نفسه من التطبيق.')) return;
   storeRequest(id, '/close', { method: 'PUT' });
 }
+
+// «ثبّته أول القائمة»: js/store-pin.js.
+function pinStore(id, name, until) { openStorePin(id, name, until); }
+function unpinStore(id, name) { removeStorePin(id, name); }
 
 // «مسح الجوالات القديمة» (services/storePickup.js): the store's phone on an
 // old app is gone, so «استلام من المحل» is not held back by it any more.

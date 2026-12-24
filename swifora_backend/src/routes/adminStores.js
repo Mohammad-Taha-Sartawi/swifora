@@ -9,6 +9,7 @@ const displayTime = require('../services/displayTime');
 const { newAccountFreeDays } = require('../services/newAccountFreeDays');
 const { PAY_VIA_LABELS, paymentExtras } = require('../services/paymentMethods');
 const { postponementView } = require('../services/postponement');
+const { pinView } = require('../services/storePin');
 const User = require('../models/User');
 const storeCart = require('../services/storeCart');
 const { reportPeriod } = require('../services/commissionReport');
@@ -89,6 +90,8 @@ const { forgetOtherPhones } = require('../services/pushDevices');
 const router = express.Router();
 // «أجّل التجميد» (services/freezePostponement.js).
 router.use(require('../services/freezePostponementRoutes')('stores'));
+// «ثبّت المتجر أول القائمة» (services/storePin.js).
+router.use(require('./adminStorePin'));
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
 // A store order's file, details and notes (routes/adminOrderTeam.js).
@@ -529,6 +532,8 @@ router.get('/', async (req, res) => {
           open: store.open === true,
           // Open, and no phone of it gets the orders' notifications.
           openWithoutPhone: unreached.has(String(store.userId)),
+          // On top of the customers' lists: { until, at, by }, or null.
+          pin: pinView(store),
           approvedAt: store.approvedAt,
           // «بلّش · صرله» and the free month (services/freeMonth.js).
           freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, store.freeUntil),
@@ -1287,6 +1292,8 @@ router.get('/:id', async (req, res) => {
         })(),
         // «أجّل التجميد»: { until, at, by }, or null.
         freezePostponed: postponementView(store.billing),
+        // On top of the customers' lists: { until, at, by }, or null.
+        pin: pinView(store),
         ownerName: owner.fullName || '',
         email: owner.email || '',
         publicId: owner.publicId || '',

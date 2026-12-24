@@ -182,6 +182,8 @@ const EXACT = {
     return { what: message.slice('تم '.length), icon: 'rotate-left' };
   },
   'تجميد أو تفعيل متجر': freezeOrActivate,
+  'تثبيت متجر أول القائمة': pinned,
+  'إلغاء تثبيت متجر أول القائمة': pinned,
   'إضافة صنف لمتجر': storeItem('إضافة', 'plus', 'لأصناف'),
   'تعديل صنف لمتجر': storeItem('تعديل', 'pen'),
   'تغيير صنف لمتجر إلى «نفد» أو «متوفر»': storeItem('تغيير حالة', 'pen'),
@@ -248,6 +250,16 @@ function placeNamed(entry, done) {
 function reasonNote(entry) {
   const reason = detailOf(entry, 'reason')?.value;
   return reason ? `السبب: ${clip(reason)}` : '';
+}
+
+/** "تثبيت متجر الزيتون أول القائمة", with its last day, or its end. */
+function pinned(entry, subject) {
+  const until = changeOf(entry, 'pin');
+  if (!until || !subject.label) return null;
+  const store = subject.label.replace(/^متجر: /, 'متجر ');
+  const before = /\d/.test(until.from) ? `كان لحد ${until.from}` : '';
+  if (!/\d/.test(until.to)) return { what: `إلغاء تثبيت ${store} أول القائمة`, note: before, icon: 'rotate-left' };
+  return { what: `تثبيت ${store} أول القائمة`, note: `لحد ${until.to}${before && ` (${before})`}`, icon: 'thumbtack' };
 }
 
 /** The line as the server answered it: «تأجّل تجميد السائق أحمد لحد …». */

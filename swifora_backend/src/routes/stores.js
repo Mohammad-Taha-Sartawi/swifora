@@ -17,6 +17,7 @@ const { imageOf, customerItemOut, customerCatalog } = require('../services/store
 const StoreItem = require('../models/StoreItem');
 const { priceNow } = require('../services/storeDealPrice');
 const { runningDeals } = require('../services/storeDeals');
+const { byPin, pinnedDealsFirst, storeListOrder } = require('../services/storePin');
 const changeRequests = require('../services/storeChangeRequests');
 const { storeImageUpload } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
@@ -298,7 +299,8 @@ async function storeCountsBySection(sectionIds) {
 
 // The customer's تسوّق: the stores of one section. Without a search they
 // are the stores of [governorate] (the app starts with the customer's
-// own); a search by name looks in every governorate. Open stores first.
+// own); a search by name looks in every governorate. Open stores first,
+// and in each part those the team pinned (services/storePin.js).
 router.get('/list', auth, requireRole('customer'), storesOpen, async (req, res) => {
   try {
     const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
@@ -322,7 +324,7 @@ router.get('/list', auth, requireRole('customer'), storesOpen, async (req, res) 
     const [result] = await Store.aggregate([
       { $match: match },
       ...activeOwner(req.authUser),
-      { $sort: { open: -1, name: 1, _id: 1 } },
+      ...storeListOrder(),
       {
         $facet: {
           rows: [{ $skip: paging.skip }, { $limit: paging.pageSize }],
@@ -358,7 +360,10 @@ router.get('/deals', auth, requireRole('customer'), storesOpen, async (req, res)
     const sectionNames = new Map(sections.map((section) => [String(section._id), section.name]));
     const shown = stores.filter((store) => sectionNames.has(String(store.sectionId)));
     const byId = new Map(shown.map((store) => [String(store._id), store]));
-    const found = await runningDeals({ storeIds: shown.map((store) => store._id) });
+    const found = await runningDeals({
+      storeIds: shown.map((store) => store._id),
+      arrange: (all) => pinnedDealsFirst(all, ({ item }) => byId.get(String(item.storeId))),
+    });
     const rows = found.map(({ item }) => {
       const store = byId.get(String(item.storeId));
       return { item: customerItemOut(item), store: customerStore(store, sectionNames.get(String(store.sectionId))) };
@@ -382,7 +387,7 @@ router.get('/deals', auth, requireRole('customer'), storesOpen, async (req, res)
 // store that sells it): items customers can see, by name, in the stores
 // customers can open (shown sections, active owners), every governorate.
 // In stock first, then an open store, then the customer's [governorate],
-// then the price. At most [ITEM_SEARCH_LIMIT].
+// then a pinned store (services/storePin.js), then the price. At most [ITEM_SEARCH_LIMIT].
 const ITEM_SEARCH_LIMIT = 30;
 
 async function findItems(search, sectionIds, sectionNames, governorate, viewer) {
@@ -401,6 +406,7 @@ async function findItems(search, sectionIds, sectionNames, governorate, viewer) 
   const rows = items
     .filter((item) => byId.has(String(item.storeId)))
     .map((item) => ({ item, store: byId.get(String(item.storeId)) }));
+  const now = new Date();
   const rank = ({ item, store }) => [
     item.status === 'available' ? 0 : 1,
     store.open === true ? 0 : 1,
@@ -410,7 +416,7 @@ async function findItems(search, sectionIds, sectionNames, governorate, viewer) 
     const ra = rank(a);
     const rb = rank(b);
     for (let i = 0; i < ra.length; i += 1) if (ra[i] !== rb[i]) return ra[i] - rb[i];
-    return priceNow(a.item) - priceNow(b.item) || a.item.name.localeCompare(b.item.name, 'ar');
+    return byPin(a.store, b.store, now) || priceNow(a.item) - priceNow(b.item) || a.item.name.localeCompare(b.item.name, 'ar');
   });
   return {
     rows: rows.slice(0, ITEM_SEARCH_LIMIT).map(({ item, store }) => ({
@@ -444,7 +450,7 @@ router.get('/search', auth, requireRole('customer'), storesOpen, async (req, res
         },
       },
       ...activeOwner(req.authUser),
-      { $sort: { open: -1, name: 1, _id: 1 } },
+      ...storeListOrder(),
       {
         $facet: {
           rows: [{ $skip: paging.skip }, { $limit: paging.pageSize }],

@@ -83,6 +83,13 @@ const storeSchema = new mongoose.Schema({
     // the paid cycle (services/storeBilling.js).
     pendingPlan: { type: String, enum: ['commission', null], default: null },
   },
+  // On top of the customers' lists until this moment (services/storePin.js).
+  pin: {
+    until: { type: Date, default: null },
+    at: { type: Date, default: null },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    byName: { type: String, default: '' },
+  },
   approvedAt: { type: Date, default: Date.now },
   // The free month (services/freeMonth.js): no commission or subscription
   // before it. Null: none (stores from before 2026-12-19).

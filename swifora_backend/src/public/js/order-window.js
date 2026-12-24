@@ -617,5 +617,5 @@
     }
   }
 
-  Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction });
+  Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction, openActionPopup: actionPopup });
 }());
