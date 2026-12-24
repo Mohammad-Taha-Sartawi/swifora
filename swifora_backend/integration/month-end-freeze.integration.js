@@ -459,6 +459,9 @@ test('January paid in February\'s warning with one day given: not frozen before 
   await sweep(WARNING);
   await sweep(DAY1);
   await pay(d._id, 310, at('2027-02-26T10:00:00Z'), { kind: 'partial', graceDays: 1 });
+  // The next sweep: February's own warning, until its end.
+  await sweep(at('2027-02-26T10:10:00Z'));
+  assert.equal(iso((await stateOf(d._id)).graceEndsAt), iso(FEB_END));
   await sweep(at('2027-02-27T10:10:00Z'));
   assert.equal((await stateOf(d._id)).frozenAt, null);
   await sweep(at('2027-02-28T22:05:00Z'));
@@ -705,4 +708,53 @@ test('a free month shortened twice, or a subscriber\'s inside a running calendar
   assert.equal('commissionBilling.clearedEndsAt' in warned, false);
   const subscriber = { ...account, commissionPlan: 'subscription', commissionBilling: month({ cycleStartedAt: JAN_END, cycleEndsAt: FEB_END }) };
   assert.equal('commissionBilling.cycleEndsAt' in changeFreeMonth({ ...subscriber, freeUntil: at('2027-03-10T10:00:00Z') }, 'shorten', 11, at('2027-02-20T10:00:00Z')).set, false);
+});
+
+/** A driver and a store on the 310 subscription, frozen for January, 100 paid on 2 February. */
+async function subscribersOnInstalments(graceDays) {
+  const d = await driver(month(), { commissionPlan: 'subscription' });
+  const s = await store({ plan: 'subscription', subscriptionAmount: 310 });
+  await sweepBoth(at('2027-01-01T10:00:00Z'), WARNING, DAY1);
+  for (const state of await bothStates(d, s)) assert.ok(state.frozenAt);
+  const now = at('2027-02-02T10:00:00Z');
+  await pay(d._id, 100, now, { kind: 'partial', graceDays });
+  await stores.recordStorePayment({ storeId: s._id, amount: 100, method: 'manual_admin', graceDays, now });
+  return { d, s };
+}
+
+test('a subscriber who finished January is not frozen in February for February\'s insurance', async () => {
+  const { d, s } = await subscribersOnInstalments(10);
+  const when = at('2027-02-05T10:00:00Z');
+  await InsuranceEntry.create({ accountId: d._id, role: 'provider', kind: 'collected', amount: 14, note: 'اختبار', at: when });
+  await User.updateOne({ _id: d._id }, { $inc: { insuranceDue: 14 } });
+  await owe(s._id, 14, when);
+  // January's rest still stands until it is paid.
+  await sweepBoth(at('2027-02-06T10:00:00Z'));
+  for (const state of await bothStates(d, s)) assert.ok(state.graceEndsAt);
+  const now = at('2027-02-10T10:00:00Z');
+  await pay(d._id, 210, now, { kind: 'partial', graceDays: 3 });
+  await stores.recordStorePayment({ storeId: s._id, amount: 210, method: 'manual_admin', now });
+  await sweepBoth(at('2027-02-13T10:05:00Z'));
+  for (const state of await bothStates(d, s)) assert.deepEqual([state.graceEndsAt, state.frozenAt], [null, null]);
+  assert.equal(await stores.balanceOf(s._id), 324);
+  await sweepBoth(at('2027-02-26T10:00:00Z'), at('2027-02-28T22:05:00Z'));
+  for (const state of await bothStates(d, s)) assert.ok(state.frozenAt, 'February unpaid at its end');
+});
+
+test('a subscriber\'s January written off in February\'s last days: February gets its own warning', async () => {
+  const { d, s } = await subscribersOnInstalments(25);
+  await User.updateOne({ _id: d._id }, { $inc: { commissionAdjustment: -210 } });
+  await owe(s._id, -210, at('2027-02-26T09:00:00Z'));
+  await sweepBoth(at('2027-02-26T10:00:00Z'), at('2027-02-26T10:10:00Z'));
+  for (const state of await bothStates(d, s)) assert.equal(iso(state.graceEndsAt), iso(FEB_END));
+  await sweepBoth(at('2027-02-27T10:05:00Z'));
+  for (const state of await bothStates(d, s)) assert.equal(state.frozenAt, null);
+  await sweepBoth(at('2027-02-28T22:05:00Z'));
+  for (const state of await bothStates(d, s)) assert.ok(state.frozenAt);
+});
+
+test('January not finished: the instalment\'s deadline still freezes a subscriber', async () => {
+  const { d, s } = await subscribersOnInstalments(10);
+  await sweepBoth(at('2027-02-12T10:05:00Z'), at('2027-02-12T10:15:00Z'));
+  for (const state of await bothStates(d, s)) assert.ok(state.frozenAt);
 });

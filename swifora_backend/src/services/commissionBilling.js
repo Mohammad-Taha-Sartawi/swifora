@@ -229,19 +229,29 @@ async function overdueCommission(driver, now = new Date()) {
   const orders = await commissionOrders(driver._id);
   const unpaid = splitCommission(orders, driver).unpaid;
   if (!(unpaid > 0)) return unpaid;
-  if (!onSubscription(driver)) {
-    const newMonth = newMonthStart(driver.commissionBilling, now);
-    return newMonth ? Math.max(0, round2(unpaid - await owedSince(driver, orders, newMonth))) : unpaid;
-  }
   const billing = driver.commissionBilling;
-  if (!billing.frozenAt && !isCleared(billing) && inWarning(billing.cycleEndsAt, cycleDaysOf(driver), now)) {
-    return unpaid;
+  // A deadline before the month's end is an instalment's, for the months before.
+  const instalment = billing?.graceEndsAt && new Date(billing.graceEndsAt) < new Date(billing.cycleEndsAt);
+  if (onSubscription(driver) && !billing.frozenAt && !instalment && !isCleared(billing)
+    && inWarning(billing.cycleEndsAt, cycleDaysOf(driver), now)) return unpaid;
+  return earlierDebt(driver, orders, unpaid, now);
+}
+
+/** What is left of [unpaid] from before the month the driver is in. */
+async function earlierDebt(driver, orders, unpaid, now) {
+  const billing = driver.commissionBilling;
+  let thisMonth = 0;
+  if (onSubscription(driver)) {
+    const charge = await DriverSubscriptionCharge.findOne({
+      driverId: driver._id,
+      periodFrom: billing.cycleStartedAt,
+    }).select('amount').lean();
+    thisMonth = (Number(charge?.amount) || 0) + await owedSince(driver, orders, new Date(billing.cycleStartedAt));
+  } else {
+    const newMonth = newMonthStart(billing, now);
+    if (newMonth) thisMonth = await owedSince(driver, orders, newMonth);
   }
-  const month = await DriverSubscriptionCharge.findOne({
-    driverId: driver._id,
-    periodFrom: driver.commissionBilling.cycleStartedAt,
-  }).select('amount').lean();
-  return Math.max(0, round2(unpaid - (Number(month?.amount) || 0)));
+  return Math.max(0, round2(unpaid - thisMonth));
 }
 
 /** Cancels the driver's codes that are not used yet. */
@@ -848,8 +858,7 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   let unfrozen = false;
   // The last of a month that ended: what is left came in this month, and is
   // due at its end.
-  const newMonth = onSubscription(driver) ? null : newMonthStart(current, now);
-  const left = newMonth ? round2(remaining - await owedSince(driver, orders, newMonth)) : remaining;
+  const left = await earlierDebt(driver, orders, remaining, now);
   if (!isWorthAsking(left)) {
     // Nothing (or under a shekel) left after all: as a full payment.
     Object.assign(billingUpdate, cycleAfterPaymentFields(driver, now, { settled: !isWorthAsking(remaining) }));

@@ -257,21 +257,31 @@ function cycleAfterPaymentFields(store, now, { settled = true } = {}) {
 async function overdueOf(store, now = new Date()) {
   const owed = await balanceOf(store._id);
   if (!(owed > 0)) return owed;
-  if (!onSubscription(store)) {
-    const newMonth = newMonthStart(billingOf(store), now);
-    return newMonth ? Math.max(0, round2(owed - await bookedSince(store._id, newMonth))) : owed;
-  }
   const billing = billingOf(store);
-  if (!billing.frozenAt && !isCleared(billing) && inWarning(billing.cycleEndsAt, cycleDaysOf(store), now)) {
-    return owed;
+  // A deadline before the month's end is an instalment's, for the months before.
+  const instalment = billing.graceEndsAt && new Date(billing.graceEndsAt) < new Date(billing.cycleEndsAt);
+  if (onSubscription(store) && !billing.frozenAt && !instalment && !isCleared(billing)
+    && inWarning(billing.cycleEndsAt, cycleDaysOf(store), now)) return owed;
+  return earlierDebt(store, owed, now);
+}
+
+/** What is left of [owed] from before the month the store is in. */
+async function earlierDebt(store, owed, now) {
+  const billing = billingOf(store);
+  let thisMonth = 0;
+  if (onSubscription(store)) {
+    const charge = await StoreBillingEntry.findOne({
+      storeId: store._id,
+      kind: 'subscription',
+      periodFrom: billing.cycleStartedAt,
+      voidedAt: null,
+    }).select('amount').lean();
+    thisMonth = (Number(charge?.amount) || 0) + await bookedSince(store._id, new Date(billing.cycleStartedAt));
+  } else {
+    const newMonth = newMonthStart(billing, now);
+    if (newMonth) thisMonth = await bookedSince(store._id, newMonth);
   }
-  const month = await StoreBillingEntry.findOne({
-    storeId: store._id,
-    kind: 'subscription',
-    periodFrom: billingOf(store).cycleStartedAt,
-    voidedAt: null,
-  }).select('amount').lean();
-  return Math.max(0, round2(owed - (Number(month?.amount) || 0)));
+  return Math.max(0, round2(owed - thisMonth));
 }
 
 /**
@@ -1209,10 +1219,13 @@ async function withPaymentSlot(storeId, now, work) {
   }
 }
 
-/** What the store has come to owe since [from]. Credit is not counted: it pays the oldest. */
+/**
+ * What the store has come to owe since [from], its subscription aside.
+ * Credit is not counted: it pays the oldest.
+ */
 async function bookedSince(storeId, from) {
   const [row] = await StoreBillingEntry.aggregate([
-    { $match: { storeId, voidedAt: null, amount: { $gt: 0 }, at: { $gte: from } } },
+    { $match: { storeId, voidedAt: null, kind: { $ne: 'subscription' }, amount: { $gt: 0 }, at: { $gte: from } } },
     { $group: { _id: null, total: { $sum: '$amount' } } },
   ]);
   return round2(row?.total || 0);
@@ -1238,8 +1251,7 @@ async function recordStorePaymentClaimed({
   const stage = billingStage(store);
   // The last of a month that ended: what is left came in this month, and is
   // due at its end.
-  const newMonth = partial && !onSubscription(store) ? newMonthStart(billingOf(store), now) : null;
-  const monthLeft = Boolean(newMonth) && !isWorthAsking(round2(owed - paid - await bookedSince(store._id, newMonth)));
+  const monthLeft = partial && !isWorthAsking(await earlierDebt(store, round2(owed - paid), now));
   const settles = !partial || whole || monthLeft;
   if (!settles && !untimed && ['grace', 'frozen'].includes(stage)) {
     const days = Number(graceDays);
