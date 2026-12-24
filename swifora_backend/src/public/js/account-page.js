@@ -34,6 +34,9 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   hours: 'ساعات الدوام',
   ratings: 'التقييمات',
   driverRatings: 'تقييمات السائقين له',
+  'driver-ratings': 'التقييمات',
+  'name-request': 'اسم جديد',
+  changes: 'أسماء وأرقام قديمة',
   owner: 'صاحب المتجر',
   manage: 'إدارة الحساب',
   notes: 'ملاحظات الفريق',
@@ -49,8 +52,9 @@ const ACCOUNT_TAB_GROUPS = Object.freeze([
   { key: 'store', label: 'المتجر', icon: 'store', sections: ['store', 'hours', 'ratings', 'owner'] },
   { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance'] },
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },
+  { key: 'ratings', label: 'التقييمات', icon: 'star', sections: ['driver-ratings'] },
   { key: 'reports', label: 'البلاغات', icon: 'flag', sections: ['reports', 'refusals'] },
-  { key: 'account', label: 'البيانات والحساب', icon: 'id-card', sections: ['personal', 'manage', 'devices', 'danger'] },
+  { key: 'account', label: 'البيانات والحساب', icon: 'id-card', sections: ['name-request', 'personal', 'changes', 'manage', 'devices', 'danger'] },
   { key: 'notes', label: 'ملاحظات الفريق', icon: 'note-sticky', sections: ['notes'] },
 ]);
 

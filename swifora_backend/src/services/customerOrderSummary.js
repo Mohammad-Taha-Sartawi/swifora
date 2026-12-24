@@ -3,7 +3,7 @@
 // the name of the driver who has it.
 const Offer = require('../models/Offer');
 const User = require('../models/User');
-const lifecycle = require('./orderLifecycle');
+const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
 
 /** Adds offersCount to the orders with prices, providerName to those taken. */
 async function attachOrderSummary(orders) {
@@ -14,12 +14,12 @@ async function attachOrderSummary(orders) {
       status: 'pending',
     })
       .select('orderId providerId')
-      .populate('providerId', 'status deleted isAvailable commissionBilling.frozenAt')
+      .populate('providerId', TAKES_ORDERS_FIELDS)
       .lean();
     const counts = new Map();
     // As the offers screen lists them: not a driver who switched off since.
     for (const offer of offers) {
-      if (!lifecycle.driverTakesOrders(offer.providerId)) continue;
+      if (!driverTakesOrders(offer.providerId)) continue;
       const id = String(offer.orderId);
       counts.set(id, (counts.get(id) || 0) + 1);
     }

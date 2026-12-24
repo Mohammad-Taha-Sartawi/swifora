@@ -28,6 +28,8 @@ const AdEventUser = require('../models/AdEventUser');
 const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
+const AccountChange = require('../models/AccountChange');
+const DriverNameRequest = require('../models/DriverNameRequest');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
 const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
@@ -168,6 +170,9 @@ async function purgeDeletedAccount(archive) {
     Report.deleteMany({ reportedUserId: userId }),
     Report.updateMany({ reporterId: userId }, { $set: { reporter: DELETED_LABEL } }),
     Feedback.deleteMany({ userId }),
+    // The names and phones it had before (services/accountChanges.js).
+    AccountChange.deleteMany({ userId }),
+    DriverNameRequest.deleteMany({ userId }),
     AdEventUser.deleteMany({ userId }),
     DriverInvoice.updateMany(
       { driverId: userId },

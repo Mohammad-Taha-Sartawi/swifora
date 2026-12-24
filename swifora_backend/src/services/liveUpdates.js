@@ -17,7 +17,10 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   // What the team did on an order: the open order window reads it again.
   orderevents: ['orders', 'store-orders'],
-  users: ['dashboard', 'drivers', 'users', 'areas'],
+  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences'],
+  // Names and phones changed, and new names of drivers waiting.
+  accountchanges: ['dashboard', 'driver-changes'],
+  drivernamerequests: ['dashboard', 'driver-changes', 'drivers'],
   pendingproviders: ['dashboard', 'pending-providers'],
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   // A store opening or closing changes the home page's stores row.
@@ -61,7 +64,7 @@ const COLLECTION_TOPICS = Object.freeze({
 // User fields that change who can take orders (the customers' "drivers
 // available now" figure).
 const AVAILABILITY_FIELDS = Object.freeze([
-  'isAvailable', 'blockedUntil', 'status', 'deleted',
+  'isAvailable', 'blockedUntil', 'status', 'deleted', 'licenseExpiresOn',
   'area', 'governorate', 'governorateLevel',
   // Drivers working in other governorates (the customers' card).
   'crossGovernorateOptIn', 'currentGovernorate',

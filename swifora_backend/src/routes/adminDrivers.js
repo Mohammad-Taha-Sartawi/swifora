@@ -37,6 +37,10 @@ const { postponementView } = require('../services/postponement');
 const { newAccountFreeDays } = require('../services/newAccountFreeDays');
 // «أجّل التجميد» (services/freezePostponement.js).
 router.use(require('../services/freezePostponementRoutes')('drivers'));
+// Licence, ratings, new names and changed numbers.
+router.use(require('./adminDriverFile'));
+// The names and phones he had before.
+router.get('/:id/changes', require('../services/accountChangeRoutes').accountChangesRoute());
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 // The file's phones and blocks (services/accountBans.js).
@@ -58,10 +62,17 @@ const Order = require('../models/Order');
 const Offer = require('../models/Offer');
 const {
   freezeFields,
-  normalizeFreezeReason,
+  freezeView,
   notifyAccountStatus,
   settleFreezeNotices,
 } = require('../services/accountFreeze');
+const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
+const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests');
+const { licenceView } = require('../services/driverLicence');
+const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
+const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
+const { freezeInput } = require('../services/timedFreeze');
+const { ALREADY_FROZEN, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const PendingProvider = require('../models/PendingProvider');
 const {
   findActiveAccountByPublicId,
@@ -342,19 +353,25 @@ router.get('/', async (req, res) => {
     } else if (availability === 'unavailable') {
       filter.status = 'active';
       filter.isAvailable = false;
+    } else if (availability) {
+      throw new ListFilterError(WRONG_VALUE);
     }
     // «بالشهر المجاني»: drivers whose free month is still on.
     if (String(req.query.free || '') === 'on') filter.freeUntil = { $gt: new Date() };
+    const conditions = await driverListConditions(req.query, { ...filter });
+    if (conditions.length > 0) filter.$and = conditions;
     const paging = pageRequest(req.query);
     const [drivers, total] = await Promise.all([
       User.find(filter)
-        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified freeUntil')
+        .select(`fullName publicId email phoneNumbers phone licenseNotAvailable offerCooldownUntil createdAt accountVerified freeUntil ${REACH_FIELDS}`)
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
         .lean(),
       User.countDocuments(filter),
     ]);
+    // Who gets no new orders, and why: one query for the whole page.
+    const reasons = await reasonsOf(drivers);
 
     res.json({ ...pageInfo(total, paging), drivers: drivers.map((driver) => {
       const location = resolveRegistrationLocation(driver);
@@ -377,9 +394,15 @@ router.get('/', async (req, res) => {
         accountVerified: driver.accountVerified === true,
         // «بلّش · صرله» and the free month (services/freeMonth.js).
         freeMonth: freeMonth.freeMonthView(driver.createdAt, driver.freeUntil),
+        // Why no new orders reach them ([] when they do), when they last
+        // used the app, and their licence's day.
+        stopped: reasons.get(String(driver._id)).map((reason) => reason.text),
+        lastSeenAt: driver.lastSeenAt || null,
+        licence: licenceView(driver),
       };
     }) });
   } catch (err) {
+    if (err instanceof ListFilterError) return res.status(400).json({ error: err.message });
     sendInternalServerError(res, err);
   }
 });
@@ -471,6 +494,14 @@ router.get('/search', async (req, res) => {
         auto: match.workHours?.auto === true && publicHours(match.workHours?.hours) !== null,
       },
       licenseNotAvailable: match.licenseNotAvailable === true,
+      // { day, daysLeft, state } of his licence, or null while none is written.
+      licence: licenceView(match),
+      // Why no new orders reach him, in words ([] when they do), and when he
+      // last used the app.
+      stopped: (await reasonsOf([match])).get(String(match._id)).map((reason) => reason.text),
+      lastSeenAt: match.lastSeenAt || null,
+      // A new name of his waiting for the team, or null.
+      nameRequest: await waitingNameOf(match),
       vehiclePlate: match.vehiclePlate || '',
       vehicleType: match.vehicleType || '',
       isAvailable: match.isAvailable !== false,
@@ -489,6 +520,8 @@ router.get('/search', async (req, res) => {
       commissionAdjustment: match.commissionAdjustment || 0,
       status: match.status || '',
       freezeReason: match.status === 'active' ? '' : (match.freezeReason || ''),
+      // Since when, until when and by whom, or null.
+      freeze: freezeView(match),
       // Reports filed against the driver (profile status).
       profileStatus: await profileReportStatus(match),
       // The latest "paid"/"reset" that can be undone.
@@ -1005,7 +1038,7 @@ router.put('/:id/profile', async (req, res) => {
     const statusMoved =
       accountStatusLabel(driver.status) !== accountStatusLabel(status);
     if (statusMoved) {
-      Object.assign(updates, freezeFields(status === 'active' ? 'active' : 'blocked', ''));
+      Object.assign(updates, freezeFields(status === 'active' ? 'active' : 'blocked', '', { admin: req.adminUser }));
     }
 
     const shouldRevokeSession =
@@ -1036,6 +1069,10 @@ router.put('/:id/profile', async (req, res) => {
     }
     await hold.release();
     if (emailChanged) await afterEmailChange(req, driver, email);
+    await recordAccountChanges({ user: updated, before: snapshotOf(driver), admin: req.adminUser });
+    if (updated.fullName !== driver.fullName) {
+      await closeByTeam({ driverId: driver._id, name: updated.fullName, admin: req.adminUser });
+    }
 
     await recordActivity([
       dueChange && {
@@ -1135,6 +1172,9 @@ router.put('/:id/profile', async (req, res) => {
   }
 });
 
+// Another end for a freeze (services/timedFreeze.js).
+router.put('/:id/freeze-end', freezeEndRoute('provider'));
+
 router.put('/:id/status', async (req, res) => {
   try {
     const driver = await User.findById(req.params.id);
@@ -1143,13 +1183,16 @@ router.put('/:id/status', async (req, res) => {
     const newStatus = req.body.status === 'active' ? 'active' : 'blocked';
     // Optional, typed or picked from the suggestions in the dashboard.
     const freeze = newStatus === 'blocked'
-      ? normalizeFreezeReason(req.body.reason)
-      : { reason: '' };
+      ? freezeInput(req.body)
+      : { reason: '', until: null };
     if (freeze.error) {
       return res.status(400).json({ success: false, message: freeze.error });
     }
     const statusChanged =
       driver.status !== newStatus;
+    if (!statusChanged && freeze.until) {
+      return res.status(409).json({ success: false, message: ALREADY_FROZEN });
+    }
 
     if (statusChanged) {
       const rotationFilter =
@@ -1171,7 +1214,7 @@ router.put('/:id/status', async (req, res) => {
           {
             $set: {
               status: newStatus,
-              ...freezeFields(newStatus, freeze.reason),
+              ...freezeFields(newStatus, freeze.reason, { until: freeze.until, admin: req.adminUser }),
             },
             $inc: {
               sessionVersion: 1,
@@ -1195,7 +1238,7 @@ router.put('/:id/status', async (req, res) => {
         meta: {
           from: accountStatusLabel(driver.status),
           to: accountStatusLabel(newStatus),
-          ...(freeze.reason ? { reason: freeze.reason } : {}),
+          ...statusReason(freeze),
         },
       });
     }
@@ -1216,6 +1259,7 @@ router.put('/:id/status', async (req, res) => {
           userId: driver._id,
           status: newStatus,
           reason: freeze.reason,
+          until: freeze.until,
         });
       }
     } finally {

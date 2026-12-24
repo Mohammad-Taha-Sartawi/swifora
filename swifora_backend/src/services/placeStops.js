@@ -131,6 +131,7 @@ module.exports = {
   openPlace,
   placeStops,
   resetPlaceStopsForTesting: setting.reset,
+  stopFor,
   stopArea,
   stopPlace,
   stoppablePlaces,

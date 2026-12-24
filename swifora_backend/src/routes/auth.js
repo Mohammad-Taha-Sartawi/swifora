@@ -36,6 +36,7 @@ const { canonicalArea, governorateKey, isValidAreaForGovernorate } = require('..
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const { PHONE_IN_USE, emailHolder, identityHold, phoneInUse } = require('../services/accountIdentity');
 const { inactiveAccountMessage, inactiveAccountState } = require('../services/accountFreeze');
+const { settleTimedFreeze } = require('../services/timedFreeze');
 const { requestDevice } = require('../services/deviceIdentity');
 const { rejectionFor, rejectionMessage, clearRejection } = require('../services/signupRejections');
 const {
@@ -344,6 +345,8 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLogin
     }
 
 
+    // Frozen for some days that are over: open again.
+    await settleTimedFreeze(user);
     if (!isActiveMobileAccount(user, role)) {
       return res.status(403).json({
         error: inactiveAccountMessage(user),
@@ -562,6 +565,7 @@ function socialSignIn(provider) {
             code: 'ROLE_MISMATCH',
           });
         }
+        await settleTimedFreeze(user);
         if (!isActiveMobileAccount(user, role)) {
           return res.status(403).json({
             error: inactiveAccountMessage(user),

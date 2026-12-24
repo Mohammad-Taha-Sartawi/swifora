@@ -81,7 +81,12 @@ async function mustBeConfirmed({ order, providerId, saidWithoutCode, now = new D
   return await driverApp(providerId, now) === 'new';
 }
 
-/** Whether the driver has to update the app before taking a new order. */
+/** Whether the driver has to update the app before taking a new order, from what is known of him already. */
+function appTooOld({ codeAppAt = null, tokens = [], deadline = null, now = new Date() }) {
+  return Boolean(deadline) && now >= deadline && !codeAppAt && appOfTokens(tokens, now) === 'old';
+}
+
+/** The same, reading him. */
 async function mustUpdateFirst(driverId, { now = new Date() } = {}) {
   const deadline = await codeDeadline();
   if (!deadline || now < deadline) return false;
@@ -138,6 +143,7 @@ module.exports = {
   GRACE_MS,
   UPDATE_FIRST_MESSAGE,
   appOfTokens,
+  appTooOld,
   codeDeadline,
   mustBeConfirmed,
   mustUpdateFirst,

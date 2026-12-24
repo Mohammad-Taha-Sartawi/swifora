@@ -45,6 +45,7 @@ const { normalizeHours, publicHours } = require('../services/storeHours');
 const { applyDriverHours } = require('../services/workHours');
 const { attachPriceChanges } = require('../services/orderPriceChange');
 const { returnStateOf } = require('../services/storeReturns');
+const { LICENCE_EXPIRED, licenceExpired, licenceExpiredMessage } = require('../services/driverLicence');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -63,12 +64,18 @@ router.put('/availability', async (req, res) => {
     // payment is confirmed.
     if (available) {
       const current = await User.findById(req.userId)
-        .select('commissionBilling.frozenAt')
+        .select('commissionBilling.frozenAt licenseExpiresOn')
         .lean();
       if (isCommissionFrozen(current)) {
         return res.status(403).json({
           error: 'تم تجميد الخدمة لعدم دفع عمولة المنصة المستحقة. أكّد الدفع من شاشة «ادفع الآن».',
           code: 'COMMISSION_FROZEN',
+        });
+      }
+      if (licenceExpired(current)) {
+        return res.status(403).json({
+          error: licenceExpiredMessage(current.licenseExpiresOn),
+          code: LICENCE_EXPIRED,
         });
       }
     }
@@ -362,6 +369,8 @@ router.get('/stats', async (req, res) => {
         });
       }
     }
+    // None until the new licence is written (services/driverLicence.js).
+    if (licenceExpired(user, now)) pendingOrdersCount = 0;
     const t3 = Date.now();
 
     const totalSuccessful = monthlyOrders.filter(o => o.status === 'completed').length;
@@ -478,7 +487,7 @@ router.get('/pending-orders', async (req, res) => {
       if (batchOrderIds.length === 0) return res.json([]);
     }
 
-    if (user.isAvailable === false || isCommissionFrozen(user)) {
+    if (user.isAvailable === false || isCommissionFrozen(user) || licenceExpired(user)) {
       return res.json([]);
     }
 

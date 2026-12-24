@@ -20,6 +20,7 @@ const User = require('../models/User');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { notifyAccountStatus } = require('../services/accountFreeze');
+const { keepFrozen } = require('../services/timedFreeze');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const { createUserNotification } = require('../services/mobileNotifications');
 const {
@@ -100,19 +101,27 @@ router.get('/accounts/:id', async (req, res) => {
 /** The customer's account is frozen for abuse until the team reviews it. */
 async function suspendCustomer({ io, customerId, now = new Date() }) {
   const customer = await User.findOne({ _id: customerId, role: 'customer' }).select('status sessionVersion');
-  if (!customer || customer.status !== 'active') return false;
-  const rotation = mobileSessionRotationFilter(customer);
-  const frozen = rotation && await User.updateOne(
-    { _id: customer._id, status: 'active', ...rotation },
-    { $set: { status: 'blocked', freezeReason: SUSPEND_REASON, frozenByStaffAt: now }, $inc: { sessionVersion: 1 } },
-  );
-  if (!frozen || frozen.modifiedCount !== 1) return false;
+  if (!customer) return false;
+  // Frozen for some days already: now for this, and it does not end by itself.
+  const kept = await keepFrozen(customer._id, { freezeReason: SUSPEND_REASON, frozenByStaffAt: now });
+  if (!kept) {
+    if (customer.status !== 'active') return false;
+    const rotation = mobileSessionRotationFilter(customer);
+    const frozen = rotation && await User.updateOne(
+      { _id: customer._id, status: 'active', ...rotation },
+      {
+        $set: { status: 'blocked', freezeReason: SUSPEND_REASON, frozenByStaffAt: now, frozenUntil: null, frozenByName: '' },
+        $inc: { sessionVersion: 1 },
+      },
+    );
+    if (!frozen || frozen.modifiedCount !== 1) return false;
+  }
   await recordActivity({
     type: 'account_status_changed',
     at: now,
     by: 'admin',
     customerId: customer._id,
-    meta: { from: accountStatusLabel('active'), to: accountStatusLabel('blocked'), reason: SUSPEND_REASON },
+    meta: { from: accountStatusLabel(customer.status), to: accountStatusLabel('blocked'), reason: SUSPEND_REASON },
   });
   try {
     await notifyAccountStatus({ io, userId: customer._id, status: 'blocked', reason: SUSPEND_REASON });

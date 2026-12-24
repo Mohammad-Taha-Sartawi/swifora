@@ -46,6 +46,9 @@ const { isReservedGuestEmail } = require('../services/contactRequest');
 const { inPalestine } = require('../services/storeFields');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { alertAdmins } = require('../services/adminAlerts');
+const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
+const { WAITS_MESSAGE, requestName } = require('../services/driverNameRequests');
+const { licenceValidFilter } = require('../services/driverLicence');
 const { recentlySeenFilter } = require('../services/driverPresence');
 const {
   normalizeMobileEmail,
@@ -190,6 +193,7 @@ router.get('/available-providers', requireRole('customer'), async (req, res) => 
       isAvailable: { $ne: false },
       // Used the app in the last 24 hours: not a driver who left it.
       ...recentlySeenFilter(now),
+      ...licenceValidFilter(now),
       $and: [
         {
           $or: [
@@ -790,20 +794,42 @@ router.put('/profile', async (req, res) => {
       });
     }
 
-    const user =
+    // A driver's new name waits for the team (services/driverNameRequests.js).
+    // Still a success, as the app expects; then it is sent the account as it
+    // is, so an app from before this shows the name customers see.
+    if (req.userRole === 'provider' && !req.authUser.demoKitId) {
+      const driver = await User.findById(req.userId);
+      if (!driver) return res.status(404).json({ error: 'User not found' });
+      const io = req.app.get('io');
+      if (await requestName({ io, driver, name: update.fullName })) {
+        if (io) {
+          io.to(`user:${driver._id}`).emit('provider_profile_updated', {
+            user: publicMobileUser(driver),
+            licenseNotAvailable: driver.licenseNotAvailable === true,
+            isAvailable: driver.isAvailable !== false,
+            status: driver.status,
+          });
+        }
+        return res.json({ message: WAITS_MESSAGE, code: 'NAME_WAITS_APPROVAL', fullName: driver.fullName });
+      }
+      return res.json({ message: 'Profile updated' });
+    }
+
+    const before =
       await User.findByIdAndUpdate(
         req.userId,
         update,
         {
-          returnDocument: 'after',
+          returnDocument: 'before',
         },
-      );
+      ).lean();
 
-    if (!user) {
+    if (!before) {
       return res.status(404).json({
         error: 'User not found',
       });
     }
+    await recordAccountChanges({ user: { ...before, ...update }, before: snapshotOf(before) });
 
     return res.json({
       message: 'Profile updated',
@@ -890,8 +916,10 @@ router.post('/phones', phoneChangeLimiter, async (req, res) => {
       return res.status(409).json(PHONE_IN_USE);
     }
     if (!user.phoneNumbers.some(p => p.number === number)) {
+      const before = snapshotOf(user);
       user.phoneNumbers.push({ number, primary: false });
       await user.save();
+      await recordAccountChanges({ user, before });
     }
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
@@ -925,9 +953,11 @@ router.put('/phones', phoneChangeLimiter, async (req, res) => {
     if (number !== newNumber && await phoneInUse(newNumber, { exceptUserId: user._id })) {
       return res.status(409).json(PHONE_IN_USE);
     }
+    const before = snapshotOf(user);
     entry.number = newNumber;
     user.markModified('phoneNumbers');
     await user.save();
+    await recordAccountChanges({ user, before });
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -946,8 +976,10 @@ router.delete('/phones', async (req, res) => {
     if (phone && user.phoneNumbers.length <= 1) {
       return res.status(400).json({ error: 'لازم يضل رقم واحد على الأقل على حسابك.', code: 'LAST_PHONE' });
     }
+    const before = snapshotOf(user);
     user.phoneNumbers = user.phoneNumbers.filter(p => p.number !== number);
     await user.save();
+    await recordAccountChanges({ user, before });
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -963,11 +995,13 @@ router.put('/phones/primary', async (req, res) => {
     if (!user.phoneNumbers.some((entry) => entry.number === number)) {
       return res.status(404).json({ error: 'الرقم غير موجود في حسابك.', code: 'PHONE_NOT_FOUND' });
     }
+    const before = snapshotOf(user);
     for (let i = 0; i < user.phoneNumbers.length; i++) {
       user.phoneNumbers[i].primary = user.phoneNumbers[i].number === number;
     }
     user.markModified('phoneNumbers');
     await user.save();
+    await recordAccountChanges({ user, before });
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
     sendInternalServerError(res, err);

@@ -29,6 +29,7 @@ const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge')
 const RejectedOrder = require('../models/RejectedOrder');
 const SupportVoice = require('../models/SupportVoice');
 const DeletedAccount = require('../models/DeletedAccount');
+const DriverNameRequest = require('../models/DriverNameRequest');
 const { archiveAccount } = require('./deletedAccounts');
 const { reopenIfNoLiveOffer } = require('./orderLifecycle');
 const { storeDeletionBlock } = require('./storeDeletion');
@@ -188,6 +189,8 @@ async function removeAccount(user, { io }) {
     ChatMessage.deleteMany({ userId: user._id }),
     // Who the owner spoke as in their open support chat (services/supportVoice.js).
     SupportVoice.deleteMany({ userId: user._id }),
+    // A new name still waiting for the team.
+    DriverNameRequest.deleteMany({ userId: user._id, status: 'pending' }),
     PasswordRecoveryChallenge.deleteOne({ _id: user._id }),
     RejectedOrder.deleteMany({ providerId: user._id }),
     // A leftover sign-up request with the same email would block a new one.

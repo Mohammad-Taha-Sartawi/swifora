@@ -51,6 +51,7 @@ const {
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { storeDeliveryEvent } = require('../services/storeHandover');
+const { LICENCE_EXPIRED, licenceExpired, licenceExpiredMessage } = require('../services/driverLicence');
 const { changeOfferPrice } = require('../services/orderPriceChange');
 const { currentFee } = require('../services/insurance');
 const { notifyDriverTaken, notifyLeftOut } = require('../services/acceptanceNotices');
@@ -166,6 +167,13 @@ router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, asyn
         error: `أدخل سعراً صحيحاً بالأرقام بين ${minPrice} و ${MAX_OFFER_PRICE} ₪.`,
         code: 'INVALID_OFFER_INPUT',
         minPrice,
+      });
+    }
+    // A new price is a new offer to the customer.
+    if (licenceExpired(req.authUser)) {
+      return res.status(409).json({
+        error: licenceExpiredMessage(req.authUser.licenseExpiresOn),
+        code: LICENCE_EXPIRED,
       });
     }
     const result = await changeOfferPrice({
@@ -342,7 +350,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const allOffers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt')
+      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt licenseExpiresOn')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
@@ -353,7 +361,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
       .map((offer) => {
         if (!offer.providerId) return offer;
         const {
-          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing,
+          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, licenseExpiresOn: _licence,
           phoneNumbers: _phoneNumbers, ...provider
         } = offer.providerId;
         // The driver's main number: in full once the customer accepted this

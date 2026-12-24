@@ -4,6 +4,7 @@ const User = require('../models/User');
 const { noteDriverSeen } = require('../services/driverPresence');
 const { requestDevice } = require('../services/deviceIdentity');
 const { inactiveAccountMessage, inactiveAccountState } = require('../services/accountFreeze');
+const { settleTimedFreeze } = require('../services/timedFreeze');
 const { noteDevicesNow } = require('../services/accountBans');
 const {
   loadSecurityConfig,
@@ -88,8 +89,10 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId demoKitId vehicleType freezeReason reviewHold',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId demoKitId vehicleType freezeReason frozenUntil reviewHold licenseExpiresOn',
       );
+      // Frozen for some days that are over: open again from this request.
+      user = await settleTimedFreeze(user, { UserModel });
     } catch (err) {
       return next(err);
     }

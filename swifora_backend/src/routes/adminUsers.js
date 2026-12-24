@@ -7,6 +7,10 @@ const router = express.Router();
 router.use(require('../services/accountNotes').accountNotesRoutes('user'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'));
+const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
+const { freezeInput } = require('../services/timedFreeze');
+const { ListFilterError, customerListConditions } = require('../services/accountListFilters');
+const { ALREADY_FROZEN, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { afterEmailChange, emailChangeAllowed, emailChangeUpdate } = require('../services/accountEmailChange');
 const { forgetOtherPhones } = require('../services/pushDevices');
@@ -25,7 +29,7 @@ const { customerRatingSummaries } = require('../services/customerRatings');
 const { ratingsForTeam } = require('../services/ratingVisibility');
 const {
   freezeFields,
-  normalizeFreezeReason,
+  freezeView,
   notifyAccountStatus,
   settleFreezeNotices,
 } = require('../services/accountFreeze');
@@ -82,6 +86,8 @@ router.get('/', async (req, res) => {
       filter.demoKitId = null;
       if (req.query.state !== 'all') filter.status = req.query.state === 'active' ? 'active' : { $ne: 'active' };
     }
+    const conditions = await customerListConditions(req.query);
+    if (conditions.length > 0) filter.$and = conditions;
     const paging = pageRequest(req.query);
     const [users, total] = await Promise.all([
       User.find(filter)
@@ -110,6 +116,7 @@ router.get('/', async (req, res) => {
       };
     }) });
   } catch (err) {
+    if (err instanceof ListFilterError) return res.status(400).json({ error: err.message });
     sendInternalServerError(res, err);
   }
 });
@@ -155,6 +162,8 @@ router.get('/search', async (req, res) => {
       city: location.city,
       status: user.status === 'blocked' ? 'inactive' : user.status,
       freezeReason: user.status === 'active' ? '' : (user.freezeReason || ''),
+      // Since when, until when and by whom, or null.
+      freeze: freezeView(user),
       publicId: user.publicId || '',
       accountVerified: user.accountVerified === true,
       // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
@@ -316,6 +325,7 @@ router.put('/:id/profile', async (req, res) => {
     }
     await hold.release();
     if (emailChanged) await afterEmailChange(req, customer, email);
+    await recordAccountChanges({ user: updated, before: snapshotOf(customer), admin: req.adminUser });
 
     res.json({
       success: true,
@@ -347,6 +357,9 @@ router.put('/:id/account-verified', accountVerifiedRoute({
   sendFailure: sendInternalServerFailure,
 }));
 
+// The names and phones he had before.
+router.get('/:id/changes', require('../services/accountChangeRoutes').accountChangesRoute());
+
 // The store orders this customer left at the door (services/
 // customerRefusals.js): which, when, and how many count.
 router.get('/:id/store-refusals', async (req, res) => {
@@ -376,6 +389,9 @@ router.post('/:id/store-refusals/restart', async (req, res) => {
   }
 });
 
+// Another end for a freeze (services/timedFreeze.js).
+router.put('/:id/freeze-end', freezeEndRoute('customer'));
+
 router.put('/:id/status', async (req, res) => {
   try {
     const user = await User.findById(req.params.id);
@@ -384,13 +400,16 @@ router.put('/:id/status', async (req, res) => {
     const newStatus = req.body.status === 'active' ? 'active' : 'blocked';
     // Optional, typed or picked from the suggestions in the dashboard.
     const freeze = newStatus === 'blocked'
-      ? normalizeFreezeReason(req.body.reason)
-      : { reason: '' };
+      ? freezeInput(req.body)
+      : { reason: '', until: null };
     if (freeze.error) {
       return res.status(400).json({ success: false, message: freeze.error });
     }
     const statusChanged =
       user.status !== newStatus;
+    if (!statusChanged && freeze.until) {
+      return res.status(409).json({ success: false, message: ALREADY_FROZEN });
+    }
 
     if (statusChanged) {
       const rotationFilter =
@@ -412,7 +431,7 @@ router.put('/:id/status', async (req, res) => {
           {
             $set: {
               status: newStatus,
-              ...freezeFields(newStatus, freeze.reason),
+              ...freezeFields(newStatus, freeze.reason, { until: freeze.until, admin: req.adminUser }),
             },
             $inc: {
               sessionVersion: 1,
@@ -436,7 +455,7 @@ router.put('/:id/status', async (req, res) => {
         meta: {
           from: accountStatusLabel(user.status),
           to: accountStatusLabel(newStatus),
-          ...(freeze.reason ? { reason: freeze.reason } : {}),
+          ...statusReason(freeze),
         },
       });
     }
@@ -460,6 +479,7 @@ router.put('/:id/status', async (req, res) => {
           userId: user._id,
           status: newStatus,
           reason: freeze.reason,
+          until: freeze.until,
         });
       }
     } finally {

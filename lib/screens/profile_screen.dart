@@ -9,6 +9,7 @@ import '../models/user_model.dart';
 import '../services/api_config.dart';
 import '../services/auth_service.dart';
 import '../services/mobile_api_client.dart';
+import '../services/name_save_answer.dart';
 import '../services/location_catalog.dart';
 import '../services/validators.dart';
 import '../services/responsive.dart';
@@ -327,11 +328,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     try {
       final dio = _client();
-      await dio.put('/users/profile', data: {'fullName': name});
+      final response = await dio.put(
+        '/users/profile',
+        data: {'fullName': name},
+      );
       if (!mounted) return;
+      final answer = NameSaveAnswer.of(response.data);
+      if (answer.waitsForApproval) _nameCtrl.text = answer.shownName!;
       AppFeedback.success(
         context,
-        AppLocalization.get(context, 'profile_name_updated'),
+        AppLocalization.get(
+          context,
+          answer.waitsForApproval
+              ? 'profile_name_waits'
+              : 'profile_name_updated',
+        ),
       );
     } catch (e) {
       if (!mounted) return;
