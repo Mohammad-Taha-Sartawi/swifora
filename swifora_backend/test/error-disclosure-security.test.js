@@ -17,7 +17,8 @@ const protectedFiles = new Map([
   ['src/routes/auth.js', 9],
   ['src/routes/passwordRecovery.js', 1],
   // +2: the support archive (list, one conversation).
-  ['src/routes/chat.js', 20],
+  // +2: a picture of the support chat (the app, the dashboard), 2026-12-24.
+  ['src/routes/chat.js', 22],
   ['src/routes/adminChat.js', 2],
   ['src/routes/notifications.js', 5],
   // +1: the customer takes back an accepted offer.
@@ -120,7 +121,8 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
   // +2: «باسم مين بترد» get/put in chat.js (2026-12-21).
   // +1: «تم الحل للكل» in chat.js (2026-12-21).
   // +3: who answers a conversation (lock get/take/release), 2026-12-23.
-  assert.equal(total, 104);
+  // +2: a picture of the support chat in chat.js (2026-12-24).
+  assert.equal(total, 106);
 });
 
 test('controlled non-500 application errors remain intact', () => {
@@ -341,7 +343,13 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     [
       'src/routes/adminReports.js',
       // Restoring a hidden emergency report went with «طوارئ» (2026-12-20).
-      { error: 2, failure: 3 },
+      // +1: a report's picture (2026-12-24).
+      { error: 3, failure: 3 },
+    ],
+    [
+      'src/routes/adminNumbers.js',
+      // «مبيعات المتاجر» and «تقرير المنصة», 2026-12-24.
+      { error: 2, failure: 0 },
     ],
     [
       'src/routes/adminUsers.js',
@@ -415,12 +423,14 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 failure: the counts for «لمين الرسالة؟» (adminBroadcast.js, 2026-12-22).
   // +2 error: a governorate's names and the search (adminAreas.js, 2026-12-23).
   // +2 failure: «ابدأ العدّ من صفر» and its undo (adminCommissions.js, 2026-12-23).
-  assert.equal(errorTotal, 41);
+  // +1 error: a report's picture (adminReports.js, 2026-12-24).
+  // +2 error: the reports of any period (adminNumbers.js, 2026-12-24).
+  assert.equal(errorTotal, 44);
   // +2 failure: a customer's refused store orders; +2: the money settings.
   assert.equal(failureTotal, 49);
   assert.equal(
     errorTotal + failureTotal,
-    90,
+    93,
   );
 });
 

@@ -13,6 +13,9 @@ import 'ux03_screen_harness.dart';
 Future<void> _openLogout(WidgetTester tester) async {
   await tester.tap(find.text('Account').last);
   await tester.pumpAndSettle(const Duration(milliseconds: 50));
+  // The menu scrolls: with «تواصل معنا» it is taller than the test's screen.
+  await tester.ensureVisible(find.byKey(const Key('accountLogout')));
+  await tester.pumpAndSettle(const Duration(milliseconds: 50));
   await tester.tap(find.byKey(const Key('accountLogout')));
 }
 

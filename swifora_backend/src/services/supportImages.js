@@ -147,7 +147,6 @@ async function forgetPicturesOf(userId) {
 
 module.exports = {
   PREVIEW_EXPRESSION,
-  UPDATE_TO_SEE,
   chatPicture,
   deleteReportPictures,
   forgetPicturesOf,
