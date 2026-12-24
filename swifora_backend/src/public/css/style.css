@@ -2275,6 +2275,10 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .server-health-summary[data-level="ok"] { color: var(--success-text); }
 .server-health-summary[data-level="warning"] { color: var(--warning-text); }
 .server-health-summary[data-level="critical"], .server-health-summary[data-level="unknown"] { color: var(--danger-text); }
+/* The backup's light: green, red, or grey before the first news of it. */
+.backup-light { display: flex; align-items: center; gap: 10px; }
+.backup-light::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
+.backup-light[data-level="none"] { color: var(--text-muted); }
 .server-health-refresh { min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-3); color: var(--text-strong); font: inherit; font-weight: 700; cursor: pointer; }
 .server-health-refresh:disabled { opacity: .6; cursor: default; }
 .server-health-refresh:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }

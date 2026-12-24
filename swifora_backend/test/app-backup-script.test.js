@@ -52,6 +52,7 @@ function server({ etcName = 'swifora', appEnv = [], backupEnv = [], mongoLocal =
   const etc = path.join(root, 'etc', etcName);
   const otherEtc = path.join(root, 'etc', etcName === 'swifora' ? 'stars-delivery' : 'swifora');
   const state = path.join(root, 'state');
+  const status = path.join(root, 'status', 'status.json');
   const docs = path.join(root, 'provider-docs-store');
   const uploads = path.join(root, 'uploads-store');
   const app = path.join(root, 'app');
@@ -95,6 +96,7 @@ function server({ etcName = 'swifora', appEnv = [], backupEnv = [], mongoLocal =
         PATH: `${unix(bin)}:/usr/bin:/bin:${process.env.PATH}`,
         SWIFORA_ETC_DIRS: `${unix(etc)} ${unix(otherEtc)}`,
         SWIFORA_BACKUP_STATE_DIR: unix(state),
+        SWIFORA_BACKUP_STATUS: unix(status),
         FAKE_LOG: unix(log),
         ...extraEnv,
       },
@@ -103,7 +105,8 @@ function server({ etcName = 'swifora', appEnv = [], backupEnv = [], mongoLocal =
     return { ...result, calls };
   }
 
-  return { root, etc, state, docs, uploads, run, stamp: path.join(state, 'last-backup') };
+  const said = () => JSON.parse(fs.readFileSync(status, 'utf8'));
+  return { root, etc, state, status, said, docs, uploads, run, stamp: path.join(state, 'last-backup') };
 }
 
 test('a server under the earlier stars-delivery names is backed up whole', { skip }, () => {
@@ -217,4 +220,40 @@ test('the database setup works under either configuration folder', () => {
   // The backend starts after the local database.
   const unit = fs.readFileSync(path.join(root, 'systemd', 'swifora.service'), 'utf8');
   assert.match(unit, /^After=network-online\.target mongod\.service\r?$/m);
+});
+
+test('each run leaves the dashboard its time, result and size, and nothing else', { skip }, () => {
+  const s = server();
+  assert.equal(s.run().status, 0);
+  const good = s.said();
+  assert.deepEqual(Object.keys(good), ['result', 'at', 'lastGoodAt', 'lastGoodBytes']);
+  assert.equal(good.result, 'ok');
+  assert.equal(good.lastGoodAt, good.at);
+  assert.ok(good.lastGoodBytes > 0);
+  assert.ok(!fs.existsSync(`${s.status}.new`));
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(s.status).mode & 0o777, 0o644, 'the backend runs as another user');
+    assert.equal(fs.statSync(path.dirname(s.status)).mode & 0o777, 0o755);
+  }
+
+  // A run that fails says so and keeps the last good one; looking at the
+  // backups or sending an alert is not a run.
+  fs.writeFileSync(s.status, JSON.stringify({ ...good, lastGoodAt: '2026-12-23T00:16:00Z', at: '2026-12-23T00:16:00Z' }));
+  s.run(['--list']);
+  s.run(['--alert-failed']);
+  assert.equal(s.said().result, 'ok');
+  assert.notEqual(s.run([], { FAKE_MONGODUMP_FAIL: '1' }).status, 0);
+  const failed = s.said();
+  assert.equal(failed.result, 'failed');
+  assert.equal(failed.lastGoodAt, '2026-12-23T00:16:00Z');
+  assert.equal(failed.lastGoodBytes, good.lastGoodBytes);
+  assert.equal(fs.existsSync(path.join(s.state, 'staging')), false);
+});
+
+test('a server whose settings are missing is written down as failed, with no last good one', { skip }, () => {
+  const s = server();
+  fs.rmSync(path.join(s.etc, 'backup.env'));
+  assert.notEqual(s.run().status, 0);
+  const { result, lastGoodAt, lastGoodBytes } = s.said();
+  assert.deepEqual({ result, lastGoodAt, lastGoodBytes }, { result: 'failed', lastGoodAt: null, lastGoodBytes: 0 });
 });

@@ -189,6 +189,9 @@
     subjects.push({ id: 'server', door: 'more', group: 'المنصة', icon: 'fa-server', name: 'السيرفر', desc: 'المساحة والذاكرة والمعالج', tabs: [
       { page: 'server-health', name: 'السيرفر', about: 'كم مستعمل من مساحة السيرفر وذاكرته ومعالجه، وشو أكثر إشي ماخذ مساحة.' },
     ] });
+    subjects.push({ id: 'backup', door: 'more', group: 'المنصة', icon: 'fa-database', name: 'النسخ الاحتياطي', desc: 'آخر نسخة نجحت ومتى', tabs: [
+      { page: 'backup-status', name: 'النسخ الاحتياطي', badge: 'backupBadge', badgeTitle: 'النسخة الاحتياطية بدها انتباهك', about: 'كل ليلة السيرفر بيعمل نسخة عن كل بيانات المنصة. هون بتشوف إذا آخر نسخة نجحت، ومتى، وقديش حجمها.' },
+    ] });
     // The owner's money settings (2026-12-24): js/money-settings.js.
     subjects.push({ id: 'payment-contact', door: 'money', icon: 'fa-credit-card', name: 'رقم وطريقة الدفع', desc: 'وين بيدفع السائق والمتجر', tabs: [
       { page: 'payment-contact', name: 'رقم وطريقة الدفع', about: 'رقم الواتساب اللي بيبعتوا عليه الدفع، وحساب البنك والمحفظة إذا بدك يحوّلوا عليهم. بيظهروا بشاشة الدفع عند السائق والمتجر.' },
@@ -1597,6 +1600,15 @@
       </div>
     </div>
 
+    <!-- المزيد ← النسخ الاحتياطي (js/backup-status.js, services/backupStatus.js) -->
+    <div id="page-backup-status" class="page-section">
+      <section class="server-health" aria-label="النسخ الاحتياطي">
+        <p id="backupStatusLine" class="server-health-summary backup-light" data-level="none" role="status">جاري التحميل...</p>
+        <dl id="backupStatusFacts" class="server-sizes"></dl>
+        <p class="server-health-note">النسخة بتنعمل لحالها كل ليلة بعد نص الليل. إذا ما نجحت، أو مرّ أكثر من 26 ساعة بدون نسخة منيحة، الضو بيصير أحمر وبيوصلك تنبيه بالجرس وعلى أجهزتك.</p>
+      </section>
+    </div>
+
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
     <div id="page-server-health" class="page-section">
       <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
@@ -1895,6 +1907,7 @@
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/code-deadline.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/backup-status.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

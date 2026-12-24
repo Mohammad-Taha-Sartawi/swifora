@@ -334,6 +334,7 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/cannot-deliver-limit', 'owner', 'تغيير حد «لا أستطيع التوصيل»'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
+  R('GET', '/admin/server-health/backup', 'owner', 'حالة النسخ الاحتياطي', { quiet: true }),
 
   // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),

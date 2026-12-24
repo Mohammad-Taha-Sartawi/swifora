@@ -17,6 +17,36 @@ FREE_KB=${SWIFORA_BACKUP_FREE_KB:-2097152}   # always left free on the disk (2 G
 
 die() { echo "swifora-mongo-backup: ERROR: $*" >&2; exit 1; }
 
+# What the owner sees in the dashboard («النسخ الاحتياطي», the backend's
+# services/backupStatus.js): when it ran, whether it worked, and the time and
+# size of the last good one. The backend runs as another user, so this file
+# alone is readable by all; nothing secret and no path is in it.
+STATUS=${SWIFORA_BACKUP_STATUS:-/var/lib/swifora-backup-status/status.json}
+write_status() { # ok <bytes> | failed
+  local now good=null bytes=0 dir
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  dir=$(dirname "$STATUS")
+  if [[ $1 == ok ]]; then
+    good="\"$now\"" bytes=$2
+  elif [[ -f $STATUS ]]; then
+    good=$(sed -n 's/.*"lastGoodAt":\("[0-9TZ:-]*"\).*/\1/p' "$STATUS")
+    bytes=$(sed -n 's/.*"lastGoodBytes":\([0-9]*\).*/\1/p' "$STATUS")
+  fi
+  mkdir -p "$dir" && chmod 755 "$dir" \
+    && printf '{"result":"%s","at":"%s","lastGoodAt":%s,"lastGoodBytes":%s}\n' "$1" "$now" "${good:-null}" "${bytes:-0}" > "$STATUS.new" \
+    && chmod 644 "$STATUS.new" && mv -f "$STATUS.new" "$STATUS"
+}
+
+WORK=
+# Every end of the run: the work folder goes, and a run that did not reach
+# its last line is written down as failed.
+finish() {
+  local code=$?
+  [[ -z $WORK ]] || rm -rf "$WORK"
+  [[ $code -eq 0 ]] || write_status failed || true
+}
+trap finish EXIT
+
 SECRETS=
 for dir in $ETC_DIRS; do
   [[ -f $dir/mongodb-local.env ]] && { SECRETS=$dir/mongodb-local.env; break; }
@@ -29,7 +59,6 @@ mkdir -p "$OUT"
 chmod 700 "$OUT"
 STAMP=$(date -u +%Y%m%d-%H%M%S)
 WORK=$(mktemp -d "$OUT/.work-XXXXXX")
-trap 'rm -rf "$WORK"' EXIT
 
 # 1. The database. The address goes in a file, so the password never shows
 #    in the list of processes.
@@ -61,4 +90,6 @@ FREE=$(df -Pk "$OUT" | awk 'NR==2 {print $4}')
 # 1 = a file changed while it was read: the copy is still kept.
 tar -czf "$WORK/files" "${SOURCES[@]}" || [[ $? -eq 1 ]] || die "copying the files failed (the database was copied)"
 mv "$WORK/files" "$OUT/files-$STAMP.tar.gz"
+BYTES=$(($(wc -c < "$OUT/stars_delivery-$STAMP.archive.gz") + $(wc -c < "$OUT/files-$STAMP.tar.gz")))
+write_status ok "$BYTES" || echo "swifora-mongo-backup: WARNING: the status for the dashboard was not written" >&2
 echo "swifora-mongo-backup: done $STAMP"

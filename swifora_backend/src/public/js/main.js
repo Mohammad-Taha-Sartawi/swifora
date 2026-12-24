@@ -578,6 +578,7 @@ const pages = {
   'staff-requests': document.getElementById('page-staff-requests'),
   'demo-kits': document.getElementById('page-demo-kits'),
   'server-health': document.getElementById('page-server-health'),
+  'backup-status': document.getElementById('page-backup-status'),
   'code-deadline': document.getElementById('page-code-deadline'),
   'payment-contact': document.getElementById('page-payment-contact'),
   'offer-pricing': document.getElementById('page-offer-pricing'),
@@ -886,6 +887,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'staff-requests': ['owner'],
   'demo-kits': ['owner'],
   'server-health': ['owner'],
+  'backup-status': ['owner'],
   'code-deadline': ['owner'],
   'payment-contact': ['owner'],
   'offer-pricing': ['owner'],
@@ -1248,6 +1250,7 @@ const ALERT_SOURCES = [
   { badge: 'feedbackBadge', label: 'اقتراحات المستخدمين', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
   { badge: 'staffActivityBadge', label: 'حركات الموظفين', text: 'حركة جديدة لموظف', page: 'staff-activity' },
   { badge: 'staffRequestsBadge', label: 'طلبات الموظفين', text: 'طلب جديد من موظف ينتظر موافقتك', page: 'staff-requests' },
+  { badge: 'backupBadge', label: 'النسخة الاحتياطية بدها انتباهك', text: 'النسخة الاحتياطية ما نجحت', page: 'backup-status' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;

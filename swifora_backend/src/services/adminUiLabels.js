@@ -64,6 +64,7 @@ const PAGES = Object.freeze({
   'staff-requests': ['طلبات الموظفين', ['owner']],
   'demo-kits': ['حساب عرض', ['owner']],
   'server-health': ['السيرفر', ['owner']],
+  'backup-status': ['النسخ الاحتياطي', ['owner']],
   'payment-contact': ['رقم وطريقة الدفع', ['owner']],
   'offer-pricing': ['أقل سعر توصيل', ['owner']],
   'free-days': ['الأيام المجانية للجداد', ['owner']],
