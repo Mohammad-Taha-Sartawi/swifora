@@ -48,6 +48,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.deepEqual(options('orders'), { pickup: ['store-pickup'] });
   assert.deepEqual(options('accounts'), {
     joining: ['pending-providers', 'store-requests'], 'store-changes': ['store-changes'], 'store-images': ['store-images'],
+    'driver-changes': ['driver-changes'], 'driver-licences': ['driver-licences'],
     'store-deals': ['store-deals'], 'store-sections': ['store-sections'], deletion: ['deletion-requests', 'deleted-accounts'], areas: ['areas'],
     places: ['places'],
     'refusal-limit': ['refusal-limit'],
@@ -178,6 +179,7 @@ test('home: opens on the circle; every waiting count sits on the tab of its page
     userReportsBadge: 'user-reports', deletionRequestsBadge: 'deletion-requests', staffActivityBadge: 'staff-activity',
     feedbackBadge: 'feedback', overdueOrdersBadge: 'orders', storeRequestsBadge: 'store-requests', storeReportsBadge: 'store-reports',
     storeImagesBadge: 'store-images', storeChangesBadge: 'store-changes', staffRequestsBadge: 'staff-requests',
+    driverChangesBadge: 'driver-changes', driverLicencesBadge: 'driver-licences',
   };
   for (const [badge, page] of Object.entries(badges)) {
     assert.match(html, new RegExp(`class="subject-tab" data-page="${page}"[^\\n]*id="${badge}"`), `${badge} belongs to ${page}`);

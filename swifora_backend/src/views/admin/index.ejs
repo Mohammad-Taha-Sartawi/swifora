@@ -80,6 +80,12 @@
     { id: 'store-changes', door: 'accounts', icon: 'fa-pen-to-square', name: 'تغيير بيانات المتاجر', desc: 'متاجر طلبت تعديل بياناتها', tabs: [
       { page: 'store-changes', name: 'تغيير بيانات المتاجر', badge: 'storeChangesBadge', about: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها: «موافقة وتعديل» بتفتح بياناته وفوقها الطلب، والحفظ بيسكّر الطلب ويبلّغ المتجر.' },
     ] },
+    { id: 'driver-changes', door: 'accounts', icon: 'fa-signature', name: 'أسماء وأرقام السائقين', desc: 'اسم جديد بيستنى موافقتك', tabs: [
+      { page: 'driver-changes', name: 'أسماء وأرقام السائقين', badge: 'driverChangesBadge', about: 'سائق كتب اسم جديد: الزبائن بيضلوا يشوفوا القديم لحد ما توافق أو ترفض. وتحته كل سائق غيّر رقم تلفونه، القديم والجديد.' },
+    ] },
+    { id: 'driver-licences', door: 'accounts', icon: 'fa-id-card', name: 'رخص السائقين', desc: 'مين خلصت رخصته أو قرّبت', tabs: [
+      { page: 'driver-licences', name: 'رخص السائقين', badge: 'driverLicencesBadge', about: 'السائقون اللي خلصت رخصتهم أو بتخلص خلال شهر. اللي خلصت رخصته ما بتوصله طلبات جديدة لحد ما تكتب تاريخ الرخصة الجديدة.' },
+    ] },
     { id: 'store-images', door: 'accounts', icon: 'fa-images', name: 'مراجعة الصور', desc: 'صور المتاجر قبل ما تظهر', tabs: [
       { page: 'store-images', name: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور تنتظر المراجعة', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
     ] },
@@ -463,6 +469,7 @@
           <input type="search" dir="auto" id="driverSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث عن سائق">
           <button id="driverSearchBtn"><i class="fas fa-search"></i> بحث</button>
         </div>
+        <div class="list-filters" data-list-filters="drivers"></div>
         <div id="driverResult" class="result-card"></div>
         <div id="driversList" class="result-card"></div>
       </div>
@@ -476,6 +483,7 @@
           <input type="search" dir="auto" id="userSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث عن مستخدم">
           <button id="userSearchBtn"><i class="fas fa-search"></i> بحث</button>
         </div>
+        <div class="list-filters" data-list-filters="users"></div>
         <div id="userResult" class="result-card"></div>
         <div id="usersList" class="result-card"></div>
       </div>
@@ -908,6 +916,7 @@
           </select>
         </div>
       </div>
+      <div class="list-filters" data-list-filters="stores"></div>
       <div id="storeResult" class="result-card"></div>
       <div id="storesList" class="commissions-table-container"><p>جاري تحميل المتاجر...</p></div>
     </div>
@@ -922,6 +931,18 @@
     <div id="page-store-changes" class="page-section">
       <div class="top-header"><h1>تغيير بيانات المتاجر <small>المتجر ما بيقدر يغيّر بياناته بنفسه: بيكتب شو بده، وانت بتعدّل أو بترفض، والأقدم أولاً</small></h1></div>
       <div id="storeChangesContent"><p>جاري تحميل الطلبات...</p></div>
+    </div>
+
+    <!-- أسماء وأرقام السائقين (js/account-changes.js) -->
+    <div id="page-driver-changes" class="page-section">
+      <div class="top-header"><h1>أسماء وأرقام السائقين <small>الاسم الجديد ما بيظهر للزبائن إلا بعد موافقتك</small></h1></div>
+      <div id="driverChangesContent"><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- رخص السائقين (js/driver-licence.js) -->
+    <div id="page-driver-licences" class="page-section">
+      <div class="top-header"><h1>رخص السائقين <small>بس اللي تاريخ رخصتهم مكتوب بملفهم</small></h1></div>
+      <div id="driverLicencesList"><p>جاري التحميل...</p></div>
     </div>
 
     <!-- صور المتاجر بانتظار المراجعة (المتجر الرسمي، services/storeCatalog.js) -->
@@ -1607,6 +1628,11 @@
   <script src="/js/record-payment.js?v=<%= assetVersion %>"></script>
   <script src="/js/freeze-postponement.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-refusals.js?v=<%= assetVersion %>"></script>
+  <script src="/js/freeze-days.js?v=<%= assetVersion %>"></script>
+  <script src="/js/driver-licence.js?v=<%= assetVersion %>"></script>
+  <script src="/js/driver-ratings.js?v=<%= assetVersion %>"></script>
+  <script src="/js/account-changes.js?v=<%= assetVersion %>"></script>
+  <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>

@@ -35,6 +35,8 @@ const KIND_PAGES = {
   'overdue-orders': 'orders',
   'store-requests': 'store-requests',
   'store-changes': 'store-changes',
+  'driver-changes': 'driver-changes',
+  'driver-licences': 'driver-licences',
   'store-reports': 'store-reports',
   'insurance-cases': 'insurance-cases',
 };
@@ -59,7 +61,7 @@ test('the page shows the server\'s kinds, in their order, each behind its page p
 test('an account allowed none of the kinds gets nothing, and nothing is read for it', async () => {
   // Without a database connection a query would wait forever: the answer
   // comes at once because no kind is loaded at all.
-  const none = await attentionSummary({ isOwner: false, permissions: ['drivers.view', 'users.view'] });
+  const none = await attentionSummary({ isOwner: false, permissions: ['users.view', 'orders.edit'] });
   assert.deepEqual(none, { groups: [], total: 0 });
   assert.deepEqual(await attentionSummary(null), { groups: [], total: 0 });
 });

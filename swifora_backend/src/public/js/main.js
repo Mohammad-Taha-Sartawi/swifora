@@ -546,6 +546,8 @@ const pages = {
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
   'store-changes': document.getElementById('page-store-changes'),
+  'driver-changes': document.getElementById('page-driver-changes'),
+  'driver-licences': document.getElementById('page-driver-licences'),
   'store-images': document.getElementById('page-store-images'),
   'store-deals': document.getElementById('page-store-deals'),
   'store-sections': document.getElementById('page-store-sections'),
@@ -841,6 +843,8 @@ const PAGE_PERMISSIONS = Object.freeze({
   stores: ['stores.view'],
   'store-requests': ['stores.view'],
   'store-changes': ['stores.view'],
+  'driver-changes': ['drivers.view'],
+  'driver-licences': ['drivers.view'],
   'store-images': ['stores.view'],
   'store-deals': ['stores.view'],
   'store-sections': ['stores.view'],
@@ -899,6 +903,8 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'overdue-orders': 'orders.view',
   'store-requests': 'stores.view',
   'store-changes': 'stores.view',
+  'driver-changes': 'drivers.view',
+  'driver-licences': 'drivers.view',
   'store-reports': 'reports.view',
   'insurance-cases': 'insurance.view',
 });
@@ -950,6 +956,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   approveStoreRequest: 'stores.approve',
   approveStoreChange: 'stores.edit',
   rejectStoreChange: 'stores.edit',
+  approveDriverName: 'drivers.edit',
+  rejectDriverName: 'drivers.edit',
+  editDriverLicence: 'drivers.edit',
   openStoreChangeStore: 'stores.view',
   openStoreImages: 'stores.view',
   closeStoreImages: 'stores.view',
@@ -973,6 +982,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   openEditStore: 'stores.edit',
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
+  changeFreezeEnd: (kind) => ({ driver: 'drivers.status', user: 'users.status', store: 'stores.status' })[kind] || 'owner',
   closeStoreNow: 'stores.status',
   clearStoreOldPhones: 'stores.edit',
   cancelStoreOrderByAdmin: 'stores.cancelOrder',
@@ -1177,6 +1187,8 @@ const ALERT_SOURCES = [
   { badge: 'pendingBadge', label: 'سائقين بانتظار الموافقة', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
   { badge: 'storeRequestsBadge', label: 'متاجر بانتظار الموافقة', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
   { badge: 'storeChangesBadge', label: 'طلبات تغيير بيانات متجر', text: 'طلب تغيير بيانات متجر', page: 'store-changes' },
+  { badge: 'driverChangesBadge', label: 'أسماء وأرقام سائقين جديدة', text: 'سائق غيّر اسمه أو رقمه', page: 'driver-changes' },
+  { badge: 'driverLicencesBadge', label: 'رخص سائقين خلصت أو قرّبت', text: 'رخصة سائق خلصت أو قرّبت', page: 'driver-licences' },
   { badge: 'storeImagesBadge', label: 'صور متاجر للمراجعة', text: 'صورة متجر جديدة تنتظر المراجعة', page: 'store-images' },
   { badge: 'driverReportsBadge', label: 'بلاغات عن سائقين', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', label: 'بلاغات عن زبائن', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
@@ -2691,6 +2703,10 @@ const adminActionHandlers = Object.freeze({
   approveStoreRequest,
   approveStoreChange,
   rejectStoreChange,
+  approveDriverName,
+  rejectDriverName,
+  editDriverLicence,
+  changeFreezeEnd,
   openStoreChangeStore,
   openStoreImages,
   closeStoreImages,
@@ -3681,6 +3697,20 @@ function accountPageQuick(kind, userId, buttons, phone = '') {
   return `<div class="acct-quick">${[...jumps, call, ...buttons].filter(Boolean).join('')}</div>`;
 }
 
+/** A freeze's since when, until when and by whom, and changing its end (freeze-days.js). */
+function freezeTimes(account) {
+  return typeof freezeTimeFields === 'function' ? freezeTimeFields(account) : [];
+}
+
+function freezeEndAction(kind, id, account) {
+  return typeof freezeEndButton === 'function' ? freezeEndButton(kind, id, account.name, account) : '';
+}
+
+/** «الأسماء والأرقام القديمة» (account-changes.js), or nothing without it. */
+function accountChangesPart(kind, id) {
+  return typeof accountChangesSection === 'function' ? accountChangesSection(kind, id) : '';
+}
+
 /** «الدعم» and «رسالة له وحده» (account-page.js), or nothing without it. */
 function accountSupportPart(userId) {
   return typeof accountSupportSection === 'function' ? accountSupportSection(userId) : '';
@@ -3722,6 +3752,8 @@ function accountPageLoaded(container) {
   loadAccountDevices(container);
   if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
   loadAccountNotes(container);
+  if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
+  if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
   if (typeof accountPageReady === 'function') accountPageReady(container);
 }
 
@@ -4136,6 +4168,8 @@ function renderDriverResultFromDB(data) {
     accountVerifiedChip(driver),
     emailStateChip(driver.emailState),
     driver.licenseNotAvailable ? accountChip('بدون رخصة قيادة', 'warn', 'id-card') : '',
+    typeof licenceChip === 'function' ? licenceChip(driver.licence) : '',
+    driver.stopped?.length ? accountChip('مش عم توصله طلبات', 'bad', 'bell-slash') : '',
   ];
   const joined = driver.joinDate ? ` · منذ ${formatDisplayDate(driver.joinDate)}` : '';
 
@@ -4200,6 +4234,7 @@ function renderDriverResultFromDB(data) {
         accountKpi('بلاغات ضده', `${escapeHtml(reports)}${openReports > 0 ? ` <small>قيد المراجعة ${escapeHtml(openReports)}</small>` : ''}`, reports > 0 ? 'bad' : ''),
         moneyHidden ? '' : accountKpi('عمولة مستحقة', shekels(commission), 'money'),
       ]),
+      typeof nameRequestSection === 'function' ? nameRequestSection(driver.nameRequest) : '',
       accountSupportPart(id),
       accountSection({
         key: 'orders',
@@ -4216,6 +4251,7 @@ function renderDriverResultFromDB(data) {
         ],
       }),
       profileReportsSection(driver.profileStatus, 'driver', id),
+      typeof driverRatingsSection === 'function' ? driverRatingsSection(id) : '',
       moneySection,
       accountInsuranceSection('driver', id),
       accountDirectPart('driver', id),
@@ -4229,30 +4265,38 @@ function renderDriverResultFromDB(data) {
           ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'غير محدد')],
           ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
           ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
+          typeof licenceField === 'function' && licenceField(driver.licence),
           ['رقم المركبة', driver.vehiclePlate ? `<bdi>${escapeHtml(driver.vehiclePlate)}</bdi>` : 'غير مُدخل'],
           ['نوع المركبة', vehicleTypeLabel(driver.vehicleType) ? escapeHtml(vehicleTypeLabel(driver.vehicleType)) : '<span class="unpaid-badge">غير محدد — بتوصله كل الطلبات</span>'],
         ]),
         actions: [
           accountActionButton('openInlineDriverEdit', [id], 'تعديل البيانات', 'user-pen', 'edit acct-phone-only'),
           accountActionButton('viewDocuments', [id, driver.name || ''], 'الوثائق', 'id-card', 'docs'),
+          typeof licenceButton === 'function' ? licenceButton(id, driver.name, driver.licence) : '',
         ],
       }),
+      accountChangesPart('driver', id),
       accountSection({
         key: 'manage',
         icon: 'sliders',
         title: 'إدارة الحساب',
         fields: accountFields([
           ['التوفر', driver.isAvailable ? 'متاح لاستقبال الطلبات' : 'غير متاح'],
+          Array.isArray(driver.stopped) && ['وصول الطلبات', driver.stopped.length
+            ? `<span class="unpaid-badge">مش عم توصله طلبات</span>${driver.stopped.map((reason) => `<br>${escapeHtml(reason)}`).join('')}`
+            : 'عم توصله الطلبات'],
+          Array.isArray(driver.stopped) && ['آخر مرة فتح التطبيق', escapeHtml(driver.lastSeenAt ? formatDisplayDateTime(driver.lastSeenAt) : 'ولا مرة')],
           ['التوثيق', driver.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
           ['حالة الحساب', getStatusBadge(driver.status)],
           freezeReasonField(driver),
-        ]),
+        ].concat(freezeTimes(driver))),
         actions: [
           accountActionButton('toggleDriverAvailability', [id, driver.isAvailable ? 'true' : 'false'], driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً', 'power-off', driver.isAvailable ? 'freeze' : 'activate'),
           accountVerifiedButton('driver', driver),
           accountActionButton('changeDriverPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
           emailConfirmButton(id, driver.emailState),
           accountActivityButton(id, `السائق ${driver.name || ''} (${driver.driverId || ''})`),
+          freezeEndAction('driver', id, driver),
           accountStatusButton('driver', driver),
         ],
       }),
@@ -4751,6 +4795,7 @@ function renderUserResultFromDB(user) {
           accountActionButton('openEditUser', [id], 'تعديل البيانات', 'user-pen', 'edit acct-phone-only'),
         ],
       }),
+      accountChangesPart('user', id),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -4759,12 +4804,13 @@ function renderUserResultFromDB(user) {
           ['التوثيق', user.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
           ['حالة الحساب', getStatusBadge(user.status)],
           freezeReasonField(user),
-        ]),
+        ].concat(freezeTimes(user))),
         actions: [
           accountVerifiedButton('user', user),
           accountActionButton('changeUserPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
           emailConfirmButton(id, user.emailState),
           accountActivityButton(id, `الزبون ${user.name || ''} (${user.userId || ''})`),
+          freezeEndAction('user', id, user),
           accountStatusButton('user', user),
         ],
       }),
@@ -5059,6 +5105,7 @@ async function loadDashboardStats({ live = false } = {}) {
     }
     await refreshStoreRequestsBadge();
     await refreshStoreChangesBadge();
+    await refreshDriverWaitingBadges();
     await refreshStoreImagesBadge();
     adminAlertsReady('stats');
 
@@ -5126,6 +5173,8 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
+  'driver-changes': { title: 'أسماء وأرقام السائقين', hint: 'سائق بدّه يغيّر اسمه، أو غيّر رقم تلفونه', icon: 'fa-signature', tone: 'tone-warning', page: 'driver-changes' },
+  'driver-licences': { title: 'رخص السائقين', hint: 'خلصت أو بتخلص خلال شهر', icon: 'fa-id-card', tone: 'tone-warning', page: 'driver-licences' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
   'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
 });
@@ -5160,6 +5209,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'store-changes') {
     action = 'approveStoreChange';
     args = [item.storeId];
+  } else if (key === 'driver-changes' || key === 'driver-licences') {
+    action = 'selectDriverFromList';
+    args = [item.driverId];
   } else if (key === 'insurance-cases') {
     action = 'openOrderDetails';
     args = [item.orderId];
@@ -7782,12 +7834,13 @@ const FREEZE_KINDS = {
   },
 };
 
-/** The notice the owner receives (the server words it the same way). */
-function frozenNoticeText(reason) {
+/** The notice the owner receives (the server words it the same way). [until]: when it ends by itself. */
+function frozenNoticeText(reason, until = '') {
   const text = String(reason || '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
+  const frozen = until ? `تم تجميد حسابك لحد ${until}، وبعدها بيرجع يشتغل لحاله.` : 'تم تجميد حسابك.';
   return text
-    ? `تم تجميد حسابك. السبب: ${text}. للاستفسار تواصل مع فريق الدعم.`
-    : 'تم تجميد حسابك. للاستفسار تواصل مع فريق الدعم.';
+    ? `${frozen} السبب: ${text}. للاستفسار تواصل مع فريق الدعم.`
+    : `${frozen} للاستفسار تواصل مع فريق الدعم.`;
 }
 
 function openFreezeWindow(kind, id, who) {
@@ -7811,6 +7864,7 @@ function openFreezeWindow(kind, id, who) {
         <textarea id="freezeReasonInput" rows="3" maxlength="${FREEZE_REASON_MAX}" placeholder="اكتب السبب أو اختر من المقترحات"></textarea>
         <small class="freeze-count" id="freezeReasonCount" aria-live="polite">0 / ${FREEZE_REASON_MAX}</small>
       </div>
+      ${freezeLengthFields()}
       <fieldset class="freeze-blocks">
         <legend class="freeze-label">حتى لا يعود بحساب جديد</legend>
         <label><input type="checkbox" id="freezeBlockDevices" checked> احظر الأجهزة التي استخدمها</label>
@@ -7835,7 +7889,7 @@ function openFreezeWindow(kind, id, who) {
     const value = input.value.replace(/\s+/g, ' ').trim();
     chips.forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.reason === value)));
     document.getElementById('freezeReasonCount').textContent = `${input.value.length} / ${FREEZE_REASON_MAX}`;
-    document.getElementById('freezePreview').textContent = frozenNoticeText(input.value);
+    document.getElementById('freezePreview').textContent = frozenNoticeText(input.value, chosenFreezeEnd(form));
     document.getElementById('freezeError').textContent = '';
   };
   chips.forEach((chip) => chip.addEventListener('click', () => {
@@ -7844,6 +7898,7 @@ function openFreezeWindow(kind, id, who) {
     input.focus();
   }));
   input.addEventListener('input', sync);
+  bindFreezeLength(form, sync);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     submitFreeze(kind, id, input.value);
@@ -7859,6 +7914,11 @@ async function submitFreeze(kind, id, reasonText) {
     error.textContent = `السبب طويل: ${FREEZE_REASON_MAX} حرف كحد أقصى.`;
     return;
   }
+  const length = chosenFreezeLength(document.getElementById('freezeForm'));
+  if (length.error) {
+    error.textContent = length.error;
+    return;
+  }
   submit.disabled = true;
   try {
     const res = await adminFetch(`/admin/${config.path}/${id}/status`, {
@@ -7867,6 +7927,7 @@ async function submitFreeze(kind, id, reasonText) {
       body: JSON.stringify({
         status: 'blocked',
         reason,
+        ...(length.days ? { days: length.days } : {}),
         blockDevices: Boolean(document.getElementById('freezeBlockDevices')?.checked),
         blockPhone: Boolean(document.getElementById('freezeBlockPhone')?.checked),
       }),
@@ -7900,6 +7961,14 @@ async function activateAccount(path, id, done, refresh, extra = {}) {
     loadDashboardStats();
   } catch (err) { adminAlert('حدث خطأ'); }
 }
+
+/** Another end for a freeze (freeze-days.js). */
+function changeFreezeEnd(kind, id, name, until) { openFreezeEndWindow(kind, id, name, until); }
+
+/** His licence's day (driver-licence.js); his new name (account-changes.js). */
+function editDriverLicence(id, name, day) { openLicenceWindow(id, name, day); }
+function approveDriverName(driverId, requestId, name) { return confirmDriverName(driverId, requestId, name); }
+function rejectDriverName(driverId, requestId) { return refuseDriverName(driverId, requestId); }
 
 function freezeDriver(id, who) {
   openFreezeWindow('driver', id, who);
@@ -9516,13 +9585,31 @@ async function editFreeMonth(kind, id, state = '') {
   }
 }
 
+/** The filters chosen above a list (list-filters.js) as its query, or ''. */
+function listFilterQuery(list) {
+  return typeof chosenListFilters === 'function' ? chosenListFilters(list) : '';
+}
+
+/** Says how many match; returns whether any filter is chosen. */
+function listFiltered(list, total) {
+  if (typeof showListFilterResult !== 'function') return false;
+  showListFilterResult(list, total);
+  return listFilterCount(list) > 0;
+}
+
+// The last question asked of each list: an answer to an older one is left out.
+const accountListAsked = { drivers: 0, users: 0 };
+
 async function loadDriversList(page) {
   const container = document.getElementById('driversList');
   if (!container) return;
+  accountListAsked.drivers += 1;
+  const asked = accountListAsked.drivers;
 
   try {
-    const res = await adminFetch(`/admin/drivers?page=${listPageToLoad('drivers', page)}${freeMonthFilter.drivers ? '&free=on' : ''}`);
+    const res = await adminFetch(`/admin/drivers?page=${listPageToLoad('drivers', page)}${freeMonthFilter.drivers ? '&free=on' : ''}${listFilterQuery('drivers')}`);
     const data = await res.json();
+    if (asked !== accountListAsked.drivers) return;
     const drivers = data && Array.isArray(data.drivers) ? data.drivers : null;
 
     if (!drivers) {
@@ -9536,6 +9623,12 @@ async function loadDriversList(page) {
       return;
     }
 
+    const filtered = listFiltered('drivers', data.total);
+    if (drivers.length === 0 && filtered) {
+      container.innerHTML = `<div class="free-month-filter">${freeMonthFilterButton('drivers')}</div><p class="empty-state">ما في سائقين بهالفلترة.</p>`;
+      container.classList.add('show');
+      return;
+    }
     if (drivers.length === 0) {
       container.innerHTML = freeMonthFilter.drivers
         ? `<div class="free-month-filter">${freeMonthFilterButton('drivers')}</div><p data-presentation="p030">ما في سائقين بالشهر المجاني هلأ.</p>`
@@ -9556,7 +9649,7 @@ async function loadDriversList(page) {
         <td>${escapeHtml(driver.governorate || 'غير محدد')}</td>
         <td>${escapeHtml(driver.city || driver.area || 'غير محدد')}</td>
         <td>${adminAccountStatusBadge(driver.status)}</td>
-        <td>${availability}${busy ? ' <span class="order-status-badge pending">مشغول</span>' : ''}</td>
+        <td>${availability}${busy ? ' <span class="order-status-badge pending">مشغول</span>' : ''}${typeof driverReachHtml === 'function' ? driverReachHtml(driver) : ''}</td>
         ${freeMonthCell('driver', String(driver._id), driver.freeMonth)}
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectDriverFromList" data-admin-arg-count="1" data-admin-arg-1="${id}"><i class="fas fa-eye"></i> عرض</button></td>
       </tr>`;
@@ -9575,10 +9668,13 @@ async function loadDriversList(page) {
 async function loadUsersList(page) {
   const container = document.getElementById('usersList');
   if (!container) return;
+  accountListAsked.users += 1;
+  const asked = accountListAsked.users;
 
   try {
-    const res = await adminFetch(`/admin/users?page=${listPageToLoad('users', page)}`);
+    const res = await adminFetch(`/admin/users?page=${listPageToLoad('users', page)}${listFilterQuery('users')}`);
     const data = await res.json();
+    if (asked !== accountListAsked.users) return;
     const users = data && Array.isArray(data.users) ? data.users : null;
 
     if (!users) {
@@ -9592,8 +9688,9 @@ async function loadUsersList(page) {
       return;
     }
 
+    const filtered = listFiltered('users', data.total);
     if (users.length === 0) {
-      container.innerHTML = '<p data-presentation="p030">لا يوجد مستخدمون مسجلون.</p>';
+      container.innerHTML = `<p data-presentation="p030">${filtered ? 'ما في زبائن بهالفلترة.' : 'لا يوجد مستخدمون مسجلون.'}</p>`;
       container.classList.add('show');
       return;
     }
@@ -11251,6 +11348,7 @@ function showStoresWithState(state) {
   const search = document.getElementById('storeSearchInput');
   if (search) search.value = '';
   freeMonthFilter.stores = false;
+  if (typeof emptyListFilters === 'function') emptyListFilters('stores');
 }
 
 /** Open for orders while no phone of its account gets notifications. */
@@ -11270,7 +11368,7 @@ async function loadStoresList(page) {
   const search = (document.getElementById('storeSearchInput')?.value || '').trim();
   const open = document.getElementById('storeOpenFilter')?.value || '';
   try {
-    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}${freeMonthFilter.stores ? '&free=on' : ''}${open ? `&open=${encodeURIComponent(open)}` : ''}${search ? `&q=${encodeURIComponent(search)}` : ''}`);
+    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}${freeMonthFilter.stores ? '&free=on' : ''}${open ? `&open=${encodeURIComponent(open)}` : ''}${search ? `&q=${encodeURIComponent(search)}` : ''}${listFilterQuery('stores')}`);
     const data = await res.json();
     // An answer to what was typed before.
     if (asked !== storesListAsked) return;
@@ -11280,7 +11378,8 @@ async function loadStoresList(page) {
       loadStoresList(data.pages);
       return;
     }
-    if (stores.length === 0 && (search || open)) {
+    const filtered = listFiltered('stores', data.total);
+    if (stores.length === 0 && (search || open || filtered)) {
       container.innerHTML = '<p class="chat-empty">ما لقينا متاجر بهالبحث.</p>';
       return;
     }
@@ -11488,6 +11587,7 @@ function renderStoreFile(store) {
           ['تاريخ القبول', escapeHtml(approved || '—')],
         ]),
       }),
+      accountChangesPart('store', id),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -11501,7 +11601,7 @@ function renderStoreFile(store) {
           ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
           ['التوثيق', store.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
           freezeReasonField(store),
-        ]),
+        ].concat(freezeTimes(store))),
         actions: [
           accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified }),
           accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
@@ -11511,6 +11611,7 @@ function renderStoreFile(store) {
             : '',
           emailConfirmButton(store.userId, store.emailState),
           accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`),
+          freezeEndAction('store', id, store),
           storeStatusButton(store),
         ],
       }),
@@ -12902,6 +13003,24 @@ async function refreshStoreChangesBadge(count) {
   setInlineDisplay(badge, total > 0);
 }
 
+/** The numbers beside «أسماء وأرقام السائقين» and «رخص السائقين». */
+async function refreshDriverWaitingBadges() {
+  if (!adminCan('drivers.view')) return;
+  try {
+    const res = await adminFetch('/admin/drivers/waiting');
+    const data = await res.json();
+    if (!res.ok || !data.success) return;
+    for (const [id, count] of [['driverChangesBadge', data.changes], ['driverLicencesBadge', data.licences]]) {
+      const badge = document.getElementById(id);
+      if (!badge) continue;
+      badge.textContent = count;
+      setInlineDisplay(badge, count > 0);
+    }
+  } catch (_) {
+    // The numbers stay as they last came.
+  }
+}
+
 /** «صفحة المتجر» from a request: the stores page, with its file open. */
 function openStoreChangeStore(storeId) {
   navigateTo('stores');
@@ -13447,6 +13566,8 @@ const LIVE_PAGE_LOADERS = {
   stores: () => loadStoresList(),
   'store-requests': () => loadStoreRequests(),
   'store-changes': () => loadStoreChanges(),
+  'driver-changes': () => loadDriverChanges(),
+  'driver-licences': () => loadDriverLicences(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),
@@ -13461,7 +13582,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'store-changes', 'store-images', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'store-changes', 'driver-changes', 'driver-licences', 'store-images', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;
