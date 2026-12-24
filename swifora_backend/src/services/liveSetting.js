@@ -9,8 +9,14 @@ const CACHE_MS = 5000;
 function createLiveSetting({ read, fallback, cacheMs = CACHE_MS }) {
   let cached = null; // { value, until }
   let reading = null;
+  let started = 0;
+  let newest = 0;
 
-  const keep = (value) => {
+  // Two readings may end out of order: one that began before a save never
+  // replaces what was read after it.
+  const keep = (number) => (value) => {
+    if (number < newest) return cached ? cached.value : value;
+    newest = number;
     cached = { value, until: Date.now() + cacheMs };
     return value;
   };
@@ -18,9 +24,10 @@ function createLiveSetting({ read, fallback, cacheMs = CACHE_MS }) {
   async function get({ fresh = false } = {}) {
     if (!fresh && cached && cached.until > Date.now()) return cached.value;
     if (!fresh && reading) return reading;
+    started += 1;
     const asked = Promise.resolve()
       .then(read)
-      .then(keep)
+      .then(keep(started))
       .catch(() => (cached ? cached.value : fallback))
       .finally(() => {
         if (reading === asked) reading = null;

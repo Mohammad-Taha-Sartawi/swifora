@@ -36,7 +36,8 @@ async function stoppablePlaces(governorate) {
 
 async function placeName(governorate, area) {
   if (!area) return `محافظة ${governorate}`;
-  const place = (await stoppablePlaces(governorate)).find((item) => stopArea(governorate, item.name) === area);
+  const today = stopArea(governorate, area);
+  const place = (await stoppablePlaces(governorate)).find((item) => stopArea(governorate, item.name) === today);
   return place?.native || area;
 }
 
@@ -47,7 +48,8 @@ function stopFor(stops, record) {
   const here = stops.filter((stop) => stop.governorate === governorate);
   if (here.length === 0) return null;
   const area = stopArea(governorate, record.area || '');
-  return (area && here.find((stop) => stop.area === area)) || here.find((stop) => !stop.area) || null;
+  // The stop's place by its name today too: it may have been fixed a moment ago.
+  return (area && here.find((stop) => stop.area && stopArea(governorate, stop.area) === area)) || here.find((stop) => !stop.area) || null;
 }
 
 /**

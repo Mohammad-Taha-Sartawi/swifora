@@ -1816,6 +1816,7 @@ body.side-panel-open { overflow: hidden; }
 .places-heading { margin: 0 0 10px; color: var(--text-strong); font-size: 16px; }
 #placesStopped, #placesWhole { margin-bottom: 16px; }
 #placesStopped:empty { display: none; }
+#placeForm > .demo-field-hint { margin: 12px 0 0; }
 .place-stopped { padding: 2px 10px; border-radius: 999px; background: var(--danger); color: var(--on-danger); font-size: 12px; font-weight: 700; }
 /* مين على نسخة قديمة: js/old-apps.js */
 .old-apps-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 14px; }

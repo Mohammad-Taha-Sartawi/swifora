@@ -183,8 +183,9 @@ test('the old apps: counts, escaped names that open the right file, and whose na
       counts: { customer: { new: 3, old: 1, unknown: 2 }, provider: { new: 0, old: 1, unknown: 0 } },
       namesOf: ['customer', 'provider'],
       rows: [
-        { id: 'a1', role: 'customer', name: '<b>سارة</b>', publicId: '50001', platform: 'android', build: 3100, lastSeen: 'T1' },
-        { id: 'b2', role: 'provider', name: '', publicId: '', platform: 'ios', build: null, lastSeen: null },
+        { id: 'a1', fileId: 'a1', role: 'customer', name: '<b>سارة</b>', publicId: '50001', platform: 'android', build: 3100, lastSeen: 'T1' },
+        { id: 'b2', fileId: 'b2', role: 'provider', name: '', publicId: '', platform: 'ios', build: null, lastSeen: null },
+        { id: 'c3', fileId: 's3', role: 'store', name: 'مخبز', publicId: '', platform: 'ios', build: 11, lastSeen: null },
       ],
     }),
   });
@@ -193,6 +194,7 @@ test('the old apps: counts, escaped names that open the right file, and whose na
   const html = page.el('oldAppsList').innerHTML;
   assert.match(html, /data-open-account="user:a1"[^>]*>&lt;b&gt;سارة/);
   assert.match(html, /data-open-account="driver:b2"[^>]*>بدون اسم/);
+  assert.match(html, /data-open-account="store:s3"/, 'a store opens by its own id');
   assert.match(html, /نسخة 3100/);
   assert.match(html, /نسخة قديمة بدون رقم/);
   assert.match(html, /أسماء المتاجر مش من صلاحياتك/);

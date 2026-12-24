@@ -27,7 +27,7 @@ function oldAppsRowHtml(row) {
   const words = OLD_APP_ROLES[row.role] || OLD_APP_ROLES.customer;
   const build = row.build ? `نسخة ${row.build}` : 'نسخة قديمة بدون رقم';
   return `<div class="money-due-row"><div class="money-due-who">
-      <strong><button type="button" class="qa-link" data-open-account="${escapeHtml(`${words.open}:${row.id}`)}" title="افتح الملف">${escapeHtml(row.name || 'بدون اسم')}</button></strong>
+      <strong><button type="button" class="qa-link" data-open-account="${escapeHtml(`${words.open}:${row.fileId}`)}" title="افتح الملف">${escapeHtml(row.name || 'بدون اسم')}</button></strong>
       <small>${escapeHtml(words.one)}${row.publicId ? ` · ID ${escapeHtml(row.publicId)}` : ''} · ${escapeHtml(OLD_APP_PLATFORMS[row.platform] || '')} · ${escapeHtml(build)}</small>
       <small>آخر مرة فتح التطبيق: ${escapeHtml(formatDisplayDateTime(row.lastSeen) || '—')}</small>
     </div></div>`;

@@ -21,6 +21,7 @@ const request = require('supertest');
 const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 
 const AppFeature = require('../src/models/AppFeature');
+const DeletedAccount = require('../src/models/DeletedAccount');
 const LocationGovernorate = require('../src/models/LocationGovernorate');
 const Notification = require('../src/models/Notification');
 const Offer = require('../src/models/Offer');
@@ -40,7 +41,8 @@ const { invalidateLocationCache, seedLocationCatalog } = require('../src/service
 const { maintenanceGate, resetMaintenanceCacheForTesting } = require('../src/services/maintenance');
 const { loadPlaceChanges, refreshPlaces } = require('../src/services/placeChanges');
 const { resetPlaceStopsForTesting } = require('../src/services/placeStops');
-const { isValidAreaForGovernorate } = require('../src/services/registrationLocation');
+const { restoreDeletedAccount } = require('../src/services/deletedAccounts');
+const { canonicalArea, isValidAreaForGovernorate } = require('../src/services/registrationLocation');
 const { forgetRecentForTesting } = require('../src/services/staffActivity');
 
 const RAMALLAH = 'رام الله والبيرة';
@@ -56,7 +58,7 @@ let app;
 let adminUser = OWNER;
 const roomMoves = [];
 
-const MODELS = [AppFeature, Notification, Offer, Order, PendingStore, PlaceChange, PlaceStop, StaffActivity, Store, StoreOrder, StoreSection, User];
+const MODELS = [AppFeature, DeletedAccount, Notification, Offer, Order, PendingStore, PlaceChange, PlaceStop, StaffActivity, Store, StoreOrder, StoreSection, User];
 
 before(async () => {
   replSet = await MongoMemoryReplSet.create({
@@ -374,6 +376,8 @@ test('a changed key: everything stored moves, and a phone with the old list is u
     ['leave', `user:${driver.id}`, `area:${old}`],
     ['join', `user:${driver.id}`, `area:${now}`],
   ], 'a connected driver moves to the new room');
+  // Still stopped the moment its name changed.
+  refused(await order(customer), 'PLACE_STOPPED', /عين التجربة/);
   await put('/admin/places/open', { governorate: RAMALLAH, place: now }).expect(200);
 
   // The driver sees the order made before the fix.
@@ -393,6 +397,53 @@ test('a changed key: everything stored moves, and a phone with the old list is u
   await refreshPlaces();
   const list = (await places(RAMALLAH)).body.places.map((place) => place.name);
   assert.ok(list.includes(now) && !list.includes(old));
+});
+
+test('a shipped English name fixed, then fixed back: old accounts and both names follow it', async () => {
+  // «Burqa» is a village in Nablus and another in Ramallah.
+  const nablus = await account('customer', { governorate: NABLUS, area: 'Burqa' });
+  const ramallah = await account('customer', { area: 'Burqa' });
+  const spelled = await account('customer', { governorate: 'Nablus', area: 'Burqa' });
+  const row = async () => (await places(NABLUS)).body.places.find((place) => place.name === 'برقة');
+  const areas = async () => Promise.all([nablus, ramallah, spelled].map(async ({ id: userId }) => (await User.findById(userId)).area));
+  const fix = (key, englishName) => put('/admin/places', { governorate: NABLUS, place: key, seenName: 'برقة', name: 'برقة', englishName });
+  assert.equal((await row()).key, 'Burqa');
+  await fix('Burqa', 'Burqah').expect(200);
+  assert.deepEqual(await areas(), ['Burqah', 'Burqa', 'Burqah'], 'the other governorate\'s village is not touched');
+  await order(nablus).expect(201);
+  // Back to a name the other governorate uses too: kept apart from it.
+  await fix('Burqah', 'Burqa').expect(200);
+  const key = (await row()).key;
+  assert.deepEqual(await areas(), [key, 'Burqa', key]);
+  await refreshPlaces();
+  assert.deepEqual(await areas(), [key, 'Burqa', key]);
+  assert.equal(canonicalArea(NABLUS, 'Burqah'), key);
+  assert.equal(canonicalArea(NABLUS, 'Burqa'), key);
+  assert.equal(canonicalArea(RAMALLAH, 'Burqa'), 'Burqa');
+  // The governorate's own city: its English name says which governorate it is.
+  await put('/admin/places', { governorate: NABLUS, place: 'Nablus', seenName: 'نابلس', name: 'نابلس', englishName: 'Nabulus' }).expect(400);
+});
+
+test('two presses at the same moment: one place, one stop, one fix', async () => {
+  const twice = async (send) => (await Promise.all([send(), send()])).map((res) => res.status).sort();
+  assert.deepEqual(await twice(() => request(app).post('/admin/places').send({ governorate: NABLUS, name: 'خربة الضغطتين' })), [201, 409]);
+  assert.equal(await PlaceChange.countDocuments(), 1);
+  assert.deepEqual(await twice(() => put('/admin/places', {
+    governorate: NABLUS, place: 'خربة الضغطتين', seenName: 'خربة الضغطتين', name: 'خربة الضغطة',
+  })), [200, 409]);
+  assert.deepEqual(await twice(() => put('/admin/places/stop', { governorate: NABLUS, place: 'خربة الضغطة' })), [200, 409]);
+  assert.equal(await PlaceStop.countDocuments(), 1);
+});
+
+test('a deleted account given back after its village was fixed lives in the village by its name today', async () => {
+  await request(app).post('/admin/places').send({ governorate: RAMALLAH, name: 'عين القديمة' }).expect(201);
+  const driver = await account('provider', { area: 'عين القديمة' });
+  const kept = await User.findById(driver.id).lean();
+  const archive = await DeletedAccount.collection.insertOne({ account: kept, accountId: kept._id, role: 'provider', deletedAt: new Date() });
+  await User.deleteOne({ _id: driver.id });
+  await put('/admin/places', { governorate: RAMALLAH, place: 'عين القديمة', seenName: 'عين القديمة', name: 'عين الجديدة' }).expect(200);
+  await restoreDeletedAccount(archive.insertedId);
+  assert.equal((await User.findById(driver.id)).area, 'عين الجديدة');
 });
 
 // ---- Stopping a place ----
@@ -449,6 +500,32 @@ test('a whole governorate stopped: every place of it, a pick-up there and a drop
   refused(await order(ramallah), 'PLACE_STOPPED', /متوقفة/);
   await put('/admin/places/open', { governorate: RAMALLAH, place: 'Bir Zeit' }).expect(200);
   await order(ramallah).expect(201);
+});
+
+test('a governorate\'s own city, under either of its stored names, and one whose list has no city row', async () => {
+  const HEBRON = 'الخليل';
+  const english = await account('customer', { governorate: HEBRON, area: 'Hebron' });
+  const arabic = await account('customer', { governorate: 'Hebron', area: HEBRON });
+  const legacy = await account('customer', { governorate: '', area: 'Hebron' });
+  const village = await account('customer', { governorate: HEBRON, area: 'Yatta' });
+  await put('/admin/places/stop', { governorate: HEBRON, place: 'Hebron' }).expect(200);
+  for (const customer of [english, arabic, legacy]) refused(await order(customer), 'PLACE_STOPPED', /الخليل/);
+  await order(village).expect(201);
+  const jerusalem = await account('customer', { governorate: 'القدس', area: 'القدس' });
+  await put('/admin/places/stop', { governorate: 'القدس', place: 'القدس' }).expect(200);
+  refused(await order(jerusalem), 'PLACE_STOPPED', /القدس/);
+});
+
+test('an order sent again after a stop, with the id of one already made, answers that order', async () => {
+  const customer = await account('customer');
+  const { store } = await storeAccount();
+  const requestId = 'retry-0123456789abcdef';
+  const first = (await order(customer, { requestId }).expect(201)).body;
+  const bought = (await storeOrder(customer, store, { requestId }).expect(201)).body.order;
+  await pause('orders', { paused: true, text: '' }).expect(200);
+  assert.equal((await order(customer, { requestId }).expect(200)).body._id, first._id);
+  const again = (await storeOrder(customer, store, { requestId }).expect(200)).body.order;
+  assert.equal(again.id || again._id, bought.id || bought._id);
 });
 
 test('a place that is not in the governorate cannot be stopped', async () => {

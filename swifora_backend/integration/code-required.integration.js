@@ -289,6 +289,10 @@ test('put off after it passed: old apps offer again until the new day; a restart
   assert.equal(saved.body.daysLeft, 10);
   assert.equal(await Notification.countDocuments({ type: 'account_status' }), 0, 'nobody is told without the tick');
   await offer(driver, orderId).expect(201);
+  // Two presses together: one is saved.
+  const both = await Promise.all([change({ action: 'postpone', day: dayAhead(11) }, saved.body), change({ action: 'stop' }, saved.body)]);
+  assert.deepEqual(both.map((res) => res.status).sort(), [200, 409]);
+  await AppFeature.updateOne({ key: 'deliveryCode' }, { $set: { enabled: true, deadline: new Date(saved.body.deadline) } });
   // The same press again, from the page as it was.
   assert.equal((await change({ action: 'postpone', day: dayAhead(20) }, seen)).status, 409);
   await codeRequired.startCodeGrace();

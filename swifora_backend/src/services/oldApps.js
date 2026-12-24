@@ -31,9 +31,10 @@ function appState(token, builds) {
   return token.appBuild && token.appBuild >= builds[token.platform] ? 'new' : 'old';
 }
 
-/** The phone each account used last: user id -> token. */
+/** The phone each account used last: user id -> token. A browser is no phone. */
 async function lastPhones() {
   const rows = await PushToken.aggregate([
+    { $match: { platform: { $in: PLATFORMS } } },
     { $sort: { updatedAt: -1, _id: -1 } },
     { $group: { _id: '$userId', platform: { $first: '$platform' }, appBuild: { $first: '$appBuild' }, updatedAt: { $first: '$updatedAt' } } },
   ]);
@@ -70,13 +71,16 @@ async function namedRows(page) {
     Store.find({ userId: { $in: ids } }).select('userId name').lean(),
   ]);
   const byId = new Map(users.map((user) => [String(user._id), user]));
-  const storeNames = new Map(stores.map((store) => [String(store.userId), store.name]));
+  const storeOf = new Map(stores.map((store) => [String(store.userId), store]));
   return page.filter((row) => byId.has(String(row.id))).map(({ id, phone }) => {
     const user = byId.get(String(id));
+    const store = storeOf.get(String(id));
     return {
       id: String(id),
+      // What its file opens by: a store's file is kept by the store's own id.
+      fileId: String(store?._id || id),
       role: user.role,
-      name: storeNames.get(String(id)) || user.fullName || user.name || '',
+      name: store?.name || user.fullName || user.name || '',
       publicId: user.publicId || '',
       platform: phone.platform,
       build: phone.appBuild || null,

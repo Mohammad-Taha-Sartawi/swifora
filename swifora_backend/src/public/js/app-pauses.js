@@ -102,7 +102,7 @@
     }
     if (paused && !item.state.enabled) {
       const sure = await adminDialog({
-        message: `بدك توقف ${name}؟ الزبائن بيشوفوا رسالتك، والطلبات الجارية بتكمل عادي.`,
+        message: `بدك توقف ${name}${item.startsAt.value ? ' بالموعد اللي كتبته' : ''}؟ الزبائن بيشوفوا رسالتك، والطلبات الجارية بتكمل عادي.`,
         kind: 'confirm',
         danger: true,
       });

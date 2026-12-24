@@ -127,8 +127,12 @@
       return;
     }
     if (enabled && !current.enabled) {
+      const when = [
+        startField?.value ? 'من وقت البداية اللي كتبته' : '',
+        endField?.value ? 'حتى وقت النهاية اللي كتبته' : 'حتى تطفئه',
+      ].filter(Boolean).join(' ');
       const sure = await adminDialog({
-        message: 'سيتوقف التطبيق عن العمل لكل المستخدمين (الزبائن والسائقين والمتاجر) حتى تطفئه. هل تريد تشغيل وضع الصيانة؟',
+        message: `سيتوقف التطبيق عن العمل لكل المستخدمين (الزبائن والسائقين والمتاجر) ${when}. هل تريد تشغيل وضع الصيانة؟`,
         kind: 'confirm',
         danger: true,
       });

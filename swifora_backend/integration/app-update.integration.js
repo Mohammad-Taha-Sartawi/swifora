@@ -291,9 +291,11 @@ test('old apps: every account by the phone it used last, counted by role', async
   ];
   await account('customer'); // no phone at all
   const frozen = await account('customer', { status: 'blocked' });
-  await Store.collection.insertOne({ userId: oldStore._id, name: 'مخبز الأمل' });
+  const { insertedId: storeId } = await Store.collection.insertOne({ userId: oldStore._id, name: 'مخبز الأمل' });
   await usedPhone(both, 'both-old', 3100, 'android', 1);
   await usedPhone(both, 'both-new', 3300, 'android', 9);
+  // Opened in a browser since: still judged by the phone.
+  await usedPhone(both, 'both-web', null, 'web', 0);
   await usedPhone(oldDriver, 'driver-ios', 11, 'ios', 3);
   await usedPhone(newDriver, 'driver-ios-new', 16, 'ios', 2);
   await usedPhone(oldStore, 'store-none', null, 'android', 5);
@@ -314,6 +316,8 @@ test('old apps: every account by the phone it used last, counted by role', async
   ]);
   assert.equal(body.rows[0].publicId, '50001');
   assert.equal(body.rows[2].name, 'مخبز الأمل');
+  // A store's file opens by the store's id, not by its owner's account.
+  assert.deepEqual(body.rows.map((row) => row.fileId), [both.id, oldDriver.id, String(storeId)]);
   assert.equal(body.total, 3);
 
   const stores = (await oldApps({ role: 'store' }).expect(200)).body;
