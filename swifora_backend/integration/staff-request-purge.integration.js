@@ -6,6 +6,9 @@ const assert = require('node:assert/strict');
 const h = require('./staffHarness');
 const AccountDeletionRequest = require('../src/models/AccountDeletionRequest');
 const DeletedAccount = require('../src/models/DeletedAccount');
+const Feedback = require('../src/models/Feedback');
+const InsuranceCase = require('../src/models/InsuranceCase');
+const Report = require('../src/models/Report');
 const StaffActivity = require('../src/models/StaffActivity');
 const StaffRequest = require('../src/models/StaffRequest');
 const StaffRequestFile = require('../src/models/StaffRequestFile');
@@ -81,4 +84,30 @@ test('the staff log forgets the asking, the answer and an approved purge', async
   assert.ok(await h.logged({ action: 'حذف حساب نهائياً', denied: false }));
   const kept = [...await StaffActivity.find().lean(), ...await StaffRequest.find().lean()].map((row) => JSON.stringify(row));
   assert.deepEqual(kept.filter((row) => /ليان|layan/.test(row)), []);
+});
+
+test('a report, a suggestion and an insurance case of the purged account are forgotten too', async () => {
+  const boss = await h.owner();
+  const staff = await h.browserOf(await h.staffAccount(['reports.view', 'feedback.view', 'insurance.view']));
+  const customer = await h.user('customer', { fullName: 'رهف المحذوفة' });
+  const driver = await h.user('provider', { fullName: 'سائق باقي' });
+  const report = await Report.create({
+    reportId: 'RPT-1', reportType: 'driver', reporterId: customer._id, reporter: customer.fullName, reportedPublicId: driver.publicId, reportedUserId: driver._id, category: 'سلوك', content: 'تأخر كثير على الطلب',
+  });
+  const suggestion = await Feedback.create({ userId: customer._id, role: 'customer', fullName: customer.fullName, category: 'suggestion', message: 'لو في زر أكبر' });
+  const refused = await InsuranceCase.create({ customerId: customer._id, orderId: customer._id, providerId: driver._id, status: 'open' });
+  const why = h.askOwner('رهف حكت معنا وطلبت هالشي');
+  await staff.put(`/admin/reports/${report._id}/status`, { status: 'resolved' }, why).expect(202);
+  await staff.put(`/admin/feedback/${suggestion._id}/read`, {}, why).expect(202);
+  await staff.post(`/admin/insurance/cases/${refused._id}/decide`, { action: 'waive' }, why).expect(202);
+  const asked = (await boss.get('/admin/staff-requests')).body.requests;
+  assert.equal(asked.length, 3);
+  assert.ok(await h.logged({ statusCode: 202 }));
+
+  await boss.del(`/admin/users/${customer._id}`).expect(200);
+  await purgeDeletedAccount(await DeletedAccount.findOne({ userId: customer._id }).lean());
+  const left = await StaffRequest.find().lean();
+  assert.deepEqual(left.map((row) => row.status), ['cancelled', 'cancelled', 'cancelled']);
+  const kept = [...left, ...await StaffActivity.find().lean()].map((row) => JSON.stringify(row));
+  assert.deepEqual(kept.filter((row) => /رهف/.test(row)), []);
 });

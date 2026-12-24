@@ -24,6 +24,7 @@ const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const Report = require('../models/Report');
 const Feedback = require('../models/Feedback');
+const InsuranceCase = require('../models/InsuranceCase');
 const AdEventUser = require('../models/AdEventUser');
 const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
@@ -31,6 +32,7 @@ const StaffActivity = require('../models/StaffActivity');
 const AccountChange = require('../models/AccountChange');
 const DriverNameRequest = require('../models/DriverNameRequest');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
+const { forgetStaffRequestsAbout } = require('./staffRequestPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
 const { forgetPicturesOf } = require('./supportImages');
 const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
@@ -149,17 +151,34 @@ async function purgeDeletedAccount(archive) {
   }
 
   // Log entries about the account, its archive and its deletion request.
-  const logTargets = [
-    String(userId),
-    String(archive._id),
-    ...(await AccountDeletionRequest.distinct('_id', { userId })).map(String),
-  ];
+  const deletionRequests = await AccountDeletionRequest.distinct('_id', { userId });
+  const logTargets = [userId, archive._id, ...deletionRequests].map(String);
+
+  // The reports about it and the ones it sent, its suggestions and its
+  // insurance cases: what the team did and asked about those names it as
+  // well. (The log knows a report by its number.)
+  const [reports, suggestions, cases] = await Promise.all([
+    Report.find({ $or: [{ reportedUserId: userId }, { reporterId: userId }] }).select('reportId').lean(),
+    Feedback.distinct('_id', { userId }),
+    InsuranceCase.distinct('_id', { $or: [{ customerId: userId }, { providerId: userId }, { storeUserId: userId }] }),
+  ]);
+  const sent = [...reports.map((report) => report._id), ...suggestions].map(String);
+  logTargets.push(...sent, ...reports.map((report) => report.reportId));
 
   // Its shop, when it is a store's account.
   const stores = archive.role === 'store' ? await DeletedAccount.distinct('storeId', { _id: archive._id }) : [];
 
-  // Before the reports about it go: their pictures are found through them.
-  await forgetPicturesOf(userId);
+  // Before the reports about it go: their pictures, and what the team did
+  // and asked about them, are found through them.
+  await Promise.all([
+    forgetPicturesOf(userId),
+    forgetStaffRequestsAbout([...sent, ...cases]),
+    // The staff log keeps what was done, not to whom.
+    StaffActivity.updateMany(
+      { 'target.id': { $in: logTargets } },
+      { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
+    ),
+  ]);
 
   const steps = [
     // Orders stay for the platform's figures, without who and where.
@@ -201,11 +220,6 @@ async function purgeDeletedAccount(archive) {
       { userId },
       { $set: { fullName: DELETED_LABEL, email: '', publicId: '' } },
     ),
-    // The staff log keeps what was done, not to whom.
-    StaffActivity.updateMany(
-      { 'target.id': { $in: logTargets } },
-      { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
-    ),
   ];
   if (archive.role === 'store') {
     // The store's ratings and its chats with customers about orders go; its
@@ -235,7 +249,7 @@ async function purgeDeletedAccount(archive) {
   await Promise.all(steps);
   // The team's notes and actions on its orders, and what staff asked the
   // owner about it (services/orderTeamPurge.js).
-  await forgetTeamRecordsOf(userId, { stores, records: logTargets.slice(1) });
+  await forgetTeamRecordsOf(userId, { stores, records: [archive._id, ...deletionRequests] });
 
   if (archive.role === 'store') {
     // A store approved before pictures were dropped may still have one.
