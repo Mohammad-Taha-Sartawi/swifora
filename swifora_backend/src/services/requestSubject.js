@@ -1,7 +1,7 @@
 // The part of a record an action is about, when the address names one inside
 // it: which item of the store, which note, which offer. A request for the
-// owner's yes (services/permissionRequests.js) says it in words, since «حذف
-// صنف لمتجر» alone does not say what goes away, and is stale when that part
+// owner's yes (services/permissionRequests.js) says it in words, since «إخفاء
+// صنف من قائمة متجر» alone does not say which, and is stale when that part
 // changed meanwhile (services/staleRequests.js).
 //
 // It is said only to a staff member who may see it: what he asks for is
