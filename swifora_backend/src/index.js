@@ -79,7 +79,7 @@ const storeOrderRoutes = require('./routes/storeOrders');
 const storeOrderChatRoutes = require('./routes/storeOrderChat');
 const appUpdateRoutes = require('./routes/appUpdate');
 const { seedLocationCatalog } = require('./services/locationCatalog');
-const { refreshPlaces } = require('./services/placeChanges');
+const { loadPlaceChanges, refreshPlaces } = require('./services/placeChanges');
 const {
   dispatchLateCrossGovernorateOrders,
   startLocationRefreshSchedule,
@@ -215,12 +215,16 @@ app.locals.assetVersion = computeAssetVersion(publicRoot);
 app.use('/data', express.static(path.join(publicRoot, 'data'), { setHeaders: staticCacheHeaders }));
 app.use(express.static(publicRoot, { setHeaders: staticCacheHeaders }));
 
+// Set once the owner's places were read (or could not be): a request answered
+// before that would refuse a village he added, or save an old name for good.
+let placesRead = false;
+
 app.use('/api', (req, res, next) => {
   if (req.path === '/health' || req.path === '/config') {
     return next();
   }
 
-  if (mongoose.connection.readyState === 1) {
+  if (placesRead && mongoose.connection.readyState === 1) {
     return next();
   }
 
@@ -485,6 +489,15 @@ async function connectMongo() {
   if (shuttingDown) return;
   console.log('MongoDB connected');
   mongoRetryIndex = 0;
+  // The owner's places and fixed names, before the first request that needs
+  // them; after a failure the sweep below reads them again.
+  try {
+    await loadPlaceChanges();
+  } catch (err) {
+    console.error('Place changes not read:', String(err?.message || err).split('\n')[0]);
+  }
+  placesRead = true;
+  if (shuttingDown) return;
   startOfferCleanup();
   // Drivers in other governorates: wake their apps for a location every 10
   // minutes, also when closed.
@@ -538,11 +551,11 @@ async function connectMongo() {
   } catch (err) {
     console.error('Location catalog seed failed:', String(err?.message || err).split('\n')[0]);
   }
-  // The owner's places and fixed names, before the first request that needs them.
+  // What was being saved while a place's name changed, when the server stopped.
   try {
     await refreshPlaces({ io });
   } catch (err) {
-    console.error('Place changes not read:', String(err?.message || err).split('\n')[0]);
+    console.error('Place changes not finished:', String(err?.message || err).split('\n')[0]);
   }
 
   ensureLiveUpdates();

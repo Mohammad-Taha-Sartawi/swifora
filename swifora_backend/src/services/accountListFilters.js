@@ -55,7 +55,10 @@ function placeCondition(query) {
   if (!area) return inGovernorate;
   const place = canonicalArea(governorate, area);
   if (!isValidAreaForGovernorate(governorate, place)) throw new ListFilterError(WRONG_VALUE);
-  return { $and: [inGovernorate, { area: place }] };
+  // The governorate's own city is stored by two names («نابلس» and «Nablus»),
+  // one place here as in the group messages and the stops.
+  const stored = canonicalGovernorate(place) === governorate ? { $in: names } : place;
+  return { $and: [inGovernorate, { area: stored }] };
 }
 
 const ACCOUNT_STATES = Object.freeze({

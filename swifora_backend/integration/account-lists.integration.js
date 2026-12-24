@@ -11,6 +11,8 @@ const Rating = require('../src/models/Rating');
 const Store = require('../src/models/Store');
 const User = require('../src/models/User');
 const { isoDay } = require('../src/services/displayTime');
+const { seedLocationCatalog } = require('../src/services/locationCatalog');
+const { fixPlace, loadPlaceChanges } = require('../src/services/placeChanges');
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -81,6 +83,34 @@ test('customers and stores: their own filters', async () => {
   assert.deepEqual(await listed(admin, 'stores', { section: String(sectionId) }), ids(open));
   assert.deepEqual(await listed(admin, 'stores', { open: 'open', account: 'active', governorate: h.GOVERNORATE, area: h.AREA, q: open.storeName }), ids(open));
   assert.deepEqual(await listed(admin, 'stores', { open: 'open', account: 'frozen' }), []);
+});
+
+test('the main city of a governorate: under both of its stored names, also after its Arabic name was fixed', async () => {
+  const NABLUS = 'نابلس';
+  await seedLocationCatalog();
+  const people = [];
+  for (const role of ['provider', 'customer']) {
+    people.push(await h.account(role, { governorate: NABLUS, area: NABLUS }), await h.account(role, { governorate: NABLUS, area: 'Nablus' }));
+    await h.account(role, { governorate: NABLUS, area: 'Huwara' });
+  }
+  const shop = await h.store();
+  await Store.updateOne({ _id: shop.storeId }, { $set: { governorate: NABLUS, area: NABLUS } });
+  const admin = await h.dashboard();
+  const agree = async () => {
+    for (const area of [NABLUS, 'Nablus']) {
+      assert.deepEqual(await listed(admin, 'drivers', { governorate: NABLUS, area }), ids(people[0], people[1]));
+      assert.deepEqual(await listed(admin, 'users', { governorate: NABLUS, area }), ids(people[2], people[3]));
+      assert.deepEqual(await listed(admin, 'stores', { governorate: NABLUS, area }), ids(shop));
+    }
+  };
+  await agree();
+  await fixPlace({ governorate: NABLUS, key: 'Nablus', seenName: 'نابلس', name: 'مدينة نابلس' });
+  try {
+    await agree();
+  } finally {
+    await h.reset();
+    await loadPlaceChanges();
+  }
 });
 
 test('a value the lists do not know is refused, never read as no filter', async () => {

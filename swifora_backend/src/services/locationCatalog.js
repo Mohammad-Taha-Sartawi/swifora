@@ -7,8 +7,8 @@
 const path = require('path');
 const fs = require('fs');
 const LocationGovernorate = require('../models/LocationGovernorate');
-const { currentArea, registryVersion, withPlaceChanges } = require('./placeRegistry');
-const { canonicalGovernorate } = require('./registrationLocation');
+const { registryVersion, withPlaceChanges } = require('./placeRegistry');
+const { canonicalArea, canonicalGovernorate } = require('./registrationLocation');
 
 const DATA_FILE = path.join(__dirname, '..', 'data', 'palestine-locations.json');
 
@@ -129,13 +129,21 @@ function nearestGovernorate(governorates, latitude, longitude) {
 /**
  * Arabic display name for a stored city/governorate value (used in Arabic
  * push texts). Falls back to the value itself when unknown or on errors.
+ * [governorate]: where the place is, when known. Two governorates may have a
+ * village of the same stored name («Burqa»), and the owner may have fixed the
+ * name of one of them.
  */
-async function arabicAreaName(value, { load = getGovernorates } = {}) {
+async function arabicAreaName(value, { governorate = '', load = getGovernorates } = {}) {
   // An old name of a place the owner renamed: its name today.
-  const area = currentArea('', typeof value === 'string' ? value.trim() : '');
+  const area = canonicalArea(governorate, value);
   if (!area) return '';
   try {
-    for (const g of await load()) {
+    const governorates = await load();
+    const canonical = canonicalGovernorate(governorate);
+    const own = canonical && governorates.find((g) => canonicalGovernorate(g.name) === canonical);
+    const place = own && (own.cities || []).find((c) => c.name === area);
+    if (place) return place.native || area;
+    for (const g of governorates) {
       if (g.name === area) return g.native || area;
       const city = (g.cities || []).find((c) => c.name === area);
       if (city) return city.native || area;

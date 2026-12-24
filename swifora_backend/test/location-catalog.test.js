@@ -87,6 +87,31 @@ test('seedLocationCatalog is a no-op when the current version is already stored'
   assert.equal(Model.calls.bulkWrite.length, 0);
 });
 
+test('arabicAreaName: a village name two governorates have, fixed in one of them', async () => {
+  const { arabicAreaName } = require('../src/services/locationCatalog');
+  const { setPlaceChanges, withPlaceChanges } = require('../src/services/placeRegistry');
+  const { canonicalGovernorate } = require('../src/services/registrationLocation');
+  const load = async () => data.governorates.map((g) => ({ ...g, cities: withPlaceChanges(canonicalGovernorate(g.name), g.cities) }));
+  const named = (governorate, area = 'Burqa') => arabicAreaName(area, { governorate, load });
+  const [NABLUS, RAMALLAH] = ['نابلس', 'رام الله والبيرة'];
+  const fix = (governorate, key, native) => setPlaceChanges([{ governorate, seedKey: 'Burqa', key, native, aliases: ['Burqa', 'برقة'].filter((name) => name !== key) }]);
+  try {
+    // The English name too: the other village is still stored as «Burqa».
+    fix(NABLUS, 'Burqa Nablus', 'برقة نابلس');
+    assert.equal(await named(RAMALLAH), 'برقة');
+    assert.equal(await named('Ramallah'), 'برقة');
+    assert.equal(await named(NABLUS), 'برقة نابلس', 'an old order');
+    assert.equal(await named(NABLUS, 'Burqa Nablus'), 'برقة نابلس');
+    // The Arabic name only, of either one.
+    fix(NABLUS, 'Burqa', 'برقة نابلس');
+    assert.deepEqual([await named(NABLUS), await named(RAMALLAH)], ['برقة نابلس', 'برقة']);
+    fix(RAMALLAH, 'Burqa', 'برقة رام الله');
+    assert.deepEqual([await named(NABLUS), await named(RAMALLAH)], ['برقة', 'برقة رام الله']);
+  } finally {
+    setPlaceChanges([]);
+  }
+});
+
 test('arabicAreaName returns Arabic names for push texts', async () => {
   const { arabicAreaName } = require('../src/services/locationCatalog');
   const load = async () => data.governorates;
