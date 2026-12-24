@@ -3,16 +3,17 @@
 // comes in whenever he likes, as before. They never apply to the owner.
 //
 // Outside them: signing in is refused with a sentence that says when he may,
-// his sessions and live connection end, the support conversations he holds
-// are free again, and no alert reaches his phone (services/alertRecipients.js).
+// his sessions and live connection end, the support conversations and the
+// reports he holds are free again (services/staffHolds.js), and no alert
+// reaches his phone (services/alertRecipients.js).
 // He is warned WARN_MINUTES before. The hours have the shape and the clock
 // of services/storeHours.js: 7 days from Saturday, up to two times a day,
 // over midnight allowed, on the clock in Palestine.
 const Admin = require('../models/Admin');
 const adminDevices = require('./adminDevices');
 const { formatDate, isoDay, dayStart } = require('./displayTime');
+const { freeAllOf } = require('./staffHolds');
 const { isWithinHours, nextOpening, normalizeHours, publicHours } = require('./storeHours');
-const { freeLocksOf } = require('./supportLock');
 
 const WARN_MINUTES = 10;
 const MINUTE_MS = 60 * 1000;
@@ -121,7 +122,7 @@ async function applyWorkTime(io, admin, now = new Date()) {
     await adminDevices.signOutEverywhere(io, admin._id, { forget: false, now });
     closed.add(id);
   }
-  await freeLocksOf(io, admin._id);
+  await freeAllOf(io, admin._id);
 }
 
 /** Every half minute (src/index.js): only accounts with hours or a last day. */

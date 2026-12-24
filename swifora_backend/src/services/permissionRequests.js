@@ -230,7 +230,7 @@ async function describeAction(matched, body, permission, {
     target = { kind, id: record?._id || null, label };
   }
   // Which item, note or offer of it, said before what is sent.
-  const part = admin ? await partInWords(matched, admin) : '';
+  const part = admin ? await partInWords(matched, admin, body) : '';
   const fields = [
     ...(part ? [{ key: 'part', label: 'بالتحديد', value: part }] : []),
     ...completeFields(body),

@@ -2,10 +2,18 @@
 // page to what is really sent to the browsers.
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const h = require('./staffHarness');
 const Admin = require('../src/models/Admin');
 const AdminPushSubscription = require('../src/models/AdminPushSubscription');
+const ServerHealthAlert = require('../src/models/ServerHealthAlert');
+const { ALL_PERMISSIONS } = require('../src/services/adminPermissions');
+const { PERMISSIONS_VERSION } = require('../src/services/permissionVersions');
+const { alertSettingsOf } = require('../src/services/staffAlertSettings');
 const { notifyAdmins, resetForTesting, setSenderForTesting } = require('../src/services/adminAlerts');
+const { checkBackup } = require('../src/services/backupStatus');
 const { palestineMoment, isoDay } = require('../src/services/displayTime');
 
 before(() => h.start('swifora_staff_alerts'));
@@ -70,6 +78,63 @@ test('the owner: the server\'s trouble needs a second yes, and rings at night un
   assert.deepEqual(await alertAt('server-health', '12:00'), ['owner'], 'nothing changed yet');
   await save(boss, me, { off: ['server-health'], quietHours: quiet, sure: true }, seen).expect(200);
   assert.deepEqual(await alertAt('server-health', '12:00'), []);
+});
+
+test('the failed backup rings in the owner\'s quiet hours, for him alone; silenced on purpose it waits for the morning', async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'swifora-backup-light-')), 'status.json');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  const at = (time) => palestineMoment(`${isoDay(new Date())}T${time}`).getTime();
+  const old = new Date(at('02:00') - 48 * 60 * 60 * 1000).toISOString();
+  fs.writeFileSync(file, JSON.stringify({ result: 'failed', at: new Date(at('02:00')).toISOString(), lastGoodAt: old, lastGoodBytes: 5 }));
+  // One look at the light at [time], through the real alerts: who heard of it.
+  const look = async (time) => {
+    sent = [];
+    resetForTesting();
+    setSenderForTesting(async (subscription, payload) => { sent.push([subscription.endpoint.split('/').pop(), JSON.parse(payload).kind]); });
+    const { light } = await checkBackup({ now: at(time), file });
+    assert.equal(light, 'bad');
+    return sent.map(([who, kind]) => `${who} ${kind}`);
+  };
+  const boss = await h.owner();
+  const me = String((await Admin.findOne({ isOwner: true }).lean())._id);
+  const helper = await h.staffAccount(['settings.view', 'dashboard.view']);
+  await Promise.all([phone(me, 'owner'), phone(helper.id, 'helper')]);
+  const quiet = { from: '22:00', to: '07:00', critical: false };
+  await save(boss, me, { quietHours: quiet }).expect(200);
+  assert.deepEqual(await look('02:10'), ['owner backup']);
+  assert.deepEqual(await look('02:30'), [], 'told already today');
+
+  await ServerHealthAlert.deleteMany({});
+  const silent = { off: [], quietHours: { ...quiet, critical: true } };
+  assert.equal((await save(boss, me, silent, { off: [], quietHours: quiet })).body.code, 'SURE');
+  await save(boss, me, { ...silent, sure: true }, { off: [], quietHours: quiet }).expect(200);
+  assert.deepEqual(await look('02:40'), []);
+  assert.deepEqual(await look('07:30'), ['owner backup'], 'not lost: his quiet hours are over');
+});
+
+test('every alert the packages brought is in the list of whom it reaches, and the owner can turn it off', async () => {
+  const boss = await h.owner();
+  const me = await Admin.findOne({ isOwner: true }).lean();
+  const kindsOf = (admin) => alertSettingsOf(admin).kinds.map((kind) => kind.kind);
+  const added = { 'driver-paper': 'drivers.view', 'fake-place': 'drivers.view', 'report-given': 'reports.view', 'broadcast-missed': '', backup: '' };
+  await phone(String(me._id), 'owner');
+  for (const [kind, permission] of Object.entries(added)) {
+    assert.ok(kindsOf(me).includes(kind), kind);
+    assert.equal(kindsOf({ permissions: ALL_PERMISSIONS, permissionsVersion: PERMISSIONS_VERSION }).includes(kind), Boolean(permission), kind);
+    assert.ok(!kindsOf({ permissions: ['orders.view'], permissionsVersion: PERMISSIONS_VERSION }).includes(kind), kind);
+    if (permission) {
+      // eslint-disable-next-line no-await-in-loop
+      const account = await h.staffAccount([permission], { permissionsVersion: PERMISSIONS_VERSION });
+      // eslint-disable-next-line no-await-in-loop
+      await phone(account.id, kind);
+      // eslint-disable-next-line no-await-in-loop
+      assert.ok((await alertAt(kind, '12:00')).includes(kind), kind);
+      // eslint-disable-next-line no-await-in-loop
+      await save(boss, account.id, { off: [kind] }).expect(200);
+      // eslint-disable-next-line no-await-in-loop
+      assert.ok(!(await alertAt(kind, '12:00')).includes(kind), `${kind} off`);
+    }
+  }
 });
 
 test('refused: a kind that is not his, an old form, a double press, and staff', async () => {

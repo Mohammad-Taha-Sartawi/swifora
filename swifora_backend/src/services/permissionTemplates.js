@@ -14,9 +14,9 @@ const READY = Object.freeze([
   {
     id: 'support',
     name: 'دعم',
-    permissions: ['dashboard.view', 'orders.view', 'orders.chat', 'drivers.view', 'users.view', 'stores.view', 'stores.chat',
-      'reports.view', 'reports.reply', 'reports.status', 'chat.view', 'chat.send', 'chat.resolve',
-      'broadcast.view', 'broadcast.oneDriver', 'broadcast.oneUser', 'broadcast.oneStore', 'feedback.view'],
+    permissions: ['dashboard.view', 'orders.view', 'orders.chat', 'drivers.view', 'users.view', 'users.add', 'stores.view', 'stores.chat',
+      'reports.view', 'reports.reply', 'reports.status', 'reports.open', 'reports.assign', 'chat.view', 'chat.send', 'chat.resolve',
+      'broadcast.view', 'broadcast.oneDriver', 'broadcast.oneUser', 'broadcast.oneStore', 'feedback.view', 'feedback.reply'],
   },
   {
     id: 'accountant',

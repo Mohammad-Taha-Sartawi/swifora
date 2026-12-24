@@ -23,7 +23,7 @@ const { AD_UPLOAD_DIR } = require('../src/services/adImageStorage');
 const { deleteAccount } = require('../src/services/accountDeletion');
 const { deliver } = require('../src/services/broadcastDelivery');
 const { LATE_LIMIT_MS, STOPPED_AFTER_MS, dropOldPictures, sendDue } = require('../src/services/broadcastSchedule');
-const { formatDateTime } = require('../src/services/displayTime');
+const { formatDateTime, isoDay } = require('../src/services/displayTime');
 const { setMessagingClientForTesting } = require('../src/services/pushNotifications');
 
 const TEXT = { title: 'عرض العيد', body: 'توصيل بنص السعر لآخر النهار.' };
@@ -164,6 +164,32 @@ test('who may: as sending now; the owner is told when the one behind it may not 
   await owner.post(`/admin/broadcast/users/scheduled/${frozen}/seen`).expect(200);
   await owner.post(`/admin/broadcast/users/scheduled/${frozen}/seen`).expect(409);
   assert.deepEqual(await waiting(owner), []);
+});
+
+test('outside the hours of the one behind it: it goes; after his last day it does not', async () => {
+  const owner = await dashboard();
+  const customer = await account('customer');
+  const staff = await dashboard(['broadcast.view', 'broadcast.users']);
+  const [first, second] = [
+    (await staff.post('/admin/broadcast/users/scheduled', later()).expect(201)).body.id,
+    (await staff.post('/admin/broadcast/users/scheduled', later({ title: 'الثانية' })).expect(201)).body.id,
+  ];
+  const { responsibleId, sendAt } = await ScheduledBroadcast.findById(first).lean();
+  // His only hour of the week is long before the message's time.
+  const weekday = (new Date(`${isoDay(new Date(sendAt.getTime() + 3 * 24 * 60 * 60 * 1000))}T00:00:00Z`).getUTCDay() + 1) % 7;
+  const workHours = Array.from({ length: 7 }, (_, day) => (day === weekday ? [{ from: '10:00', to: '11:00' }] : []));
+  await Admin.updateOne({ _id: responsibleId }, { $set: { workHours } });
+  await ScheduledBroadcast.updateOne({ _id: second }, { $set: { sendAt: new Date(sendAt.getTime() + 60 * 60 * 1000) } });
+  await pass();
+  assert.equal((await copies(customer)).length, 1);
+
+  await Admin.updateOne({ _id: responsibleId }, { $set: { workHours: null, lastWorkDay: isoDay(new Date(Date.now() - 24 * 60 * 60 * 1000)) } });
+  await ScheduledBroadcast.updateOne({ _id: second }, { $set: { sendAt } });
+  await pass();
+  assert.equal((await copies(customer)).length, 1);
+  const [missed] = await waiting(owner);
+  assert.deepEqual([missed._id, missed.state], [second, 'missed']);
+  assert.match(missed.problem, /خلص آخر يوم إله/);
 });
 
 test('a staff member who may not send asks the owner; approved, it goes at its time', async () => {

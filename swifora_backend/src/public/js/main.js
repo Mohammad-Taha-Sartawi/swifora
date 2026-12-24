@@ -2103,13 +2103,15 @@ function globalSearchAccounts(kind, data) {
   };
 }
 
-/** The dashboard's own pages whose name or line says [query]. */
+/** The dashboard's own pages and adding windows whose name or line says [query]. */
 function globalSearchOptions(query) {
   const wanted = normalizeAreaSearch(query);
   if (!wanted) return [];
-  return [...document.querySelectorAll('.subject-tab[data-page]')]
-    .filter((tab) => !tab.classList.contains('perm-hidden'))
-    .map((tab) => ({ page: tab.dataset.page, name: pageNameOf(tab.dataset.page), about: tab.dataset.about || '' }))
+  const shown = (selector) => [...document.querySelectorAll(selector)].filter((element) => !element.classList.contains('perm-hidden'));
+  return [
+    ...shown('.subject-tab[data-page]').map((tab) => ({ page: tab.dataset.page, name: pageNameOf(tab.dataset.page), about: tab.dataset.about || '' })),
+    ...shown('.option-tile-add[data-subject-action]').map((tile) => ({ page: tile.dataset.subjectAction, name: tile.textContent.trim(), about: '' })),
+  ]
     .map((option) => ({ ...option, inName: normalizeAreaSearch(option.name).includes(wanted) }))
     .filter((option) => option.inName || (wanted.length > 3 && normalizeAreaSearch(option.about).includes(wanted)))
     .sort((a, b) => Number(b.inName) - Number(a.inName))

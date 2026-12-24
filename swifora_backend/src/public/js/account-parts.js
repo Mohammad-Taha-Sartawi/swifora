@@ -96,12 +96,14 @@ function openOutsideForbid({ kind, id, name }) {
       <button type="submit" class="action-btn danger"><i class="fas fa-ban" aria-hidden="true"></i> امنعه</button>
     </form>`);
   const form = popup.content.querySelector('form');
+  const { reason } = form.elements;
+  reason.closest('label').after(readyReasonButtons('outside-ban', reason) || '');
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const button = form.querySelector('button');
+    const button = form.querySelector('button[type="submit"]');
     if (button.disabled) return;
     button.disabled = true;
-    const done = await sendPartChange(kind, id, 'outside/ban', 'PUT', { reason: form.elements.reason.value.trim() });
+    const done = await sendPartChange(kind, id, 'outside/ban', 'PUT', { reason: reason.value.trim() });
     button.disabled = false;
     if (done) popup.close();
   });

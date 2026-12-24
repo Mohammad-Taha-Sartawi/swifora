@@ -33,6 +33,7 @@ const AccountChange = require('../models/AccountChange');
 const LegalAcceptance = require('../models/LegalAcceptance');
 const LegalAppSeen = require('../models/LegalAppSeen');
 const DriverNameRequest = require('../models/DriverNameRequest');
+const { forgetFailedMails } = require('./failedMails');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
 const { forgetStaffRequestsAbout } = require('./staffRequestPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
@@ -136,6 +137,28 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', reas
 }
 
 /**
+ * The log's lines about its application, refused, put back or accepted. The
+ * application is gone and had another id: found by the name on the line,
+ * up to the moment the account was opened.
+ */
+async function forgetApplicationLines(archive) {
+  const kept = await DeletedAccount.findById(archive._id).select('account.createdAt storeName fullName').lean();
+  const opened = kept?.account?.createdAt;
+  const names = [kept?.fullName, kept?.storeName].filter(Boolean);
+  if (!opened || !names.length) return;
+  const { targetLabel } = require('./staffActivity');
+  const labels = names.flatMap((name) => [
+    targetLabel('refusedSignup', { name }), targetLabel('pendingProvider', { fullName: name }), targetLabel('pendingStore', { storeName: name }),
+    ...names.map((ownerName) => targetLabel('pendingStore', { storeName: name, ownerName })),
+  ]);
+  await StaffActivity.updateMany(
+    // (The line of its approval is written a moment after.)
+    { 'target.label': { $in: labels }, at: { $lte: new Date(new Date(opened).getTime() + 60 * 1000) } },
+    { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
+  );
+}
+
+/**
  * Removes everything personal left of [archive] (a DeletedAccount, lean or
  * not) and then the archive itself. Safe to run again after a failure: the
  * archive goes last, so the next sweep finishes the job.
@@ -158,6 +181,14 @@ async function purgeDeletedAccount(archive) {
   const deletionRequests = await AccountDeletionRequest.distinct('_id', { userId });
   const logTargets = [userId, archive._id, ...deletionRequests].map(String);
 
+  // Applications of the same person the team refused (30 days at most), and
+  // the names in the log's lines about the one it was accepted with.
+  const refusals = await RejectedSignup.distinct('_id', {
+    $or: [{ email: archive.email || null }, { phone: { $in: (archive.phones || []).flatMap((phone) => phoneForms(phoneKey(phone))) } }],
+  });
+  logTargets.push(...refusals.map(String));
+  await forgetApplicationLines(archive);
+
   // The reports about it and the ones it sent, its suggestions and its
   // insurance cases: what the team did and asked about those names it as
   // well. (The log knows a report by its number.)
@@ -176,7 +207,7 @@ async function purgeDeletedAccount(archive) {
   // and asked about them, are found through them.
   await Promise.all([
     forgetPicturesOf(userId),
-    forgetStaffRequestsAbout([...sent, ...cases]),
+    forgetStaffRequestsAbout([...sent, ...cases, ...refusals]),
     // The staff log keeps what was done, not to whom.
     StaffActivity.updateMany(
       { 'target.id': { $in: logTargets } },
@@ -211,10 +242,9 @@ async function purgeDeletedAccount(archive) {
     LegalAppSeen.deleteMany({ userId }),
     DriverNameRequest.deleteMany({ userId }),
     AdEventUser.deleteMany({ userId }),
-    // An application of the same person the team refused (30 days at most).
-    RejectedSignup.deleteMany({
-      $or: [{ email: archive.email || null }, { phone: { $in: (archive.phones || []).flatMap((phone) => phoneForms(phoneKey(phone))) } }],
-    }),
+    RejectedSignup.deleteMany({ _id: { $in: refusals } }),
+    // A mail that did not reach it after it was deleted (services/failedMails.js).
+    forgetFailedMails(archive.email),
     DriverInvoice.updateMany(
       { driverId: userId },
       {

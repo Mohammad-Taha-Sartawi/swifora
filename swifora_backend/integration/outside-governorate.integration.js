@@ -100,6 +100,18 @@ test('forbidden: his switch refuses in Arabic with the reason, and every path le
   assert.deepEqual(await pending(local), [String(order._id)]);
 });
 
+test('the owner\'s own words: he reads them with the reason in them', async () => {
+  const owner = await h.dashboard();
+  const driver = await awayDriver();
+  const save = (body) => owner.put('/admin/texts/notices/outside_forbidden', { title: 'محافظتك بس', body, version: 0 });
+  assert.equal((await save('ممنوع')).status, 400, 'the reason stays');
+  assert.equal((await save('اشتغل بمحافظتك. {السبب_بجملة}')).status, 200);
+  assert.equal((await owner.put(`${driver.file}/outside/ban`, { reason: REASON })).status, 200);
+  const [note] = await h.notesTo(driver);
+  assert.equal(note.title, 'محافظتك بس');
+  assert.match(note.body, new RegExp(`^اشتغل بمحافظتك\\. .*${REASON}`));
+});
+
 test('the team may still choose him for such an order, and is told', async () => {
   const admin = await h.dashboard();
   const [customer, driver] = [await h.account('customer'), await awayDriver()];

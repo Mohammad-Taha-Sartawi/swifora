@@ -24,6 +24,7 @@ const { deleteAdImageByUrl } = require('./adImageStorage');
 const { BROADCAST_AUDIENCES, placesText } = require('./broadcastAudience');
 const { storeIsGone } = require('./broadcastButton');
 const { sendToGroup } = require('./broadcastSending');
+const { outsideWork } = require('./staffWorkTime');
 const { retentionEnd } = require('./dataRetention');
 const { formatDateTime, palestineMoment } = require('./displayTime');
 
@@ -38,7 +39,7 @@ const PICTURES_EVERY_MS = DAY_MS;
 
 const PROBLEMS = Object.freeze({
   late: 'السيرفر كان واقف وقتها، ومرّ أكثر من 3 ساعات على موعدها.',
-  staff: 'الموظف اللي كانت باسمه ما عاد معه صلاحية يبعتها، أو حسابه مجمّد أو محذوف.',
+  staff: 'الموظف اللي كانت باسمه ما عاد معه صلاحية يبعتها، أو حسابه وقف (مجمّد أو محذوف أو خلص آخر يوم إله).',
   nobody: 'ما كان في ولا حساب بالمجموعة اللي اخترتها.',
   store: 'المتجر اللي بيفتحه الزر انحذف.',
   cut: 'السيرفر وقف وهو بيبعتها، ومرّ أكثر من 3 ساعات، فوصلت لجزء منهم بس.',
@@ -157,11 +158,14 @@ function takeNext(worker, now) {
   ).lean();
 }
 
-/** Whether the one behind the message may still send it. */
-async function maySend(message) {
+/**
+ * Whether the one behind the message may still send it. Outside his hours is
+ * fine: he wrote it in them. After his last day it is as when he is frozen.
+ */
+async function maySend(message, now) {
   const admin = await Admin.findOne({ _id: message.responsibleId, status: 'active', deleted: { $ne: true } })
-    .select('isOwner permissions permissionsVersion').lean();
-  if (!admin) return false;
+    .select('isOwner permissions permissionsVersion workHours lastWorkDay').lean();
+  if (!admin || outsideWork(admin, now) === 'ended') return false;
   return message.ownerApproved
     || adminCan({ isOwner: admin.isOwner === true, permissions: permissionsOf(admin) }, broadcastPermission({ target: message.target }));
 }
@@ -171,7 +175,7 @@ async function problemOf(message, started, now) {
   if (now - message.sendAt > LATE_LIMIT_MS) return started ? 'cut' : 'late';
   // Some have it already: the rest get it too.
   if (started) return '';
-  if (!await maySend(message)) return 'staff';
+  if (!await maySend(message, now)) return 'staff';
   return await storeIsGone(message.link) ? 'store' : '';
 }
 

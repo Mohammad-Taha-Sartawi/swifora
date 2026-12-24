@@ -174,6 +174,18 @@ test('one notice to each who did not accept, never twice, also after a stopped s
   assert.ok(harness.world.emitted.some(({ room, event }) => room.includes?.('role:customer') && event === 'legal_changed'));
 });
 
+test('the owner\'s own words for that notice', async () => {
+  const customer = await harness.account('customer');
+  await owner.put('/admin/texts/notices/legal_changed', { title: 'نص جديد', body: 'اقرأ {النص} ووافق', version: 0 }).expect(200);
+  await save('جديد');
+  await ask(['customer']).expect(200);
+  await sendLegalNotices(null);
+  const told = () => Notification.findOne({ userId: customer.id, type: 'legal_update' }).lean();
+  for (let i = 0; i < 50 && !await told(); i += 1) await harness.settle();
+  const note = await told();
+  assert.deepEqual([note.title, note.body], ['نص جديد', 'اقرأ شروط الاستخدام ووافق']);
+});
+
 test('a newer version is asked for before the notice of the older one went out: one notice, not two', async () => {
   const customer = await harness.account('customer');
   await save('جديد');

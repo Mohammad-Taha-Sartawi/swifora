@@ -53,7 +53,12 @@ void main() {
       'swifora_backend/src/services/orderAnnouncement.js',
     ).readAsStringSync();
     expect(orders, contains('announceOrderToDrivers'));
-    expect(announcement, contains('sendPushToUsers'));
+    expect(announcement, contains('pushNotice('));
+    // In the owner's words (2026-12-24), then to the phones.
+    final noticePush = File(
+      'swifora_backend/src/services/noticePush.js',
+    ).readAsStringSync();
+    expect(noticePush, contains('sendPushToUsers('));
     expect(users, contains("router.post('/push-token'"));
     expect(users, contains("router.delete('/push-token'"));
   });

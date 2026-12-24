@@ -340,7 +340,7 @@ router.put('/:id', async (req, res) => {
       Object.assign(admin, sentPermissions(req.body));
     }
     await admin.save();
-    await releaseIfNeeded(admin);
+    await releaseIfNeeded(req.app.get('io'), admin);
     req.activityStory = staffAccountStory(before, admin.toObject());
     // Permissions are read on every request: the change applies at once.
     // The open dashboard reloads to show the new menus.
@@ -364,7 +364,7 @@ router.post('/:id/freeze', async (req, res) => {
     admin.sessionVersion = (Number(admin.sessionVersion) || 0) + 1;
     await admin.save();
     // The reports he had are free again (services/reportHolders.js).
-    await releaseIfNeeded(admin);
+    await releaseIfNeeded(req.app.get('io'), admin);
     disconnect(req, admin._id);
     return res.json({ success: true, message: `تم تجميد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
   } catch (err) {
@@ -434,7 +434,7 @@ router.delete('/:id', async (req, res) => {
     admin.sessionVersion = (Number(admin.sessionVersion) || 0) + 1;
     await admin.save();
     await AdminPushSubscription.deleteMany({ adminId: admin._id });
-    await releaseIfNeeded(admin);
+    await releaseIfNeeded(req.app.get('io'), admin);
     disconnect(req, admin._id);
     return res.json({ success: true, message: `تم حذف حساب ${name}.` });
   } catch (err) {

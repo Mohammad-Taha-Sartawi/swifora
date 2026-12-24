@@ -6,6 +6,9 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const h = require('./staffHarness');
 const Admin = require('../src/models/Admin');
+const Feedback = require('../src/models/Feedback');
+const RejectedSignup = require('../src/models/RejectedSignup');
+const Report = require('../src/models/Report');
 const StaffRequest = require('../src/models/StaffRequest');
 const Store = require('../src/models/Store');
 const StoreCategory = require('../src/models/StoreCategory');
@@ -187,6 +190,43 @@ test('about one item of a store: the owner reads which one, and one changed sinc
   assert.deepEqual((await StoreItem.find({ adminHidden: true }).lean()).map((row) => row.name), ['كعك بسمسم']);
 });
 
+test('a report handed over, a sign-up put back and a papers page seen: asked, said in words, and run by his yes', async () => {
+  const boss = await h.owner();
+  const account = await h.staffAccount(['reports.view', 'reports.assign', 'registrations.view', 'registrations.reject', 'drivers.view', 'drivers.documents', 'users.view', 'users.add', 'feedback.view', 'feedback.reply']);
+  const staff = await h.browserOf(account);
+  const lina = await h.staffAccount(['reports.view'], { fullName: 'لينا الدعم' });
+  const driver = await h.user('provider');
+  const person = await h.user('customer');
+  await Report.create({ reportId: 'RPT-7', reportType: 'driver', reporter: 'أم أحمد', reportedPublicId: driver.publicId, reportedUserId: driver._id, category: 'تأخير', content: 'تأخر' });
+  const suggestion = await Feedback.create({ userId: person._id, role: 'customer', fullName: person.fullName, category: 'suggestion', message: 'لو في زر أكبر' });
+  const refusal = await RejectedSignup.create({ email: 'again@example.test', role: 'provider', password: 'x', reason: 'الصورة غير واضحة', name: 'سائق مرفوض' });
+  for (const key of ['PUT /admin/reports/:id/holder', 'POST /admin/refused-signups/drivers/:id/return', 'POST /admin/driver-papers/:id/seen', 'PUT /admin/feedback/:id/reply', 'POST /admin/users']) {
+    // eslint-disable-next-line no-await-in-loop
+    await add(boss, key);
+  }
+  const requestOf = async (answer) => {
+    assert.equal(answer.status, 202, answer.text);
+    return (await boss.get('/admin/staff-requests')).body.requests.find((row) => row.id === answer.body.request.id);
+  };
+  const approve = async (row) => (await boss.post(`/admin/staff-requests/${row.id}/approve`).expect(200)).body.request;
+
+  const handing = await requestOf(await staff.put('/admin/reports/RPT-7/holder', { to: lina.id, seen: '' }, h.askOwner()));
+  assert.equal(handing.details.fields.find((field) => field.label === 'بالتحديد').value, 'البلاغ RPT-7، هلأ مش مع حدا، وبده يصير مع لينا الدعم');
+  assert.equal((await approve(handing)).status, 'used');
+  assert.equal((await Report.findOne({ reportId: 'RPT-7' }).lean()).holderName, 'لينا الدعم');
+
+  const back = await requestOf(await staff.post(`/admin/refused-signups/drivers/${refusal._id}/return`, {}, h.askOwner()));
+  assert.match(back.summary, /ترجيع طلب سائق مرفوض: طلب مرفوض: سائق مرفوض/);
+  const ran = await approve(back);
+  // It reached the page's own answer: this one was refused before its form was kept.
+  assert.match(ran.result.message, /خلي صاحبه يسجّل من جديد/);
+
+  assert.equal((await approve(await requestOf(await staff.post(`/admin/driver-papers/${driver._id}/seen`, {}, h.askOwner())))).status, 'used');
+  const reply = await approve(await requestOf(await staff.put(`/admin/feedback/${suggestion._id}/reply`, { text: 'كبّرنا الزر، شكراً', seen: 0 }, h.askOwner())));
+  assert.equal(reply.status, 'used', reply.result?.message);
+  assert.equal((await Feedback.findById(suggestion._id).lean()).reply.text, 'كبّرنا الزر، شكراً');
+});
+
 test('every part of a record a request may be about is found, said and noticed when it changes', async () => {
   const id = () => new mongoose.Types.ObjectId();
   const [account, record] = [id(), id()];
@@ -210,6 +250,7 @@ test('every part of a record a request may be about is found, said and noticed w
     ['PUT', `/admin/ratings/customer/${account}/${record}`, 'CustomerRating', { customerId: account, orderId: account, rating: 4 }, 'تقييم 4 من 5 على الطلب #', { hiddenAt: at }],
     ['POST', `/admin/insurance/cases/${record}/decide`, 'InsuranceCase', { customerId: person._id, orderId: account, status: 'open' }, 'على الزبون زبون التأمين', { status: 'waived' }],
     ['POST', `/admin/app-update/${record}/withdraw`, 'AppUpdateNotice', { title: 'نسخة جديدة' }, 'الإشعار «نسخة جديدة»', { withdrawnAt: at }],
+    ['PUT', '/admin/reports/RPT-9/holder', 'Report', { reportId: 'RPT-9', status: 'in-review', holderId: account, holderName: 'سمير' }, 'البلاغ RPT-9، هلأ مع سمير', { holderId: record }],
     ['DELETE', `/admin/deleted-accounts/${record}`, 'DeletedAccount', { fullName: 'اسم المحذوف', publicId: '5' }, 'حساب اسم المحذوف (ID 5)', null],
   ];
   for (const [method, path, model, fields, said, moves] of cases) {
@@ -235,6 +276,11 @@ test('every part of a record a request may be about is found, said and noticed w
     // eslint-disable-next-line no-await-in-loop
     assert.match(await staleBecause(request, matched), /ما عاد موجود/, path);
   }
+  const tick = ruleFor('PUT', `/admin/drivers/${driver._id}/badge-conditions/rated`);
+  assert.equal((await partOf(tick)).text, 'الشرط «قيّم التطبيق»، هلأ مش معلَّم');
+  const asked = { seen: await seenBy(tick, {}), call: {}, createdAt: new Date() };
+  await User.collection.updateOne({ _id: driver._id }, { $set: { badgeTicks: { rated: { at } } } });
+  assert.match(await staleBecause(asked, tick), /تغيّر من بعد ما انطلب/);
   const paper = await partOf(ruleFor('DELETE', `/admin/drivers/documents/${driver._id}/files/${documentId}`));
   assert.match(paper.text, /الوثيقة: .*رخصة/);
   // Another account's note is not read through this one's address.

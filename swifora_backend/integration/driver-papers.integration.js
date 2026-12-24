@@ -243,6 +243,32 @@ test('told once, reminded once, stopped once, also with two rounds at a time', a
   assert.deepEqual((await owner.get(`${PAGE}?list=frozen`)).body.rows.map((row) => row.due.day), [day]);
 });
 
+test('the owner\'s own words for them: in the app and the support chat, and a paper that arrives still settles the old ones', async () => {
+  const { owner, driver } = await askedFor();
+  const words = (key, body, version) => owner.put(`/admin/texts/notices/${key}`, { ...body, version });
+  assert.equal((await words('papers_asked', { title: 'ابعت ورقك', body: 'بدنا {الوثائق} قبل {اليوم}', off: true }, 0)).status, 400, 'its ring stays on');
+  assert.equal((await words('papers_asked', { title: 'ابعت ورقك', body: 'قبل {اليوم}' }, 0)).status, 400, 'and which papers');
+  assert.equal((await words('papers_asked', { title: 'ابعت ورقك', body: 'بدنا {الوثائق} قبل {اليوم}' }, 0)).status, 200);
+  assert.equal((await words('papers_stopped', { title: 'وقفنا الطلبات', body: 'ناقصك {الوثائق} من {اليوم}' }, 1)).status, 200);
+  const day = isoDay(inDays(5));
+  const { missing } = (await owner.get(`${PAGE}/due/preview?day=${day}`)).body;
+  assert.equal((await owner.post(`${PAGE}/due`, { day, seen: missing })).status, 200);
+  await runPapersRound({});
+  const notes = () => Notification.find({ userId: driver.id }).select('+noticeKey').sort({ _id: 1 }).lean();
+  for (let i = 0; i < 50 && await ChatMessage.countDocuments({ userId: driver.id }) === 0; i += 1) await h.settle();
+  const [asked] = await notes();
+  assert.deepEqual([asked.title, asked.noticeKey, asked.pinned], ['ابعت ورقك', 'papers_asked', true]);
+  assert.match(asked.body, /^بدنا رخصة.* قبل /);
+  assert.equal((await ChatMessage.findOne({ userId: driver.id }).lean()).text, asked.body);
+  await runPapersRound({ now: inDays(6) });
+  await h.settle();
+  assert.deepEqual((await notes()).map((note) => note.title), ['ابعت ورقك', 'وقفنا الطلبات']);
+
+  assert.equal((await send(driver, 'vehicle_license')).status, 201);
+  for (let i = 0; i < 50 && (await notes()).length < 3; i += 1) await h.settle();
+  assert.deepEqual((await notes()).map((note) => [note.noticeKey, note.pinned === true]), [['papers_asked', false], ['papers_stopped', false], ['papers_back', false]]);
+});
+
 test('stopped: no new orders and no offers, the running one is finished, the page opens; the last paper ends it', async () => {
   const { owner, driver } = await askedFor();
   const customer = await h.account('customer');
