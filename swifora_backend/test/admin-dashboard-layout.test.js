@@ -92,7 +92,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.match(html, /id="accountPanel"[\s\S]*data-admin-action="openResetPassword"[\s\S]*data-admin-action="manageTwoFactor"[\s\S]*id="timeFormatForm"[\s\S]*class="account-logout"/);
   // الموظفون, حساب عرض, السيرفر and the money settings are the owner's only.
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
-  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server|code-deadline)"|page-code-deadline|code-deadline\.js|page-demo-kits|demo-kits\.js|page-server-health|page-staff|page-(?:payment-contact|offer-pricing|free-days|refusal-limit)|money-settings\.js/);
+  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server|code-deadline)"|page-code-deadline|code-deadline\.js|page-demo-kits|demo-kits\.js|page-server-health|page-staff|page-(?:payment-contact|offer-pricing|free-days|refusal-limit|contact-links)|money-settings\.js/);
 });
 
 test('an option opens in one window over the page, and goes back to it', () => {
