@@ -8,10 +8,11 @@ const Admin = require('../models/Admin');
 const Report = require('../models/Report');
 const { notifyAdmins } = require('./adminAlerts');
 const { adminCan } = require('./adminPermissions');
+const { permissionsOf } = require('./permissionVersions');
 
 const OPEN = Object.freeze(['in-review', 'in-progress']);
 const FREE = Object.freeze({ holderId: null, holderName: null, holderSince: null });
-const maySee = (admin) => adminCan({ isOwner: admin.isOwner === true, permissions: admin.permissions || [] }, 'reports.view');
+const maySee = (admin) => adminCan({ isOwner: admin.isOwner === true, permissions: permissionsOf(admin) }, 'reports.view');
 
 class HolderError extends Error {
   constructor(message, status = 409) {
@@ -23,7 +24,7 @@ class HolderError extends Error {
 /** Who a report can be handed to: accounts that work and may see reports. */
 async function staffToChoose() {
   const admins = await Admin.find({ role: 'admin', status: 'active', deleted: { $ne: true } })
-    .select('fullName isOwner permissions').sort({ fullName: 1, _id: 1 }).lean();
+    .select('fullName isOwner permissions permissionsVersion').sort({ fullName: 1, _id: 1 }).lean();
   return admins.filter(maySee).map((admin) => ({ id: String(admin._id), name: admin.fullName || '', isOwner: admin.isOwner === true }));
 }
 

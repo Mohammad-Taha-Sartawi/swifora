@@ -49,6 +49,24 @@ const adminSchema = new mongoose.Schema(
       default: [],
       select: false,
     },
+    // Where the account is signed in now, one line for each session
+    // (services/adminDevices.js), and the time everything before it was
+    // signed out at once.
+    signedIn: {
+      type: [{
+        _id: false,
+        id: { type: String, required: true },
+        device: { type: String, default: '' },
+        browser: { type: String, default: '' },
+        since: { type: Date, required: true },
+        lastUseAt: { type: Date, required: true },
+        remembered: { type: Boolean, default: false },
+        version: { type: Number, default: 0 },
+      }],
+      default: [],
+      select: false,
+    },
+    signedOutBefore: { type: Date, default: null },
     // How this admin reads times in the dashboard: 12-hour with AM/PM, or
     // 24-hour. Always in Palestine time.
     timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },
@@ -57,6 +75,9 @@ const adminSchema = new mongoose.Schema(
     // what [permissions] lists (services/adminPermissions.js).
     isOwner: { type: Boolean, default: false },
     permissions: { type: [String], default: [] },
+    // Which split of the permissions the ticks were written under; none:
+    // before the first one (services/permissionVersions.js).
+    permissionsVersion: { type: Number },
     // A staff account starts with a temporary password it must replace.
     mustChangePassword: { type: Boolean, default: false },
     // When the owner gave the current temporary password. It signs in for
@@ -70,6 +91,18 @@ const adminSchema = new mongoose.Schema(
     passwordResetExpiresAt: { type: Date, default: null },
     passwordResetRequestedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    // When a staff account may use the dashboard, and its last day
+    // ("2026-12-31", in Palestine); null and '': always
+    // (services/staffWorkTime.js; the shape of services/storeHours.js).
+    workHours: { type: mongoose.Schema.Types.Mixed, default: null },
+    lastWorkDay: { type: String, default: '' },
+    // The kinds of alerts the owner turned off for the account, and the hours
+    // in which nothing rings { from, to, critical }: services/alertRecipients.js.
+    alertsOff: { type: [String], default: [] },
+    quietHours: { type: mongoose.Schema.Types.Mixed, default: null },
+    // The actions the owner lets this staff member do without asking him each
+    // time (services/approvalRules.js).
+    approvalExempt: { type: [String], default: [] },
     // Frozen by the owner (status "inactive"): sign-in is refused with a
     // message saying so.
     frozenAt: { type: Date, default: null },

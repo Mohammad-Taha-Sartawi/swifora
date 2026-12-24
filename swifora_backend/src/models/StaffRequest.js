@@ -48,6 +48,8 @@ const staffRequestSchema = new mongoose.Schema({
   },
   // The permission the staff member does not have (action and view).
   permission: { type: String, default: '' },
+  // Its version, as an account's ticks (services/permissionVersions.js).
+  permissionsVersion: { type: Number },
   target: {
     kind: { type: String, default: '' },
     id: { type: mongoose.Schema.Types.ObjectId, default: null },
@@ -66,6 +68,11 @@ const staffRequestSchema = new mongoose.Schema({
     path: { type: String, default: '' },
     body: { type: String, default: '' },
   },
+  // The staff member has the permission, but the owner wants to approve this
+  // action each time (services/approvalRules.js), and what it was asked over,
+  // so a stale one is not run (services/staleRequests.js).
+  byRule: { type: Boolean },
+  seen: { type: mongoose.Schema.Types.Mixed },
   // One readable sentence of what is asked.
   summary: { type: String, default: '' },
   // Why the staff member needs it, in their words (optional for action/view).

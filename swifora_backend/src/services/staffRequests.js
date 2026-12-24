@@ -17,7 +17,8 @@ const CommissionAction = require('../models/CommissionAction');
 const { splitCommission } = require('./commissionLedger');
 const { payableOf } = require('./wholeShekels');
 const { PAY_VIA_LABELS, payText, paymentExtras } = require('./paymentMethods');
-const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
+const { adminCan } = require('./adminPermissions');
+const { permissionLabel } = require('./permissionVersions');
 const moneyApprovals = require('./moneyApprovals');
 const {
   VIEW_HOURS,
@@ -442,7 +443,8 @@ function present(request, now = new Date()) {
     kind: request.kind,
     kindLabel: (KINDS[request.kind] || GENERIC_KINDS[request.kind])?.label || request.kind,
     permission: request.permission || '',
-    permissionLabel: PERMISSION_LABELS.get(request.permission) || '',
+    permissionLabel: permissionLabel(request.permission),
+    byRule: request.byRule === true,
     result: request.result || null,
     admin: { id: String(request.adminId), name: request.adminName, email: request.adminEmail },
     target: { kind: request.target?.kind, id: String(request.target?.id || ''), label: request.target?.label || '' },

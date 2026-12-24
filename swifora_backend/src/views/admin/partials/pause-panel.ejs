@@ -1,6 +1,6 @@
 <%# One thing stopped alone (js/app-pauses.js): [pause] { part, icon, title, hint }, and who switches it; a kind of order has { name, where: true } too. %>
 <% const key = pause.part.replace('/', '-'); %>
-<section class="maintenance-panel pause-panel" data-pause-part="<%= pause.part %>" data-pause-name="<%= pause.name || '' %>" data-perm-any="<%= permission === 'owner' ? 'owner' : 'settings.view settings.maintenance' %>" aria-labelledby="pauseTitle-<%= key %>">
+<section class="maintenance-panel pause-panel" data-pause-part="<%= pause.part %>" data-pause-name="<%= pause.name || '' %>" data-perm-any="<%= permission === 'owner' ? 'owner' : 'settings.view settings.pause' %>" aria-labelledby="pauseTitle-<%= key %>">
   <div class="feature-bar" data-state="loading">
     <span class="feature-bar-icon" aria-hidden="true"><i class="fas <%= pause.icon %>"></i></span>
     <div class="feature-bar-text">

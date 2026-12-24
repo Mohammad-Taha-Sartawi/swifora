@@ -8,6 +8,9 @@ const {
   adminSessionVersionMatches,
   mustSetupTwoFactor,
 } = require('../services/adminAccounts');
+const { PERMISSIONS_VERSION, permissionsOf } = require('../services/permissionVersions');
+const adminDevices = require('../services/adminDevices');
+const { outsideWork } = require('../services/staffWorkTime');
 
 // Longest an admin stays signed in, counted from sign-in.
 const ADMIN_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -83,7 +86,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions mustChangePassword adminTotpEnabled')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay alertsOff quietHours approvalExempt')
     .lean();
 }
 
@@ -99,7 +102,9 @@ function rejectAdminSession(req, res, reason = 'invalid') {
   const io = req.app?.get?.('io');
 
   if (io && adminId) {
-    io.in(`admin:${adminId}`).disconnectSockets(true);
+    // One browser signed out from the list: the account's others stay open.
+    const room = reason === 'signed-out' ? adminDevices.roomOf(adminDevices.sessionKey(req.sessionID)) : `admin:${adminId}`;
+    io.in(room).disconnectSockets(true);
   }
 
   if (req.session && typeof req.session.destroy === 'function') {
@@ -121,12 +126,14 @@ function rejectAdminSession(req, res, reason = 'invalid') {
     });
   }
 
-  return res.redirect(reason === 'idle' ? '/admin/login?reason=idle' : '/admin/login');
+  // The sign-in page says why (routes/adminAuth.js).
+  return res.redirect(['idle', 'hours', 'ended'].includes(reason) ? `/admin/login?reason=${reason}` : '/admin/login');
 }
 
 function createRequireAdminSession({
   loadAdmin = loadAdminById,
   clock = Date.now,
+  noteSession = loadAdmin === loadAdminById ? adminDevices.noteSession : null,
 } = {}) {
   return async function requireAdminSession(req, res, next) {
     // A request the owner approved, run by the server itself as the staff
@@ -165,7 +172,8 @@ function createRequireAdminSession({
       return rejectAdminSession(req, res, 'idle');
     }
     const activityAt = Math.min(reportedActivityAt(req, now), now);
-    if (activityAt - lastActiveAt >= ACTIVITY_SAVE_STEP_MS) {
+    const used = activityAt - lastActiveAt >= ACTIVITY_SAVE_STEP_MS;
+    if (used) {
       sessionAdmin.lastActiveAt = activityAt;
     }
 
@@ -181,6 +189,13 @@ function createRequireAdminSession({
       ) {
         return rejectAdminSession(req, res);
       }
+      if (adminDevices.wasSignedOut(admin, sessionAdmin, req.sessionID)) {
+        return rejectAdminSession(req, res, 'signed-out');
+      }
+      // Not his hours, or after his last day.
+      const outside = outsideWork(admin, new Date(now));
+      if (outside) return rejectAdminSession(req, res, outside);
+      if (noteSession) await noteSession(req, admin, { used });
 
       req.adminUser = {
         id: admin._id.toString(),
@@ -190,9 +205,14 @@ function createRequireAdminSession({
         sessionVersion: admin.sessionVersion,
         timeFormat: admin.timeFormat === '24h' ? '24h' : '12h',
         isOwner: admin.isOwner === true,
-        permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
+        permissions: permissionsOf(admin),
+        // Already in today's: not to be split a second time.
+        permissionsVersion: PERMISSIONS_VERSION,
         mustChangePassword: admin.mustChangePassword === true,
         mustSetupTwoFactor: mustSetupTwoFactor(admin),
+        alertsOff: admin.alertsOff || [],
+        quietHours: admin.quietHours || null,
+        approvalExempt: admin.approvalExempt || [],
       };
 
       return next();

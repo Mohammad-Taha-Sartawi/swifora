@@ -26,6 +26,7 @@ const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
+const { adminCan } = require('../services/adminPermissions');
 const { orderForAdmin } = require('../services/moneyVisibility');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
 const { storeDeliveryEvent } = require('../services/storeHandover');
@@ -155,9 +156,13 @@ router.get('/:id', async (req, res) => {
 
     // Times a driver said they could not deliver it, with the customer's answer.
     const deliveryReturns = await returnsOfOrder(order._id);
-    // The customer's chat with the order's drivers (kept a year).
-    const chat = await orderChat.chatOfOrder(order._id);
-    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat });
+    // The customer's chat with the order's drivers (kept a year), for whoever
+    // may read it; anyone else is told there is one to ask for.
+    const mayRead = adminCan(req.adminUser, 'orders.chat');
+    const chat = mayRead ? await orderChat.chatOfOrder(order._id) : [];
+    res.json({
+      order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat, chatHidden: !mayRead,
+    });
   } catch (err) {
     sendInternalServerError(res, err);
   }

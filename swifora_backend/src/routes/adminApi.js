@@ -359,10 +359,10 @@ router.put('/commission-plan-settings', async (req, res) => {
 
 // The company's tax details on every invoice (services/companyDetails.js):
 // name, licensed dealer number and address. Seen with the commission
-// settings; changed with commissions.settings, like the VAT beside them.
+// settings; changed with settings.company (it moves no money, as the VAT does).
 router.get('/company-details', async (req, res) => {
   try {
-    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
+    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'settings.company')) {
       return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
     }
     res.json({ success: true, details: await getCompanyDetails() });

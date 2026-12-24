@@ -438,7 +438,7 @@ test('the store page says whether its app can do «استلام من المحل�
 
 test('«الدعم» and «رسالة له وحده» only for whoever may use them', () => {
   const only = (allowed) => (permission) => allowed.includes(permission);
-  const noChat = draw('driver', driverAnswer(), { can: only(['broadcast.drivers', 'broadcast.view']) });
+  const noChat = draw('driver', driverAnswer(), { can: only(['broadcast.oneDriver', 'broadcast.view']) });
   assert.equal(sections(noChat).includes('support'), false);
   assert.deepEqual(jumps(noChat), ['direct']);
 
@@ -446,8 +446,8 @@ test('«الدعم» and «رسالة له وحده» only for whoever may use t
   assert.equal(sections(noMessage).includes('direct'), false);
   assert.deepEqual(jumps(noMessage), ['support']);
 
-  // A customers' message permission does not open a driver's.
-  const otherKind = draw('driver', driverAnswer(), { can: only(['broadcast.users']) });
+  // A customer's message permission, or the one to every driver, does not open it.
+  const otherKind = draw('driver', driverAnswer(), { can: only(['broadcast.oneUser', 'broadcast.drivers']) });
   assert.equal(sections(otherKind).includes('direct'), false);
 
   // Seeing past messages without sending: the list without the form.

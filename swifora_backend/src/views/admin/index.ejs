@@ -7,6 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="admin-session" content="<%= typeof adminSession === 'object' && adminSession && adminSession.remembered ? 'remembered' : 'normal' %>" data-ends-at="<%= typeof adminSession === 'object' && adminSession ? Number(adminSession.endsAt) || 0 : 0 %>">
   <meta name="admin-time-format" content="<%= typeof adminTimeFormat === 'string' && adminTimeFormat === '24h' ? '24h' : '12h' %>">
+  <meta name="admin-alerts" content="<%= JSON.stringify(locals.adminAlertWishes || {}) %>">
   <title>سويفورا — لوحة التحكم</title>
   <meta name="theme-color" content="#061624">
   <meta name="color-scheme" content="dark light">
@@ -21,6 +22,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <link rel="stylesheet" href="/css/style.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/css/store-items.css?v=<%= assetVersion %>">
+  <% if (!locals.adminAccount || locals.adminAccount.isOwner) { %><link rel="stylesheet" href="/css/staff-controls.css?v=<%= assetVersion %>"><% } %>
   <script src="/js/theme.js?v=<%= assetVersion %>"></script>
 </head>
 <%
@@ -275,6 +277,7 @@
     ] });
     subjects.push({ id: 'staff', door: 'more', group: 'الموظفون', split: true, icon: 'fa-user-shield', name: 'الموظفون', desc: 'حساباتهم وطلباتهم وسجلّهم', tabs: [
       { page: 'staff-requests', name: 'طلبات الموظفين', icon: 'fa-hand', desc: 'بدهم موافقتك', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل ما يطلبه موظف وليس من صلاحياته: من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض. الإجراء العادي يُنفَّذ فور موافقتك كما طلبه بالضبط؛ وطلب العرض يسمح له بالقراءة 24 ساعة؛ والإجراء الحساس (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز) أو الذي فيه رفع ملف يستطيع تنفيذه بنفسه مرة واحدة خلال 24 ساعة. وكل شيء يُسجَّل في سجل الحركات.' },
+      { page: 'staff-approvals', name: 'شو بده موافقتك', icon: 'fa-user-lock', desc: 'اختار شو ما بيصير إلا بإذنك', about: 'كل إشي بيقدر الموظف يعمله، وأي واحد منهم بده موافقتك كل مرة. زيد عليهم أو شيل، واستثني موظف بتثق فيه من اللي بدك إياه.' },
       { page: 'staff', name: 'حسابات الموظفين', icon: 'fa-user-shield', desc: 'مين هم وشو مسموح لهم', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
       { page: 'staff-activity', name: 'سجل حركات الموظفين', icon: 'fa-clock-rotate-left', desc: 'كل ما عمله كل موظف', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
     ] });
@@ -298,6 +301,7 @@
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
 <body data-freeze-notice="<%= locals.freezeNotice || '' %>" data-ready-texts="<%= locals.readyTexts || '{}' %>" data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+  <% if (!isOwner) { %><div id="workTimeWarning" class="idle-warning" role="alert" hidden></div><% } %>
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <%- include('partials/sidebar', { doors }) %>
@@ -313,7 +317,7 @@
     <div id="pausesBanner" class="maintenance-banner" role="status" hidden>
       <i class="fas fa-ban" aria-hidden="true"></i>
       <span id="pausesBannerText"></span>
-      <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance">الصيانة</button>
+      <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance settings.pause">الصيانة</button>
       <button type="button" class="maintenance-banner-link" data-goto-page="places" data-perm-any="areas.view">القرى والمدن</button>
       <% if (isOwner) { %><button type="button" class="maintenance-banner-link" data-goto-page="order-types">أنواع الطلبات</button><button type="button" class="maintenance-banner-link" data-goto-page="app-features">ميزات التطبيق</button><% } %>
     </div>
@@ -1379,22 +1383,22 @@
 
     <!-- الفلوس ← بيانات الفواتير -->
     <div id="page-company-details" class="page-section">
-      <div class="settings-card" data-perm-any="settings.view commissions.settings">
+      <div class="settings-card" data-perm-any="settings.view settings.company">
         <p>تُحفظ في الفاتورة عند إصدارها، والفواتير الصادرة قبل تعبئتها تعرض البيانات الحالية. ما يُترك فارغاً لا يظهر.</p>
         <form id="companyDetailsForm">
           <label for="companyName">اسم الشركة</label>
-          <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="commissions.settings">
+          <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="settings.company">
           <label for="companyDealerNumber">رقم المشتغل المرخص</label>
-          <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+          <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="settings.company">
           <label for="companyAddress">العنوان</label>
-          <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
+          <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="settings.company">
           <label for="companyPhone">رقم الهاتف</label>
-          <input id="companyPhone" type="tel" inputmode="tel" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+          <input id="companyPhone" type="tel" inputmode="tel" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="settings.company">
           <label for="companyNote">ملاحظة آخر الفاتورة (لحد 300 حرف)</label>
-          <textarea id="companyNote" rows="2" maxlength="300" dir="auto" data-perm-disable="commissions.settings"></textarea>
-          <label class="store-billing-check" for="companyShowLogo"><input id="companyShowLogo" type="checkbox" data-perm-disable="commissions.settings"> حط شعار سويفورا على الفاتورة</label>
+          <textarea id="companyNote" rows="2" maxlength="300" dir="auto" data-perm-disable="settings.company"></textarea>
+          <label class="store-billing-check" for="companyShowLogo"><input id="companyShowLogo" type="checkbox" data-perm-disable="settings.company"> حط شعار سويفورا على الفاتورة</label>
           <small>الهاتف والملاحظة والشعار بيظهروا على الفواتير اللي بتطلع من هلأ وطالع بس.</small>
-          <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
+          <button type="submit" class="btn-action reset" data-perm-disable="settings.company"><i class="fas fa-save"></i> حفظ</button>
         </form>
         <p id="companyDetailsMessage" class="settings-message" role="status"></p>
       </div>
@@ -1438,7 +1442,7 @@
         { part: 'stores', icon: 'fa-store', title: 'وقّف المتاجر', hint: 'الزبون ما بيتصفّح المتاجر ولا بيطلب منها. باقي التطبيق شغّال.' },
         { part: 'orders', icon: 'fa-box', title: 'وقّف الطلبات الجديدة', hint: 'ما حدا بيعمل طلب جديد: توصيل، أو مشوار، أو من متجر. الطلبات الجارية بتكمل.' },
       ].forEach(function (pause) { %>
-      <%- include('partials/pause-panel', { pause: pause, permission: 'settings.maintenance' }) %>
+      <%- include('partials/pause-panel', { pause: pause, permission: 'settings.pause' }) %>
       <% }); %>
     </div>
 
@@ -1916,6 +1920,9 @@
         <div id="staffDetailHead"></div>
         <div id="staffDetailRequests"></div>
         <div id="staffDetailPerms"></div>
+        <div id="staffDetailWork"></div>
+        <div id="staffDetailAlerts"></div>
+        <div id="staffDetailDevices"></div>
         <div id="staffDetailActivity"></div>
       </section>
 
@@ -1928,6 +1935,10 @@
               <input id="staffName" type="text" maxlength="120" autocomplete="off" required>
               <label for="staffEmail">البريد الإلكتروني (يستخدمه للدخول)</label>
               <input id="staffEmail" type="email" maxlength="254" autocomplete="off" dir="ltr" required>
+            </div>
+            <div class="staff-templates">
+              <h3>عبّي الصلاحيات من قالب</h3>
+              <div id="staffTemplates"></div>
             </div>
             <div class="staff-perm-head">
               <h3>الصلاحيات <small id="staffPermCount"></small></h3>
@@ -1968,6 +1979,9 @@
       </div>
       <div id="staffRequestsList" class="staff-requests-list"></div>
     </div>
+
+    <!-- شو بده موافقتك (المدير فقط): js/approval-rules.js -->
+    <div id="page-staff-approvals" class="page-section"><div id="approvalRules"></div></div>
 
     <!-- سجل الحركات (المدير فقط) -->
     <div id="page-staff-activity" class="page-section">
@@ -2080,6 +2094,7 @@
   <script src="/js/popup-close.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-access.js?v=<%= assetVersion %>"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
+  <script src="/js/alert-wishes.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-map.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-invoice.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-money.js?v=<%= assetVersion %>"></script>
@@ -2135,6 +2150,11 @@
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/staff-templates.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/approval-rules.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/staff-devices.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/staff-alerts.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/staff-work-time.js?v=<%= assetVersion %>"></script><% } else { %><script src="/js/work-time.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/support-voice.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>

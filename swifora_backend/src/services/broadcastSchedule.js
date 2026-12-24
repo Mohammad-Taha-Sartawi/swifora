@@ -19,6 +19,7 @@ const BroadcastRecipient = require('../models/BroadcastRecipient');
 const ScheduledBroadcast = require('../models/ScheduledBroadcast');
 const { notifyAdmins } = require('./adminAlerts');
 const { adminCan, broadcastPermission } = require('./adminPermissions');
+const { permissionsOf } = require('./permissionVersions');
 const { deleteAdImageByUrl } = require('./adImageStorage');
 const { BROADCAST_AUDIENCES, placesText } = require('./broadcastAudience');
 const { storeIsGone } = require('./broadcastButton');
@@ -159,10 +160,10 @@ function takeNext(worker, now) {
 /** Whether the one behind the message may still send it. */
 async function maySend(message) {
   const admin = await Admin.findOne({ _id: message.responsibleId, status: 'active', deleted: { $ne: true } })
-    .select('isOwner permissions').lean();
+    .select('isOwner permissions permissionsVersion').lean();
   if (!admin) return false;
   return message.ownerApproved
-    || adminCan({ isOwner: admin.isOwner === true, permissions: admin.permissions || [] }, broadcastPermission({ target: message.target }));
+    || adminCan({ isOwner: admin.isOwner === true, permissions: permissionsOf(admin) }, broadcastPermission({ target: message.target }));
 }
 
 /** Why [message] is not to be sent now: a key of PROBLEMS, or ''. */

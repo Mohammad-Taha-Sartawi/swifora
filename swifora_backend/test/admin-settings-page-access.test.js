@@ -24,8 +24,8 @@ test('every setting is an option of its own, open to whoever may read or change 
   const settings = {
     'commission-amount': ['settings.view', 'commissions.settings'],
     subscription: ['settings.view', 'commissions.settings'],
-    'company-details': ['settings.view', 'commissions.settings'],
-    maintenance: ['settings.view', 'settings.maintenance'],
+    'company-details': ['settings.view', 'settings.company'],
+    maintenance: ['settings.view', 'settings.maintenance', 'settings.pause'],
     'email-confirm': ['settings.view'],
     legal: ['settings.view'],
     'store-pickup': ['stores.view'],

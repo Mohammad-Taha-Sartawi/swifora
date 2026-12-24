@@ -9,6 +9,7 @@ const mongoose = require('mongoose');
 const StaffRequestFile = require('../models/StaffRequestFile');
 const { alertStaffRequest } = require('../services/adminAlerts');
 const { sendInternalServerFailure } = require('../security/errorResponse');
+const { freeKinds } = require('../services/approvalRules');
 const {
   APPROVAL_HOURS,
   StaffRequestError,
@@ -87,7 +88,8 @@ router.get('/count', async (req, res) => {
 
 router.get('/mine', async (req, res) => {
   try {
-    res.json({ success: true, requests: await myRequests(req.adminUser) });
+    // [free]: the sensitive kinds he does without asking (services/approvalRules.js).
+    res.json({ success: true, requests: await myRequests(req.adminUser), free: await freeKinds(req.adminUser) });
   } catch (error) {
     failure(res, error);
   }

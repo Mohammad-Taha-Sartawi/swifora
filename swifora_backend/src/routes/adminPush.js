@@ -4,6 +4,7 @@
 const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
+const { deviceHashOf } = require('../services/adminDevices');
 const { isAllowedPushEndpoint, isConfigured, notifyAdmins, publicKey } = require('../services/adminAlerts');
 
 const router = express.Router();
@@ -45,7 +46,7 @@ router.post('/subscriptions', async (req, res) => {
     await AdminPushSubscription.findOneAndUpdate(
       { endpoint: subscription.endpoint },
       {
-        $set: { adminId, keys: subscription.keys, sessionVersion: Number(req.adminUser.sessionVersion) || 0 },
+        $set: { adminId, keys: subscription.keys, sessionVersion: Number(req.adminUser.sessionVersion) || 0, device: deviceHashOf(req) },
         $setOnInsert: { createdAt: new Date() },
       },
       { upsert: true },

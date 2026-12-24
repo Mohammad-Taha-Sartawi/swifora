@@ -257,7 +257,7 @@ async function signOutForIdle(reason = 'idle') {
   } catch {
     // The server signs the session out on its own as well.
   }
-  window.location.href = `/admin/login?reason=${reason === 'expired' ? 'expired' : 'idle'}`;
+  window.location.href = `/admin/login?reason=${['expired', 'hours', 'ended'].includes(reason) ? reason : 'idle'}`;
 }
 
 function checkAdminIdle() {
@@ -584,6 +584,7 @@ const pages = {
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
   'staff-requests': document.getElementById('page-staff-requests'),
+  'staff-approvals': document.getElementById('page-staff-approvals'),
   'demo-kits': document.getElementById('page-demo-kits'),
   'server-health': document.getElementById('page-server-health'),
   'legal-versions': document.getElementById('page-legal-versions'),
@@ -893,9 +894,10 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-pickup': ['stores.view'],
   'commission-amount': ['settings.view', 'commissions.settings'],
   subscription: ['settings.view', 'commissions.settings'],
-  'company-details': ['settings.view', 'commissions.settings'],
-  // Read by everyone who may see the settings, switched with settings.maintenance.
-  maintenance: ['settings.view', 'settings.maintenance'],
+  'company-details': ['settings.view', 'settings.company'],
+  // Read by everyone who may see the settings; the whole app, or one part of
+  // it (settings.pause), is stopped on the same page.
+  maintenance: ['settings.view', 'settings.maintenance', 'settings.pause'],
   'email-confirm': ['settings.view'],
   'insurance-cases': ['insurance.view'],
   'insurance-wallets': ['insurance.view'],
@@ -906,6 +908,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   staff: ['owner'],
   'staff-activity': ['owner'],
   'staff-requests': ['owner'],
+  'staff-approvals': ['owner'],
   'demo-kits': ['owner'],
   'server-health': ['owner'],
   'legal-versions': ['owner'],
@@ -1028,7 +1031,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   selectStoreFromList: 'stores.view',
   viewStoreOrders: 'stores.view',
   showAllStoreOrders: 'stores.view',
-  viewStoreOrderChat: 'stores.view',
+  viewStoreOrderChat: 'stores.chat',
   openStoreBilling: 'storeBilling.view',
   openStoreItems: 'stores.view',
   hideStoreItem: 'stores.catalog',
@@ -1053,7 +1056,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   stopAccountThing: (kind) => ({ driver: 'drivers.restrict', user: 'users.restrict', store: 'stores.restrict' })[kind] || 'owner',
   giveBackAccountThing: (kind) => ({ driver: 'drivers.restrict', user: 'users.restrict', store: 'stores.restrict' })[kind] || 'owner',
   signOutAccount: (kind) => ({ driver: 'drivers.signOut', user: 'users.signOut', store: 'stores.signOut' })[kind] || 'owner',
-  closeStoreNow: 'stores.status',
+  closeStoreNow: 'stores.close',
   pinStore: 'stores.pin',
   unpinStore: 'stores.pin',
   blockStoreDirectOrders: 'stores.directOrders',
@@ -1087,14 +1090,15 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendChatMessage: 'chat.send',
   openAccountStatement: 'statements.view',
   openAccountActivity: 'owner',
-  sendEmailConfirmation: 'settings.emailConfirmation',
-  sendMessageConfirmation: 'settings.emailConfirmation',
+  sendEmailConfirmation: 'settings.emailLink',
+  sendMessageConfirmation: 'settings.emailLink',
   openDriverInvoices: 'invoices.view',
   openDriverReports: 'reports.view',
   viewReportDetail: 'reports.view',
   openInlineDriverEdit: 'drivers.edit',
   openEditUser: 'users.edit',
   openOrderDetails: 'orders.view',
+  readOrderChat: 'orders.chat',
   viewDriverOrdersViaDB: 'orders.view',
   viewUserOrdersViaDB: 'orders.view',
   openReplyModal: 'reports.reply',
@@ -1109,12 +1113,12 @@ const ACTION_PERMISSIONS = Object.freeze({
   freeReport: 'reports.assign',
   chooseReportHolder: 'reports.assign',
   approveDeletionRequest: 'deletionRequests.approve',
-  declineDeletionRequest: 'deletionRequests.approve',
+  declineDeletionRequest: 'deletionRequests.decline',
   openDeletedAccount: 'deletedAccounts.view',
   loadMoreDeletedAccounts: 'deletedAccounts.view',
   loadMoreDeletedAccountOrders: 'deletedAccounts.view',
-  restoreDeletedAccount: 'deletedAccounts.manage',
-  purgeDeletedAccount: 'deletedAccounts.manage',
+  restoreDeletedAccount: 'deletedAccounts.restore',
+  purgeDeletedAccount: 'deletedAccounts.purge',
   openFeedbackDetail: 'feedback.view',
   toggleFeedbackImplemented: 'feedback.manage',
   markAllFeedbackRead: 'feedback.manage',
@@ -1538,7 +1542,10 @@ function showLocalAlertNotification(source, { body = 'اضغط لفتح الصف
   } catch (_) {}
 }
 
-function announceAlerts(fresh) {
+function announceAlerts(arrived) {
+  // Only the kinds this account hears, and not in its quiet hours (js/alert-wishes.js).
+  const fresh = arrived.filter((source) => alertRings(source.page));
+  if (!fresh.length) return;
   const settings = readAlertSettings();
   const away = document.hidden || !document.hasFocus();
   if (settings.sound) playAlertSound();
@@ -2909,6 +2916,7 @@ const adminActionHandlers = Object.freeze({
   openFollowUpList,
   openListModal,
   openOrderDetails,
+  readOrderChat,
   selectDriverFromList,
   selectUserFromList,
   openReplyModal,
@@ -3840,8 +3848,8 @@ function accountPageQuick(kind, userId, buttons, phone = '') {
   const jumps = [];
   if (typeof accountJumpButton === 'function' && userId) {
     if (adminCan('chat.view')) jumps.push(accountJumpButton('support', 'مراسلة', 'comments', 'chat'));
-    const target = { driver: 'drivers', user: 'users', store: 'stores' }[kind];
-    if (adminCan(`broadcast.${target}`)) jumps.push(accountJumpButton('direct', 'رسالة له وحده', 'bullhorn'));
+    const permission = { driver: 'broadcast.oneDriver', user: 'broadcast.oneUser', store: 'broadcast.oneStore' }[kind];
+    if (adminCan(permission)) jumps.push(accountJumpButton('direct', 'رسالة له وحده', 'bullhorn'));
   }
   const number = String(phone || '').replace(/[^\d+]/g, '');
   const call = number
@@ -6104,15 +6112,21 @@ async function askForEmailApproval(data, targetId, to) {
 
 /** This staff member's latest request for this driver or store (or action). */
 async function myApprovalFor(kind, match) {
+  return (await myApprovalNow(kind, match)).request;
+}
+
+/** The same, and whether the owner lets this staff member do it without asking (free). */
+async function myApprovalNow(kind, match) {
   try {
     const res = await adminFetch('/admin/staff-requests/mine');
     const data = await res.json();
+    const free = (data.free || []).includes(kind);
     const latest = (data.requests || []).find((request) => request.kind === kind
       && request.target?.id === String(match.targetId)
       && (!match.actionId || request.details?.actionId === String(match.actionId)));
-    return latest && ['pending', 'approved', 'rejected'].includes(latest.status) ? latest : null;
+    return { free, request: latest && ['pending', 'approved', 'rejected'].includes(latest.status) ? latest : null };
   } catch (_) {
-    return null;
+    return { free: false, request: null };
   }
 }
 
@@ -6157,17 +6171,18 @@ async function requestOwnerApproval(kind, match, what, previous = null) {
 }
 
 /**
- * Before a sensitive action. false: go on (the owner, or a staff member the
- * owner approved). true: stop here (the request was sent, or still waits).
+ * Before a sensitive action. false: go on (the owner, a staff member the
+ * owner approved, or one who need not ask: «شو بده موافقتك»). true: stop here (the request was sent, or still waits).
  */
 async function askOwnerFirst(kind, match, what) {
   if (adminAccount.isOwner) return false;
-  const latest = await myApprovalFor(kind, match);
+  const { free, request: latest } = await myApprovalNow(kind, match);
   if (latest?.status === 'approved') return false;
   if (latest?.status === 'pending') {
     await offerWithdrawMyRequest(latest);
     return true;
   }
+  if (free) return false;
   await requestOwnerApproval(kind, match, what, latest);
   return true;
 }
@@ -9500,6 +9515,11 @@ async function openOrderDetails(orderId, stillWanted = null) {
       html += '</div>';
     }
 
+    // Not for this account to read: it may ask the owner to see it.
+    if (data.chatHidden) {
+      html += `<div class="order-section-title">المحادثة</div><p class="order-chat-hidden">قراءة محادثة الزبون والسائق مش من صلاحياتك. ${accountActionButton('readOrderChat', [order._id], 'اقرا المحادثة', 'comments')}</p>`;
+    }
+
     // Drivers who turned it down, or whose offer time ran out.
     if (rejections.length > 0) {
       html += `<div class="order-section-title">سائقون رفضوا أو انتهت مهلتهم <span class="order-chip" data-tone="neutral">${rejections.length}</span></div>`;
@@ -9535,6 +9555,9 @@ async function openOrderDetails(orderId, stillWanted = null) {
     adminAlert('حدث خطأ في تحميل تفاصيل الطلب');
   }
 }
+
+// The order again, now that its chat may be read (ACTION_PERMISSIONS asks first).
+function readOrderChat(id) { openOrderDetails(id); }
 
 // The money tools (js/money-extras.js, js/insurance.js), loaded after this file.
 function undoStoreBillingPayment(...args) { moneyExtraActions.undoStorePayment(...args); }
@@ -12869,7 +12892,7 @@ function renderMoneyDue() {
     const receive = row.kind === 'driver'
       ? (adminCan('paymentCodes.generate') ? followUpQuickButton('openPaymentCodeWindow', [row.id], 'استلام', 'ok') : '')
       : `<button type="button" class="follow-up-quick ok" data-open-account="billing:${escapeHtml(row.id)}">استلام</button>`;
-    const remind = row.userId && row.owed > 0 && adminCan(row.kind === 'driver' ? 'broadcast.drivers' : 'broadcast.stores')
+    const remind = row.userId && row.owed > 0 && adminCan(row.kind === 'driver' ? 'broadcast.oneDriver' : 'broadcast.oneStore')
       ? `<button type="button" class="follow-up-quick no" data-money-remind="${escapeHtml(`${row.kind}:${row.id}`)}">تذكير</button>`
       : '';
     const byHand = row.kind === 'driver' && adminCan('commissions.view') ? followUpQuickButton('markPaid', [row.id, row.name, row.owed], 'سجّل دفعة', 'ok') : '';
@@ -14186,7 +14209,9 @@ function permissionRequestFacts(request) {
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
     ['يطلب', request.kind === 'view' ? 'أن يرى (قراءة فقط، لمدة 24 ساعة)' : (details.action || request.kindLabel)],
-    ['الصلاحية التي لا يملكها', request.permissionLabel || request.permission],
+    request.byRule
+      ? ['ليش بيستنى', 'إنت حاطه بقائمة «شو بده موافقتك»']
+      : ['الصلاحية التي لا يملكها', request.permissionLabel || request.permission],
   ];
   if (request.target?.label) rows.push(['على', request.target.label]);
   if (details.page) rows.push(['الصفحة', details.page]);
@@ -14383,7 +14408,7 @@ document.querySelectorAll('.staff-requests-filter').forEach((button) => {
 let staffRequestsTimer = null;
 function onStaffRequests(data) {
   // A new request: the owner hears it now (the phone gets its own alert).
-  if (data?.created && adminAccount.isOwner && readAlertSettings().sound) playAlertSound();
+  if (data?.created && adminAccount.isOwner && alertRings('staff-requests') && readAlertSettings().sound) playAlertSound();
   clearTimeout(staffRequestsTimer);
   staffRequestsTimer = setTimeout(() => {
     loadStaffRequestsBadge();
@@ -14512,6 +14537,13 @@ function connectSupportSocket() {
   supportSocket.on('staff_requests', onStaffRequests);
   // A staff member: the owner decided on one of their requests.
   supportSocket.on('staff_request_decided', onMyRequestDecided);
+  supportSocket.on('admin_alert_wishes', (wishes) => {
+    document.dispatchEvent(new CustomEvent('admin:alert-wishes', { detail: wishes }));
+  });
+  // The account's hours in the dashboard end soon, or are over (js/work-time.js).
+  supportSocket.on('admin_work_time', (time) => {
+    document.dispatchEvent(new CustomEvent('admin:work-time', { detail: time }));
+  });
   supportSocket.on('staff_presence', (presence) => {
     document.dispatchEvent(new CustomEvent('admin:staff-presence', { detail: presence }));
   });
@@ -15288,20 +15320,20 @@ async function resolveChat(userId) {
 }
 
 // «تم الحل للكل» (the owner, 2026-12-21): above the open conversations, for
-// whoever may solve them; every open one at once, each with «تم إنهاء
+// whoever may solve them all (chat.resolveAll); every open one at once, each with «تم إنهاء
 // المحادثة». One that gets a new line meanwhile stays open (the server).
 function updateResolveAllButton() {
   const bulk = document.getElementById('supportBulk');
   if (!bulk) return;
   const count = (conversations || []).length;
-  bulk.hidden = supportChatView === 'archive' || !count || !adminCan('chat.resolve');
+  bulk.hidden = supportChatView === 'archive' || !count || !adminCan('chat.resolveAll');
   const label = document.getElementById('resolveAllChatsLabel');
   if (label) label.textContent = `تم الحل للكل (${count})`;
 }
 
 async function resolveAllChats() {
   const ids = (conversations || []).map((conversation) => conversation.userId);
-  if (!ids.length || !adminCan('chat.resolve')) return;
+  if (!ids.length || !adminCan('chat.resolveAll')) return;
   if (!await adminConfirm(`بدك تحل كل المحادثات المفتوحة (${ids.length}) دفعة وحدة؟ كل واحد بتوصله «تم إنهاء المحادثة»، والمحادثات بتنتقل للأرشيف وبتضل محفوظة سنة. المحادثة اللي بتوصلها رسالة جديدة هلّق بتضل مفتوحة.`)) return;
   const button = document.getElementById('resolveAllChatsButton');
   if (button) button.disabled = true;

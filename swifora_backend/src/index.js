@@ -39,6 +39,9 @@ const { alertUnansweredReturns } = require('./services/storeReturns');
 const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
+const adminDevices = require('./services/adminDevices');
+const { dashboardAlertsOf } = require('./services/staffAlertSettings');
+const { outsideWork, runWorkTimeSweep } = require('./services/staffWorkTime');
 const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
 const { VIEW_PERMISSIONS } = require('./services/permissionRequests');
@@ -115,6 +118,9 @@ const adminCustomerRefundRoutes = require('./routes/adminCustomerRefunds');
 const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
+const adminStaffTemplateRoutes = require('./routes/adminStaffTemplates');
+const adminApprovalRuleRoutes = require('./routes/adminApprovalRules');
+const adminStaffAccessRoutes = require('./routes/adminStaffAccess');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
@@ -451,6 +457,8 @@ function startOfferCleanup() {
     ['store order money', () => repairStoreOrderMoney()],
     // Goods on their way back 30 minutes with no answer from the store.
     ['store returns with no answer', () => alertUnansweredReturns({ io })],
+    // A staff member's hours are over, or his last day (services/staffWorkTime.js).
+    ['staff work hours', () => runWorkTimeSweep({ io })],
     // Store billing: cycles, notices, freezing (services/storeBilling.js).
     ['store billing', () => runStoreBillingSweep({ io })],
     // The free month: told 3 days before it ends and on the day (services/freeMonth.js).
@@ -674,7 +682,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion isOwner permissions mustChangePassword adminTotpEnabled',
+          'role status deleted sessionVersion isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay',
         );
 
       if (
@@ -692,6 +700,15 @@ io.use(async (socket, next) => {
       // The session's own limits apply to its live connection too: 12
       // hours from sign-in and 30 minutes without use.
       if (adminSessionProblem(socket.request?.session?.admin)) {
+        throw new Error(
+          'Invalid authentication',
+        );
+      }
+      // Signed out from the list of its devices, or not its hours now.
+      if (
+        adminDevices.wasSignedOut(admin, socket.request.session.admin, socket.request.sessionID)
+        || outsideWork(admin)
+      ) {
         throw new Error(
           'Invalid authentication',
         );
@@ -745,6 +762,8 @@ io.on('connection', async (socket) => {
     if (socket.adminCanReadChat) socket.join('support');
     socket.join('admins');
     socket.join(`admin:${socket.userId}`);
+    // One browser of the account: signing it out cuts it alone.
+    socket.join(adminDevices.roomOf(adminDevices.sessionKey(socket.request.sessionID)));
     // The owner hears about staff activity and who is in the dashboard.
     if (socket.adminIsOwner) socket.join('owners');
     adminPresence.connect(socket.userId, socket.id);
@@ -909,6 +928,9 @@ app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPerm
 // Staff accounts and their activity log (the owner only).
 app.use('/admin/staff-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRequestRoutes);
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
+app.use('/admin/staff-access', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffAccessRoutes);
+app.use('/admin/staff-templates', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffTemplateRoutes);
+app.use('/admin/approval-rules', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApprovalRuleRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // The places list, and stopping the work in a place (services/placeStops.js).
 app.use('/admin/places', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPlaceRoutes);
@@ -946,6 +968,8 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
     // A saved device, and when this session ends: the page signs itself
     // out then (main.js).
     adminSession: requireAdminSession.adminSessionView(req.session.admin),
+    // Which new things make a sound in it (js/alert-wishes.js).
+    adminAlertWishes: dashboardAlertsOf(req.adminUser),
     // What this account may see and do: the page hides the rest (the
     // server refuses it anyway, middleware/requireAdminPermission.js).
     adminAccount: {

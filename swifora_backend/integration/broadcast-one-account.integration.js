@@ -122,16 +122,16 @@ test('the account must be of that kind, active, and the message valid', async ()
   assert.equal(await BroadcastMessage.countDocuments({}), 2);
 });
 
-test('the same permission as a message to everyone of that kind', () => {
+test('a permission of its own, apart from a message to everyone of that kind', () => {
   const needs = (method, url) => {
     const matched = ruleFor(method, url);
     assert.ok(matched, url);
     return requiredPermission(matched);
   };
   const ID = '507f1f77bcf86cd799439011';
-  assert.equal(needs('POST', `/admin/broadcast/drivers/to/${ID}`), 'broadcast.drivers');
-  assert.equal(needs('POST', `/admin/broadcast/stores/to/${ID}`), 'broadcast.stores');
-  assert.equal(needs('POST', `/admin/broadcast/users/to/${ID}`), 'broadcast.users');
+  assert.equal(needs('POST', `/admin/broadcast/drivers/to/${ID}`), 'broadcast.oneDriver');
+  assert.equal(needs('POST', `/admin/broadcast/stores/to/${ID}`), 'broadcast.oneStore');
+  assert.equal(needs('POST', `/admin/broadcast/users/to/${ID}`), 'broadcast.oneUser');
   assert.equal(ruleFor('POST', `/admin/broadcast/users/to/${ID}`).rule.action, 'إرسال رسالة لحساب واحد');
   assert.equal(needs('GET', `/admin/broadcast/to/${ID}`), 'broadcast.view');
 });

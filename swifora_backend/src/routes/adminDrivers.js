@@ -31,6 +31,7 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { requireApproval } = require('../services/staffRequests');
 const { denyOrAsk } = require('../services/permissionRequests');
+const { NEEDS_YES_MESSAGE, onList } = require('../services/approvalRules');
 
 const router = express.Router();
 const { postponementView } = require('../services/postponement');
@@ -1012,6 +1013,19 @@ router.put('/:id/profile', async (req, res) => {
         permission: missing,
         message: `ليس لديك صلاحية ${what}.`,
       });
+    }
+    // The same two on their own buttons may be on the owner's list
+    // (services/approvalRules.js): here they need his yes as well.
+    const listed = req.adminPermission && !req.staffRun
+      ? [
+        status !== driver.status && 'PUT /admin/drivers/:id/status',
+        availabilityChanged && 'PUT /admin/drivers/:id/availability',
+      ].filter(Boolean)
+      : [];
+    for (const key of listed) {
+      if (await onList(req.adminUser, key)) {
+        return denyOrAsk(req, res, { ...req.adminPermission, message: NEEDS_YES_MESSAGE, byRule: true });
+      }
     }
     // Changing what the driver owes by hand: the owner, or a staff member
     // with the owner's approval of this exact new amount.

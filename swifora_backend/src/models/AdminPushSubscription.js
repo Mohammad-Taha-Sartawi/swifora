@@ -16,6 +16,9 @@ const adminPushSubscriptionSchema = new mongoose.Schema({
     auth: { type: String, required: true, maxlength: 128 },
   },
   sessionVersion: { type: Number, default: 0 },
+  // The browser's own cookie as a hash: signing it out ends its alerts
+  // (services/adminDevices.js). Written again each time the dashboard opens.
+  device: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now },
   lastSentAt: { type: Date, default: null },
 });

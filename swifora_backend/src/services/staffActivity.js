@@ -4,7 +4,7 @@
 const mongoose = require('mongoose');
 const StaffActivity = require('../models/StaffActivity');
 const { formatDateTime, palestineMoment } = require('./displayTime');
-const { PERMISSION_LABELS } = require('./adminPermissions');
+const { permissionLabel } = require('./permissionVersions');
 const { describeActivity, detailsBesideChanges } = require('./activitySentence');
 const { PAY_VIA_LABELS } = require('./paymentMethods');
 
@@ -50,6 +50,9 @@ const IGNORED_FIELDS = new Set([
   'createdAt',
   'updatedAt',
   'sessionVersion',
+  'permissionsVersion',
+  'signedIn',
+  'signedOutBefore',
   'lastLoginAt',
   'providerDocuments',
   'lastLatitude',
@@ -323,7 +326,7 @@ function display(value, field) {
   if (typeof value === 'number') return String(value);
   if (mongoose.isValidObjectId(value) && typeof value === 'object') return String(value);
   if (field === 'permissions' && Array.isArray(value)) {
-    return clip(value.map((key) => PERMISSION_LABELS.get(key) || key).join('، ')) || '—';
+    return clip(value.map((key) => permissionLabel(key) || key).join('، ')) || '—';
   }
   if (field === 'phoneNumbers' && Array.isArray(value)) {
     return clip(value.map((phone) => phone?.number || '').filter(Boolean).join('، ')) || '—';
@@ -916,7 +919,7 @@ function presentActivity(entry) {
   if (entry.denied) sentence = `حاول: ${action} — غير مخوّل`;
   else if (entry.success === false) sentence = `${action} — لم ينجح`;
   const needs = entry.denied && entry.permission
-    ? PERMISSION_LABELS.get(entry.permission) || ''
+    ? permissionLabel(entry.permission)
     : '';
   return {
     sentence,

@@ -1,0 +1,152 @@
+// The part of a record an action is about, when the address names one inside
+// it: which item of the store, which note, which offer. A request for the
+// owner's yes (services/permissionRequests.js) says it in words, since «إخفاء
+// صنف من قائمة متجر» alone does not say which, and is stale when that part
+// changed meanwhile (services/staleRequests.js).
+//
+// It is said only to a staff member who may see it: what he asks for is
+// read back to him. Nothing here names a person other than the one the
+// request is about, so deleting that account for good clears it
+// (services/staffRequestPurge.js).
+const mongoose = require('mongoose');
+const AccountBan = require('../models/AccountBan');
+const AccountNote = require('../models/AccountNote');
+const AppUpdateNotice = require('../models/AppUpdateNotice');
+const DeletedAccount = require('../models/DeletedAccount');
+const DriverNameRequest = require('../models/DriverNameRequest');
+const InsuranceCase = require('../models/InsuranceCase');
+const Offer = require('../models/Offer');
+const OrderChatMessage = require('../models/OrderChatMessage');
+const StoreChangeRequest = require('../models/StoreChangeRequest');
+const StoreItem = require('../models/StoreItem');
+const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
+const User = require('../models/User');
+const { adminCan, requiredPermission } = require('./adminPermissions');
+const { formatDateTime } = require('./displayTime');
+const { findProviderDocumentById, providerDocumentLabel } = require('./providerDocumentStorage');
+const { KINDS: RATINGS } = require('./ratingVisibility');
+
+const TEXT_MAX = 300;
+const shekels = (value) => `${(Number(value) || 0).toFixed(2)} ₪`;
+const orderNumber = (id) => `#${String(id).slice(-8).toUpperCase()}`;
+
+const chatMessage = (inPath, Model, order, read, senders) => ({
+  inPath,
+  read,
+  find: (params) => Model.findOne({ _id: params.messageId, [order]: params.id }).lean(),
+  // Which message, not its words: those go when the chat expires.
+  say: (message) => `${message.imageId ? 'صورة' : 'رسالة'} ${senders[message.sender] || ''} (${formatDateTime(message.createdAt)})`,
+  // (Not who read it: that changes by itself.)
+  state: (message) => [message.removedAt],
+});
+
+const rating = (kind) => ({
+  inPath: `/admin/ratings/${kind}/`,
+  find: (params) => RATINGS[kind].model.findOne({ _id: params.id, [RATINGS[kind].rated]: params.account }).lean(),
+  // Without what was written with it: that is the rater's.
+  say: (row) => `تقييم ${row.rating} من 5 على الطلب ${orderNumber(row[RATINGS[kind].order])}`,
+  state: (row) => [row.rating, row.hiddenAt],
+});
+
+// [read]: the permission that shows it; none: the action's own.
+const PARTS = Object.freeze([
+  {
+    // (The team's own form, /admin/store-items, sends the name and the version.)
+    inPath: '/catalog/items/:itemId',
+    read: 'stores.view',
+    find: (params) => StoreItem.findOne({ _id: params.itemId, storeId: params.id }).lean(),
+    say: (item) => `الصنف «${item.name}» (${shekels(item.price)})`,
+    // (Not its place in the list: moving another item changes it.)
+    state: ({ updatedAt, sortOrder, ...item }) => [item],
+  },
+  {
+    inPath: '/notes/:noteId',
+    find: (params) => AccountNote.findOne({ _id: params.noteId, subject: params.id }).lean(),
+    say: (note) => `الملاحظة: ${note.text}`,
+    state: (note) => [note.removedAt],
+  },
+  chatMessage('/stores/orders/:id/chat/:messageId', StoreOrderChatMessage, 'storeOrderId', 'stores.chat', { customer: 'من الزبون', store: 'من المتجر' }),
+  chatMessage('/admin/orders/:id/chat/:messageId', OrderChatMessage, 'orderId', 'orders.chat', { customer: 'من الزبون', provider: 'من السائق' }),
+  {
+    inPath: '/offers/:offerId',
+    read: 'orders.view',
+    find: (params) => Offer.findOne({ _id: params.offerId, orderId: params.id }).lean(),
+    say: (offer) => `عرض ${shekels(offer.price)} (${formatDateTime(offer.createdAt)})`,
+    state: (offer) => [offer.status, offer.price],
+  },
+  {
+    inPath: '/blocks/:blockId',
+    find: (params) => AccountBan.findById(params.blockId).lean(),
+    // (The number itself may be another account's.)
+    say: (ban) => `حظر ${ban.kind === 'phone' ? 'رقم' : 'جهاز'} من ${formatDateTime(ban.createdAt)}`,
+    state: (ban) => [ban.active],
+  },
+  {
+    inPath: '/files/:documentId',
+    read: 'drivers.documents',
+    find: async (params) => {
+      const driver = await User.findOne({ _id: params.id, role: 'provider' }).select('+providerDocuments').lean();
+      return findProviderDocumentById(driver?.providerDocuments, params.documentId);
+    },
+    say: (document) => `الوثيقة: ${providerDocumentLabel(document)}`,
+    state: () => [],
+  },
+  {
+    inPath: '/name-requests/:requestId',
+    read: 'drivers.view',
+    find: (params) => DriverNameRequest.findOne({ _id: params.requestId, userId: params.id }).lean(),
+    say: (asked) => `الاسم الجديد: ${asked.name}`,
+    state: (asked) => [asked.status, asked.name],
+  },
+  {
+    inPath: '/change-requests/:requestId',
+    read: 'stores.view',
+    find: (params) => StoreChangeRequest.findOne({ _id: params.requestId, storeId: params.id }).lean(),
+    say: (asked) => `المتجر طلب: ${asked.message}`,
+    state: (asked) => [asked.status],
+  },
+  rating('store'),
+  rating('driver'),
+  rating('customer'),
+  {
+    inPath: '/insurance/cases/:id',
+    read: 'insurance.view',
+    find: (params) => InsuranceCase.findById(params.id).populate('customerId', 'fullName publicId').lean(),
+    say: (row) => `بلاغ الطلب ${orderNumber(row.orderId)} على الزبون ${row.customerId?.fullName || 'محذوف'}`,
+    state: (row) => [row.status, row.total, row.paid],
+  },
+  {
+    inPath: '/app-update/:id',
+    read: 'appUpdate.view',
+    find: (params) => AppUpdateNotice.findById(params.id).lean(),
+    say: (notice) => `الإشعار «${notice.title}»`,
+    state: (notice) => [notice.withdrawnAt],
+  },
+  {
+    // The rule names nobody, for the log's sake; the owner must know whom.
+    inPath: '/deleted-accounts/:id',
+    only: 'DELETE',
+    read: 'deletedAccounts.view',
+    find: (params) => DeletedAccount.findById(params.id).select('fullName publicId').lean(),
+    say: (archive) => `حساب ${archive.fullName}${archive.publicId ? ` (ID ${archive.publicId})` : ''}`,
+    state: () => [],
+  },
+]);
+
+/** The part [matched] is about as it is now: { say, state, read }, or null when there is none. */
+async function partOf(matched) {
+  const { rule, params = {} } = matched || {};
+  const part = rule && PARTS.find((one) => rule.path.includes(one.inPath) && (!one.only || one.only === rule.method));
+  if (!part) return null;
+  const ids = Object.entries(params).filter(([name]) => name !== 'documentId').map(([, value]) => value);
+  const record = ids.every((value) => mongoose.isValidObjectId(value)) ? await part.find(params) : null;
+  return { found: Boolean(record), text: record ? part.say(record).slice(0, TEXT_MAX) : '', state: record ? part.state(record) : [], read: part.read };
+}
+
+/** What [admin] asks about exactly, in words; '' when there is no part, or he may not see it. */
+async function partInWords(matched, admin) {
+  const part = await partOf(matched);
+  return part && adminCan(admin, part.read || requiredPermission(matched)) ? part.text : '';
+}
+
+module.exports = { PARTS, partInWords, partOf };
