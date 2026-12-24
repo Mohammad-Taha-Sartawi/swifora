@@ -257,6 +257,8 @@ router.get('/requests', async (req, res) => {
       area: request.area,
       location: request.location,
       banMatch: request.banMatch || null,
+      // Refused before, and put back (services/refusedSignups.js).
+      returned: request.returned || null,
       emailVerificationRequired: request.emailVerificationRequired === true,
       emailVerified: request.emailVerified === true,
       createdAt: request.createdAt,
@@ -381,7 +383,7 @@ router.delete('/requests/:id/reject', async (req, res) => {
     const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password +signupPush').lean();
     if (!pending) return fail(res, 404, 'طلب التسجيل غير موجود');
     await deleteStoreImage(pending.logoUrl);
-    const { emailed } = await recordRejection({ pending, role: 'store', reason });
+    const { emailed } = await recordRejection({ pending, role: 'store', reason, admin: req.adminUser });
     tellRejectedByPush({ signupPush: pending.signupPush, role: 'store' });
     return res.json({
       success: true,

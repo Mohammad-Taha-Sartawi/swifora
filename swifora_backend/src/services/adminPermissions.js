@@ -60,7 +60,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['registrations.view', 'عرض طلبات التسجيل الجديدة'],
       ['registrations.approve', 'قبول طلب تسجيل سائق'],
-      ['registrations.reject', 'رفض طلب تسجيل سائق'],
+      ['registrations.reject', 'رفض طلب تسجيل سائق، وترجيعه بعد الرفض'],
     ],
   },
   {
@@ -161,7 +161,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها'],
       ['stores.add', 'إضافة متجر من اللوحة'],
       ['stores.approve', 'قبول طلب تسجيل متجر'],
-      ['stores.reject', 'رفض طلب تسجيل متجر'],
+      ['stores.reject', 'رفض طلب تسجيل متجر، وترجيعه بعد الرفض'],
       ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وترتيبها وحذفها'],
       ['stores.edit', 'تعديل بيانات متجر'],
       ['stores.items', 'إضافة وتعديل وحذف أصناف المتاجر وصورها'],
@@ -430,6 +430,11 @@ const ROUTE_RULES = Object.freeze([
   // account may see, and names money only to who may see it
   // (routes/adminStoppedAccounts.js).
   R('GET', '/admin/stopped-accounts', 'self', 'عرض المجمّدين والمحظورين'),
+  // Refused sign-ups (routes/adminRefusedSignups.js): the page shows the kinds
+  // this account may see; who may refuse one may put it back.
+  R('GET', '/admin/refused-signups', 'self', 'عرض طلبات الانضمام المرفوضة'),
+  R('POST', '/admin/refused-signups/drivers/:id/return', 'registrations.reject', 'ترجيع طلب سائق مرفوض', { target: ['refusedSignup', 'id'] }),
+  R('POST', '/admin/refused-signups/stores/:id/return', 'stores.reject', 'ترجيع طلب متجر مرفوض', { target: ['refusedSignup', 'id'] }),
 
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),

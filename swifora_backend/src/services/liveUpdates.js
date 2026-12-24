@@ -23,6 +23,7 @@ const COLLECTION_TOPICS = Object.freeze({
   // Names and phones changed, and new names of drivers waiting.
   accountchanges: ['dashboard', 'driver-changes'],
   drivernamerequests: ['dashboard', 'driver-changes', 'drivers'],
+  rejectedsignups: ['refused-signups'],
   pendingproviders: ['dashboard', 'pending-providers'],
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   // A store opening or closing changes the home page's stores row.

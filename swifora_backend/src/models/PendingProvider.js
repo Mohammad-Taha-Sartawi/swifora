@@ -88,6 +88,15 @@ const pendingProviderSchema = new mongoose.Schema({
   emailVerificationRequired: { type: Boolean, default: false },
   emailVerified: { type: Boolean, default: false },
   emailVerifiedAt: { type: Date, default: null },
+  // Refused before, and put back by the team (services/refusedSignups.js).
+  returned: {
+    type: new mongoose.Schema({
+      at: { type: Date, required: true },
+      byName: { type: String, default: '' },
+      reason: { type: String, default: '' },
+    }, { _id: false }),
+    default: null,
+  },
   createdAt: { type: Date, default: Date.now },
 });
 

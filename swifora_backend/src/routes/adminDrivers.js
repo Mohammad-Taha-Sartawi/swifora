@@ -2117,7 +2117,7 @@ router.delete('/pending/:id/reject', async (req, res) => {
         );
       }
 
-      const { emailed } = await recordRejection({ pending, role: 'provider', reason });
+      const { emailed } = await recordRejection({ pending, role: 'provider', reason, admin: req.adminUser });
       tellRejectedByPush({ signupPush: pending.signupPush, role: 'provider' });
       return res.json({
         success: true,

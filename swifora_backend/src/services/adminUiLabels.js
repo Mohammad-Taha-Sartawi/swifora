@@ -32,6 +32,7 @@ const PAGES = Object.freeze({
   'deleted-accounts': ['الحسابات المحذوفة', ['deletedAccounts.view']],
   ads: ['الإعلانات في التطبيق', ['ads.view']],
   'store-requests': ['طلبات انضمام المتاجر', ['stores.view']],
+  'refused-signups': ['طلبات انضمام مرفوضة', ['registrations.view', 'stores.view']],
   'store-changes': ['تغيير بيانات المتاجر', ['stores.view']],
   'driver-changes': ['أسماء وأرقام السائقين', ['drivers.view']],
   'driver-licences': ['رخص السائقين', ['drivers.view']],

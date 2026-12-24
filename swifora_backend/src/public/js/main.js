@@ -547,6 +547,7 @@ const pages = {
   ads: document.getElementById('page-ads'),
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
+  'refused-signups': document.getElementById('page-refused-signups'),
   'store-changes': document.getElementById('page-store-changes'),
   'driver-changes': document.getElementById('page-driver-changes'),
   'driver-licences': document.getElementById('page-driver-licences'),
@@ -857,6 +858,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   ads: ['ads.view'],
   stores: ['stores.view'],
   'store-requests': ['stores.view'],
+  'refused-signups': ['registrations.view', 'stores.view'],
   'store-changes': ['stores.view'],
   'driver-changes': ['drivers.view'],
   'driver-licences': ['drivers.view'],
@@ -13174,7 +13176,7 @@ async function loadStoreRequests() {
     }
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
     const rows = list.map((request) => `<tr>
-        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}${banMatchNote(request.banMatch)}</td>
+        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}${banMatchNote(request.banMatch)}${request.returned ? returnedRequestNote(request.returned) : ''}</td>
         <td>${request.sectionName ? escapeHtml(request.sectionName) : '<strong>بدون قسم</strong>'}${request.sectionNote ? `<br><small>يبيع: ${escapeHtml(request.sectionNote)}</small>` : ''}</td>
         <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small>${emailConfirmNote(request)}</td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
@@ -13817,6 +13819,7 @@ const LIVE_PAGE_LOADERS = {
   'driver-changes': () => loadDriverChanges(),
   'driver-licences': () => loadDriverLicences(),
   'stopped-accounts': () => loadStoppedAccounts(),
+  'refused-signups': () => loadRefusedSignups(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),
@@ -15282,7 +15285,7 @@ async function loadPendingProviders() {
 
         rows +=
           `<tr>`
-          + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}</td>`
+          + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}${provider.returned ? returnedRequestNote(provider.returned) : ''}</td>`
           + `<td>${escapeHtml(provider.email)}${emailConfirmNote(provider)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
           + `<td>${escapeHtml(provider.governorate || 'غير محدد')}</td>`

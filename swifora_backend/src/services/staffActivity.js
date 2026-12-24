@@ -21,6 +21,7 @@ const MODELS = {
   deletedAccount: 'DeletedAccount',
   pendingProvider: 'PendingProvider',
   pendingStore: 'PendingStore',
+  refusedSignup: 'RejectedSignup',
   storeSection: 'StoreSection',
   store: 'Store',
   storeOrder: 'StoreOrder',
@@ -426,6 +427,7 @@ function targetLabel(kind, record, id) {
   if (kind === 'pendingStore') {
     return `طلب تسجيل متجر: ${record.storeName || ''}${record.ownerName ? ` (صاحبه ${record.ownerName})` : ''}`.trim();
   }
+  if (kind === 'refusedSignup') return `طلب مرفوض: ${record.storeName || record.name || record.email || ''}`.trim();
   if (kind === 'pendingProvider') return `طلب تسجيل سائق: ${record.fullName || record.email || ''}`.trim();
   if (kind === 'staff') return `${record.fullName || ''} (${record.originalEmail || record.email || ''})`;
   if (kind === 'order') return `طلب #${short}`;
@@ -648,7 +650,7 @@ function logOnFinish(req, res, {
     // A deleted account's archive goes away when it is restored, and a
     // request to sign up when it is accepted or refused: not a change to list
     // (the line says what happened, «حُذف» on each field confused the owner).
-    const gone = !after && (kind === 'pendingStore' || kind === 'pendingProvider');
+    const gone = !after && ['pendingStore', 'pendingProvider', 'refusedSignup'].includes(kind);
     // A part of the record kept elsewhere (an item of a store): the route
     // says what changed, { changes, details } (routes/adminStoreItems.js).
     const story = ok && !denied ? req.activityStory : null;

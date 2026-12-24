@@ -77,6 +77,7 @@
     { id: 'joining', door: 'accounts', icon: 'fa-user-clock', name: 'طلبات الانضمام', desc: 'سائقون ومتاجر بدهم ينضموا', tabs: [
       { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
       { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
+      { page: 'refused-signups', name: 'مرفوضة', about: 'طلبات الانضمام اللي رفضناها بآخر 30 يوم: مين، ومين رفضه، وليش. و«رجّعه» بترجّع الطلب يستنى قرارك من جديد.' },
     ] },
     { id: 'store-changes', door: 'accounts', icon: 'fa-pen-to-square', name: 'تغيير بيانات المتاجر', desc: 'متاجر طلبت تعديل بياناتها', tabs: [
       { page: 'store-changes', name: 'تغيير بيانات المتاجر', badge: 'storeChangesBadge', about: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها: «موافقة وتعديل» بتفتح بياناته وفوقها الطلب، والحفظ بيسكّر الطلب ويبلّغ المتجر.' },
@@ -876,6 +877,19 @@
         <div class="archive-header"><h3><i class="fas fa-box-archive"></i> إشعارات التحديث المرسلة</h3></div>
         <div id="appUpdateArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
+    </div>
+
+    <!-- طلبات انضمام مرفوضة (js/refused-signups.js) -->
+    <div id="page-refused-signups" class="page-section">
+      <div class="top-header"><h1>طلبات انضمام مرفوضة <small>سائقين ومتاجر، لمدة 30 يوم من الرفض</small></h1></div>
+      <form data-list-search class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" placeholder="اسم، جوال، إيميل، أو اسم متجر" aria-label="بحث في الطلبات المرفوضة" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
+      <div class="status-chips" data-list-chips role="group" aria-label="مين نعرض"></div>
+      <div data-list-rows><p>جاري التحميل...</p></div>
     </div>
 
     <!-- المجمّدين والمحظورين (js/stopped-accounts.js) -->
@@ -1889,6 +1903,8 @@
   <script src="/js/account-access.js?v=<%= assetVersion %>"></script>
   <script src="/js/stopped-accounts.js?v=<%= assetVersion %>"></script>
   <script src="/js/add-customer.js?v=<%= assetVersion %>"></script>
+  <script src="/js/account-lists.js?v=<%= assetVersion %>"></script>
+  <script src="/js/refused-signups.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
