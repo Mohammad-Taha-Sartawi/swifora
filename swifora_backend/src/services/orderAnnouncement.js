@@ -119,12 +119,18 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
 
 /**
  * Drivers the team took off this order (services/orderDrivers.js): it is not
- * sent to them again.
+ * sent to them again. When this cannot be read the order still goes out:
+ * everyone else hearing of it matters more.
  */
 async function releasedDriverIds(orderId) {
   if (mongoose.connection.readyState !== 1) return [];
-  const ids = await RejectedOrder.find({ orderId, reason: 'released_by_team' }).distinct('providerId');
-  return ids.map(String);
+  try {
+    const ids = await RejectedOrder.find({ orderId, reason: 'released_by_team' }).distinct('providerId');
+    return ids.map(String);
+  } catch (error) {
+    console.error('Released drivers could not be read:', error.message);
+    return [];
+  }
 }
 
 /** The `user:<id>` rooms of drivers whose vehicle may not take [value]. */

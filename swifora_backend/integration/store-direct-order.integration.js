@@ -138,7 +138,11 @@ test('a store orders a driver: from its place, with its name and photo for drive
   assert.equal(created.body.byStore.sectionName, 'حلويات');
   assert.equal(String(created.body.byStore.storeId), String(store.store._id));
 
-  // Drivers of the area are told, with the store's name.
+  // Drivers of the area are told, with the store's name (just after the
+  // answer: the drivers left out are read first).
+  for (let i = 0; i < 50 && !emitted.some((e) => e.event === 'new_order'); i += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
   const live = emitted.find((e) => e.event === 'new_order');
   assert.ok(live, 'the order is announced to drivers');
   assert.equal(live.data.byStore.name, 'روما');
