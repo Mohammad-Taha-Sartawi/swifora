@@ -11698,10 +11698,10 @@ function renderStoreFile(store) {
           ['حالة الحساب', getStatusBadge(store.status)],
           ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
           store.pin && ['مثبّت أول القائمة', storePinText(store.pin)],
-          ['طلب سائق مباشرة', storeDirectOrdersText(store.directOrdersBlock)],
           store.openWithoutPhone && ['الإشعارات', 'ما في جوال مسجّل على حسابه: الطلب بييجي وهو ما بيعرف. اتصل فيه يفتح التطبيق ويسمح بالإشعارات.'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
           ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
+          ['طلب سائق مباشرة', storeDirectOrdersText(store.directOrdersBlock)],
           ['التوثيق', store.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
           freezeReasonField(store),
         ].concat(freezeTimes(store))),

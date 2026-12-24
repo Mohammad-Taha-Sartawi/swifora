@@ -94,7 +94,7 @@ test('pressed twice: once done, one notice each way', async () => {
 test('a reason is a must, only who may, the rest may ask the owner, and the log says it', async () => {
   const shop = await harness.store();
   const owner = await harness.dashboard();
-  for (const reason of [undefined, '', '  لا ', 5, 'س'.repeat(301)]) assert.match((await block(owner, shop, reason).expect(400)).body.message, /السبب/);
+  for (const reason of [null, '', '  لا ', 5, 'س'.repeat(301)]) assert.match((await block(owner, shop, reason).expect(400)).body.message, /السبب/);
   assert.match((await owner.put('/admin/stores/64b000000000000000000001/direct-orders-block', { reason: REASON }).expect(404)).body.message, /غير موجود/);
   await owner.del('/admin/stores/64b000000000000000000001/direct-orders-block').expect(404);
   const editor = await harness.dashboard(['stores.view', 'stores.edit', 'stores.status']);

@@ -1462,9 +1462,14 @@
           <input id="storeTimesCustomer" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
           <fieldset class="quick-prices">
             <legend>أوقات التحضير بالدقايق، من الأقل للأكثر (من 5 إلى 180)</legend>
-            <% for (let n = 1; n <= 8; n += 1) { %>
-            <input id="storeTimesPrep<%= n %>" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير <%= n %>">
-            <% } %>
+            <input id="storeTimesPrep1" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 1">
+            <input id="storeTimesPrep2" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 2">
+            <input id="storeTimesPrep3" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 3">
+            <input id="storeTimesPrep4" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 4">
+            <input id="storeTimesPrep5" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 5">
+            <input id="storeTimesPrep6" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 6">
+            <input id="storeTimesPrep7" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 7">
+            <input id="storeTimesPrep8" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 8">
           </fieldset>
           <p id="storeTimesUsual"></p>
           <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
