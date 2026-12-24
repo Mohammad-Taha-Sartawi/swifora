@@ -565,6 +565,10 @@ class AppLocalization {
     'profile_title': {'ar': 'الملف الشخصي', 'en': 'Profile'},
     'profile_name': {'ar': 'الاسم', 'en': 'Name'},
     'profile_name_updated': {'ar': 'تم تحديث الاسم', 'en': 'Name updated'},
+    'profile_name_waits': {
+      'ar': 'وصلنا اسمك الجديد. بيظهر للزبائن بعد ما يوافق عليه الفريق.',
+      'en': 'We got your new name. Customers see it once the team approves it.',
+    },
     'profile_confirm_email_change': {
       'ar': 'تأكيد تغيير البريد',
       'en': 'Confirm email change',
