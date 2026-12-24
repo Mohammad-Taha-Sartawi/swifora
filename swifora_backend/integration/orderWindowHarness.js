@@ -39,6 +39,9 @@ const { createAdminSessionMiddleware } = require('../src/middleware/adminSession
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
 const { forgetRecentForTesting } = require('../src/services/staffActivity');
+const { resetOwnerSettingsCacheForTesting } = require('../src/services/ownerSettings');
+const { resetOrderTimesForTesting } = require('../src/services/orderTimes');
+const { resetTypeStopsForTesting } = require('../src/services/typeStops');
 const lifecycle = require('../src/services/orderLifecycle');
 const { newHandoverCode } = require('../src/services/storeHandover');
 
@@ -105,6 +108,8 @@ async function start(name) {
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
   app.use('/admin/drivers', ...gate, require('../src/routes/adminDrivers'));
   app.use('/admin/users', ...gate, require('../src/routes/adminUsers'));
+  app.use('/admin/money-settings', ...gate, require('../src/routes/adminMoneySettings'));
+  app.use('/admin/maintenance', ...gate, require('../src/routes/adminMaintenance'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.use('/admin/users', ...gate, require('../src/routes/adminUsers'));
   app.use('/admin/ratings', ...gate, require('../src/routes/adminRatings'));
@@ -134,6 +139,9 @@ async function reset() {
   forgetRecentForTesting();
   const collections = await mongoose.connection.db.collections();
   await Promise.all(collections.map((collection) => collection.deleteMany({})));
+  resetOwnerSettingsCacheForTesting();
+  resetOrderTimesForTesting();
+  resetTypeStopsForTesting();
   await Admin.create({ fullName: 'صاحب المنصة', email: 'owner@example.test', password: await bcrypt.hash(PASSWORD, 4) });
   await ensureAdminOwner({ env: {} });
 }

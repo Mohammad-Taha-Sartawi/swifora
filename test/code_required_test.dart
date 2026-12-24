@@ -125,7 +125,7 @@ void main() {
         held ? findsOneWidget : findsNothing,
       );
       expect(
-        find.textContaining('خلال 15 دقيقة'),
+        find.textContaining('يكتمل الطلب تلقائياً'),
         held ? findsNothing : findsOneWidget,
       );
     }

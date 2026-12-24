@@ -369,15 +369,15 @@ class AppLocalization {
     'delivery_problem': {'ar': 'مشكلة في التوصيل', 'en': 'Delivery problem'},
     'cannot_deliver_message': {
       'ar':
-          'سيعود الطلب للزبون ليختار سائقاً آخر، ولن يظهر لك مرة أخرى. يُسأل الزبون إن كان الطلب قد وصله. يمكنك استخدام هذا الخيار 3 مرات في الأسبوع.',
+          'سيعود الطلب للزبون ليختار سائقاً آخر، ولن يظهر لك مرة أخرى. يُسأل الزبون إن كان الطلب قد وصله. عدد المرات المسموح بها محدود.',
       'en':
-          'The order goes back to the customer to choose another driver, and you will not see it again. The customer is asked whether it arrived. You can use this 3 times a week.',
+          'The order goes back to the customer to choose another driver, and you will not see it again. The customer is asked whether it arrived. You can use this a limited number of times.',
     },
     'delivery_problem_message': {
       'ar':
-          'إن كان الزبون لا يرد تنتظره 10 دقائق. طلب المتجر تعيده بعدها للمتجر فيعطيك رمز الاسترجاع، وغيره يتابعه فريق سويفورا معك ومع الزبون. يُحسب ضمن 3 مرات في الأسبوع.',
+          'إن كان الزبون لا يرد تنتظره 10 دقائق. طلب المتجر تعيده بعدها للمتجر فيعطيك رمز الاسترجاع، وغيره يتابعه فريق سويفورا معك ومع الزبون. يُحسب من عدد المرات المسموح بها.',
       'en':
-          'If the customer does not answer you wait 10 minutes. A store order then goes back to the store, which gives you the return code; other orders are followed by the team. It counts toward 3 times a week.',
+          'If the customer does not answer you wait 10 minutes. A store order then goes back to the store, which gives you the return code; other orders are followed by the team. It counts toward your limited number of times.',
     },
     'return_reason_title': {'ar': 'السبب', 'en': 'Reason'},
     'return_reason_customer_unreachable': {
@@ -403,9 +403,9 @@ class AppLocalization {
     },
     'cannot_deliver_limit_note': {
       'ar':
-          'استخدمت خيار «لا أستطيع التوصيل» 3 مرات هذا الأسبوع. لأي مشكلة في هذا الطلب تواصل مع الدعم.',
+          'استخدمت خيار «لا أستطيع التوصيل» كل المرات المسموح بها حالياً. لأي مشكلة في هذا الطلب تواصل مع الدعم.',
       'en':
-          "You used \"I can't deliver\" 3 times this week. For a problem with this order, contact support.",
+          "You used \"I can't deliver\" as many times as allowed for now. For a problem with this order, contact support.",
     },
     'delivery_issue_note': {
       'ar':
@@ -3901,9 +3901,9 @@ class AppLocalization {
     },
     'delivery_confirmation_requested_body': {
       'ar':
-          'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال 15 دقيقة يكتمل الطلب تلقائياً.',
+          'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ يكتمل الطلب تلقائياً بعد وقت قصير.',
       'en':
-          'Please approve the delivery or reject it. If you do not answer within 15 minutes, the order is completed automatically.',
+          'Please approve the delivery or reject it. If you do not answer, the order is completed automatically after a short while.',
     },
     'delivery_confirmation_no_code_body': {
       'ar':

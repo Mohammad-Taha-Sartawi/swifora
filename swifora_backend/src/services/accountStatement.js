@@ -20,6 +20,7 @@ const DriverInvoice = require('../models/DriverInvoice');
 const { splitCommission, commissionDueAt } = require('./commissionLedger');
 const { primaryPhoneOf } = require('./phoneNumbers');
 const { payText } = require('./paymentMethods');
+const { minutesText } = require('./orderTimes');
 
 const ORDER_TYPE_LABELS = {
   product: 'توصيل منتجات',
@@ -56,7 +57,7 @@ const REASON_LABELS = {
   order_cancelled: 'أُلغي الطلب',
   order_reset: 'أُعيد إرسال الطلب',
   customer_deleted: 'حُذف حساب الزبون',
-  auto_confirmed: 'اكتمل تلقائياً: لم يردّ الزبون على طلب تأكيد الاستلام خلال 15 دقيقة',
+  auto_confirmed: 'اكتمل تلقائياً: لم يردّ الزبون على طلب تأكيد الاستلام',
   admin_completed: 'أكملته الإدارة',
 };
 
@@ -474,7 +475,11 @@ function entryView(entry, perspective, names, payments) {
   const otherId = perspective === 'driver' ? entry.customerId : entry.providerId;
   const other = otherId ? names.get(idString(otherId)) : null;
   const details = [];
-  if (entry.reason && REASON_LABELS[entry.reason]) details.push(REASON_LABELS[entry.reason]);
+  if (entry.reason && REASON_LABELS[entry.reason]) {
+    // It was 15 minutes until the owner could choose (services/orderTimes.js).
+    const within = entry.reason === 'auto_confirmed' ? ` خلال ${minutesText(entry.meta?.waitedMinutes || 15)}` : '';
+    details.push(`${REASON_LABELS[entry.reason]}${within}`);
+  }
   if (entry.type === 'commission_paid' && PAYMENT_METHOD_LABELS[entry.reason]) {
     details.push(PAYMENT_METHOD_LABELS[entry.reason]);
   }

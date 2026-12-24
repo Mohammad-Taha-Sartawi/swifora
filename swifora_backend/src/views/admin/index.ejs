@@ -203,6 +203,19 @@
     subjects.push({ id: 'refusal-limit', door: 'accounts', icon: 'fa-box-open', name: 'رفض طلبيات المتاجر', desc: 'بعد كم رفض بيتجمّد الزبون', tabs: [
       { page: 'refusal-limit', name: 'رفض طلبيات المتاجر', about: 'زبون طلب من متجر وما استلم: بعد كم مرة بيتجمّد حسابه لحاله. قبلها بيوصله تحذير.' },
     ] });
+    // An order's times and limits, among the orders' options: js/money-settings.js too.
+    subjects.push({ id: 'order-times', door: 'orders', icon: 'fa-stopwatch', name: 'مهل الطلب', desc: 'العرض، والانتظار، والتأكيد', tabs: [
+      { page: 'order-times', name: 'مهل الطلب', about: 'كم دقيقة بيستنى الطلب بكل خطوة: عرض السائق، والعروض، وإعادة الإرسال، وتأكيد الزبون إنه استلم.' },
+    ] });
+    subjects.push({ id: 'order-types', door: 'orders', icon: 'fa-circle-pause', name: 'وقف نوع طلبات', desc: 'أشخاص، بضاعة، منتج، أو متاجر', tabs: [
+      { page: 'order-types', name: 'وقف نوع طلبات', about: 'توقف نوع واحد من الطلبات الجديدة بكل البلد أو بمحافظات بتختارها، مع رسالتك للزبون. الطلبات الجارية بتكمل عادي.' },
+    ] });
+    subjects.push({ id: 'late-orders', door: 'orders', icon: 'fa-hourglass-half', name: 'متى الطلب طوّل', desc: 'بعد كم ساعة بينبّهك', tabs: [
+      { page: 'late-orders', name: 'متى الطلب طوّل', about: 'بعد كم ساعة بيظهر الطلب بقائمة «طوّلت» وبتنبيهات «يحتاج متابعة».' },
+    ] });
+    subjects.push({ id: 'cannot-deliver-limit', door: 'orders', icon: 'fa-ban', name: 'حد «لا أستطيع التوصيل»', desc: 'كم مرة للسائق، وبكم يوم', tabs: [
+      { page: 'cannot-deliver-limit', name: 'حد «لا أستطيع التوصيل»', about: 'كم مرة بيقدر السائق يكبس «لا أستطيع التوصيل». لما يخلصوا بيختفي الزر من عنده وبيوصلكم بلاغ. ولتصفّر عدّاد سائق واحد افتح ملفه.' },
+    ] });
     // «تواصل معنا» of the app, beside its texts: js/money-settings.js too.
     subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'legal'; }) + 1, 0, { id: 'contact-links', door: 'more', group: 'التطبيق', icon: 'fa-address-book', name: 'تواصل معنا', desc: 'أرقامك وروابطك بالتطبيق', tabs: [
       { page: 'contact-links', name: 'تواصل معنا', about: 'أرقام الواتساب والهاتف وصفحاتكم على فيسبوك وإنستغرام وغيرها، زي ما بتظهر بصفحة «تواصل معنا» بالتطبيق. اللي بتتركه فاضي ما بيظهر.' },
@@ -253,6 +266,7 @@
       <span id="pausesBannerText"></span>
       <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance">الصيانة</button>
       <button type="button" class="maintenance-banner-link" data-goto-page="places" data-perm-any="areas.view">القرى والمدن</button>
+      <% if (isOwner) { %><button type="button" class="maintenance-banner-link" data-goto-page="order-types">أنواع الطلبات</button><% } %>
     </div>
     <% if (isOwner) { %>
     <!-- On every page while the server runs out of room (js/server-health.js). -->
@@ -1285,32 +1299,7 @@
         { part: 'stores', icon: 'fa-store', title: 'وقّف المتاجر', hint: 'الزبون ما بيتصفّح المتاجر ولا بيطلب منها. باقي التطبيق شغّال.' },
         { part: 'orders', icon: 'fa-box', title: 'وقّف الطلبات الجديدة', hint: 'ما حدا بيعمل طلب جديد: توصيل، أو مشوار، أو من متجر. الطلبات الجارية بتكمل.' },
       ].forEach(function (pause) { %>
-      <section class="maintenance-panel pause-panel" data-pause-part="<%= pause.part %>" data-perm-any="settings.view settings.maintenance" aria-labelledby="pauseTitle-<%= pause.part %>">
-        <div class="feature-bar" data-state="loading">
-          <span class="feature-bar-icon" aria-hidden="true"><i class="fas <%= pause.icon %>"></i></span>
-          <div class="feature-bar-text">
-            <strong id="pauseTitle-<%= pause.part %>"><%= pause.title %></strong>
-            <p class="feature-bar-message" role="status">جاري التحميل...</p>
-          </div>
-          <button type="button" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="pauseTitle-<%= pause.part %>" data-perm-disable="settings.maintenance" disabled>
-            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
-            <span class="feature-switch-label">...</span>
-          </button>
-        </div>
-        <form class="maintenance-form">
-          <div class="legal-meta"><span><%= pause.hint %></span></div>
-          <label for="pauseText-<%= pause.part %>">الرسالة اللي بيشوفها الناس</label>
-          <textarea id="pauseText-<%= pause.part %>" class="maintenance-text" rows="2" maxlength="300" dir="auto" data-perm-disable="settings.maintenance"></textarea>
-          <div class="pause-times">
-            <label for="pauseStart-<%= pause.part %>">يبلّش (اختياري)<input type="datetime-local" id="pauseStart-<%= pause.part %>" name="startsAt" data-perm-disable="settings.maintenance"></label>
-            <label for="pauseEnd-<%= pause.part %>">يخلص (اختياري)<input type="datetime-local" id="pauseEnd-<%= pause.part %>" name="endsAt" data-perm-disable="settings.maintenance"></label>
-          </div>
-          <div class="maintenance-actions">
-            <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
-          </div>
-          <p class="settings-message" role="status"></p>
-        </form>
-      </section>
+      <%- include('partials/pause-panel', { pause: pause, permission: 'settings.maintenance' }) %>
       <% }); %>
     </div>
 
@@ -1442,6 +1431,67 @@
           <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
         </form>
         <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+
+    <div id="page-order-times" class="page-section">
+      <div class="settings-card">
+        <p>بالدقائق. العرض أو الطلب اللي ماشي هلأ بيضل على وقته القديم، والأرقام الجديدة بتمشي على الجديد بس.</p>
+        <form id="orderTimesForm" novalidate>
+          <label for="orderTimesOffer">كم بيضل عرض السائق مفتوح قدام الزبون (من 1 إلى 60، العادي 3)</label>
+          <input id="orderTimesOffer" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <label for="orderTimesUnanswered">طلب ما أجاه ولا عرض: بعد كم بنوقف نستنى وبنحكي للزبون (من 5 إلى 240، العادي 30)</label>
+          <input id="orderTimesUnanswered" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <label for="orderTimesResend">بعدها كم مع الزبون ليكبس «إعادة الإرسال» قبل ما يتسكّر الطلب (من 5 إلى 240، العادي 15)</label>
+          <input id="orderTimesResend" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <label for="orderTimesConfirm">السائق قال «سلّمت» والزبون ما جاوب: بعد كم بيكتمل الطلب لحاله (من 5 إلى 240، العادي 15)</label>
+          <input id="orderTimesConfirm" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <small>طلب انسلّم بدون رمز الاستلام ما بيكتمل لحاله أبداً. بعد نفس هالدقائق بينبّهكم وبيظهر بقائمة «طوّلت».</small>
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="action-btn" data-setting-usual><i class="fas fa-rotate-left" aria-hidden="true"></i> رجّع للعادي</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+        <p><strong>انتبه:</strong> عدّاد العرض وعدّاد إعادة الإرسال بالتطبيق بيمشوا على وقت السيرفر، حتى بالنسخ القديمة. بس جملة «إذا لم تردّ خلال 15 دقيقة» عند الزبون بتضل بالنسخ القديمة لحد ما يحدّثوا.</p>
+      </div>
+    </div>
+    <!-- One kind of order stopped alone (js/app-pauses.js, services/typeStops.js) -->
+    <div id="page-order-types" class="page-section">
+      <% [
+        { part: 'types/people', icon: 'fa-user-group', title: 'وقّف توصيل الأشخاص', name: 'طلبات توصيل الأشخاص', hint: 'ما حدا بيطلب مشوار جديد. الجاري بيكمل.' },
+        { part: 'types/goods', icon: 'fa-truck-moving', title: 'وقّف نقل البضاعة', name: 'طلبات نقل البضاعة', hint: 'ما حدا بيطلب نقل بضاعة جديد. الجاري بيكمل.' },
+        { part: 'types/product', icon: 'fa-basket-shopping', title: 'وقّف طلبات «منتج»', name: 'طلبات «منتج»', hint: 'لما الزبون يطلب من السائق يشتريله ويجيبله. الجاري بيكمل.' },
+        { part: 'types/stores', icon: 'fa-store', title: 'وقّف الطلبات من المتاجر', name: 'الطلبات من المتاجر', hint: 'الزبون بيضل يتصفّح المتاجر، بس ما بيقدر يبعت طلب جديد منها. الطلبات اللي عند المتاجر بتكمل.' },
+      ].forEach(function (pause) { %>
+      <%- include('partials/pause-panel', { pause: Object.assign({ where: true }, pause), permission: 'owner' }) %>
+      <% }); %>
+    </div>
+    <div id="page-late-orders" class="page-section">
+      <div class="settings-card">
+        <p>من 1 إلى 72 ساعة. ما بيلغي ولا بيكمّل إشي، بس بيحط الطلب بقائمة «طوّلت» لتتابعوه. بيمشي على كل الطلبات من هلأ.</p>
+        <form id="lateOrdersForm" novalidate>
+          <label for="lateAcceptedHours">سائق أخذ الطلب وما بلّش التوصيل: بعد كم ساعة (العادي 6)</label>
+          <input id="lateAcceptedHours" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
+          <label for="lateFulfillingHours">الطلب بالطريق وما وصل: بعد كم ساعة (العادي 3)</label>
+          <input id="lateFulfillingHours" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="action-btn" data-setting-usual><i class="fas fa-rotate-left" aria-hidden="true"></i> رجّع للعادي</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+    <div id="page-cannot-deliver-limit" class="page-section">
+      <div class="settings-card">
+        <p>بيمشي على كل السائقين من هلأ، وبينحسب معه اللي استعملوه قبل بنفس هالأيام.</p>
+        <form id="cannotDeliverLimitForm" novalidate>
+          <label for="cannotDeliverTimes">كم مرة مسموح (من 1 إلى 20، العادي 3)</label>
+          <input id="cannotDeliverTimes" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
+          <label for="cannotDeliverDays">خلال كم يوم (من 1 إلى 60، العادي 7)</label>
+          <input id="cannotDeliverDays" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="action-btn" data-setting-usual><i class="fas fa-rotate-left" aria-hidden="true"></i> رجّع للعادي</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+        <p><strong>انتبه:</strong> التطبيقات القديمة مكتوب فيها «3 مرات في الأسبوع» وبتضل لحد ما تتحدّث، بس السيرفر بيمشي على رقمك.</p>
       </div>
     </div>
 
@@ -1755,6 +1805,7 @@
   <script src="/js/freeze-days.js?v=<%= assetVersion %>"></script>
   <script src="/js/driver-licence.js?v=<%= assetVersion %>"></script>
   <script src="/js/driver-ratings.js?v=<%= assetVersion %>"></script>
+  <script src="/js/cannot-deliver.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-changes.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>

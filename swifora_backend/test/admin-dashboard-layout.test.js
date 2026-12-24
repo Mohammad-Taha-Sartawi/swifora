@@ -45,7 +45,10 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     more: ['more'],
   });
   const options = (door) => Object.fromEntries(heads.filter((head) => head.door === door).map((head) => [head.id, head.pages]));
-  assert.deepEqual(options('orders'), { pickup: ['store-pickup'] });
+  assert.deepEqual(options('orders'), {
+    pickup: ['store-pickup'], 'order-times': ['order-times'], 'order-types': ['order-types'], 'late-orders': ['late-orders'],
+    'cannot-deliver-limit': ['cannot-deliver-limit'],
+  });
   assert.deepEqual(options('accounts'), {
     joining: ['pending-providers', 'store-requests'], 'store-changes': ['store-changes'], 'store-images': ['store-images'],
     'driver-changes': ['driver-changes'], 'driver-licences': ['driver-licences'],
@@ -94,7 +97,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
   assert.match(html, /id="accountPanel"[\s\S]*data-admin-action="openResetPassword"[\s\S]*data-admin-action="manageTwoFactor"[\s\S]*id="timeFormatForm"[\s\S]*class="account-logout"/);
   // الموظفون, حساب عرض, السيرفر and the money settings are the owner's only.
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
-  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server|code-deadline)"|page-code-deadline|code-deadline\.js|page-demo-kits|demo-kits\.js|page-server-health|page-staff|page-(?:payment-contact|offer-pricing|free-days|refusal-limit|contact-links)|money-settings\.js/);
+  assert.doesNotMatch(staff, /data-subject="(?:staff|demo|server|code-deadline)"|page-code-deadline|code-deadline\.js|page-demo-kits|demo-kits\.js|page-server-health|page-staff|page-(?:payment-contact|offer-pricing|free-days|refusal-limit|contact-links|order-times|order-types|late-orders|cannot-deliver-limit)|money-settings\.js/);
 });
 
 test('an option opens in one window over the page, and goes back to it', () => {

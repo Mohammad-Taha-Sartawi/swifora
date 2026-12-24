@@ -52,6 +52,17 @@ function stopFor(stops, record) {
   return (area && here.find((stop) => stop.area && stopArea(governorate, stop.area) === area)) || here.find((stop) => !stop.area) || null;
 }
 
+/** The places an order touches: those it names, and the nearest to its map points. */
+async function touchedPlaces({ places = [], points = [] }) {
+  const wanted = places.filter(Boolean);
+  const located = points.filter(Boolean);
+  if (located.length > 0) {
+    const governorates = await getGovernorates();
+    wanted.push(...located.map((point) => nearestPlace(governorates, point.lat, point.lng)));
+  }
+  return wanted.filter(Boolean);
+}
+
 /**
  * The words for people when one of [places] ({ governorate, area }) or
  * [points] ({ lat, lng }) is stopped now, else ''.
@@ -59,13 +70,7 @@ function stopFor(stops, record) {
 async function stoppedPlaceMessage({ places = [], points = [] }) {
   const stops = await placeStops();
   if (stops.length === 0) return '';
-  const wanted = places.filter(Boolean);
-  const located = points.filter(Boolean);
-  if (located.length > 0) {
-    const governorates = await getGovernorates();
-    wanted.push(...located.map((point) => nearestPlace(governorates, point.lat, point.lng)));
-  }
-  for (const place of wanted.filter(Boolean)) {
+  for (const place of await touchedPlaces({ places, points })) {
     const stop = stopFor(stops, place);
     if (stop) {
       const name = await placeName(stop.governorate, stop.area);
@@ -137,4 +142,5 @@ module.exports = {
   stoppablePlaces,
   stoppedList,
   stoppedPlaceMessage,
+  touchedPlaces,
 };

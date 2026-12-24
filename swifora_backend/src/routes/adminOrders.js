@@ -69,7 +69,7 @@ router.get('/', async (req, res) => {
 
     // "طوّلت": taken by a driver and waiting too long (services/overdueOrders.js).
     if (status === 'overdue') {
-      Object.assign(filter, overdueOrdersFilter(new Date()));
+      Object.assign(filter, await overdueOrdersFilter());
     } else if (status && status !== 'all') {
       filter.status = status;
     }
@@ -93,10 +93,10 @@ router.get('/', async (req, res) => {
     if (type && type !== 'all') base.type = type;
     if (area) base.area = area;
     if (search) Object.assign(base, search);
-    const now = new Date();
+    const overdue = await overdueOrdersFilter();
     const countsPromise = Promise.all([
       ...ORDER_STATUSES.map((value) => Order.countDocuments({ ...base, status: value })),
-      Order.countDocuments({ $and: [base, overdueOrdersFilter(now)] }),
+      Order.countDocuments({ $and: [base, overdue] }),
     ]).then((numbers) => Object.fromEntries([...ORDER_STATUSES, 'overdue'].map((key, index) => [key, numbers[index]])));
 
     const paging = pageRequest(req.query);

@@ -5,8 +5,8 @@ const { unconfirmedFilter } = require('./overdueOrders');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { storeDeliveryEvent } = require('./storeHandover');
+const { minutesText } = require('./orderTimes');
 
-const AUTO_CONFIRM_MINUTES = Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000);
 
 function orderLabel(order) {
   return order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
@@ -42,7 +42,7 @@ async function notifyOrderCompleted({ io = null, order, by }) {
       type: 'order_completed',
       title: 'اكتمل طلبك',
       body: automatic
-        ? `لم يصلنا ردّك على طلب تأكيد الاستلام خلال ${AUTO_CONFIRM_MINUTES} دقيقة، فاكتمل الطلب${what} تلقائياً. إذا لم يصلك الطلب تواصل مع الدعم.`
+        ? `لم يصلنا ردّك على طلب تأكيد الاستلام خلال ${minutesText(order.waitedMinutes)}، فاكتمل الطلب${what} تلقائياً. إذا لم يصلك الطلب تواصل مع الدعم.`
         : `أكملت الإدارة الطلب${what}. إذا كانت لديك مشكلة فيه تواصل مع الدعم.`,
       expireAt: notificationExpiry(),
     }).catch(() => {}));
@@ -55,7 +55,7 @@ async function notifyOrderCompleted({ io = null, order, by }) {
       type: 'delivery_confirmed',
       title: 'اكتمل الطلب',
       body: automatic
-        ? `لم يردّ الزبون على طلب تأكيد الاستلام خلال ${AUTO_CONFIRM_MINUTES} دقيقة، فاكتمل الطلب${what} تلقائياً.`
+        ? `لم يردّ الزبون على طلب تأكيد الاستلام خلال ${minutesText(order.waitedMinutes)}، فاكتمل الطلب${what} تلقائياً.`
         : `أكملت الإدارة الطلب${what}.`,
       expireAt: notificationExpiry(),
     }).catch(() => {}));
@@ -78,7 +78,7 @@ async function autoConfirmDeliveriesAndNotify({ io = null, now = new Date() } = 
  * finds them under «طوّلت».
  */
 async function alertUnconfirmedDeliveries({ now = new Date() } = {}) {
-  const waiting = await Order.find({ ...unconfirmedFilter(now), unconfirmedAlertAt: null })
+  const waiting = await Order.find({ ...await unconfirmedFilter(now), unconfirmedAlertAt: null })
     .select('_id completionRequestedAt').lean();
   let told = 0;
   for (const order of waiting) {

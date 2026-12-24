@@ -13,8 +13,10 @@
 //  1. The customer is asked whether the order arrived after all. "It did"
 //     completes the order on that driver with its commission, and the team
 //     gets a report about the driver.
-//  2. A driver may use it RETURN_LIMIT times in RETURN_WINDOW_MS; after that
-//     the button is gone and the driver must contact support.
+//  2. A driver may use it so many times in so many days (the owner's
+//     setting, services/cannotDeliverLimit.js); after that the button is
+//     gone and the driver must contact support. The team may start his
+//     count again from zero.
 //  3. Reaching the limit also sends the team a report about the driver.
 const { creditPaidCommission } = require('./commissionCredit');
 const mongoose = require('mongoose');
@@ -38,9 +40,10 @@ const { closeCaseOfCompleted, openCaseFromReturn, voidFeesOfOrder } = require('.
 const { waitUntilFor } = require('./storeReturns');
 const { FORGOTTEN: priceChangesForgotten } = require('./orderPriceChange');
 const { priceChangeDropped } = require('./orderPriceHistory');
+const { counted } = require('./arabicCount');
+const { cannotDeliverLimit, limitText } = require('./cannotDeliverLimit');
 
-const RETURN_LIMIT = 3;
-const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 // How long the customer can still answer "did the order arrive?".
 const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -70,13 +73,44 @@ function orderLabel(order) {
   return order?.description ? ` «${String(order.description).slice(0, 80)}»` : '';
 }
 
-/** How many returns the driver made in the window ending [now]. */
-function returnsInWindow(providerId, { now = new Date(), session = null } = {}) {
-  const query = DeliveryReturn.countDocuments({
-    providerId,
-    createdAt: { $gt: new Date(now.getTime() - RETURN_WINDOW_MS) },
-  });
-  return session ? query.session(session) : query;
+/**
+ * What the driver used of it: { used, limit, days, allowed, at, backAt }.
+ * [at]: when each one that counts was, the oldest first; [backAt]: when the
+ * button comes back to a driver who used them all, else null.
+ */
+async function returnAllowance(providerId, { now = new Date(), session = null } = {}) {
+  const { times, days } = await cannotDeliverLimit();
+  const driver = await User.findById(providerId).select('cannotDeliverCountFrom').session(session).lean();
+  const windowStart = now.getTime() - days * DAY_MS;
+  const restarted = new Date(driver?.cannotDeliverCountFrom || 0).getTime();
+  const rows = await DeliveryReturn.find({ providerId, createdAt: { $gt: new Date(Math.max(windowStart, restarted)) } })
+    .sort({ createdAt: 1 }).select('createdAt').session(session).lean();
+  const at = rows.map((row) => row.createdAt);
+  const allowed = at.length < times;
+  return {
+    used: at.length,
+    limit: times,
+    days,
+    allowed,
+    at,
+    backAt: allowed ? null : new Date(at[at.length - times].getTime() + days * DAY_MS),
+  };
+}
+
+/**
+ * «صفّر العدّاد»: only what the driver uses from now on counts. Returns how
+ * many counted before, or null when none did.
+ */
+async function restartReturnCount(providerId, { now = new Date() } = {}) {
+  const driver = await User.findById(providerId).select('cannotDeliverCountFrom').lean();
+  const { used } = await returnAllowance(providerId, { now });
+  if (used === 0) return null;
+  // Of two presses at once one counts.
+  const changed = await User.updateOne(
+    { _id: providerId, role: 'provider', cannotDeliverCountFrom: driver?.cannotDeliverCountFrom || null },
+    { $set: { cannotDeliverCountFrom: now } },
+  );
+  return changed.modifiedCount === 1 ? used : null;
 }
 
 async function systemReportAboutDriver(driverId, category, content) {
@@ -114,12 +148,12 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
   }
 
   const result = await inTransaction(async (session) => {
-    const used = await returnsInWindow(providerId, { now, session });
-    if (used >= RETURN_LIMIT) {
+    const { used, limit, days, allowed } = await returnAllowance(providerId, { now, session });
+    if (!allowed) {
       throw new DeliveryReturnError(
         'RETURN_LIMIT_REACHED',
         409,
-        'استخدمت خيار «لا أستطيع التوصيل» 3 مرات خلال 7 أيام. تواصل مع الدعم لحل مشكلة هذا الطلب.',
+        `استخدمت خيار «لا أستطيع التوصيل» ${limitText({ times: limit, days })}. تواصل مع الدعم لحل مشكلة هذا الطلب.`,
       );
     }
 
@@ -197,10 +231,10 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
       createdAt: now,
     }], { session });
 
-    return { stage, order, returnsUsed: used + 1, returnDoc };
+    return { stage, order, returnsUsed: used + 1, limit, days, returnDoc };
   });
 
-  const { stage, order, returnsUsed, returnDoc } = result;
+  const { stage, order, returnsUsed, limit, days, returnDoc } = result;
   const reasonText = RETURN_REASONS[reason];
   // For the team: the reason with the driver's own words. The customer is
   // told the reason only.
@@ -288,12 +322,12 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
     }
   }
 
-  const limitReached = returnsUsed >= RETURN_LIMIT;
+  const limitReached = returnsUsed >= limit;
   if (limitReached) {
     await systemReportAboutDriver(
       providerId,
       'تكرار عدم التوصيل',
-      `استخدم السائق خيار «لا أستطيع التوصيل» ${RETURN_LIMIT} مرات خلال 7 أيام (آخرها للطلب رقم ${order._id}، السبب: ${teamReasonText}). لن يظهر له الخيار حتى تمرّ 7 أيام على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
+      `استخدم السائق خيار «لا أستطيع التوصيل» ${limitText({ times: limit, days })} (آخرها للطلب رقم ${order._id}، السبب: ${teamReasonText}). لن يظهر له الخيار حتى تمرّ ${counted(days, 'day')} على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
     ).catch(() => {});
   }
 
@@ -468,12 +502,12 @@ function returnsOfOrder(orderId) {
 }
 
 module.exports = {
-  RETURN_LIMIT,
-  RETURN_WINDOW_MS,
+
   ANSWER_WINDOW_MS,
   RETURN_REASONS,
   DeliveryReturnError,
-  returnsInWindow,
+  restartReturnCount,
+  returnAllowance,
   cannotDeliver,
   deliveryIssuesFor,
   openQuestionsFor,

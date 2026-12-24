@@ -584,6 +584,10 @@ const pages = {
   'refusal-limit': document.getElementById('page-refusal-limit'),
   'support-hours': document.getElementById('page-support-hours'),
   'contact-links': document.getElementById('page-contact-links'),
+  'order-times': document.getElementById('page-order-times'),
+  'order-types': document.getElementById('page-order-types'),
+  'late-orders': document.getElementById('page-late-orders'),
+  'cannot-deliver-limit': document.getElementById('page-cannot-deliver-limit'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -884,6 +888,10 @@ const PAGE_PERMISSIONS = Object.freeze({
   'refusal-limit': ['owner'],
   'support-hours': ['owner'],
   'contact-links': ['owner'],
+  'order-times': ['owner'],
+  'order-types': ['owner'],
+  'late-orders': ['owner'],
+  'cannot-deliver-limit': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -3788,6 +3796,7 @@ function accountPageLoaded(container) {
   loadAccountNotes(container);
   if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
   if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
+  if (typeof loadCannotDeliver === 'function') loadCannotDeliver(container);
   if (typeof accountPageReady === 'function') accountPageReady(container);
 }
 
@@ -4285,6 +4294,7 @@ function renderDriverResultFromDB(data) {
         ],
       }),
       profileReportsSection(driver.profileStatus, 'driver', id),
+      typeof cannotDeliverSection === 'function' ? cannotDeliverSection(id) : '',
       typeof driverRatingsSection === 'function' ? driverRatingsSection(id) : '',
       moneySection,
       accountInsuranceSection('driver', id),
@@ -5212,7 +5222,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
   'staff-requests': { title: 'طلبات الموظفين', hint: 'طلبات موظفين تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
-  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
+  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مع سائق وصار لهم أكثر من الوقت العادي، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'driver-changes': { title: 'أسماء وأرقام السائقين', hint: 'سائق بدّه يغيّر اسمه، أو غيّر رقم تلفونه', icon: 'fa-signature', tone: 'tone-warning', page: 'driver-changes' },
@@ -5278,7 +5288,7 @@ function followUpGroupHtml(group) {
     : '<p class="follow-up-empty">لا شيء بانتظارك هنا الآن.</p>';
   return `<section class="follow-up-group ${escapeHtml(config.tone)}" aria-labelledby="followUp-${escapeHtml(group.key)}">
     <header class="follow-up-head">
-      <h3 id="followUp-${escapeHtml(group.key)}" title="${escapeHtml(config.hint)}">${escapeHtml(config.title)} <span class="follow-up-count">${escapeHtml(String(count))}</span></h3>
+      <h3 id="followUp-${escapeHtml(group.key)}" title="${escapeHtml(group.hint || config.hint)}">${escapeHtml(config.title)} <span class="follow-up-count">${escapeHtml(String(count))}</span></h3>
       <button type="button" class="follow-up-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(group.key)}">${count > items.length ? `شوف كل الـ${escapeHtml(String(count))}` : 'القائمة'} <i class="fas fa-chevron-left" aria-hidden="true"></i></button>
     </header>
     ${list}

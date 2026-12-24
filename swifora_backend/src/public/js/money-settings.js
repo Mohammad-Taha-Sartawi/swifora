@@ -1,7 +1,7 @@
 // The owner's money settings, each a page of its own (2026-12-24): how to pay
 // the platform, the lowest delivery price and its buttons, the free days of
-// new accounts, the refusals before a freeze, support's hours, and the
-// addresses of the app's «تواصل معنا». The server
+// new accounts, the refusals before a freeze, support's hours, the
+// addresses of the app's «تواصل معنا», and an order's times and limits. The server
 // (routes/adminMoneySettings.js) checks what is typed and says what is wrong.
 // Uses main.js: adminFetch, adminConfirm, renderHoursEditor, readHoursEditor,
 // STORE_WEEKDAYS.
@@ -23,9 +23,31 @@
     website: ['contactWebsite', 'الموقع'],
   });
 
+  /** A form of whole numbers: value's name -> [its box, its name, its unit]. */
+  const numbersForm = (form, boxes) => ({
+    form,
+    fill(value) { Object.entries(boxes).forEach(([key, [id]]) => { field(id).value = value[key]; }); },
+    read: () => Object.fromEntries(Object.entries(boxes).map(([key, [id]]) => [key, typed(id)])),
+    parts: (value) => Object.entries(boxes).map(([key, [, label, unit]]) => [label, `${value[key]} ${unit}`]),
+  });
+
   // Each: how its form is filled and read, and its values with their names
   // for the «من … إلى …» question.
   const SETTINGS = {
+    'order-times': numbersForm('orderTimesForm', {
+      offerMinutes: ['orderTimesOffer', 'عرض السائق مفتوح', 'دقيقة'],
+      unansweredMinutes: ['orderTimesUnanswered', 'بنستنى عروض', 'دقيقة'],
+      resendMinutes: ['orderTimesResend', 'مهلة «إعادة الإرسال»', 'دقيقة'],
+      confirmMinutes: ['orderTimesConfirm', 'الطلب بيكتمل لحاله بعد', 'دقيقة'],
+    }),
+    'late-orders': numbersForm('lateOrdersForm', {
+      acceptedHours: ['lateAcceptedHours', 'سائق أخذه وما بلّش', 'ساعة'],
+      fulfillingHours: ['lateFulfillingHours', 'بالطريق وما وصل', 'ساعة'],
+    }),
+    'cannot-deliver-limit': numbersForm('cannotDeliverLimitForm', {
+      times: ['cannotDeliverTimes', 'كم مرة مسموح', 'مرة'],
+      days: ['cannotDeliverDays', 'خلال كم يوم', 'يوم'],
+    }),
     'payment-contact': {
       form: 'paymentContactForm',
       fill(value) {
@@ -120,7 +142,7 @@
       parts: (value) => Object.entries(CONTACT_LINKS).map(([key, [, label]]) => [label, value[key] || EMPTY]),
     },
   };
-  const loaded = {}; // setting -> { value, version }
+  const loaded = {}; // setting -> { value, defaultValue, version }
   let saving = false;
 
   function say(form, text, tone = '') {
@@ -130,7 +152,7 @@
   }
 
   function apply(name, data) {
-    loaded[name] = { value: data.value, version: data.version };
+    loaded[name] = { value: data.value, defaultValue: data.defaultValue, version: data.version };
     SETTINGS[name].fill(data.value);
     field(SETTINGS[name].form).querySelector('button[type="submit"]').disabled = false;
   }
@@ -197,6 +219,12 @@
     field(setting.form)?.addEventListener('submit', (event) => {
       event.preventDefault();
       save(name, event.currentTarget);
+    });
+    // «رجّع للعادي»: writes the usual numbers in the boxes, then asks as any change.
+    field(setting.form)?.querySelector('[data-setting-usual]')?.addEventListener('click', () => {
+      if (saving || !loaded[name]) return;
+      setting.fill(loaded[name].defaultValue);
+      save(name, field(setting.form));
     });
   }
   document.addEventListener('admin:page-open', (event) => {

@@ -219,7 +219,7 @@ test('three times in 7 days: the team is told, and a fourth is refused', async (
   assert.equal(report.reporterId, null);
   assert.equal(report.reportedPublicId, driver.publicId);
   assert.equal(report.category, 'تكرار عدم التوصيل');
-  assert.deepEqual(await status(driver), { allowed: false, used: 3, limit: 3 });
+  assert.deepEqual(await status(driver), { allowed: false, used: 3, limit: 3, days: 7 });
 
   const fourthOrder = await acceptedOrder(customer, driver, { description: 'Order 3' });
   const fourth = await cannotDeliver(driver, fourthOrder).expect(409);

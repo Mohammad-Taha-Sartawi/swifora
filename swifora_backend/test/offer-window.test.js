@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const lifecycle = require('../src/services/orderLifecycle');
+const orderTimes = require('../src/services/orderTimes');
 const Offer = require('../src/models/Offer');
 const Order = require('../src/models/Order');
 const RejectedOrder = require('../src/models/RejectedOrder');
@@ -18,7 +19,7 @@ function source(file) {
 test(
   'offers are valid for three minutes, and only a real rejection keeps a driver away',
   () => {
-    assert.equal(lifecycle.OFFER_VALIDITY_MS, 3 * 60 * 1000);
+    assert.equal(orderTimes.DEFAULT.offerMinutes, 3);
     assert.deepEqual(lifecycle.BLOCKING_REJECTION, { reason: { $ne: 'offer_expired' } });
   },
 );
@@ -30,7 +31,7 @@ test(
 
     assert.match(
       text,
-      /expiresAt: new Date\(now\.getTime\(\) \+ OFFER_VALIDITY_MS\)/,
+      /expiresAt: minutesFrom\(now, offerMinutes\)/,
     );
 
     assert.match(
@@ -297,7 +298,7 @@ test(
 test(
   'suspended orders are finalized into reports after five minutes',
   async () => {
-    assert.equal(lifecycle.OFFER_SUSPENSION_MS, 15 * 60 * 1000);
+    assert.equal(orderTimes.DEFAULT.resendMinutes, 15);
 
     const original = {
       find: Order.find,

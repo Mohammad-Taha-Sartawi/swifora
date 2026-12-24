@@ -26,11 +26,9 @@ const {
 } = require('./driverLicence');
 const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
 
+const { minutesAt, minutesFrom, orderTimes, unansweredFilter, unconfirmedSince } = require('./orderTimes');
+
 const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
-// The driver asked the customer to confirm the delivery: with no answer
-// (confirm or reject) within this long the order completes on its own
-// (owner decision: 15 minutes).
-const DELIVERY_AUTO_CONFIRM_MS = 15 * 60 * 1000;
 // Orders the dashboard may complete: the driver has the order (started or
 // not), and the customer has not confirmed it.
 const ADMIN_COMPLETABLE_STATUSES = Object.freeze(['accepted', 'fulfilling']);
@@ -41,9 +39,7 @@ const ADMIN_COMPLETABLE_STATUSES = Object.freeze(['accepted', 'fulfilling']);
 // never-started order cannot lock a driver out for good.
 const PROVIDER_ACCEPTANCE_BLOCK_MS = 15 * 60 * 1000;
 const PROVIDER_ACCEPTED_HOLD_MS = 24 * 60 * 60 * 1000;
-// How long a price offer stays open for the customer (owner decision: three
-// minutes). When it runs out the driver may offer on the order again.
-const OFFER_VALIDITY_MS = 3 * 60 * 1000;
+
 // Rejections that keep a driver away from an order: their own "reject".
 // An offer that merely ran out (reason 'offer_expired') is kept for the
 // driver's report but does not stop them offering again.
@@ -52,12 +48,6 @@ const BLOCKING_REJECTION = Object.freeze({ reason: { $ne: 'offer_expired' } });
 // open order they see (owner decision). The cooldown mechanism stays in
 // place, set to zero, so it can be brought back by changing this value.
 const OFFER_COOLDOWN_MS = 0;
-// How long the customer may resend an order no driver can take (the
-// owner, 2026-12-10: 5 minutes was too short for a closed app).
-const OFFER_SUSPENSION_MS = 15 * 60 * 1000;
-// An order nobody offered on within this long of being sent to the drivers
-// ends its offer period (owner decision: 30 minutes).
-const UNANSWERED_ORDER_MS = 30 * 60 * 1000;
 const CONFLICT_MESSAGES = {
   ORDER_NOT_AVAILABLE: 'The order is no longer available for this action.',
   OFFER_NOT_AVAILABLE: 'The offer is no longer available.',
@@ -252,7 +242,7 @@ async function suspendIfUnanswered(order, now = new Date()) {
     return null;
   }
 
-  const suspendedUntil = new Date(now.getTime() + OFFER_SUSPENSION_MS);
+  const suspendedUntil = minutesFrom(now, (await orderTimes()).resendMinutes);
   const update = await Order.updateOne(
     {
       _id: order._id,
@@ -280,7 +270,7 @@ async function suspendIfUnanswered(order, now = new Date()) {
 
 async function expireStaleOffers({ orderId } = {}) {
   const now = new Date();
-  const suspensionEnd = new Date(now.getTime() + OFFER_SUSPENSION_MS);
+  const suspensionEnd = minutesFrom(now, (await orderTimes()).resendMinutes);
   const filter = { status: 'pending', expiresAt: { $lte: now } };
 
   if (orderId) {
@@ -395,27 +385,16 @@ async function reopenOrdersWithoutLiveOffers({ now = new Date() } = {}) {
   return reopened;
 }
 
-// An order that got no offer within UNANSWERED_ORDER_MS of being sent to the
-// drivers, or of going back to waiting after its last offer was gone
-// (offersWaitFrom), ends its offer period, as when every driver turned it
-// down: it leaves the drivers' lists, the customer may resend it for
-// OFFER_SUSPENSION_MS, and then finalizeExpiredOrders closes it. Orders with
-// an open offer are left alone. Returns the orders it ended, each once.
+// An order that got no offer in time (services/orderTimes.js) since it was
+// sent to the drivers, or since it went back to waiting after its last offer
+// was gone (offersWaitFrom), ends its offer period, as when every driver
+// turned it down: it leaves the drivers' lists, the customer may resend it
+// for a while, and then finalizeExpiredOrders closes it. Orders with an open
+// offer are left alone. Returns the orders it ended, each once, with how
+// many minutes it had waited.
 async function endUnansweredOrders({ now = new Date() } = {}) {
-  const sentBefore = new Date(now.getTime() - UNANSWERED_ORDER_MS);
-  const filter = {
-    status: 'pending',
-    offerSuspendedUntil: null,
-    $and: [
-      {
-        $or: [
-          { sentToDriversAt: { $lte: sentBefore } },
-          { sentToDriversAt: null, createdAt: { $lte: sentBefore } },
-        ],
-      },
-      { $or: [{ offersWaitFrom: null }, { offersWaitFrom: { $lte: sentBefore } }] },
-    ],
-  };
+  const times = await orderTimes();
+  const filter = { status: 'pending', offerSuspendedUntil: null, ...unansweredFilter(times, now) };
   const candidates = await Order.find(filter).select('_id').lean();
   const ended = [];
   for (const candidate of candidates) {
@@ -431,7 +410,7 @@ async function endUnansweredOrders({ now = new Date() } = {}) {
     if (openOffer) continue;
     // Conditional: an offer arriving meanwhile moves the order to 'offered',
     // and a suspended order takes no offers, so only one of them wins.
-    const suspendedUntil = new Date(now.getTime() + OFFER_SUSPENSION_MS);
+    const suspendedUntil = minutesFrom(now, times.resendMinutes);
     const updated = await Order.findOneAndUpdate(
       { ...filter, _id: candidate._id },
       {
@@ -443,8 +422,10 @@ async function endUnansweredOrders({ now = new Date() } = {}) {
         },
       },
       { returnDocument: 'after' },
-    ).select('_id customerId description offerSuspendedUntil').lean();
-    if (updated) ended.push(updated);
+    ).select('_id customerId description offerSuspendedUntil sentToDriversAt createdAt offersWaitFrom').lean();
+    if (!updated) continue;
+    const waitedFrom = Math.max(new Date(updated.sentToDriversAt || updated.createdAt), new Date(updated.offersWaitFrom || 0));
+    ended.push({ ...updated, waitedMinutes: minutesAt(times, 'unansweredMinutes', waitedFrom) });
   }
   return ended;
 }
@@ -860,6 +841,7 @@ async function submitOffer({ orderId, providerId, price, estimatedTime, multiOrd
 }
 
 async function submitOfferTransaction({ orderId, providerId, price, estimatedTime, multiOrder = false }) {
+  const { offerMinutes } = await orderTimes();
   return inTransaction(async (session) => {
     const now = new Date();
     const cooldownUntil = new Date(now.getTime() + OFFER_COOLDOWN_MS);
@@ -999,7 +981,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
         providerId,
         price,
         estimatedTime: estimatedTime || 0,
-        expiresAt: new Date(now.getTime() + OFFER_VALIDITY_MS),
+        expiresAt: minutesFrom(now, offerMinutes),
         multiOrder: multiOrder === true,
       }], { session });
     } catch (error) {
@@ -1516,15 +1498,16 @@ async function confirmDeliveryTransaction({ orderId, customerId }) {
 }
 
 // Completes every order whose delivery confirmation the customer left
-// unanswered for DELIVERY_AUTO_CONFIRM_MS. A customer who confirms or rejects
+// unanswered too long (services/orderTimes.js). A customer who confirms or rejects
 // meanwhile wins: each order changes once, conditionally. The driver is freed
 // as on a confirmation. One finished without its delivery code waits for the
 // customer or the team instead (services/codeRequired.js). Returns the
 // completed orders.
 async function autoConfirmDeliveries({ now = new Date() } = {}) {
+  const times = await orderTimes();
   const filter = {
     status: 'fulfilling',
-    completionRequestedAt: { $lte: new Date(now.getTime() - DELIVERY_AUTO_CONFIRM_MS) },
+    ...unconfirmedSince(times, now),
     customerMustConfirm: { $ne: true },
   };
   const candidates = await Order.find(filter).select('_id').lean();
@@ -1543,12 +1526,14 @@ async function autoConfirmDeliveries({ now = new Date() } = {}) {
       return order;
     });
     if (!updated) continue;
-    completed.push(updated);
+    const waitedMinutes = minutesAt(times, 'confirmMinutes', updated.completionRequestedAt);
+    completed.push({ ...updated, waitedMinutes });
     await recordActivity({
       type: 'order_completed',
       at: now,
       by: 'system',
       reason: 'auto_confirmed',
+      meta: { waitedMinutes },
       orderId: updated._id,
       customerId: updated.customerId,
       providerId: updated.providerId,
@@ -1644,14 +1629,14 @@ module.exports = {
   ACCEPTABLE_ORDER_STATUSES,
   PROVIDER_ACCEPTANCE_BLOCK_MS,
   PROVIDER_ACCEPTED_HOLD_MS,
-  DELIVERY_AUTO_CONFIRM_MS,
+
   ADMIN_COMPLETABLE_STATUSES,
   providerHoldUntil,
-  OFFER_VALIDITY_MS,
+
   BLOCKING_REJECTION,
-  OFFER_SUSPENSION_MS,
+
   RESPONDER_FIELDS,
-  UNANSWERED_ORDER_MS,
+
   OFFER_COOLDOWN_MS,
   LifecycleConflict,
   conflictResponse,

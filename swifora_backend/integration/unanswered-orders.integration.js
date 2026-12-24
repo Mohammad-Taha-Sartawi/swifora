@@ -133,7 +133,7 @@ test('an order with no offer after 30 minutes ends its offer period, once, and t
   assert.equal(ended.status, 'pending');
   assert.ok(ended.offerWindowExpiredAt, 'the customer sees the offer period ended');
   const left = ended.offerSuspendedUntil - ended.offerWindowExpiredAt;
-  assert.equal(left, lifecycle.OFFER_SUSPENSION_MS, 'time to resend it');
+  assert.equal(left, 15 * 60 * 1000, 'time to resend it');
   assert.equal((await Order.findById(fresh._id).lean()).offerSuspendedUntil, null);
   assert.equal((await Order.findById(withOffer._id).lean()).status, 'offered');
 

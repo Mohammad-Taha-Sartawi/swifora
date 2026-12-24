@@ -5,6 +5,8 @@
 //   POST /licences/seen                  the licence notices on the screen were read
 //   PUT  /:id/licence                    the day a licence runs out
 //   GET  /:id/ratings                    what customers said of a driver
+//   GET  /:id/cannot-deliver             how much he used «لا أستطيع التوصيل»
+//   POST /:id/cannot-deliver/restart     starts that count from zero
 //   GET  /changes                        new names waiting, numbers changed
 //   POST /changes/seen                   the changed numbers were read
 //   GET  /waiting                        the numbers beside the two pages
@@ -21,6 +23,8 @@ const {
 } = require('../services/driverLicence');
 const { NameRequestError, approveName, rejectName, waitingNames } = require('../services/driverNameRequests');
 const { driverRatings } = require('../services/driverRatings');
+const { counted } = require('../services/arabicCount');
+const { restartReturnCount, returnAllowance } = require('../services/deliveryReturns');
 const { driverChangesWaiting, driverLicencesWaiting } = require('../services/driverWaiting');
 const { pageRequest } = require('../services/listPage');
 const { createUserNotification } = require('../services/mobileNotifications');
@@ -150,6 +154,40 @@ router.get('/:id/ratings', async (req, res) => {
     });
     res.set('Cache-Control', 'no-store');
     return res.json({ success: true, ...ratings });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.get('/:id/cannot-deliver', async (req, res) => {
+  try {
+    if (!await User.exists({ _id: req.params.id, role: 'provider', deleted: { $ne: true } })) {
+      return fail(res, 404, DRIVER_NOT_FOUND);
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, ...await returnAllowance(req.params.id) });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// { reason }: why his count starts again, for the staff log. From now on;
+// nothing is deleted.
+router.post('/:id/cannot-deliver/restart', async (req, res) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim() : '';
+    if (reason.length < 3 || reason.length > 300) return fail(res, 400, 'اكتب ليش بدك تصفّر العدّاد (3 أحرف على الأقل).');
+    const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } }).select('fullName').lean();
+    if (!driver) return fail(res, 404, DRIVER_NOT_FOUND);
+    const used = await restartReturnCount(driver._id);
+    if (used === null) return fail(res, 409, 'العدّاد أصلاً صفر.');
+    const io = req.app.get('io');
+    // His orders screen reads again whether the button is there.
+    if (io) io.to(`user:${driver._id}`).emit('provider_profile_updated', {});
+    return res.json({
+      success: true,
+      message: `تصفّر عدّاد «لا أستطيع التوصيل» للسائق ${driver.fullName || ''} (كان مستعمل ${counted(used, 'time')}). السبب: ${reason}`,
+    });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

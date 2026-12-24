@@ -1,11 +1,12 @@
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const lifecycle = require('./orderLifecycle');
+const { minutesText } = require('./orderTimes');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 
-const UNANSWERED_MINUTES = Math.round(lifecycle.UNANSWERED_ORDER_MS / 60000);
-const RESEND_MINUTES = Math.round(lifecycle.OFFER_SUSPENSION_MS / 60000);
+/** How long the customer still has to resend an order, in words. */
+const timeToResend = (order, now) => minutesText(Math.max(1, Math.round((new Date(order.offerSuspendedUntil) - now) / 60000)));
 
 /**
  * Ends the offer period of orders nobody offered on in time
@@ -31,7 +32,7 @@ async function endUnansweredOrdersAndNotify({ io = null, now = new Date() } = {}
       orderId: order._id,
       type: 'order_no_offers',
       title: 'لم تصل عروض على طلبك',
-      body: `لم يقدّم أي سائق عرضاً على طلبك${what} خلال ${UNANSWERED_MINUTES} دقيقة. أعد إرساله للسائقين خلال ${RESEND_MINUTES} دقيقة أو ألغِه، وإلا يُغلق الطلب.`,
+      body: `لم يقدّم أي سائق عرضاً على طلبك${what} خلال ${minutesText(order.waitedMinutes)}. أعد إرساله للسائقين خلال ${timeToResend(order, now)} أو ألغِه، وإلا يُغلق الطلب.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
   }
@@ -41,7 +42,7 @@ async function endUnansweredOrdersAndNotify({ io = null, now = new Date() } = {}
 /**
  * Tells each customer whose order was suspended because no driver can take
  * it (every driver there turned it down, or none is available): it waits
- * RESEND_MINUTES for "إعادة الإرسال" or cancel, then closes (audit
+ * some minutes for "إعادة الإرسال" or cancel, then closes (audit
  * 2026-12-10: nobody was told, so a closed app missed it). Each suspension
  * is told once. [orderId] limits it to one order (right after a driver
  * turned it down). Run by the periodic sweep too.
@@ -83,7 +84,7 @@ async function notifyOrdersWithoutDrivers({ io = null, now = new Date(), orderId
       orderId: order._id,
       type: 'order_no_drivers',
       title: 'لا يوجد سائقون متاحون لطلبك',
-      body: `لا يوجد الآن سائق متاح يمكنه توصيل طلبك${what}. أعد إرساله للسائقين خلال ${RESEND_MINUTES} دقيقة أو ألغِه، وإلا يُغلق الطلب.`,
+      body: `لا يوجد الآن سائق متاح يمكنه توصيل طلبك${what}. أعد إرساله للسائقين خلال ${timeToResend(candidate, now)} أو ألغِه، وإلا يُغلق الطلب.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
   }

@@ -14,6 +14,7 @@ const { isCommissionDue } = require('./commissionLedger');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { priceChangeAsked, priceChangeAnswered } = require('./orderPriceHistory');
+const { minutesFrom, orderTimes } = require('./orderTimes');
 
 const ANSWER_MINUTES = 30;
 const MINUTE = 60 * 1000;
@@ -78,7 +79,6 @@ function notify(io, { userId, orderId, type, title, body }) {
  * such offer (taken back, expired, answered).
  */
 async function changeOfferPrice({ io, providerId, offerId, price }) {
-  const { OFFER_VALIDITY_MS } = require('./orderLifecycle');
   const now = new Date();
   const current = await Offer.findOne({
     _id: offerId,
@@ -94,7 +94,7 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
   if (!order) return null;
   const updated = await Offer.findOneAndUpdate(
     { _id: current._id, providerId, status: 'pending', price: current.price },
-    { $set: { price, expiresAt: new Date(now.getTime() + OFFER_VALIDITY_MS) } },
+    { $set: { price, expiresAt: minutesFrom(now, (await orderTimes()).offerMinutes) } },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;

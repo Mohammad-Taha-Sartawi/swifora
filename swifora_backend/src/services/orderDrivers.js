@@ -40,6 +40,7 @@ const { governorateKey } = require('./registrationLocation');
 const { primaryPhoneOf } = require('./phoneNumbers');
 const { OrderActionError, saveOrderEvent } = require('./orderEvents');
 const { priceChangeDropped } = require('./orderPriceHistory');
+const { minutesFrom, orderTimes } = require('./orderTimes');
 
 const DRIVERS_SHOWN = 15;
 const MAX_MINUTES = 1440;
@@ -308,8 +309,8 @@ async function assignDriver({
   const price = await checkedPrice(askedPrice);
   const estimatedTime = checkedMinutes(askedMinutes);
   // Read before the transaction: the same figures an acceptance uses.
-  const [commissionConfig, { vatPercent }, insuranceFee] = await Promise.all([
-    getCommissionConfig(), getPlanSettings(), currentFee(),
+  const [commissionConfig, { vatPercent }, insuranceFee, { offerMinutes }] = await Promise.all([
+    getCommissionConfig(), getPlanSettings(), currentFee(), orderTimes(),
   ]);
 
   const done = await inTransaction(async (session) => {
@@ -339,7 +340,7 @@ async function assignDriver({
       providerId: driver._id,
       price,
       estimatedTime,
-      expiresAt: new Date(Date.now() + lifecycle.OFFER_VALIDITY_MS),
+      expiresAt: minutesFrom(new Date(), offerMinutes),
       multiOrder,
     }], { session });
     const accepted = await lifecycle.acceptOffer({

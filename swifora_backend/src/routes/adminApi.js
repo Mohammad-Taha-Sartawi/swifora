@@ -52,7 +52,7 @@ router.get('/stats', async (req, res) => {
       Report.countDocuments({ reportType: 'store', status: open }),
       AccountDeletionRequest.countDocuments({ status: 'pending' }),
       Feedback.countDocuments({ status: 'new' }),
-      Order.countDocuments(overdueOrdersFilter(new Date())),
+      overdueOrdersFilter().then((filter) => Order.countDocuments(filter)),
     ]);
 
     // Each part only for an account allowed to see it.

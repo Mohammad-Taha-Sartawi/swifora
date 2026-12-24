@@ -44,7 +44,8 @@ const StaffRequest = require('../models/StaffRequest');
 const StaffActivity = require('../models/StaffActivity');
 const Admin = require('../models/Admin');
 const Order = require('../models/Order');
-const { overdueOrdersFilter, overdueSince } = require('./overdueOrders');
+const { lateHours, overdueOrdersFilter, overdueSince } = require('./overdueOrders');
+const { counted } = require('./arabicCount');
 const { adminCan } = require('./adminPermissions');
 const { lastWrittenLine } = require('./supportHours');
 const { PREVIEW_EXPRESSION } = require('./supportImages');
@@ -302,7 +303,8 @@ const personLabel = (user) => (user
 
 /** The longest-waiting first: they need a call the most. */
 async function overdueOrders() {
-  const filter = overdueOrdersFilter(new Date());
+  const filter = await overdueOrdersFilter();
+  const { acceptedHours, fulfillingHours } = await lateHours();
   const [count, orders] = await Promise.all([
     Order.countDocuments(filter),
     Order.find(filter).sort({ acceptedAt: 1, _id: 1 }).limit(ITEMS_PER_GROUP)
@@ -313,6 +315,7 @@ async function overdueOrders() {
   ]);
   return {
     count,
+    hint: `مقبولة منذ ${counted(acceptedHours, 'hour')} ولم تبدأ، أو قيد التوصيل منذ ${counted(fulfillingHours, 'hour')}، أو سُلّمت بدون رمز والزبون ما أكّد`,
     items: orders.map((order) => ({
       id: String(order._id),
       title: `طلب ${String(order._id).slice(-8)} — ${order.customerMustConfirm && order.completionRequestedAt ? 'سُلّم بدون رمز والزبون ما أكّد' : OVERDUE_STATUS_LABELS[order.status] || order.status}: ${preview(order.description)}`,
@@ -343,14 +346,14 @@ const ATTENTION_GROUPS = Object.freeze([
 ].map((group) => Object.freeze(group)));
 
 /**
- * { groups: [{ key, count, items }], total } for [adminUser]: only the
+ * { groups: [{ key, count, items, hint? }], total } for [adminUser]: only the
  * kinds this account may see are counted (the others are not even read).
  */
 async function attentionSummary(adminUser) {
   const allowed = ATTENTION_GROUPS.filter((group) => adminCan(adminUser, group.permission));
   const groups = await Promise.all(allowed.map(async (group) => {
-    const { count, items } = await group.load(adminUser);
-    return { key: group.key, count, items };
+    const { count, items, hint } = await group.load(adminUser);
+    return { key: group.key, count, items, ...(hint ? { hint } : {}) };
   }));
   return {
     groups,
