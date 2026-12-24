@@ -1,14 +1,15 @@
 // The owner's money settings, each a page of its own (2026-12-24): how to pay
 // the platform, the lowest delivery price and its buttons, the free days of
-// new accounts, the refusals before a freeze, support's hours, and the
-// addresses of the app's «تواصل معنا». The server
+// new accounts, the refusals before a freeze, the times of store orders,
+// support's hours, and the addresses of the app's «تواصل معنا». The server
 // (routes/adminMoneySettings.js) checks what is typed and says what is wrong.
-// Uses main.js: adminFetch, adminConfirm, renderHoursEditor, readHoursEditor,
-// STORE_WEEKDAYS.
+// Uses main.js: adminFetch, adminConfirm, minutesCount, renderHoursEditor,
+// readHoursEditor, STORE_WEEKDAYS.
 (function moneySettings() {
   const field = (id) => document.getElementById(id);
   const typed = (id) => String(field(id)?.value || '').trim();
   const EMPTY = 'فاضي';
+  const PREP_BOXES = [1, 2, 3, 4, 5, 6, 7, 8];
 
   // «تواصل معنا», in the app's order: field -> its box and its name.
   const CONTACT_LINKS = Object.freeze({
@@ -83,6 +84,27 @@
       read: () => ({ freezeAt: typed('refusalFreezeAt') }),
       parts: (value) => [['الحساب بيتجمّد عند الرفض رقم', String(value.freezeAt)]],
     },
+    'store-times': {
+      form: 'storeTimesForm',
+      // «رجّع للعادي» fills the usual times; «حفظ» still asks and saves.
+      reset: 'storeTimesReset',
+      usual: 'storeTimesUsual',
+      fill(value) {
+        field('storeTimesStore').value = value.storeMinutes;
+        field('storeTimesCustomer').value = value.customerMinutes;
+        PREP_BOXES.forEach((n) => { field(`storeTimesPrep${n}`).value = value.prepChoices[n - 1] ?? ''; });
+      },
+      read: () => ({
+        storeMinutes: typed('storeTimesStore'),
+        customerMinutes: typed('storeTimesCustomer'),
+        prepChoices: PREP_BOXES.map((n) => typed(`storeTimesPrep${n}`)).filter(Boolean),
+      }),
+      parts: (value) => [
+        ['مهلة رد المتجر', minutesCount(value.storeMinutes)],
+        ['مهلة موافقة الزبون', minutesCount(value.customerMinutes)],
+        ['أوقات التحضير بالدقايق', value.prepChoices.join('، ')],
+      ],
+    },
     'support-hours': {
       form: 'supportHoursForm',
       fill(value) {
@@ -120,7 +142,7 @@
       parts: (value) => Object.entries(CONTACT_LINKS).map(([key, [, label]]) => [label, value[key] || EMPTY]),
     },
   };
-  const loaded = {}; // setting -> { value, version }
+  const loaded = {}; // setting -> { value, version, defaultValue }
   let saving = false;
 
   function say(form, text, tone = '') {
@@ -133,6 +155,11 @@
     loaded[name] = { value: data.value, version: data.version };
     SETTINGS[name].fill(data.value);
     field(SETTINGS[name].form).querySelector('button[type="submit"]').disabled = false;
+    const { reset, usual, parts } = SETTINGS[name];
+    if (!reset) return;
+    loaded[name].defaultValue = data.defaultValue;
+    field(usual).textContent = `العادي: ${parts(data.defaultValue).map(([label, value]) => `${label} ${value}`).join('. ')}.`;
+    field(reset).disabled = false;
   }
 
   async function load(name) {
@@ -198,6 +225,12 @@
       event.preventDefault();
       save(name, event.currentTarget);
     });
+    if (setting.reset) {
+      field(setting.reset)?.addEventListener('click', () => {
+        setting.fill(loaded[name].defaultValue);
+        say(field(setting.form), 'رجعت الأرقام العادية بالخانات. اكبس «حفظ» ليمشوا.');
+      });
+    }
   }
   document.addEventListener('admin:page-open', (event) => {
     if (Object.hasOwn(SETTINGS, event.detail?.page)) load(event.detail.page);

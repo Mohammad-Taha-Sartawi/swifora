@@ -20,6 +20,7 @@ const { canonicalArea, canonicalGovernorate, isValidAreaForGovernorate } = requi
 const { newOrderRefusal } = require('../services/orderGate');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
+const { customerMinutesOf, prepMinutesOf, storeMinutesOf, storeOrderTimes } = require('../services/storeOrderTimes');
 const storeCart = require('../services/storeCart');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
@@ -49,14 +50,15 @@ function clientRequestIdOf(value) {
   return typeof value === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
 }
 
-/** A store order as the app shows it, to the customer or to the store. */
-function badPrepMinutes(res) {
+async function badPrepMinutes(res) {
+  const { prepChoices } = await storeOrderTimes();
   return res.status(400).json({
-    error: `اختار وقت التحضير: ${storeOrders.PREP_MINUTES.join('، ')} دقيقة.`,
+    error: `اختار وقت التحضير: ${prepChoices.join('، ')} دقيقة.`,
     code: 'INVALID_PREP_MINUTES',
   });
 }
 
+/** A store order as the app shows it, to the customer or to the store. */
 function storeOrderView(storeOrder, {
   store = null, customer = null, order = null, rating, driver, forStore = false, legacyStoreApp = false,
 } = {}) {
@@ -112,7 +114,7 @@ function storeOrderView(storeOrder, {
     insuranceFee: Number(storeOrder.insuranceFee) || 0,
     debtCharge: Number(storeOrder.debtCharge) || 0,
     // The price before the store's last change, and what it wrote it was
-    // for; a new price still waiting for the customer's yes (30 minutes).
+    // for; a new price still waiting for the customer's yes.
     previousGoodsPrice: storeOrder.previousGoodsPrice ?? null,
     priceNote: storeOrder.priceNote || '',
     priceChange: storeOrders.pendingPriceChange(storeOrder),
@@ -133,6 +135,9 @@ function storeOrderView(storeOrder, {
     cancelledAt: storeOrder.cancelledAt,
     expiredAt: storeOrder.expiredAt || null,
     expiredWaitingFor: storeOrder.expiredWaitingFor || null,
+    // How long each side had to answer (services/storeOrderTimes.js).
+    storeAnswerMinutes: storeMinutesOf(storeOrder),
+    customerAnswerMinutes: customerMinutesOf(storeOrder),
     // Where the delivery stands once ready (storeHandover.DELIVERY_STAGES).
     // The store also sees the hand-over code until the goods are picked up.
     delivery: stage ? {
@@ -337,6 +342,9 @@ router.get('/store', requireRole('store'), async (req, res) => {
         monthSales: month.monthSales,
       },
       topItems: month.topItems,
+      // The owner's times now: the choices of «وقت التحضير», and the minutes
+      // a new order and a new price wait for their answer.
+      times: await storeOrderTimes(),
     });
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -370,7 +378,7 @@ router.put('/store/:id/price', requireRole('store'), async (req, res) => {
         code: 'INVALID_GOODS_PRICE',
       });
     }
-    const prepMinutes = storeOrders.prepMinutesOf(req.body?.prepMinutes);
+    const prepMinutes = await prepMinutesOf(req.body?.prepMinutes);
     if (prepMinutes === undefined) return badPrepMinutes(res);
     const updated = await storeOrders.priceStoreOrder({
       io: req.app.get('io'),
@@ -442,7 +450,7 @@ router.put('/store/:id/confirm', requireRole('store'), async (req, res) => {
       return res.status(400).json({ error: 'اكتب المبلغ بالشيكل.', code: 'INVALID_GOODS_PRICE' });
     }
     const seenTotal = req.body?.seenTotal == null ? null : storeOrders.goodsPriceOf(req.body.seenTotal);
-    const prepMinutes = storeOrders.prepMinutesOf(req.body?.prepMinutes);
+    const prepMinutes = await prepMinutesOf(req.body?.prepMinutes);
     if (prepMinutes === undefined) return badPrepMinutes(res);
     const updated = await storeCart.confirmCartOrder({
       io: req.app.get('io'),
@@ -534,7 +542,7 @@ router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
     });
     if (result?.priceChangePending) {
       return res.status(409).json({
-        error: 'الزبون لم يرد بعد على السعر الجديد. انتظر موافقته أو رفضه (30 دقيقة على الأكثر).',
+        error: `الزبون لم يرد بعد على السعر الجديد. انتظر موافقته أو رفضه (${result.atMost} على الأكثر).`,
         code: 'PRICE_CHANGE_PENDING',
       });
     }
@@ -818,6 +826,7 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     }
     if (customer.isModified()) await customer.save();
 
+    const { storeMinutes } = await storeOrderTimes();
     let created;
     try {
       created = await StoreOrder.create({
@@ -825,6 +834,7 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
         storeUserId: store.userId,
         customerId: req.userId,
         debtCharge,
+        storeAnswerMinutes: storeMinutes,
         description: cart ? storeCart.describeCart(cart.lines, cartNote) : description,
         ...(cart ? {
           kind: 'cart',

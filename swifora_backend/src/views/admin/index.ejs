@@ -203,6 +203,9 @@
     subjects.push({ id: 'refusal-limit', door: 'accounts', icon: 'fa-box-open', name: 'رفض طلبيات المتاجر', desc: 'بعد كم رفض بيتجمّد الزبون', tabs: [
       { page: 'refusal-limit', name: 'رفض طلبيات المتاجر', about: 'زبون طلب من متجر وما استلم: بعد كم مرة بيتجمّد حسابه لحاله. قبلها بيوصله تحذير.' },
     ] });
+    subjects.push({ id: 'store-times', door: 'orders', icon: 'fa-hourglass-half', name: 'مهل طلبات المتاجر', desc: 'رد المتجر والزبون ووقت التحضير', tabs: [
+      { page: 'store-times', name: 'مهل طلبات المتاجر', about: 'كم دقيقة مع المتجر ليرد على طلب جديد، وكم دقيقة مع الزبون ليوافق على السعر، وأوقات التحضير اللي بيختار منها المتجر.' },
+    ] });
     // «تواصل معنا» of the app, beside its texts: js/money-settings.js too.
     subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'legal'; }) + 1, 0, { id: 'contact-links', door: 'more', group: 'التطبيق', icon: 'fa-address-book', name: 'تواصل معنا', desc: 'أرقامك وروابطك بالتطبيق', tabs: [
       { page: 'contact-links', name: 'تواصل معنا', about: 'أرقام الواتساب والهاتف وصفحاتكم على فيسبوك وإنستغرام وغيرها، زي ما بتظهر بصفحة «تواصل معنا» بالتطبيق. اللي بتتركه فاضي ما بيظهر.' },
@@ -1441,6 +1444,30 @@
           <label for="refusalFreezeAt">بعد كم رفض بيتجمّد الحساب</label>
           <input id="refusalFreezeAt" type="text" data-number inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off">
           <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+
+    <div id="page-store-times" class="page-section">
+      <div class="settings-card">
+        <p>إذا خلصت المهلة وما حدا جاوب، الطلب بينلغى لحاله وبيوصل خبر للزبون والمتجر.</p>
+        <p>التغيير بيمشي على الطلبات والأسعار الجديدة بس. اللي بيستنى جواب هلأ بيضل على مهلته.</p>
+        <p><strong>انتبه:</strong> التطبيقات القديمة بيضل فيها أوقات التحضير العادية وبتنقبل منها، والعدّاد فيها بيمشي على مهلتك الجديدة. بس جملة «انتهت المهلة» فيها بتضل تحكي 10 و30 دقيقة لحد ما تتحدّث.</p>
+        <form id="storeTimesForm" novalidate>
+          <label for="storeTimesStore">مهلة المتجر ليرد على طلب جديد (من 3 إلى 120 دقيقة)</label>
+          <input id="storeTimesStore" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <label for="storeTimesCustomer">مهلة الزبون ليوافق على السعر (من 5 إلى 240 دقيقة)</label>
+          <input id="storeTimesCustomer" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
+          <fieldset class="quick-prices">
+            <legend>أوقات التحضير بالدقايق، من الأقل للأكثر (من 5 إلى 180)</legend>
+            <% for (let n = 1; n <= 8; n += 1) { %>
+            <input id="storeTimesPrep<%= n %>" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير <%= n %>">
+            <% } %>
+          </fieldset>
+          <p id="storeTimesUsual"></p>
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+          <button type="button" class="btn-action settings-usual" id="storeTimesReset" disabled>رجّع للعادي</button>
         </form>
         <p class="settings-message" role="status"></p>
       </div>

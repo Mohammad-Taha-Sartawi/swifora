@@ -103,6 +103,7 @@ async function start(name) {
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/orders', ...gate, require('../src/routes/adminOrders'));
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.use('/admin/money-settings', ...gate, require('../src/routes/adminMoneySettings'));
   app.use('/admin/drivers', ...gate, require('../src/routes/adminDrivers'));
   app.use('/admin/users', ...gate, require('../src/routes/adminUsers'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));

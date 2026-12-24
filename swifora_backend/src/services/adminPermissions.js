@@ -306,6 +306,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/free-days', 'owner', 'تغيير الأيام المجانية للجداد'),
   R('GET', '/admin/money-settings/refusal-limit', 'owner', 'عرض عدد مرات الرفض قبل التجميد'),
   R('PUT', '/admin/money-settings/refusal-limit', 'owner', 'تغيير عدد مرات الرفض قبل التجميد'),
+  R('GET', '/admin/money-settings/store-times', 'owner', 'عرض مهل طلبات المتاجر'),
+  R('PUT', '/admin/money-settings/store-times', 'owner', 'تغيير مهل طلبات المتاجر'),
   R('GET', '/admin/money-settings/support-hours', 'owner', 'عرض دوام الدعم'),
   R('PUT', '/admin/money-settings/support-hours', 'owner', 'تغيير دوام الدعم'),
   R('GET', '/admin/money-settings/contact-links', 'owner', 'عرض روابط «تواصل معنا»'),

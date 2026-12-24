@@ -582,6 +582,7 @@ const pages = {
   'offer-pricing': document.getElementById('page-offer-pricing'),
   'free-days': document.getElementById('page-free-days'),
   'refusal-limit': document.getElementById('page-refusal-limit'),
+  'store-times': document.getElementById('page-store-times'),
   'support-hours': document.getElementById('page-support-hours'),
   'contact-links': document.getElementById('page-contact-links'),
 };
@@ -882,6 +883,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'offer-pricing': ['owner'],
   'free-days': ['owner'],
   'refusal-limit': ['owner'],
+  'store-times': ['owner'],
   'support-hours': ['owner'],
   'contact-links': ['owner'],
 });
@@ -10584,6 +10586,11 @@ function adCount(n, one, two, few, many) {
   return `${n} ${n <= 10 ? few : many}`;
 }
 
+/** «10 دقائق», «30 دقيقة». */
+function minutesCount(minutes) {
+  return adCount(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+}
+
 /** A length of time in words: «29 يوم», «يومين و5 ساعات», «3 ساعات», «دقيقتين». */
 function adTimeSpan(ms) {
   const minutes = Math.max(1, Math.round(Math.abs(ms) / 60000));
@@ -10594,7 +10601,7 @@ function adTimeSpan(ms) {
   if (days >= 3) return dayText(days);
   if (days >= 1) return hours ? `${dayText(days)} و${hourText(hours)}` : dayText(days);
   if (hours >= 1) return hourText(hours);
-  return adCount(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+  return minutesCount(minutes);
 }
 
 /** One «يبدأ / ينتهي» block: a label, the day, the hour, and a chip. */
@@ -12340,7 +12347,7 @@ async function loadStoreOrders(page) {
       const refused = order.status === 'refused' && order.refuseReason
         ? `<br><small>السبب: ${escapeHtml(order.refuseReason)}</small>`
         : cancelled || (order.status === 'expired'
-          ? `<br><small>${order.expiredWaitingFor === 'customer' ? 'لم يوافق الزبون على السعر خلال 30 دقيقة' : 'لم يرد المتجر خلال 10 دقائق'}</small>`
+          ? `<br><small>${order.expiredWaitingFor === 'customer' ? 'لم يوافق الزبون على السعر خلال' : 'لم يرد المتجر خلال'} ${escapeHtml(minutesCount(order.answerMinutes))}</small>`
           : '');
       return `<tr>
         <td><strong>${quickAccountLink('store', order.storeId, order.storeName || '—')}</strong><br><small>${quickStoreOrderLink(order.id)}</small></td>

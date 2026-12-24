@@ -9,6 +9,7 @@ const freeDays = require('../src/services/newAccountFreeDays');
 const links = require('../src/services/contactLinks');
 const { DEFAULT_LEGAL_TEXT } = require('../src/services/legalDefaults');
 const refusals = require('../src/services/customerRefusals');
+const times = require('../src/services/storeOrderTimes');
 const { payText, paymentExtras } = require('../src/services/paymentMethods');
 const { currentDeadline, deadlineFields, isPostponed, postponeDaysOf, postponementView } = require('../src/services/postponement');
 const { firstPeriod } = require('../src/services/billingMonth');
@@ -138,6 +139,44 @@ test('refusals before a freeze: 1 to 10, and what each warning says', () => {
   assert.equal(refusals.warningEnd(4, 4), '');
   assert.equal(refusals.refusalRule(2), 'رفض استلام طلبية جهّزها متجر لك يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.');
   assert.match(refusals.refusalRule(1), /مخالفة على حسابك، ويجمّده\.$/);
+});
+
+test('times of store orders: whole minutes in their ranges, and up to eight ascending preparation times', () => {
+  assert.deepEqual(times.DEFAULT, { storeMinutes: 10, customerMinutes: 30, prepChoices: [10, 15, 20, 30, 45, 60] });
+  assert.deepEqual(
+    times.parse({ storeMinutes: '15', customerMinutes: 45, prepChoices: ['5', '25'] }).value,
+    { storeMinutes: 15, customerMinutes: 45, prepChoices: [5, 25] },
+  );
+  const usual = { storeMinutes: 10, customerMinutes: 30, prepChoices: [10] };
+  for (const [change, error] of [
+    [{ storeMinutes: 2 }, /مهلة رد المتجر.*من 3 إلى 120/],
+    [{ storeMinutes: 121 }, /مهلة رد المتجر/],
+    [{ storeMinutes: '' }, /مهلة رد المتجر/],
+    [{ customerMinutes: 4 }, /مهلة موافقة الزبون.*من 5 إلى 240/],
+    [{ customerMinutes: 30.5 }, /مهلة موافقة الزبون/],
+    [{ prepChoices: 10 }, /أوقات التحضير/],
+    [{ prepChoices: [] }, /من وقت واحد إلى 8/],
+    [{ prepChoices: [5, 6, 7, 8, 9, 10, 11, 12, 13] }, /من وقت واحد إلى 8/],
+    [{ prepChoices: [4] }, /من 5 إلى 180/],
+    [{ prepChoices: [181] }, /من 5 إلى 180/],
+    [{ prepChoices: [20, 10] }, /رتّب/],
+    [{ prepChoices: [20, 20] }, /رتّب/],
+  ]) assert.match(times.parse({ ...usual, ...change }).error, error, JSON.stringify(change));
+  assert.deepEqual(times.changes(times.DEFAULT, { storeMinutes: 15, customerMinutes: 30, prepChoices: [10, 25] }), [
+    { label: 'مهلة رد المتجر', from: '10 دقائق', to: '15 دقيقة' },
+    { label: 'أوقات التحضير بالدقايق', from: '10، 15، 20، 30، 45، 60', to: '10، 25' },
+  ]);
+});
+
+test('preparation times once offered are remembered, today\'s ones apart; an order without its own minutes has today\'s', () => {
+  const first = times.carry(times.DEFAULT, { ...times.DEFAULT, prepChoices: [12, 25] });
+  assert.deepEqual(first.pastPrepChoices, []);
+  const second = times.carry(first, { ...times.DEFAULT, prepChoices: [10] });
+  assert.deepEqual(second.pastPrepChoices, [12, 25]);
+  assert.deepEqual(times.carry(second, times.DEFAULT).pastPrepChoices, [12, 25]);
+  assert.equal(times.storeMinutesOf({}), 10);
+  assert.equal(times.customerMinutesOf({ customerAnswerMinutes: null }), 30);
+  assert.equal(times.customerMinutesOf({ customerAnswerMinutes: 45 }), 45);
 });
 
 test('the count starts again from its day; the older refusals stay', () => {

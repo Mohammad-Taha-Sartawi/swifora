@@ -109,6 +109,36 @@ DateTime? _answeredAt(Response? res) {
   ).toLocal();
 }
 
+/// The owner's times for store orders, as the server sends them with the
+/// store's orders: the choices of «وقت التحضير» and how long the customer has
+/// to answer a price. An older server sends none: the usual ones.
+class StoreOrderTimes {
+  static const usualPrepChoices = [10, 15, 20, 30, 45, 60];
+  static const usualStoreMinutes = 10;
+  static const usualCustomerMinutes = 30;
+
+  final List<int> prepChoices;
+  final int customerMinutes;
+
+  const StoreOrderTimes({
+    this.prepChoices = usualPrepChoices,
+    this.customerMinutes = usualCustomerMinutes,
+  });
+
+  factory StoreOrderTimes.fromJson(Object? json) {
+    if (json is! Map) return const StoreOrderTimes();
+    final sent = json['prepChoices'];
+    final choices = sent is List
+        ? sent.whereType<num>().map((n) => n.toInt()).where((n) => n > 0)
+        : const <int>[];
+    return StoreOrderTimes(
+      prepChoices: choices.isEmpty ? usualPrepChoices : choices.toList(),
+      customerMinutes:
+          (json['customerMinutes'] as num?)?.toInt() ?? usualCustomerMinutes,
+    );
+  }
+}
+
 /// A new price the store wrote after the customer agreed, waiting for the
 /// customer's yes until [expiresAt] (then the agreed price stays).
 class StorePriceChange {
@@ -282,6 +312,15 @@ class StoreOrderItem {
   /// For an expired order, who did not answer: 'store' or 'customer'.
   final String expiredWaitingFor;
 
+  /// How many minutes each side had to answer this order.
+  final int storeAnswerMinutes;
+  final int customerAnswerMinutes;
+
+  /// Of an expired order: how many minutes passed without an answer.
+  int get expiredMinutes => expiredWaitingFor == 'customer'
+      ? customerAnswerMinutes
+      : storeAnswerMinutes;
+
   /// For a cancelled order, who cancelled it ('customer', 'store' or
   /// 'admin') and the reason the store or the team wrote.
   final String cancelledBy;
@@ -388,6 +427,8 @@ class StoreOrderItem {
     this.prepMinutes,
     this.readyBy,
     this.expiredWaitingFor = '',
+    this.storeAnswerMinutes = StoreOrderTimes.usualStoreMinutes,
+    this.customerAnswerMinutes = StoreOrderTimes.usualCustomerMinutes,
     this.cancelledBy = '',
     this.cancelReason = '',
     this.myRating,
@@ -508,6 +549,12 @@ class StoreOrderItem {
       prepMinutes: (json['prepMinutes'] as num?)?.toInt(),
       readyBy: _dateOf(json['readyBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
+      storeAnswerMinutes:
+          (json['storeAnswerMinutes'] as num?)?.toInt() ??
+          StoreOrderTimes.usualStoreMinutes,
+      customerAnswerMinutes:
+          (json['customerAnswerMinutes'] as num?)?.toInt() ??
+          StoreOrderTimes.usualCustomerMinutes,
       cancelledBy: json['cancelledBy']?.toString() ?? '',
       cancelReason: json['cancelReason']?.toString() ?? '',
       myRating: rating is Map ? (rating['rating'] as num?)?.toInt() : null,
@@ -578,6 +625,8 @@ class StoreOrderList {
   /// Null when the answer says neither.
   final DateTime? serverNow;
 
+  final StoreOrderTimes times;
+
   const StoreOrderList({
     this.orders = const [],
     this.pending = 0,
@@ -591,6 +640,7 @@ class StoreOrderList {
     this.monthSales = 0,
     this.topItems = const [],
     this.serverNow,
+    this.times = const StoreOrderTimes(),
   });
 }
 
@@ -964,6 +1014,7 @@ class StoreOrderService {
           preparing: count('preparing'),
           withDriver: count('withDriver'),
           pickup: count('pickup'),
+          times: StoreOrderTimes.fromJson(data['times']),
           todayOrders: count('todayOrders'),
           todaySales: (counts['todaySales'] as num?)?.toDouble() ?? 0,
           monthOrders: count('monthOrders'),

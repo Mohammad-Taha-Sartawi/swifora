@@ -581,7 +581,7 @@
     : 'اسأل المتجر عن ثمن البضاعة واكتبه. الزبون لازم يوافق عليه قبل ما يبلّش التحضير.'}</p>
       <form class="order-action-form" novalidate>
         ${cart ? '' : '<label>ثمن البضاعة بالشيكل<input name="price" type="text" inputmode="decimal" maxlength="8" autocomplete="off"></label>'}
-        <label>وقت التحضير<select name="minutes"><option value="">بدون</option>${steps.prepMinutes.map((minutes) => `<option value="${minutes}">${minutes} دقيقة</option>`).join('')}</select></label>
+        <label>وقت التحضير<select name="minutes"><option value="">بدون</option>${steps.prepMinutes.map((minutes) => `<option value="${minutes}">${escapeHtml(minutesCount(minutes))}</option>`).join('')}</select></label>
         <button type="submit" class="action-btn info">اقبل الطلب</button>
       </form>
       <p class="order-window-note">الزبون بيوصله نفس إشعار المتجر، والمتجر بيوصله إنكم قبلتوه بداله.</p>

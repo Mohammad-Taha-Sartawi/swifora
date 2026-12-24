@@ -67,6 +67,7 @@ const PAGES = Object.freeze({
   'offer-pricing': ['أقل سعر توصيل', ['owner']],
   'free-days': ['الأيام المجانية للجداد', ['owner']],
   'refusal-limit': ['رفض طلبيات المتاجر', ['owner']],
+  'store-times': ['مهل طلبات المتاجر', ['owner']],
   'support-hours': ['دوام الدعم', ['owner']],
   'contact-links': ['تواصل معنا', ['owner']],
 });

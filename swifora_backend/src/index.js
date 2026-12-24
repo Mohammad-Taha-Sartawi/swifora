@@ -423,7 +423,7 @@ function startOfferCleanup() {
     // Suspended because no driver can take it: the customer is told.
     ['tell orders without drivers', () => notifyOrdersWithoutDrivers({ io })],
     ['finalize expired orders', () => finalizeExpiredOrders({ io })],
-    // A store order nobody answered in time (10 min store, 30 min customer).
+    // A store order nobody answered in time (services/storeOrderTimes.js).
     ['expire unanswered store orders', () => expireStoreOrders({ io })],
     ['store orders with no driver', () => alertStoreOrdersWithoutDriver({ io })],
     // «استلام من المحل»: the store's reminder after an hour, the close after 24.

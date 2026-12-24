@@ -1,5 +1,5 @@
-// The owner's settings about money, refusals and support's hours, and the
-// addresses of the app's «تواصل معنا» (services/ownerSettings.js), each its
+// The owner's settings about money, refusals, the times of store orders and
+// support's hours, and the addresses of the app's «تواصل معنا» (services/ownerSettings.js), each its
 // own option in the dashboard. Mounted at /admin/money-settings behind the
 // admin session, CSRF and permission checks: the owner only.
 //   GET /:setting  { value, defaultValue, version }
@@ -15,6 +15,7 @@ const SETTINGS = Object.freeze({
   'free-days': { rules: require('../services/newAccountFreeDays'), name: 'الأيام المجانية للجداد' },
   'refusal-limit': { rules: require('../services/customerRefusals'), name: 'رفض الطلبيات' },
   'support-hours': { rules: require('../services/supportHours'), name: 'دوام الدعم' },
+  'store-times': { rules: require('../services/storeOrderTimes'), name: 'مهل طلبات المتاجر' },
   'contact-links': { rules: require('../services/contactLinks'), name: 'تواصل معنا' },
 });
 
@@ -45,7 +46,8 @@ for (const [path, { rules, name }] of Object.entries(SETTINGS)) {
       const changed = rules.changes(before.value, input.value);
       if (changed.length === 0) return res.json({ success: true, ...before, message: 'ما تغيّر إشي.' });
       const adminId = req.adminUser?.id;
-      const saved = await saveOwnerValue(rules.KEY, input.value, {
+      const value = rules.carry ? rules.carry(before.value, input.value) : input.value;
+      const saved = await saveOwnerValue(rules.KEY, value, {
         version: before.version,
         adminId: mongoose.isValidObjectId(adminId) ? adminId : null,
       });

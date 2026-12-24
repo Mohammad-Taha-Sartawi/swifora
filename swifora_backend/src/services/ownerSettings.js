@@ -3,7 +3,7 @@
 // Reads and saves the settings of models/OwnerSetting.js. Each setting has
 // its own file, which knows its default and checks what is typed:
 // paymentContact.js, offerPricing.js, newAccountFreeDays.js,
-// customerRefusals.js and contactLinks.js.
+// customerRefusals.js, storeOrderTimes.js and contactLinks.js.
 const OwnerSetting = require('../models/OwnerSetting');
 
 // The app reads some of these often: another server process sees a change

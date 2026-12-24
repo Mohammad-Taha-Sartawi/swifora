@@ -16,6 +16,7 @@ const { bookAgreedOrder } = require('./storeBilling');
 const { SOLD_STORE_ORDER, STORE_ORDER_NOT_COMPLETED } = require('./storeOrderSales');
 const { currentFee } = require('./insurance');
 const storeOrders = require('./storeOrders');
+const { storeOrderTimes } = require('./storeOrderTimes');
 
 const MAX_LINES = 50;
 const MAX_QUANTITY = 50;
@@ -219,6 +220,7 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
   const now = new Date();
   const insuranceFee = await currentFee();
   const straight = goodsPrice <= current.customerTotal;
+  const { customerMinutes } = await storeOrderTimes();
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: current._id, storeUserId, status: 'pending', listTotal: current.listTotal },
     {
@@ -228,6 +230,7 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
         discount: money(current.listTotal - goodsPrice),
         insuranceFee,
         pricedAt: now,
+        customerAnswerMinutes: customerMinutes,
         confirmedAt: now,
         prepMinutes,
         ...(straight ? { agreedAt: now, moneyPending: true } : {}),

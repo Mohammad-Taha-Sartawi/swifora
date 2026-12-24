@@ -2820,6 +2820,10 @@ input::placeholder { line-height: 2; overflow: visible; }
 .settings-card .quick-prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
 .settings-card .quick-prices legend { grid-column: 1 / -1; margin-bottom: 8px; color: var(--text-strong); font-weight: 700; }
 .settings-card .quick-prices input { text-align: center; }
+/* «رجّع للعادي»: fills the usual figures, the save button still saves them. */
+.settings-card .btn-action.settings-usual { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.settings-card .btn-action.settings-usual:hover:not(:disabled) { border-color: var(--primary); }
+.settings-card .btn-action.settings-usual:disabled { opacity: 0.5; cursor: default; }
 /* ---- The arrows that order the sections of «تسوّق» (2026-12-24) ---- */
 .section-order { display: inline-flex; align-items: center; gap: 6px; }
 .section-order strong { min-width: 24px; text-align: center; color: var(--text-strong); }

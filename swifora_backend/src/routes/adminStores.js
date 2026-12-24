@@ -83,6 +83,7 @@ const { findActiveAccountByPublicId } = require('../services/accountRelease');
 const { isValidAdminPublicId } = require('../utils/publicId');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
+const { customerMinutesOf, storeMinutesOf } = require('../services/storeOrderTimes');
 const { openStateFilter, openWithoutPhone, storeOrderSearch } = require('../services/storeListing');
 const storePickup = require('../services/storePickup');
 const { cancelReadyPickupByAdmin } = require('../services/storePickupFlow');
@@ -788,6 +789,8 @@ router.get('/orders', async (req, res) => {
           cancelledBy: row.cancelledBy || null,
           cancelReason: row.cancelReason || '',
           expiredWaitingFor: row.expiredWaitingFor || null,
+          // How long the side it waited for had (services/storeOrderTimes.js).
+          answerMinutes: row.expiredWaitingFor === 'customer' ? customerMinutesOf(row) : storeMinutesOf(row),
           orderId: row.orderId ? String(row.orderId) : null,
           orderStatus: deliveryOrder?.status || null,
           // The hand-over (services/storeHandover.js).
