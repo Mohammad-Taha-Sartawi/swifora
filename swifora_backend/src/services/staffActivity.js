@@ -3,7 +3,7 @@
 // from the dashboard (and a few sensitive reads), never throws.
 const mongoose = require('mongoose');
 const StaffActivity = require('../models/StaffActivity');
-const { formatDateTime } = require('./displayTime');
+const { formatDateTime, palestineMoment } = require('./displayTime');
 const { PERMISSION_LABELS } = require('./adminPermissions');
 const { describeActivity, detailsBesideChanges } = require('./activitySentence');
 const { PAY_VIA_LABELS } = require('./paymentMethods');
@@ -15,6 +15,7 @@ const MODELS = {
   order: 'Order',
   ad: 'Ad',
   broadcast: 'BroadcastMessage',
+  scheduledBroadcast: 'ScheduledBroadcast',
   report: 'Report',
   feedback: 'Feedback',
   deletionRequest: 'AccountDeletionRequest',
@@ -77,6 +78,15 @@ const IGNORED_FIELDS = new Set([
   'editedByName',
   'withdrawnAt',
   'withdrawnByName',
+  // A scheduled message: who answers for it is who made the change.
+  'version',
+  'responsibleId',
+  'responsibleName',
+  'ownerApproved',
+  'messageId',
+  'closedAt',
+  'problemSeenAt',
+  'expireAt',
   // Which app a store's phones run (services/storePickup.js): stamped by the
   // store's own requests, and it holds the phones' keyed hashes, which stay
   // in the store's record only.
@@ -159,6 +169,12 @@ const FIELD_LABELS = {
   showCountdown: 'إظهار العدّاد',
   link: 'الرابط',
   sortOrder: 'الترتيب',
+  // Group messages, sent and scheduled.
+  image: 'الصورة',
+  buttonLabel: 'كلام الزر',
+  removePicture: 'شيل الصورة',
+  sendAt: 'موعد الإرسال',
+  state: 'الحالة',
   // Reports, feedback, requests
   category: 'التصنيف',
   content: 'المحتوى',
@@ -266,6 +282,10 @@ const VALUE_LABELS = {
   all: 'الكل',
   customers: 'الزبائن',
   providers: 'السائقين',
+  waiting: 'بتستنى موعدها',
+  missed: 'ما انبعتت',
+  verified: 'الموثّقين',
+  unverified: 'غير الموثّقين',
   // Requests and reports.
   approved: 'تمت الموافقة',
   declined: 'مرفوض',
@@ -312,7 +332,8 @@ function display(value, field) {
   if (typeof value === 'object') return clip(JSON.stringify(value, (key, part) => part ?? undefined));
   const text = String(value);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
-    const date = new Date(text);
+    // Without a zone it is what a form sent: Palestine's clock.
+    const date = palestineMoment(text) || new Date(text);
     if (!Number.isNaN(date.getTime())) return formatDateTime(date, '24h');
   }
   return clip(VALUE_LABELS[text] || text);
@@ -438,9 +459,9 @@ function targetLabel(kind, record, id) {
   }
   if (kind === 'feedback') return `اقتراح من ${record.fullName || ''}`.trim();
   if (kind === 'ad') return record.title ? `إعلان: ${record.title}` : `إعلان #${short}`;
-  if (kind === 'broadcast') {
+  if (kind === 'broadcast' || kind === 'scheduledBroadcast') {
     const to = { drivers: 'للسائقين', users: 'للزبائن', stores: 'للمتاجر' }[record.target] || '';
-    return `رسالة جماعية ${to}: «${record.title || ''}»`;
+    return `رسالة جماعية${kind === 'broadcast' ? '' : ' مجدولة'} ${to}: «${record.title || ''}»`;
   }
   if (kind === 'store') return `متجر: ${record.name || ''}`.trim();
   const name = record.fullName || record.name || record.email || '';

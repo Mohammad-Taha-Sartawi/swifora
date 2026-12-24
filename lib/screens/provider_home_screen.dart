@@ -52,6 +52,7 @@ import '../widgets/ui/app_tour.dart';
 import '../widgets/ui/app_tour_steps.dart';
 import '../widgets/commission_billing_notice.dart';
 import '../services/ad_repository.dart';
+import '../services/app_link_opener.dart';
 import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
@@ -318,6 +319,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
             unawaited(openSwiforaNotifications(context, widget.token)),
       },
     );
+    AppLinkOpener.home = _adEvents.links;
     WidgetsBinding.instance.addObserver(this);
 
     _httpSessionRejectedSub = MobileSessionFailure.instance.onRejected.listen((
@@ -791,6 +793,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   void dispose() {
     // Signed out (or the driver's session ended): no more sharing.
     DeliveryLocationSharing.instance.stop();
+    if (AppLinkOpener.home == _adEvents.links) AppLinkOpener.home = null;
     _adEvents.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _pushOpenedSub?.cancel();
@@ -1214,6 +1217,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       AppFeedback.error(context, ErrorText.of(error));
     }
   }
+
+  @override
+  AppLinkOpener get broadcastLinks => _adEvents.links;
 
   @override
   void onBroadcastsConfirmed() {

@@ -113,6 +113,9 @@ async function start(name) {
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.use('/admin/ratings', ...gate, require('../src/routes/adminRatings'));
   app.use('/admin/texts', ...gate, require('../src/routes/adminTexts'));
+  app.use('/admin/broadcast', ...gate, require('../src/routes/adminBroadcast'));
+  app.use('/admin/staff-requests', ...gate, require('../src/routes/adminStaffRequests'));
+  app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
       page: 'dashboard',
@@ -170,14 +173,15 @@ async function dashboard(permissions = null) {
     post: (url, body = {}) => call('post', url, body),
     put: (url, body = {}) => call('put', url, body),
     del: (url) => call('delete', url),
-    form: (url, fields, picture) => multipart(call('post', url), fields, picture),
+    form: (url, fields, picture, field) => multipart(call('post', url), fields, picture, field),
+    putForm: (url, fields, picture, field) => multipart(call('put', url), fields, picture, field),
   };
 }
 
-/** A request sent as a form: [fields], and [picture] as its `image`. */
-function multipart(req, fields, picture) {
+/** A request sent as a form: [fields], and [picture] as its `image` (or [field]). */
+function multipart(req, fields, picture, field = 'image') {
   for (const [name, value] of Object.entries(fields)) [].concat(value).forEach((item) => req.field(name, item));
-  return picture ? req.attach('image', picture, 'picture.jpg') : req;
+  return picture ? req.attach(field, picture, 'picture.jpg') : req;
 }
 
 /** An account of the app, signed in. */

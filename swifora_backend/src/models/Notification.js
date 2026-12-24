@@ -55,6 +55,11 @@ const notificationSchema = new mongoose.Schema({
   // (services/broadcastDelivery.js). Never sent to the apps.
   broadcastId: { type: mongoose.Schema.Types.ObjectId, select: false },
   broadcastVersion: { type: Number, select: false },
+  // A dashboard message's picture and button (models/BroadcastMessage.js):
+  // sent to the apps; the ones from before leave them out.
+  image: { type: String },
+  link: { type: String },
+  buttonLabel: { type: String },
 });
 
 notificationSchema.index({ userId: 1, createdAt: -1 });

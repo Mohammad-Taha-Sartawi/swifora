@@ -14,6 +14,7 @@ const SUBJECTS = {
   order: { words: ['طلب'], icon: 'box' },
   ad: { words: ['إعلان'], icon: 'bullhorn' },
   broadcast: { words: ['رسالة جماعية'], icon: 'bullhorn' },
+  scheduledBroadcast: { words: ['رسالة جماعية مجدولة'], icon: 'clock' },
   report: { words: ['بلاغ'], icon: 'flag' },
   feedback: { words: ['اقتراح'], icon: 'lightbulb' },
   staff: { words: ['موظف'], icon: 'user-shield' },
@@ -27,7 +28,7 @@ const SUBJECT_TYPES = Object.freeze({
   ads: ['ad'],
   reports: ['report', 'feedback'],
   staff: ['staff'],
-  other: ['invoice', 'broadcast', 'deletionRequest', 'deletedAccount', 'pendingProvider'],
+  other: ['invoice', 'broadcast', 'scheduledBroadcast', 'deletionRequest', 'deletedAccount', 'pendingProvider'],
 });
 
 // A session of the account itself, a page it opened, a setting of its own:

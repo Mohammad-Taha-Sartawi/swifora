@@ -305,7 +305,9 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +1: the counts for «لمين الرسالة؟», owner 2026-12-22.
       // +2: a sent message changed, taken back; +1: the places to choose from;
       // -1: sending and its counts answer a refused place together, 2026-12-24.
-      { error: 0, failure: 7 },
+      // +5: a message for later cancelled, seen, listed; the button's stores;
+      // who did not read it (2026-12-24).
+      { error: 0, failure: 12 },
     ],
     [
       'src/routes/adminChat.js',
@@ -432,10 +434,11 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +2 failure: a customer's refused store orders; +2: the money settings.
   // +2 failure: a sent group message changed or taken back (2026-12-24).
   // +1 failure: opening the payment code's lock (adminPaymentConfirmation.js).
-  assert.equal(failureTotal, 52);
+  // +5 failure: group messages for later, and who read them (adminBroadcast.js).
+  assert.equal(failureTotal, 57);
   assert.equal(
     errorTotal + failureTotal,
-    96,
+    101,
   );
 });
 

@@ -20,6 +20,7 @@ const Order = require('../models/Order');
 const Offer = require('../models/Offer');
 const PushToken = require('../models/PushToken');
 const Notification = require('../models/Notification');
+const BroadcastRecipient = require('../models/BroadcastRecipient');
 const ChatMessage = require('../models/ChatMessage');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
@@ -195,6 +196,8 @@ async function removeAccount(user, { io }) {
   await Promise.all([
     PushToken.deleteMany({ userId: user._id }),
     Notification.deleteMany({ userId: user._id }),
+    // He left: no longer among those who did not read a group message.
+    BroadcastRecipient.deleteMany({ userId: user._id }),
     ChatMessage.deleteMany({ userId: user._id }),
     // Who the owner spoke as in their open support chat (services/supportVoice.js).
     SupportVoice.deleteMany({ userId: user._id }),

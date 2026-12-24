@@ -131,6 +131,10 @@ function broadcast(options) {
         broadcastPlace: () => null,
         broadcastPlaceText: () => '',
         broadcastPlaceQuery: () => '',
+        // js/broadcast-form.js: no picture, no button, now.
+        broadcastExtras: () => ({ fields: {}, file: null }),
+        broadcastExtrasText: () => '',
+        broadcastCall: async (target, fields) => [`/admin/broadcast/${target}`, { method: 'POST', body: JSON.stringify(fields) }],
       },
     }),
   };

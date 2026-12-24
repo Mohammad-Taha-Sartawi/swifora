@@ -26,7 +26,8 @@ for (const [target, prefix, name] of [['drivers', 'driver', 'السائقين'],
 
 test('the choice is sent, counted and shown in the archive', () => {
   // With the chosen place since 2026-12-24 (js/place-picks.js).
-  assert.match(main, /body: JSON\.stringify\(\{ title, body, audience, \.\.\.place \}\)/);
+  // And the picture, button and time (js/broadcast-form.js).
+  assert.match(main, /broadcastCall\(target, \{ title, body, audience, \.\.\.place \}, extras\)/);
   assert.match(main, /adminFetch\(`\/admin\/broadcast\/counts\/\$\{target\}\$\{place\}`\)/);
   assert.match(main, /BROADCAST_GROUP_NAMES\[target\]\[message\.audience\]/);
   assert.match(main, /loadBroadcastCounts\(broadcastTarget\);/);

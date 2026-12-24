@@ -9,7 +9,14 @@
 // - before a group: the text of now, or nothing more once it is taken back;
 // - after a group: a change made while it was being written is applied to it.
 // The change itself marks the message first and touches the copies after.
+//
+// Who gets a group message is written down before he gets it
+// (models/BroadcastRecipient.js), and his copy has the same _id as his line:
+// a server that stopped in the middle, or two at once, can go over the same
+// people again and nobody gets the message or its push twice.
+const mongoose = require('mongoose');
 const BroadcastMessage = require('../models/BroadcastMessage');
+const BroadcastRecipient = require('../models/BroadcastRecipient');
 const Notification = require('../models/Notification');
 const { sendPushToUsers } = require('./pushNotifications');
 const { visibleUnreadCounts } = require('./notificationWindow');
@@ -18,39 +25,75 @@ const { visibleUnreadCounts } = require('./notificationWindow');
 const BROADCAST_PIN_MS = 72 * 60 * 60 * 1000;
 const GROUP_SIZE = 500;
 
-const currentState = (id) => BroadcastMessage.findById(id).select('title body textVersion withdrawnAt').lean();
+const currentState = (id) => BroadcastMessage.findById(id).select('title body image link buttonLabel textVersion withdrawnAt').lean();
 const isGone = (state) => !state || Boolean(state.withdrawnAt);
+
+/** What of the message is written on each copy. */
+const contentOf = ({ title, body, image = '', link = '', buttonLabel = '' }) => ({ title, body, image, link, buttonLabel });
 
 /**
  * Puts the message in each account's notifications (pinned 72 hours), tells
  * the open apps (the same broadcast window as always) and pushes it to the
- * phones. [message]: the archive entry. False when it was taken back before
- * everyone got it.
+ * phones. [message]: the archive entry. [beat]: called between the groups; it
+ * throws to stop here (services/broadcastSchedule.js). False when the message
+ * was taken back before everyone got it. With [waitForPhones] the answer comes
+ * after the phones too.
  */
-async function deliver(io, users, message) {
+async function deliver(io, users, message, { beat = async () => {}, waitForPhones = false } = {}) {
   for (let start = 0; start < users.length; start += GROUP_SIZE) {
     const group = users.slice(start, start + GROUP_SIZE);
     const state = await currentState(message._id);
     if (isGone(state)) return leaveNothing(io, users.slice(0, start), message._id);
-    await Notification.insertMany(group.map((u) => ({
-      userId: u._id,
-      type: 'broadcast',
-      title: state.title,
-      body: state.body,
-      broadcastId: message._id,
-      broadcastVersion: state.textVersion,
-      pinned: true,
-      // Pinned in the notifications list for 72 hours.
-      expireAt: new Date(Date.now() + BROADCAST_PIN_MS),
-    })));
+    const reached = await writeCopies(group, message, state);
     const now = await currentState(message._id);
     if (isGone(now)) return leaveNothing(io, users.slice(0, start + GROUP_SIZE), message._id);
     if (now.textVersion !== state.textVersion) await writeText(now);
-    await tellOpenApps(io, group, now);
+    await tellOpenApps(io, reached, now);
+    await beat();
   }
   if (isGone(await currentState(message._id))) return leaveNothing(io, users, message._id);
-  pushToPhones(users, message._id).catch(() => {});
+  const pushed = pushToPhones(message._id, beat);
+  if (waitForPhones) await pushed;
+  else pushed.catch(() => {});
   return true;
+}
+
+/** Runs an insert of many; the ones already there are left as they are. */
+async function insertMissing(insert) {
+  try {
+    await insert();
+  } catch (error) {
+    const others = (error?.writeErrors || []).some((one) => (one.err?.code ?? one.code) !== 11000);
+    if (error?.code !== 11000 || others) throw error;
+  }
+}
+
+/**
+ * The line of each of [group], and his copy with the text of [state]. The
+ * accounts it was written for now: the others had it already.
+ */
+async function writeCopies(group, message, state) {
+  const userIds = group.map((u) => u._id);
+  await insertMissing(() => BroadcastRecipient.insertMany(
+    userIds.map((userId) => ({ broadcastId: message._id, userId, expireAt: message.expireAt })),
+    { ordered: false },
+  ));
+  const lines = await BroadcastRecipient.find({ broadcastId: message._id, userId: { $in: userIds }, copied: false })
+    .select('userId').lean();
+  if (!lines.length) return [];
+  await insertMissing(() => Notification.insertMany(lines.map((line) => ({
+    _id: line._id,
+    userId: line.userId,
+    type: 'broadcast',
+    ...contentOf(state),
+    broadcastId: message._id,
+    broadcastVersion: state.textVersion,
+    pinned: true,
+    // Pinned in the notifications list for 72 hours.
+    expireAt: new Date(Date.now() + BROADCAST_PIN_MS),
+  })), { ordered: false }));
+  await BroadcastRecipient.updateMany({ _id: { $in: lines.map((line) => line._id) } }, { $set: { copied: true } });
+  return lines.map((line) => ({ _id: line.userId }));
 }
 
 /**
@@ -81,24 +124,38 @@ async function tellOpenApps(io, users, { title, body }) {
   for (const u of users) io.to(`user:${u._id}`).emit('broadcast', { title, body });
 }
 
-/** Phones with the app closed or in the background, with the text of that moment. */
-async function pushToPhones(users, messageId) {
-  for (let start = 0; start < users.length; start += GROUP_SIZE) {
+/**
+ * Phones with the app closed or in the background, with the text of that
+ * moment. Each group is marked before its push: stopped in the middle, a
+ * phone may miss the ring (the message is in the app), never ring twice.
+ */
+async function pushToPhones(messageId, beat) {
+  const round = new mongoose.Types.ObjectId();
+  for (;;) {
     const state = await currentState(messageId);
     if (isGone(state)) return;
-    await sendPushToUsers(users.slice(start, start + GROUP_SIZE).map((u) => u._id), {
-      title: state.title,
-      body: state.body,
-      data: { type: 'broadcast' },
-    });
+    const waiting = await BroadcastRecipient.find({ broadcastId: messageId, copied: true, pushedBy: null })
+      .select('_id').limit(GROUP_SIZE).lean();
+    if (!waiting.length) return;
+    const ids = waiting.map((line) => line._id);
+    await BroadcastRecipient.updateMany({ _id: { $in: ids }, pushedBy: null }, { $set: { pushedBy: round } });
+    const mine = await BroadcastRecipient.find({ _id: { $in: ids }, pushedBy: round }).select('userId').lean();
+    if (mine.length) {
+      await sendPushToUsers(mine.map((line) => line.userId), {
+        title: state.title,
+        body: state.body,
+        data: { type: 'broadcast' },
+      });
+    }
+    await beat();
   }
 }
 
 /** The text on every copy that has an older one; read or confirmed stays so. */
-function writeText({ _id, title, body, textVersion }) {
+function writeText(message) {
   return Notification.updateMany(
-    { broadcastId: _id, broadcastVersion: { $lt: textVersion } },
-    { $set: { title, body, broadcastVersion: textVersion } },
+    { broadcastId: message._id, broadcastVersion: { $lt: message.textVersion } },
+    { $set: { ...contentOf(message), broadcastVersion: message.textVersion } },
   );
 }
 
@@ -115,13 +172,14 @@ function canChange(message, now = new Date()) {
 }
 
 /**
- * Changes the text for everyone who got it. [seen]: the version on the
- * screen. The message as it is now, or null when it changed meanwhile.
+ * Changes the text (and [extra]: its picture and button) for everyone who got
+ * it. [seen]: the version on the screen. The message as it is now, or null
+ * when it changed meanwhile.
  */
-async function changeText(message, { title, body, seen, byName = '' }) {
+async function changeText(message, { title, body, seen, byName = '', extra = {} }) {
   const changed = await BroadcastMessage.findOneAndUpdate(
     { _id: message._id, withdrawnAt: null, textVersion: seen },
-    { $set: { title, body, editedAt: new Date(), editedByName: byName }, $inc: { textVersion: 1 } },
+    { $set: { title, body, ...extra, editedAt: new Date(), editedByName: byName }, $inc: { textVersion: 1 } },
     { returnDocument: 'after' },
   ).lean();
   if (!changed) return null;

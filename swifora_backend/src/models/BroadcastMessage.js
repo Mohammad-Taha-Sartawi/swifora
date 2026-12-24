@@ -20,7 +20,16 @@ const broadcastMessageSchema = new mongoose.Schema({
   areas: { type: [String], default: [] },
   title: { type: String, required: true, maxlength: 150 },
   body: { type: String, required: true, maxlength: 2000 },
+  // One picture (kept with the ads' pictures) and one button, for the apps
+  // that know them; the others show the text alone (2026-12-24). link: as
+  // an ad's (services/adPayload.js), or ''.
+  image: { type: String, default: '' },
+  link: { type: String, default: '' },
+  buttonLabel: { type: String, default: '' },
   recipientCount: { type: Number, default: 0 },
+  // Who got it is kept (models/BroadcastRecipient.js), so who read it is
+  // counted. Not for messages from before.
+  readsCounted: { type: Boolean },
   sentAt: { type: Date, default: Date.now },
   // Changed or taken back after it was sent (services/broadcastDelivery.js).
   // Messages from before 2026-12-24 have no textVersion: their copies in the

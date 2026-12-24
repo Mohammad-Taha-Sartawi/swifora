@@ -129,6 +129,7 @@ const { maintenanceGate, maintenanceStatus } = require('./services/maintenance')
 const { templateOf } = require('./services/noticeTexts');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
+const { startBroadcastSchedule, stopBroadcastSchedule } = require('./services/broadcastSchedule');
 const { startServerHealthChecks, stopServerHealthChecks } = require('./services/serverHealth');
 const {
   startDeletedAccountsPurge,
@@ -321,6 +322,8 @@ const OrderEvent = require('./models/OrderEvent');
 const OrderPriceChange = require('./models/OrderPriceChange');
 const AccountChange = require('./models/AccountChange');
 const DriverNameRequest = require('./models/DriverNameRequest');
+const BroadcastRecipient = require('./models/BroadcastRecipient');
+const ScheduledBroadcast = require('./models/ScheduledBroadcast');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
@@ -381,6 +384,8 @@ async function ensureMongoIndexes() {
     OrderPriceChange.createIndexes(),
     AccountChange.createIndexes(),
     DriverNameRequest.createIndexes(),
+    BroadcastRecipient.createIndexes(),
+    ScheduledBroadcast.createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -517,6 +522,11 @@ async function connectMongo() {
   // Working hours that act: drivers' availability and stores' open switch
   // at each start and end, for those who turned it on.
   startWorkHoursSweep({
+    isConnected: () => mongoose.connection.readyState === 1,
+    getIo: () => app.get('io') || null,
+  });
+  // Group messages with a day and a time, sent when it comes.
+  startBroadcastSchedule({
     isConnected: () => mongoose.connection.readyState === 1,
     getIo: () => app.get('io') || null,
   });
@@ -1022,6 +1032,7 @@ const shutdown = createGracefulShutdown({
     { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
     { name: 'driver reminders', stop: stopSeenReminders },
     { name: 'work hours', stop: stopWorkHoursSweep },
+    { name: 'scheduled messages', stop: stopBroadcastSchedule },
     { name: 'server health', stop: stopServerHealthChecks },
     {
       name: 'live updates',

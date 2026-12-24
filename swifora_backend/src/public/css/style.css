@@ -2876,3 +2876,37 @@ input::placeholder { line-height: 2; overflow: visible; }
 .text-part .needed { border-color: var(--primary); }
 .text-preview p { white-space: pre-line; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .text-entry { flex-direction: column; align-items: stretch; } .text-entry-badges { flex-direction: row; flex-wrap: wrap; align-items: center; } }
+
+/* A group message's picture, button and time, and those waiting (js/broadcast-form.js, broadcast-reads.js; 2026-12-24). */
+.broadcast-extras { margin-bottom: 20px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); }
+.broadcast-extras summary { min-height: 24px; color: var(--text-strong); font-weight: 700; cursor: pointer; }
+.broadcast-extras summary:focus-visible, .archive-reads:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.broadcast-extras .broadcast-edit-note { margin: 10px 0; }
+.broadcast-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.broadcast-field[hidden], .broadcast-editing[hidden], .broadcast-scheduled[hidden], .broadcast-extras [hidden] { display: none; }
+.broadcast-field input, .broadcast-field select { width: 100%; min-width: 0; box-sizing: border-box; min-height: 44px; }
+.broadcast-field small { color: var(--text-muted); font-weight: 400; line-height: 1.7; }
+.broadcast-edit-form select { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; }
+.broadcast-form .broadcast-when { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.broadcast-editing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--warning); border-radius: 12px; color: var(--warning-text); font-weight: 700; }
+.broadcast-look-name { font-size: 14px; font-weight: 600; color: var(--text-label); }
+.broadcast-look { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 340px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg-sunken); text-align: center; }
+.broadcast-look img { width: 100%; border-radius: 12px; }
+.broadcast-look strong { color: var(--text-strong); font-size: 16px; overflow-wrap: anywhere; }
+.broadcast-look p { width: 100%; color: var(--text); font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
+.broadcast-look-button, .broadcast-look-ok { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 12px; border: 1px solid var(--primary); color: var(--primary-text); font-weight: 700; }
+.broadcast-look-ok { background: var(--primary); color: var(--on-primary); }
+.archive-item.is-missed { border-color: var(--danger); }
+.scheduled-when { margin-bottom: 8px; color: var(--text-label); font-size: 13px; line-height: 1.7; }
+.archive-item.is-missed .scheduled-when strong { color: var(--danger-text); }
+.archive-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.archive-extras img { width: 120px; border-radius: 8px; border: 1px solid var(--border-subtle); }
+.archive-button { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 13px; }
+.archive-button small { color: var(--text-muted); overflow-wrap: anywhere; }
+.archive-reads { min-height: 36px; margin-top: 8px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.archive-reads:hover { border-color: var(--primary); }
+.broadcast-unread { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.broadcast-unread li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface-2); }
+.broadcast-unread strong { color: var(--text-strong); }
+.broadcast-unread small { color: var(--text-muted); }
+@media (max-width: 480px) { .broadcast-form .broadcast-when { grid-template-columns: 1fr; } }

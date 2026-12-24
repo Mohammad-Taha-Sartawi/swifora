@@ -4,40 +4,28 @@ const mongoose = require('mongoose');
 const router = express.Router();
 const User = require('../models/User');
 const BroadcastMessage = require('../models/BroadcastMessage');
+const { broadcastPicture, keepPicture } = require('../middleware/broadcastPicture');
+const { deleteAdImageByUrl } = require('../services/adImageStorage');
 const {
   BROADCAST_AUDIENCES,
-  BROADCAST_GROUPS,
-  accountsIn,
   broadcastCounts,
   placesText,
   placesToChoose,
   wantedPlaces,
 } = require('../services/broadcastAudience');
+const { storesToOpen, wantedButton } = require('../services/broadcastButton');
 const { canChange, changeText, deliver, withdraw } = require('../services/broadcastDelivery');
+const { notReadYet, readsOf } = require('../services/broadcastReads');
+const schedule = require('../services/broadcastSchedule');
+const { groupName, readForm, readText, sendToGroup } = require('../services/broadcastSending');
+const { formatDateTime } = require('../services/displayTime');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { PlaceError } = require('../services/placeChanges');
 
-/** The title and text sent, or the answer refusing them. */
-function readMessage(reqBody) {
-  const { title, body } = reqBody || {};
-  if (!title || !body) {
-    return { status: 200, refusal: { success: false, message: 'الرجاء إدخال عنوان ونص للرسالة' } };
-  }
-  if (
-    typeof title !== 'string'
-    || typeof body !== 'string'
-    || title.trim().length === 0
-    || body.trim().length === 0
-    || title.trim().length > 150
-    || body.trim().length > 2000
-  ) {
-    return {
-      status: 400,
-      refusal: { success: false, message: 'عنوان الرسالة أو نصها أطول من الحد المسموح' },
-    };
-  }
-  return { title: title.trim(), body: body.trim() };
-}
+const refuse = (res, status, message, code) => {
+  res.status(status).json({ success: false, ...(code ? { code } : {}), message });
+  return null;
+};
 
 /** Answers a place that was refused in its own words. */
 function failed(res, err) {
@@ -45,107 +33,195 @@ function failed(res, err) {
   return sendInternalServerFailure(res, err);
 }
 
-router.post('/:target', async (req, res) => {
+/** The form of a message to a group, checked: the fields, or null after refusing it. */
+async function formOf(req, res) {
+  // Only these audiences exist; anything else must not fall through to
+  // "customers".
+  if (!BROADCAST_AUDIENCES[req.params.target]) return refuse(res, 400, 'جهة الإرسال غير صالحة');
+  const form = await readForm(req.body || {}, req.params.target);
+  if (form.error) return refuse(res, form.status, form.error);
+  return { ...form, target: req.params.target, image: req.picture || '' };
+}
+
+router.post('/:target', broadcastPicture, async (req, res) => {
   try {
-    // Only these audiences exist; anything else must not fall through to
-    // "customers".
-    if (!BROADCAST_AUDIENCES[req.params.target]) {
-      return res.status(400).json({ success: false, message: 'جهة الإرسال غير صالحة' });
+    const form = await formOf(req, res);
+    if (!form) return undefined;
+    const group = await groupName(form);
+    keepPicture(req);
+    const { count, message, gone } = await sendToGroup(req.app.get('io'), form);
+    if (count === 0) {
+      deleteAdImageByUrl(form.image);
+      return refuse(res, 409, `ما في ولا ${group} حالياً، فما انبعتت الرسالة.`, 'NO_RECIPIENTS');
     }
+    if (gone) return refuse(res, 409, 'الرسالة انسحبت وهي بتنبعت، فما ضلّت عند حدا.', 'WITHDRAWN');
 
-    const message = readMessage(req.body);
-    if (message.refusal) return res.status(message.status).json(message.refusal);
-    const { title: normalizedTitle, body: normalizedBody } = message;
-
-    const { label } = BROADCAST_AUDIENCES[req.params.target];
-    const audience = req.body?.audience === undefined || req.body?.audience === '' ? 'all' : req.body.audience;
-    if (typeof audience !== 'string' || !Object.hasOwn(BROADCAST_GROUPS, audience)) {
-      return res.status(400).json({ success: false, message: 'اختر لمين الرسالة: الكل، الموثّقين، أو غير الموثّقين.' });
-    }
-
-    // Where: everywhere unless a governorate was chosen (2026-12-24).
-    const place = await wantedPlaces(req.body);
-    const where = await placesText(place);
-    const users = await accountsIn(req.params.target, audience, place);
-    if (users.length === 0) {
-      return res.status(409).json({
-        success: false,
-        code: 'NO_RECIPIENTS',
-        message: `ما في ولا ${label} ${BROADCAST_GROUPS[audience].label}`.trim() + `${where ? ` في ${where}` : ''} حالياً، فما انبعتت الرسالة.`,
-      });
-    }
-
-    const archiveEntry = await BroadcastMessage.create({
-      target: req.params.target,
-      audience,
-      ...place,
-      title: normalizedTitle,
-      body: normalizedBody,
-      recipientCount: users.length,
-      textVersion: 1,
-    });
-
-    const reachedAll = await deliver(req.app.get('io'), users, archiveEntry);
-    if (!reachedAll) {
-      return res.status(409).json({
-        success: false,
-        code: 'WITHDRAWN',
-        message: 'الرسالة انسحبت وهي بتنبعت، فما ضلّت عند حدا.',
-      });
-    }
-
-    res.json({
+    return res.json({
       success: true,
-      message: `تم إرسال الرسالة بنجاح إلى ${users.length} ${label}${BROADCAST_GROUPS[audience].label ? ` ${BROADCAST_GROUPS[audience].label}` : ''}${where ? ` في ${where}` : ''}`,
-      audience,
-      title: normalizedTitle,
-      count: users.length,
+      message: `تم إرسال الرسالة بنجاح إلى ${count} ${group}`,
+      audience: form.audience,
+      title: form.title,
+      count,
       sentAt: new Date().toISOString(),
-      archiveId: archiveEntry._id.toString(),
+      archiveId: message._id.toString(),
     });
   } catch (err) {
-    failed(res, err);
+    return failed(res, err);
+  }
+});
+
+// ---- a message with a day and a time (services/broadcastSchedule.js) ----
+
+/** The form of a message for later: the fields with sendAt, or null after refusing it. */
+async function laterForm(req, res) {
+  const form = await formOf(req, res);
+  if (!form) return null;
+  const { sendAt, error } = schedule.wantedMoment(req.body.sendAt);
+  return error ? refuse(res, 400, error) : { ...form, sendAt };
+}
+
+const sender = (req) => ({ admin: req.adminUser, run: req.staffRun });
+const CHANGED = ['الرسالة تغيّرت أو انبعتت بهالوقت. شوف القائمة.', 'CHANGED'];
+
+router.post('/:target/scheduled', broadcastPicture, async (req, res) => {
+  try {
+    const form = await laterForm(req, res);
+    if (!form) return undefined;
+    const message = await schedule.schedule(form, sender(req));
+    keepPicture(req);
+    return res.status(201).json({
+      success: true,
+      id: String(message._id),
+      message: `انحفظت، وبتنبعت لحالها ${formatDateTime(form.sendAt, req.adminUser?.timeFormat)}.`,
+    });
+  } catch (err) {
+    return failed(res, err);
+  }
+});
+
+const isId = (value) => mongoose.isValidObjectId(value);
+
+router.put('/:target/scheduled/:id', broadcastPicture, async (req, res) => {
+  try {
+    if (!isId(req.params.id)) return refuse(res, 404, 'الرسالة مش موجودة. حدّث الصفحة.', 'NOT_FOUND');
+    const form = await laterForm(req, res);
+    if (!form) return undefined;
+    const { image, ...fields } = form;
+    // Without a new picture it keeps the one it has, unless it is taken off.
+    const newPicture = Boolean(image) || wantsNoPicture(req.body);
+    const before = await schedule.reschedule(
+      { id: req.params.id, target: req.params.target, seen: Number(req.body.seen) },
+      newPicture ? form : fields,
+      sender(req),
+    );
+    if (!before) return refuse(res, 409, ...CHANGED);
+    keepPicture(req);
+    if (newPicture && before.image) await deleteAdImageByUrl(before.image);
+    return res.json({ success: true, message: `انحفظ التعديل، وبتنبعت ${formatDateTime(form.sendAt, req.adminUser?.timeFormat)}.` });
+  } catch (err) {
+    return failed(res, err);
+  }
+});
+
+router.post('/:target/scheduled/:id/cancel', async (req, res) => {
+  try {
+    const { id, target } = req.params;
+    if (!isId(id) || !await schedule.cancel({ id, target })) return refuse(res, 409, ...CHANGED);
+    return res.json({ success: true, message: 'انلغت، وما رح تنبعت.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// «تمام، شفتها» on one that was not sent: the owner's.
+router.post('/:target/scheduled/:id/seen', async (req, res) => {
+  try {
+    if (!isId(req.params.id) || !await schedule.markSeen(req.params.id)) return refuse(res, 409, ...CHANGED);
+    return res.json({ success: true });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.get('/scheduled/:target', async (req, res) => {
+  try {
+    if (!BROADCAST_AUDIENCES[req.params.target]) return res.status(400).json({ error: 'Invalid broadcast target' });
+    return res.json({ messages: await schedule.listed(req.params.target) });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The stores the button of a message can open.
+router.get('/stores', async (req, res) => {
+  try {
+    res.json({ stores: await storesToOpen() });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
+const wantsNoPicture = (body) => body?.removePicture === true || body?.removePicture === 'true';
+
+/** A sent message as the address names it, or null. */
+const sentMessage = ({ target, id }) => (BROADCAST_AUDIENCES[target] && isId(id)
+  ? BroadcastMessage.findOne({ _id: id, target, recipientId: null }).lean()
+  : null);
+
+// Who did not read it yet, by name, with a search.
+router.get('/:target/messages/:id/unread', async (req, res) => {
+  try {
+    const message = await sentMessage(req.params);
+    if (!message) return refuse(res, 404, 'الرسالة مش موجودة. حدّث الصفحة.', 'NOT_FOUND');
+    if (!message.readsCounted) return refuse(res, 409, 'هالرسالة انبعتت قبل ما نصير نعدّ مين قرأ.', 'NOT_COUNTED');
+    return res.json(await notReadYet(message, req.query));
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 
 /** The group message a button was pressed on, or null after refusing it. */
 async function changeable(req, res) {
-  const refuse = (status, code, message) => {
-    res.status(status).json({ success: false, code, message });
-    return null;
-  };
-  const { target, id } = req.params;
-  const message = BROADCAST_AUDIENCES[target] && mongoose.isValidObjectId(id)
-    ? await BroadcastMessage.findOne({ _id: id, target, recipientId: null }).lean()
-    : null;
-  if (!message) return refuse(404, 'NOT_FOUND', 'الرسالة مش موجودة. حدّث الصفحة.');
+  const message = await sentMessage(req.params);
+  if (!message) return refuse(res, 404, 'الرسالة مش موجودة. حدّث الصفحة.', 'NOT_FOUND');
   if (!message.withdrawnAt && !canChange(message)) {
-    return refuse(409, 'TOO_OLD', 'هالرسالة راحت من التطبيقات لحالها (بتضل 72 ساعة)، أو انبعتت قبل ما ينزل هالزر، فما بتتغيّر.');
+    return refuse(res, 409, 'هالرسالة راحت من التطبيقات لحالها (بتضل 72 ساعة)، أو انبعتت قبل ما ينزل هالزر، فما بتتغيّر.', 'TOO_OLD');
   }
   return message;
 }
 
 const staffName = (req) => String(req.adminUser?.fullName || '');
 
+/** What a change says of the picture and the button; a form without them leaves them. */
+async function pictureAndButton(req) {
+  const extra = {};
+  if (req.picture || wantsNoPicture(req.body)) extra.image = req.picture || '';
+  if (req.body.link === undefined && req.body.buttonLabel === undefined) return extra;
+  const button = await wantedButton(req.body, req.params.target);
+  return button.error ? button : { ...extra, ...button };
+}
+
 // «عدّل النص»: inside the app for everyone who got it. No new push, and one
 // who read it is not told again.
-router.put('/:target/messages/:id', async (req, res) => {
+router.put('/:target/messages/:id', broadcastPicture, async (req, res) => {
   try {
-    const text = readMessage(req.body);
-    if (text.refusal) return res.status(400).json(text.refusal);
+    const text = readText(req.body);
+    if (text.error) return refuse(res, 400, text.error);
     const message = await changeable(req, res);
     if (!message) return undefined;
-    if (message.withdrawnAt) {
-      return res.status(409).json({ success: false, code: 'WITHDRAWN', message: 'الرسالة انسحبت، فما بتتعدّل.' });
+    if (message.withdrawnAt) return refuse(res, 409, 'الرسالة انسحبت، فما بتتعدّل.', 'WITHDRAWN');
+    const extra = await pictureAndButton(req);
+    if (extra.error) return refuse(res, 400, extra.error);
+    const wanted = { title: text.title, body: text.body, ...extra };
+    if (Object.entries(wanted).every(([field, value]) => value === (message[field] || ''))) {
+      return refuse(res, 400, 'ما غيّرت إشي بالنص.');
     }
-    if (text.title === message.title && text.body === message.body) {
-      return res.status(400).json({ success: false, message: 'ما غيّرت إشي بالنص.' });
-    }
-    const seen = req.body.seen;
-    const changed = Number.isInteger(seen) && await changeText(message, { ...text, seen, byName: staffName(req) });
-    if (!changed) {
-      return res.status(409).json({ success: false, code: 'CHANGED', message: 'الرسالة تغيّرت من شاشة ثانية. حدّث الصفحة وشوفها.' });
-    }
+    // A form with a picture sends every field as text.
+    const seen = Number(req.body.seen ?? NaN);
+    const changed = Number.isInteger(seen) && await changeText(message, { ...text, extra, seen, byName: staffName(req) });
+    if (!changed) return refuse(res, 409, 'الرسالة تغيّرت من شاشة ثانية. حدّث الصفحة وشوفها.', 'CHANGED');
+    keepPicture(req);
+    if (extra.image !== undefined && message.image) await deleteAdImageByUrl(message.image);
     return res.json({ success: true, message: 'تعدّل النص عند كل اللي وصلتهم.' });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -179,8 +255,8 @@ router.post('/:target/to/:userId', async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.userId)) {
       return res.status(400).json({ success: false, message: 'الحساب غير صالح' });
     }
-    const message = readMessage(req.body);
-    if (message.refusal) return res.status(message.status).json(message.refusal);
+    const message = readText(req.body);
+    if (message.error) return refuse(res, message.status, message.error);
 
     const user = await User.findOne({ _id: req.params.userId, role: audience.role, deleted: { $ne: true } })
       .select('_id status fullName')
@@ -296,10 +372,15 @@ router.get('/archive/:target', async (req, res) => {
         .lean(),
       BroadcastMessage.countDocuments(filter),
     ]);
+    const reads = await readsOf(messages);
 
     res.json({
       messages: await Promise.all(messages.map(async (message) => ({
         _id: message._id.toString(),
+        reads: reads.get(String(message._id)),
+        image: message.image || '',
+        link: message.link || '',
+        buttonLabel: message.buttonLabel || '',
         title: message.title,
         body: message.body,
         audience: message.audience || 'all',

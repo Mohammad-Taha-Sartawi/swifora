@@ -932,6 +932,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'driver-licences': 'drivers.view',
   'store-reports': 'reports.view',
   'insurance-cases': 'insurance.view',
+  'broadcasts-missed': 'owner',
 });
 
 // The pager of each paged list needs what the list itself needs.
@@ -1100,6 +1101,11 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   editBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   withdrawBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  editScheduledBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  cancelScheduledBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  seenScheduledBroadcast: 'owner',
+  showBroadcastUnread: (target) => ({ users: 'users.view', stores: 'stores.view' })[target] || 'drivers.view',
+  openMissedBroadcast: 'owner',
   sendAppUpdate: 'appUpdate.send',
   withdrawAppUpdate: 'appUpdate.send',
   downloadCommissionCsv: 'dashboard.money',
@@ -2878,6 +2884,11 @@ const adminActionHandlers = Object.freeze({
   sendBroadcast,
   editBroadcast,
   withdrawBroadcast,
+  editScheduledBroadcast,
+  cancelScheduledBroadcast,
+  seenScheduledBroadcast,
+  showBroadcastUnread,
+  openMissedBroadcast,
   sendAppUpdate,
   withdrawAppUpdate,
   downloadCommissionCsv,
@@ -5287,6 +5298,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'driver-licences': { title: 'رخص السائقين', hint: 'خلصت أو بتخلص خلال شهر', icon: 'fa-id-card', tone: 'tone-warning', page: 'driver-licences' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
   'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
+  'broadcasts-missed': { title: 'رسائل مجدولة ما انبعتت', hint: 'كان إلها موعد وما انبعتت: اختر لها وقت جديد أو ألغيها', icon: 'fa-clock', tone: 'tone-danger', page: 'broadcast-users' },
 });
 
 /** A small action button on a waiting item (قبول، رفض…). */
@@ -5325,6 +5337,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'insurance-cases') {
     action = 'openOrderDetails';
     args = [item.orderId];
+  } else if (key === 'broadcasts-missed') {
+    action = 'openMissedBroadcast';
+    args = [item.target];
   }
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
@@ -7699,6 +7714,14 @@ async function sendBroadcast(target) {
     return;
   }
 
+  // The picture, the button and the time (js/broadcast-form.js).
+  const extras = broadcastExtras(target);
+  if (extras.error) {
+    resultDiv.className = 'broadcast-result error';
+    resultDiv.textContent = extras.error;
+    return;
+  }
+
   const audience = selectedBroadcastAudience(target);
   // Where (js/place-picks.js): everywhere unless a place was chosen.
   const place = broadcastPlace(target);
@@ -7713,15 +7736,19 @@ async function sendBroadcast(target) {
     await loadBroadcastCounts(target);
     const count = broadcastCounts[target]?.[audience];
     const howMany = count === undefined ? 'العدد ما قدرنا نعرفه هلّق' : broadcastCountText(target, count);
-    if (!await adminConfirm(`بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n«${title}»\n${body}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
+    const text = `«${title}»\n${body}${broadcastExtrasText(extras, target)}`;
+    if (!await adminConfirm(extras.sendAt
+      ? `بتنبعت هالرسالة لحالها ${broadcastMomentText(extras.sendAt)} إلى: ${groupName} (هلأ ${howMany}، والعدد بينحسب وقتها).\n\n${text}\n\nبتقدر تعدّلها أو تلغيها لحد وقتها. أحفظها؟`
+      : `بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n${text}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
 
-    const res = await adminFetch(`/admin/broadcast/${target}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body, audience, ...place })
-    });
+    const res = await adminFetch(...await broadcastCall(target, { title, body, audience, ...place }, extras));
     const data = await res.json();
-    if (data.success) {
+    if (data.success && extras.sendAt) {
+      resultDiv.className = 'broadcast-result success';
+      resultDiv.textContent = data.message;
+      clearBroadcastForm(target);
+      loadScheduledBroadcasts(target);
+    } else if (data.success) {
       resultDiv.className = 'broadcast-result success';
       resultDiv.innerHTML = `تم إرسال الرسالة إلى <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(broadcastPeople(target, data.count))}</strong>.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
       // The new message is at the top of the first page.
@@ -7730,10 +7757,13 @@ async function sendBroadcast(target) {
     } else {
       resultDiv.className = 'broadcast-result error';
       resultDiv.textContent = data.message;
+      // Changed or sent meanwhile: the list says what is so.
+      if (extras.sendAt) loadScheduledBroadcasts(target);
     }
   } catch (err) {
     resultDiv.className = 'broadcast-result error';
-    resultDiv.textContent = 'حدث خطأ في الإرسال';
+    // A picture that does not fit says so itself.
+    resultDiv.textContent = extras.file && /صورة/.test(err?.message) ? err.message : 'حدث خطأ في الإرسال';
   } finally {
     broadcastsSending.delete(target);
     setBroadcastButtonBusy(target, false);
@@ -7744,6 +7774,13 @@ async function sendBroadcast(target) {
 // file).
 function editBroadcast(_target, id) { openBroadcastEdit(id); }
 function withdrawBroadcast(_target, id) { confirmBroadcastWithdraw(id); }
+// Of a message waiting for its time (js/broadcast-form.js), and who did not
+// read one that was sent (js/broadcast-reads.js).
+function editScheduledBroadcast(target, id) { openScheduledEdit(target, id); }
+function cancelScheduledBroadcast(target, id) { confirmScheduledCancel(target, id); }
+function seenScheduledBroadcast(target, id) { changeScheduled(target, id, 'seen'); }
+function showBroadcastUnread(target, id) { openBroadcastUnread(target, id); }
+function openMissedBroadcast(target) { navigateTo(`broadcast-${target}`); }
 
 async function loadBroadcastArchive(target, page) {
   const fields = BROADCAST_TARGETS[target];
@@ -7754,6 +7791,7 @@ async function loadBroadcastArchive(target, page) {
   try {
     const res = await adminFetch(`/admin/broadcast/archive/${target}?page=${listPageToLoad(list, page)}`);
     const data = await res.json();
+    loadScheduledBroadcasts(target);
     const messages = data && Array.isArray(data.messages) ? data.messages : [];
 
     if (listPagePastEnd(data, messages)) {
@@ -7776,6 +7814,8 @@ async function loadBroadcastArchive(target, page) {
         return `<div class="archive-item${message.withdrawnAt ? ' is-withdrawn' : ''}">
           <div class="archive-title">${escapeHtml(message.title)}</div>
           <div class="archive-body">${escapeHtml(message.body)}</div>
+          ${broadcastExtrasLine(message)?.outerHTML || ''}
+          ${broadcastReadsHtml(target, message)}
           ${broadcastChangesHtml(target, message)}
           <div class="archive-meta">
             <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(broadcastPeople(target, message.recipientCount))} · ${escapeHtml(message.where || 'كل المحافظات')}</span>

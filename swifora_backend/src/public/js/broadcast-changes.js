@@ -3,9 +3,12 @@
 // got it; the notice already on a phone's screen cannot be changed or pulled,
 // and both say so first. The server: services/broadcastDelivery.js.
 // Uses main.js: adminFetch, adminCan, adminConfirm, adminAlert, escapeHtml,
-// formatDisplayDateTime, adminActionCapability, loadBroadcastArchive.
-const sentBroadcasts = new Map(); // id -> { target, title, body, version }
+// formatDisplayDateTime, adminActionCapability, loadBroadcastArchive; and
+// broadcast-form.js: broadcastExtrasBox, broadcastRequest.
+const sentBroadcasts = new Map(); // id -> { target, title, body, image, link, buttonLabel, version }
 let broadcastChanging = false;
+// The picture and button in the open window (each group has its own screens).
+let broadcastEditExtras = null;
 
 /** The line under a sent message: its state, and its two buttons. */
 function broadcastChangesHtml(target, message) {
@@ -19,29 +22,29 @@ function broadcastChangesHtml(target, message) {
   // Shown to whoever may send to this group; other staff can ask the owner
   // from the same button, as everywhere in the dashboard.
   if (!message.canChange) return edited;
-  sentBroadcasts.set(message._id, { target, title: message.title, body: message.body, version: message.version });
+  sentBroadcasts.set(message._id, {
+    target, title: message.title, body: message.body, image: message.image, link: message.link, buttonLabel: message.buttonLabel, version: message.version,
+  });
   const button = (action, tone, icon, text) => `<button type="button" class="staff-btn${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(target)}" data-admin-arg-2="${escapeHtml(message._id)}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${text}</button>`;
   return `${edited}<div class="archive-actions">${button('editBroadcast', '', 'pen', 'عدّل النص')}${button('withdrawBroadcast', ' staff-btn-danger', 'rotate-left', 'اسحب الرسالة')}</div>`;
 }
 
 /** Sends one change; true when it was done. [say]: where a refusal is written. */
-async function sendBroadcastChange(id, path, method, body, say) {
+async function sendBroadcastChange(id, path, method, body, say, file) {
   const { target } = sentBroadcasts.get(id);
   broadcastChanging = true;
   try {
-    const res = await adminFetch(`/admin/broadcast/${encodeURIComponent(target)}/messages/${encodeURIComponent(id)}${path}`, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const request = await broadcastRequest(method, body, file);
+    const res = await adminFetch(`/admin/broadcast/${encodeURIComponent(target)}/messages/${encodeURIComponent(id)}${path}`, request);
     const data = await res.json().catch(() => ({}));
     const done = res.ok && data.success === true;
     if (!done) say(data.message || 'ما زبطت. جرّب كمان مرة.');
     // Changed, or not as the screen has it any more.
     if (done || res.status === 409) loadBroadcastArchive(target);
     return done;
-  } catch (_) {
-    say('ما زبطت. تأكد من الإنترنت وجرّب كمان مرة.');
+  } catch (error) {
+    // A picture that does not fit says so itself.
+    say(file && /صورة/.test(error?.message) ? error.message : 'ما زبطت. تأكد من الإنترنت وجرّب كمان مرة.');
     return false;
   } finally {
     broadcastChanging = false;
@@ -78,6 +81,7 @@ function broadcastEditPopup() {
       <input type="text" id="broadcastEditTitle" maxlength="150" dir="auto" autocomplete="off">
       <label for="broadcastEditBody">نص الرسالة</label>
       <textarea id="broadcastEditBody" maxlength="2000" rows="6" dir="auto"></textarea>
+      <div data-edit-extras></div>
       <p class="broadcast-edit-note">بيتغيّر داخل التطبيق عند كل اللي وصلتهم، بدون إشعار جديد. الإشعار اللي وصل على شاشة الجوال بيضل بالنص القديم.</p>
       <p class="settings-message" id="broadcastEditError" role="alert"></p>
       <div class="staff-modal-actions">
@@ -96,8 +100,10 @@ function broadcastEditPopup() {
     const title = document.getElementById('broadcastEditTitle').value.trim();
     const body = document.getElementById('broadcastEditBody').value.trim();
     if (!title || !body) { say('اكتب العنوان والنص.'); return; }
+    const extras = broadcastEditExtras.read();
+    if (extras.error) { say(extras.error); return; }
     say('');
-    if (!await sendBroadcastChange(id, '', 'PUT', { title, body, seen: Number(version) }, say)) return;
+    if (!await sendBroadcastChange(id, '', 'PUT', { title, body, ...extras.fields, seen: Number(version) }, say, extras.file)) return;
     overlay.classList.remove('show');
     adminAlert('تعدّل النص عند كل اللي وصلتهم.');
   });
@@ -114,6 +120,9 @@ function openBroadcastEdit(id) {
   overlay.dataset.version = String(message.version);
   document.getElementById('broadcastEditTitle').value = message.title;
   document.getElementById('broadcastEditBody').value = message.body;
+  broadcastEditExtras = broadcastExtrasBox(message.target);
+  broadcastEditExtras.set(message);
+  overlay.querySelector('[data-edit-extras]').replaceChildren(broadcastEditExtras.node);
   document.getElementById('broadcastEditError').textContent = '';
   overlay.classList.add('show');
   document.getElementById('broadcastEditBody').focus();

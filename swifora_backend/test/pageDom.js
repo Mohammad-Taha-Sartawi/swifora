@@ -46,6 +46,11 @@ class Node {
   prepend(node) { this.append(node); this.children.unshift(this.children.pop()); }
   replaceChildren(...items) { this.children = []; this.own = ''; this.append(...items); }
   before() {}
+  after(...items) {
+    const { parentElement } = this;
+    items.forEach((item) => { item.parentElement = parentElement; });
+    parentElement.children.splice(parentElement.children.indexOf(this) + 1, 0, ...items);
+  }
   remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((child) => child !== this); }
   get textContent() { return this.own + this.children.map((child) => child.textContent).join(''); }
   set textContent(value) { this.children = []; this.own = String(value ?? ''); }

@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:url_launcher/url_launcher.dart';
-
 import '../models/ad_model.dart';
 import 'ad_service.dart';
+import 'app_link_opener.dart';
 
 /// Source of the home-screen ads. The app uses [ApiAdRepository] (the
 /// dashboard-managed `GET /api/ads`); tests and design previews use
@@ -108,42 +107,32 @@ class NoAdEvents extends AdEvents {
 class ApiAdEvents extends AdEvents {
   ApiAdEvents({
     required this.token,
-    required this.screens,
-    this.openStore,
+    required Map<String, void Function()> screens,
+    void Function(String storeId)? openStore,
     AdService? service,
     Future<bool> Function(Uri url)? openUrl,
     this.flushDelay = const Duration(seconds: 3),
   }) : _service = service ?? AdService(),
-       _openUrl = openUrl ?? _launchExternal;
+       links = AppLinkOpener(
+         screens: screens,
+         openStore: openStore,
+         openUrl: openUrl,
+       );
 
   final String token;
 
-  /// The app screens this home can open, by dashboard name.
-  final Map<String, void Function()> screens;
-
-  /// Opens a store's page by its id; null where stores do not open (the
-  /// drivers' and stores' home), so such ads are not tappable there.
-  final void Function(String storeId)? openStore;
+  /// What this home can open; an ad that opens nothing here is not tappable.
+  final AppLinkOpener links;
   final Duration flushDelay;
   final AdService _service;
-  final Future<bool> Function(Uri url) _openUrl;
   final List<Map<String, String>> _pending = [];
   Timer? _flushTimer;
   bool _disposed = false;
 
   static const _maxBatch = 20;
 
-  static Future<bool> _launchExternal(Uri url) =>
-      launchUrl(url, mode: LaunchMode.externalApplication);
-
   @override
-  bool canOpen(AdModel ad) {
-    final target = AdLinkTarget.parse(ad.deepLink);
-    if (target == null) return false;
-    if (target.url != null) return true;
-    if (target.storeId != null) return openStore != null;
-    return screens.containsKey(target.screen);
-  }
+  bool canOpen(AdModel ad) => links.canOpen(ad.deepLink);
 
   @override
   void onImpression(AdModel ad) => _queue(ad.id, 'impression');
@@ -152,15 +141,7 @@ class ApiAdEvents extends AdEvents {
   void onTap(AdModel ad) {
     _queue(ad.id, 'tap');
     flush();
-    final target = AdLinkTarget.parse(ad.deepLink);
-    if (target == null) return;
-    if (target.url != null) {
-      unawaited(_openUrl(target.url!).catchError((Object _) => false));
-    } else if (target.storeId != null) {
-      openStore?.call(target.storeId!);
-    } else {
-      screens[target.screen]?.call();
-    }
+    links.open(ad.deepLink);
   }
 
   void _queue(String adId, String type) {
