@@ -49,3 +49,18 @@ test('the mark: «طلب متجر» with the store’s name that opens its file,
   assert.match(mark, /data-open-account="store:507f1f77bcf86cd799439012"/);
   assert.doesNotMatch(mark, /<b>ياسمين/);
 });
+
+test('the window’s own lines about who receives it name the store too', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/public/js/main.js'), 'utf8').replace(/\r\n/g, '\n');
+  const fn = (name) => source.match(new RegExp(`^function ${name}\\([\\s\\S]*?^}`, 'm'))[0];
+  const context = vm.createContext({ escapeHtml: String, adminOrderDate: () => 'وقت' });
+  vm.runInContext([fn('adminDeliveryCodeRow'), fn('adminOrderEnding')].join('\n'), context);
+  const cases = [{ deliveryCodeConfirmedAt: 1 }, { deliveredWithoutCode: true }, { deliveryCodeRequired: true }, { customerMustConfirm: true, status: 'fulfilling' }];
+  for (const row of cases) {
+    assert.match(context.adminDeliveryCodeRow(row), /الزبون/);
+    const own = context.adminDeliveryCodeRow({ ...row, byStore });
+    assert.match(own, /المتجر/);
+    assert.doesNotMatch(own, /الزبون/);
+  }
+  assert.match(context.adminOrderEnding({ completedBy: 'system', byStore }), /لم يردّ المتجر/);
+});

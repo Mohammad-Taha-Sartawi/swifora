@@ -9089,10 +9089,12 @@ async function loadOrders(page) {
 // without it (the driver said the customer had none).
 function adminDeliveryCodeRow(order) {
   let text = '';
-  if (order.deliveryCodeConfirmedAt) text = `برمز الاستلام من الزبون (${adminOrderDate(order.deliveryCodeConfirmedAt)})`;
-  else if (order.customerMustConfirm && order.status === 'fulfilling') text = 'بدون رمز الاستلام، وبانتظار تأكيد الزبون. الطلب لا يكتمل لحاله: تواصل مع الزبون، وإذا استلم اضغط «إكمال»';
-  else if (order.deliveredWithoutCode) text = 'بدون رمز الاستلام: قال السائق إن الزبون ما معه الرمز، فطُلب من الزبون التأكيد';
-  else if (order.deliveryCodeRequired) text = 'بانتظار رمز الاستلام من الزبون';
+  // A store that asked for the driver itself is the one who receives.
+  const who = order.byStore ? 'المتجر' : 'الزبون';
+  if (order.deliveryCodeConfirmedAt) text = `برمز الاستلام من ${who} (${adminOrderDate(order.deliveryCodeConfirmedAt)})`;
+  else if (order.customerMustConfirm && order.status === 'fulfilling') text = `بدون رمز الاستلام، وبانتظار تأكيد ${who}. الطلب لا يكتمل لحاله: تواصل مع ${who}، وإذا استلم اضغط «إكمال»`;
+  else if (order.deliveredWithoutCode) text = `بدون رمز الاستلام: قال السائق إن ${who} ما معه الرمز، فطُلب من ${who} التأكيد`;
+  else if (order.deliveryCodeRequired) text = `بانتظار رمز الاستلام من ${who}`;
   if (!text) return '';
   const cls = order.deliveredWithoutCode && !order.deliveryCodeConfirmedAt ? ' order-without-code' : '';
   return `<div class="row"><span class="label">تأكيد التسليم</span><span class="value${cls}">${escapeHtml(text)}</span></div>`;
@@ -9165,7 +9167,7 @@ function adminOrderEnding(order) {
     return `<div class="order-ending" data-tone="danger"><i class="fas fa-ban" aria-hidden="true"></i><div><strong>أُلغي ${escapeHtml(adminOrderDate(order.cancelledAt))} · ألغاه ${escapeHtml(who)}</strong><p>السبب: ${escapeHtml(order.cancelReason || 'غير مسجل')}</p></div></div>`;
   }
   if (order.completedBy) {
-    const who = order.completedBy === 'system' ? 'النظام تلقائياً (لم يردّ الزبون على تأكيد الاستلام)' : (order.completedByAdminId?.fullName || 'الإدارة');
+    const who = order.completedBy === 'system' ? `النظام تلقائياً (لم يردّ ${order.byStore ? 'المتجر' : 'الزبون'} على تأكيد الاستلام)` : (order.completedByAdminId?.fullName || 'الإدارة');
     const reason = order.completedBy === 'admin' ? `<p>سبب الإكمال: ${escapeHtml(order.completeReason || 'غير مسجل')}</p>` : '';
     return `<div class="order-ending" data-tone="success"><i class="fas fa-check-double" aria-hidden="true"></i><div><strong>أُنجز ${escapeHtml(adminOrderDate(order.completedAt))} · أكمله ${escapeHtml(who)}</strong>${reason}</div></div>`;
   }
@@ -9256,12 +9258,13 @@ async function openOrderDetails(orderId, stillWanted = null) {
         vehicle_breakdown: 'عطل في المركبة',
         other: 'سبب آخر',
       };
-      const answers = { received: 'الزبون: وصلني الطلب', not_received: 'الزبون: لم يصلني' };
+      const receiver = order.byStore ? 'المتجر' : 'الزبون';
+      const answers = { received: `${receiver}: وصلني الطلب`, not_received: `${receiver}: لم يصلني` };
       html += '<div class="order-section-title">أبلغ السائق أنه لا يستطيع التوصيل</div>';
       returns.forEach((item) => {
         const who = item.providerId && typeof item.providerId === 'object' ? item.providerId : {};
-        const stage = item.stage === 'after_start' ? 'بعد بدء التوصيل (بلاغ للإدارة)' : 'قبل بدء التوصيل (أُعيد الطلب للزبون)';
-        const answer = item.stage === 'after_start' ? '' : (answers[item.customerAnswer] || 'الزبون لم يجب بعد');
+        const stage = item.stage === 'after_start' ? 'بعد بدء التوصيل (بلاغ للإدارة)' : `قبل بدء التوصيل (أُعيد الطلب ${order.byStore ? 'للمتجر' : 'للزبون'})`;
+        const answer = item.stage === 'after_start' ? '' : (answers[item.customerAnswer] || `${receiver} لم يجب بعد`);
         html += `<div class="order-offer-row">
           <div class="line"><strong>${quickAccountLink('driver', who.publicId || who._id, who.fullName || 'غير محدد')}${who.publicId ? ` (ID ${escapeHtml(who.publicId)})` : ''}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
           <div class="line"><span>${escapeHtml(returnReasons[item.reason] || item.reason || '')}${item.reasonNote ? `: «${escapeHtml(item.reasonNote)}»` : ''}</span><span class="muted">${escapeHtml(stage)}</span></div>

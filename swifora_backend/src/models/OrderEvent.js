@@ -39,6 +39,12 @@ const orderEventSchema = new mongoose.Schema({
   // An undo: what it was before it, and what it went back to.
   undone: { type: String, enum: ['', 'completed', 'cancelled'], default: '' },
   undoneTo: { type: String, default: '' },
+  // When, by whom and why it had ended: the order itself no longer says.
+  ended: {
+    at: { type: Date, default: null },
+    by: { type: String, default: '' },
+    reason: { type: String, default: '' },
+  },
   // An edit: each field with what it was and what it became.
   changes: {
     type: [new mongoose.Schema({

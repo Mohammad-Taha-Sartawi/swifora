@@ -28,6 +28,7 @@ const { bookAgreedOrder, balanceOf } = require('../src/services/storeBilling');
 const { driverDues } = require('../src/services/driverDues');
 const { answerReturn } = require('../src/services/deliveryReturns');
 const { undoOrder, undoPlan } = require('../src/services/orderUndo');
+const { forgetTeamRecordsOf } = require('../src/services/orderTeamPurge');
 const { createRequest, decideRequest } = require('../src/services/staffRequests');
 
 before(() => h.start('swifora_order_undo'));
@@ -392,4 +393,85 @@ test('«وصلني» on an order its driver had given back: it waits for a drive
   assert.equal((await orderOf(id)).providerId, null);
   assert.deepEqual(await figures({ driver }), before);
   assert.equal((await DeliveryReturn.findById(record._id).lean()).customerAnswer, null);
+});
+
+test('a completion taken back after he paid its commission: he does not owe it twice', async () => {
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const { _id: id } = await h.order(customer);
+  await h.accept(id, customer, driver);
+  await start(id, driver);
+  await lifecycle.adminCompleteOrder({ orderId: id, reason: 'وصل' });
+  await User.updateOne({ _id: driver.id }, { $set: { commissionPaid: true, commissionPaidAt: new Date() } });
+  const paid = await figures({ driver });
+  assert.equal(paid.total, 0);
+  await undo('order', id);
+  assert.deepEqual(await figures({ driver }), paid);
+  assert.equal((await orderOf(id)).commissionBookedAt ?? null, null);
+  await lifecycle.adminCompleteOrder({ orderId: id, reason: 'وصل' });
+  assert.deepEqual(await figures({ driver }), paid);
+  // No receiving code on this order: nobody is told about a new one.
+  const told = (await h.notesTo(driver)).find((note) => /^رجع/.test(note.title));
+  assert.doesNotMatch(told.body, /رمز/);
+});
+
+test('what was taken back is still told: who ended it, when and why', async () => {
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  const owner = await h.dashboard();
+  const { _id: id } = await h.order(customer);
+  await h.accept(id, customer, driver);
+  await owner.post(`/admin/orders/${id}/cancel`, { reason: 'طلب مكرر' }).expect(200);
+  await undo('order', id);
+  await start(id, driver);
+  await lifecycle.adminCompleteOrder({ orderId: id, reason: 'وصل' });
+  await undo('order', id, later(2));
+  const story = async (url) => (await owner.get(url).expect(200)).body.file.timeline.map((row) => row.text);
+  const lines = await story(`/admin/orders/${id}/file`);
+  assert.equal(lines.filter((line) => /^انلغى الطلب من فريق سويفورا \(السبب: .*طلب مكرر/.test(line)).length, 1, lines.join('\n'));
+  assert.equal(lines.filter((line) => line === 'اكتمل الطلب').length, 1);
+
+  const { _id: waiting } = await StoreOrder.create({
+    storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id, description: 'شاورما', phone: '0590000011', location: 'الشارع',
+  });
+  await storeOrders.cancelStoreOrder({ customerId: customer.id, storeOrderId: waiting });
+  await undo('storeOrder', waiting);
+  const ofStore = await story(`/admin/stores/orders/${waiting}/file`);
+  assert.equal(ofStore.filter((line) => /^انلغت الطلبية من الزبون/.test(line)).length, 1, ofStore.join('\n'));
+  // The words go with the account's archive.
+  await forgetTeamRecordsOf(customer.id);
+  assert.equal(await OrderEvent.countDocuments({ $or: [{ reason: { $ne: '' } }, { 'ended.reason': { $nin: ['', null] } }] }), 0);
+});
+
+test('a delivery that comes back beside a newer order: the page says so before', async () => {
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  const { orderId } = await agreedStoreOrder(customer, shop);
+  await h.accept(orderId, customer, driver);
+  await start(orderId, driver);
+  await lifecycle.adminCompleteOrder({ orderId, reason: 'وصل' });
+  assert.doesNotMatch((await undoPlan({ kind: 'order', id: orderId, now: later() })).notes.join(' '), /انتبه/);
+  await StoreOrder.create({
+    storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id, description: 'فلافل', phone: '0590000011', location: 'الشارع',
+  });
+  await h.order(customer, { status: 'accepted', providerId: driver.id, acceptedAt: new Date() });
+  const notes = (await undoPlan({ kind: 'order', id: orderId, now: later() })).notes.join(' ');
+  assert.match(notes, /السائق معه هلأ طلب ثاني/);
+  assert.match(notes, /طلب جديد مفتوح عند نفس المتجر/);
+});
+
+test('«وصلني» after the order had expired: the store owes its commission again', async () => {
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  const { orderId, storeOrderId } = await agreedStoreOrder(customer, shop);
+  const owed = (await figures({ shop })).store;
+  await DeliveryReturn.create({
+    orderId, providerId: driver.id, customerId: customer.id, reason: 'other', stage: 'before_start', price: 20, providerEarning: 18, platformCommission: 2, acceptedAt: later(-30),
+  });
+  await Order.updateOne({ _id: orderId }, { $set: { status: 'expired' } });
+  await storeHandover.storeDeliveryEvent(null, orderId, 'expired');
+  await h.settle();
+  assert.equal((await figures({ shop })).store, 0);
+  assert.equal((await answerReturn({ orderId, customerId: customer.id, received: true })).completed, true);
+  await undo('order', orderId);
+  assert.equal((await figures({ shop })).store, owed);
+  assert.equal((await storeOrderOf(storeOrderId)).deliveryClosedAt, null);
+  await repairStoreOrderMoney({ now: later(5) });
+  assert.equal((await figures({ shop })).store, owed);
 });

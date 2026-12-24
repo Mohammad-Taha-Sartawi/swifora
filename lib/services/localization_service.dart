@@ -407,6 +407,10 @@ class AppLocalization {
       'en':
           "You used \"I can't deliver\" as many times as allowed for now. For a problem with this order, contact support.",
     },
+    'cannot_deliver_use': {
+      'ar': 'استعملته {used} من {limit} خلال آخر {days}.',
+      'en': 'Used {used} of {limit} in the last {days}.',
+    },
     'delivery_issue_note': {
       'ar':
           'أبلغ السائق عن مشكلة في توصيل طلبك (%s). فريق سويفورا يتابع الموضوع ويتواصل معك.',

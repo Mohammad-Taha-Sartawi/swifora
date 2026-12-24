@@ -208,6 +208,15 @@ function eventMoment(event, nameOf, { withValues = true } = {}) {
   return { at: event.at, text: text(), kind: 'team', type: event.type };
 }
 
+/** The end an undo took back, where it happened: the order itself forgot it. */
+function endedMoments(event, maker = 'الزبون') {
+  if (event.type !== 'undone' || !event.ended?.at) return [];
+  const { at, by, reason } = event.ended;
+  if (event.undone === 'completed') return [{ at, text: 'اكتمل الطلب', kind: 'order' }];
+  const who = by === 'customer' ? maker : CANCELLED_BY[by];
+  return [{ at, text: `${event.kind === 'storeOrder' ? 'انلغت الطلبية' : 'انلغى الطلب'}${who ? ` من ${who}` : ''}${reason ? ` (السبب: ${reason})` : ''}`, kind: 'order' }];
+}
+
 function priceMoments(changes) {
   return changes.flatMap((change) => {
     const by = change.by === 'store' ? 'المتجر' : 'السائق';
@@ -279,7 +288,7 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     ...(order ? extraMoments(order) : []),
     ...(order ? await returnMoments(order._id, nameOf) : []),
     ...loggedMoments(logged, nameOf, makerOf(order)),
-    ...events.map((event) => eventMoment(event, nameOf)),
+    ...events.flatMap((event) => [...endedMoments(event, makerOf(order)), eventMoment(event, nameOf)]),
     ...priceMoments(priceChanges),
     ...reports.map((report) => ({
       at: report.createdAt,
@@ -292,4 +301,4 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     .sort((a, b) => new Date(a.at) - new Date(b.at));
 }
 
-module.exports = { eventMoment, orderMoments, orderTimeline, reportsOf, returnMoments, shortText, withoutRepeats };
+module.exports = { endedMoments, eventMoment, makerOf, orderMoments, orderTimeline, reportsOf, returnMoments, shortText, withoutRepeats };

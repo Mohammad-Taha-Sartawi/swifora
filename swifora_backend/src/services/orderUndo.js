@@ -69,7 +69,7 @@ function undoHint({ order, storeOrder, now = new Date() }) {
 
 /** The rows of the order [id], as they are now. */
 async function readAll(kind, id, session) {
-  const order = kind === 'order' ? await Order.findById(id).session(session).lean() : null;
+  const order = kind === 'order' ? await Order.findById(id).select('+cancelReason').session(session).lean() : null;
   const storeOrderId = kind === 'order' ? order?.storeOrderId : id;
   const storeOrder = storeOrderId ? await StoreOrder.findById(storeOrderId).session(session).lean() : null;
   if (!(kind === 'order' ? order : storeOrder)) refuse('ORDER_NOT_FOUND', 'الطلب غير موجود', 404);
@@ -123,6 +123,21 @@ function answeredReturn(order, session) {
   return DeliveryReturn.findOne({ orderId: order._id, customerAnswer: 'received', answeredAt: order.completedAt }).session(session).lean();
 }
 
+/** The goods are on their way back to the store: it closes that with a code. */
+const isReturning = (storeOrder, closedByStore) => Boolean(storeOrder?.returnStartedAt && (storeOrder.returnCode || !closedByStore));
+
+/** What a completion taken back finds beside it: nobody is stopped by it. */
+async function besideIt({ order, storeOrder, customer, driver }, { session = null } = {}) {
+  const notes = [];
+  if (driver && await Order.exists({ _id: { $ne: order._id }, providerId: driver._id, status: { $in: ['accepted', 'fulfilling'] } }).session(session)) {
+    notes.push('انتبه: السائق معه هلأ طلب ثاني، ورح يصيروا معه الاثنين.');
+  }
+  if (storeOrder && await openStoreOrderOf(customer._id, storeOrder.storeId)) {
+    notes.push('انتبه: الزبون عنده طلب جديد مفتوح عند نفس المتجر، ورح يصيروا طلبين.');
+  }
+  return notes;
+}
+
 /** What the order goes back to: { to, keeps, notes, answered }. */
 async function deliveryPlan(found, { undone }, { session, now, adminUser }) {
   const { order, storeOrder, driver } = found;
@@ -137,7 +152,7 @@ async function deliveryPlan(found, { undone }, { session, now, adminUser }) {
       };
     }
     if (!active(driver)) refuse('DRIVER_GONE', 'السائق اللي وصّل الطلب انحذف حسابه أو تجمّد، فما بينفع يرجع الطلب إله.');
-    return { to: before, keeps: true, notes: [`بيرجع الطلب مع نفس السائق ${driverName}، وعمولته بتضل محسوبة مرة وحدة.`] };
+    return { to: before, keeps: true, notes: [`بيرجع الطلب مع نفس السائق ${driverName}، وعمولته بتضل محسوبة مرة وحدة.`, ...await besideIt(found, { session })] };
   }
 
   const decided = await InsuranceCase.exists({ orderId: order._id, status: { $in: ['debt', 'paid', 'forgiven'] } }).session(session);
@@ -160,7 +175,7 @@ async function deliveryPlan(found, { undone }, { session, now, adminUser }) {
       keeps: true,
       closedByStore,
       notes: [closedByStore
-        ? `بيرجع الطلب مع السائق ${driverName} وهو راجع بالبضاعة للمتجر، وبيطلع للمتجر رمز استرجاع جديد.`
+        ? `بيرجع الطلب مع السائق ${driverName} وهو راجع بالبضاعة للمتجر${isReturning(storeOrder, true) ? '، وبيطلع للمتجر رمز استرجاع جديد' : ''}.`
         : `بيرجع الطلب مع نفس السائق ${driverName} وبنفس السعر، وبترجع عمولته محسوبة.`],
     };
   }
@@ -220,7 +235,7 @@ const ENDING_CLEARED = Object.freeze({
 });
 
 /** The delivery with its driver again. */
-function withDriver({ order, driver, to }, now) {
+function withDriver({ order, driver, to, undone }, now) {
   return {
     status: to,
     // Asked from the start: an old question would complete it at once.
@@ -235,9 +250,10 @@ function withDriver({ order, driver, to }, now) {
     ...(to === 'fulfilling' && order.deliveryCodeRequired
       ? { deliveryCode: newDeliveryCode(), deliveryCodeAttempts: 0, deliveryCodeLockedUntil: null }
       : {}),
-    // Paid before the cancellation (and credited then) or with a payment
-    // made since: owed from now, so it is asked for exactly once.
-    ...(Number(order.platformCommission) > 0 && !isCommissionDue(order, driver) ? { commissionBookedAt: now } : {}),
+    // A cancellation gave back a commission already paid, or a payment made
+    // since left it out: owed from now, so it is asked for exactly once. A
+    // completion gave nothing back: what he paid on it stays paid.
+    ...(undone === 'cancelled' && Number(order.platformCommission) > 0 && !isCommissionDue(order, driver) ? { commissionBookedAt: now } : {}),
   };
 }
 
@@ -306,10 +322,7 @@ async function restoreStoreSide(plan, { session, now }) {
   if (undone === 'completed') set.deliveredAt = null;
   else Object.assign(set, { deliveryCancelledAt: null, deliveryCancelReason: '' });
   if (closedByStore) Object.assign(set, { returnedAt: null, returnRefusedAt: null });
-  // Still on its way back to the store: it closes with a new code.
-  if (keeps && undone === 'cancelled' && storeOrder.returnStartedAt && (storeOrder.returnCode || !closedByStore)) {
-    Object.assign(set, newReturn());
-  }
+  if (keeps && undone === 'cancelled' && isReturning(storeOrder, closedByStore)) Object.assign(set, newReturn());
   if (to === 'pending') Object.assign(set, { pickedUpAt: null, ...newHandover() });
   await StoreOrder.updateOne({ _id: storeOrder._id }, { $set: set }, { session });
 }
@@ -341,11 +354,14 @@ async function forgetRefusal({ order, customer, released }, { session }) {
 }
 
 async function restoreMoney(plan, { session, now }) {
-  const { order, storeOrder, undone, at, keeps } = plan;
+  const { order, storeOrder, undone, at, keeps, answered } = plan;
   if (undone === 'completed') {
     await money.reverseSettlement({ order, storeOrder, at: order ? order.insuranceSettledAt : at, session, now });
     if (order) await money.reopenCase({ orderId: order._id, at: order.insuranceSettledAt, session });
     else await money.dropPickupDebtLine({ storeOrder, session, now });
+    // It had expired before the customer said it arrived, and the store's
+    // commission was dropped then: it is for sale again.
+    if (answered && storeOrder?.agreedAt) await money.restoreStoreLines({ storeOrder, session, now });
     return;
   }
   // The driver's price has its fee only while he has the order: a new
@@ -393,7 +409,18 @@ async function undoOrder({ io = null, kind, id, key, reason, actor, adminUser = 
         }, { $set: { undoneAt: now } }, { session });
       }
       await saveOrderEvent({
-        kind, subject: doc._id, customerId: customer._id, providerId: keeps ? order.providerId : null, type: 'undone', undone, undoneTo: to, reason: why, at: now, ...actor,
+        kind,
+        subject: doc._id,
+        customerId: customer._id,
+        providerId: keeps ? order.providerId : null,
+        type: 'undone',
+        undone,
+        undoneTo: to,
+        // The order itself forgets how it ended: told from here.
+        ended: { at, by: doc.cancelledBy || '', reason: undone === 'cancelled' ? doc.cancelReason || '' : '' },
+        reason: why,
+        at: now,
+        ...actor,
       }, { session });
       return current;
     },
@@ -411,6 +438,8 @@ async function afterUndo({ io, plan, actor, now }) {
   const what = text ? ` «${text}»` : '';
   const ended = undone === 'completed' ? 'كان مسجّل إنه اكتمل بالغلط' : 'انلغى بالغلط';
   const next = (order ? WAITS_TEXT : STORE_WAITS_TEXT)[to];
+  const newDelivery = keeps && to === 'fulfilling' && order.deliveryCodeRequired === true;
+  const goodsBack = keeps && undone === 'cancelled' && isReturning(storeOrder, plan.closedByStore);
   const tell = (userId, type, title, body) => createUserNotification({
     io, userId, orderId, type, title, body, expireAt: notificationExpiry(),
   }).catch((error) => console.error('Order undo notification failed:', error.message));
@@ -454,18 +483,18 @@ async function afterUndo({ io, plan, actor, now }) {
   }
   const notices = [
     tell(customer._id, order ? 'order_pending' : 'store_order_edited', 'رجع طلبك',
-      `رجّع فريق سويفورا طلبك${what} لأنه ${ended}، ${next}${to === 'fulfilling' && order.deliveryCodeRequired ? ' إلك رمز استلام جديد بصفحة الطلب، ولا تعطيه للسائق إلا بعد ما تستلم.' : ''}${plan.released ? ' وحسابك رجع شغّال.' : ''}`),
+      `رجّع فريق سويفورا طلبك${what} لأنه ${ended}، ${next}${newDelivery ? ' إلك رمز استلام جديد بصفحة الطلب، ولا تعطيه للسائق إلا بعد ما تستلم.' : ''}${plan.released ? ' وحسابك رجع شغّال.' : ''}`),
   ];
   if (keeps) {
     notices.push(tell(order.providerId, 'offer_accepted', 'رجعلك طلب',
-      `رجّع فريق سويفورا الطلب${what} إلك لأنه ${ended}. ${to === 'fulfilling' ? 'افتحه وكمّله، والرمز القديم ما عاد يزبط.' : 'افتحه وشوف التفاصيل.'}`));
+      `رجّع فريق سويفورا الطلب${what} إلك لأنه ${ended}. ${to === 'fulfilling' ? `افتحه وكمّله${newDelivery || goodsBack ? '، والرمز القديم ما عاد يزبط' : ''}.` : 'افتحه وشوف التفاصيل.'}`));
   } else if (answered) {
     notices.push(tell(order.providerId, 'acceptance_revoked', 'انشال عنك طلب',
       `الطلب${what} ${ended}، فرجع لسائقين ثانيين وما عليك عمولة عنه.`));
   }
   if (storeOrder) {
     notices.push(tell(storeOrder.storeUserId, order ? 'store_driver_accepted' : 'store_order_agreed', 'رجع طلب عندك',
-      `رجّع فريق سويفورا الطلب${what} لأنه ${ended}، ${next}${plan.closedByStore ? ' السائق راجعلك بالبضاعة، وإلك رمز استرجاع جديد.' : ''}`));
+      `رجّع فريق سويفورا الطلب${what} لأنه ${ended}، ${next}${goodsBack ? ' السائق راجعلك بالبضاعة، وإلك رمز استرجاع جديد.' : ''}`));
   }
   await Promise.all(notices);
   if (order && to === 'pending') {

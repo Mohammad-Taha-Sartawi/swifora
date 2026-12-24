@@ -502,7 +502,6 @@ function returnsOfOrder(orderId) {
 }
 
 module.exports = {
-
   ANSWER_WINDOW_MS,
   RETURN_REASONS,
   DeliveryReturnError,

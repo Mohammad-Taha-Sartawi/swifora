@@ -1,6 +1,6 @@
 // A driver who cannot deliver an order says so with a reason: before the
 // start it gives the order back, after it it reports a problem. Once the
-// weekly limit is used up the button is replaced by a note. The customer
+// limit is used up the button is replaced by a note. The customer
 // is then asked whether the order arrived; "it arrived" asks first.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -183,6 +183,15 @@ void main() {
 
       expect(find.byKey(const Key('cannotDeliver:a-1')), findsNothing);
       expect(find.byKey(const Key('cannotDeliverLimit:a-1')), findsOneWidget);
+      // The numbers are the server's, not the app's.
+      expect(find.textContaining('Used 3 of 3 in the last 7 days'), findsOne);
+    });
+
+    testWidgets('the question says how many times are used', (tester) async {
+      harness.api.activeOrders = [_order('a-1', 'accepted')];
+      await pump(tester, screen);
+      await tapVisible(tester, find.byKey(const Key('cannotDeliver:a-1')));
+      expect(find.text('Used 0 of 3 in the last 7 days.'), findsOneWidget);
     });
   });
 

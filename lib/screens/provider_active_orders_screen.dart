@@ -62,7 +62,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
   final List<StreamSubscription> _socketSubs = [];
   Timer? _locationTimer;
   // "I can't deliver" is limited per week; once used up it is hidden.
-  bool _cannotDeliverAllowed = true;
+  CannotDeliverStatus? _cannotDeliverStatus;
 
   @override
   void initState() {
@@ -307,13 +307,17 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
 
   Future<void> _loadCannotDeliverStatus() async {
     try {
-      final allowed = await _service.cannotDeliverAllowed(widget.token);
-      if (mounted) setState(() => _cannotDeliverAllowed = allowed);
+      final status = await _service.cannotDeliverStatus(widget.token);
+      if (mounted) setState(() => _cannotDeliverStatus = status);
     } catch (_) {}
   }
 
   Future<void> _cannotDeliver(String orderId, {required bool started}) async {
-    final answer = await showCannotDeliverDialog(context, started: started);
+    final answer = await showCannotDeliverDialog(
+      context,
+      started: started,
+      status: _cannotDeliverStatus,
+    );
     if (answer == null || !mounted) return;
     await runBusyAction('trip:$orderId', () async {
       try {
@@ -489,11 +493,14 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
   Widget _buildCannotDeliver(BuildContext context, Map<String, dynamic> o) {
     final error = Theme.of(context).colorScheme.error;
     final started = o['status'] == 'fulfilling';
-    if (!_cannotDeliverAllowed) {
+    if (_cannotDeliverStatus?.allowed == false) {
       return Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(
-          AppLocalization.get(context, 'cannot_deliver_limit_note'),
+          [
+            AppLocalization.get(context, 'cannot_deliver_limit_note'),
+            ?cannotDeliverUse(context, _cannotDeliverStatus),
+          ].join('\n'),
           key: Key('cannotDeliverLimit:${o['_id']}'),
           style: TextStyle(
             fontSize: 12,

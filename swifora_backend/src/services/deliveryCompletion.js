@@ -7,7 +7,6 @@ const { notificationExpiry } = require('./notificationWindow');
 const { storeDeliveryEvent } = require('./storeHandover');
 const { minutesText } = require('./orderTimes');
 
-
 function orderLabel(order) {
   return order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
 }
