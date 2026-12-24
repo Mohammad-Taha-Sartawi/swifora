@@ -20,33 +20,37 @@ function orderMoneyHtml(file) {
       sum([customer.goods, 'بضاعة'], [customer.delivery, 'توصيل'], [customer.insurance, 'تأمين'], [customer.oldDebt, 'دين قديم'])), wide: true });
   } else {
     const more = [customer.insurance > 0 && 'التأمين', customer.oldDebt > 0 && 'الدين القديم'].filter(Boolean).join(' و');
-    boxes.push(box('customer', `السعر اللي وافق عليه ${payer}`, customer.delivery, more ? `مع ${more} بيدفع ${shekels(customer.total)}` : 'هاد كل اللي بيدفعه'));
+    boxes.push(box('customer', money.byTeam ? 'السعر اللي حطّه فريق سويفورا' : `السعر اللي وافق عليه ${payer}`, customer.delivery, more ? `مع ${more} بيدفع ${shekels(customer.total)}` : 'هاد كل اللي بيدفعه'));
   }
 
   const twoSides = insurance.driver > 0 && insurance.store > 0;
-  const credit = `بيصير رصيد لل${payer.slice(2)} بعد التسليم`;
+  // Its credit pays an old debt of his first (insurance.payDebts).
+  const to = `لل${payer.slice(2)}`;
+  let credit = `${money.done ? 'صار' : 'بيصير'} رصيد ${to}${money.done ? '' : ' بعد التسليم'}`;
+  if (customer.oldDebt > 0) credit = `${money.done ? 'انحسب' : 'بينحسب'} ${to} من دينه القديم أول`;
+  if (money.over || money.answered) credit = '';
   boxes.push(box('insurance', 'تأمين إلنا', insurance.total, insurance.total > 0
-    ? `${twoSides ? `${sum([insurance.store, 'من المتجر'], [insurance.driver, 'من السائق'])}. ` : ''}${credit}`
+    ? [twoSides && sum([insurance.store, 'من المتجر'], [insurance.driver, 'من السائق']), credit].filter(Boolean).join('. ')
     : (insurance.exempt ? 'الطلب معفي من التأمين' : 'ما في تأمين على الطلب')));
 
   const vat = commission.vat > 0 ? `${shekels(commission.beforeVat)} عمولة + ${shekels(commission.vat)} ضريبة` : '';
   const sides = driver && store && commission.total > 0 ? sum([commission.store, 'من المتجر'], [commission.driver, 'من السائق']) : '';
   boxes.push(box('commission', 'عمولة إلنا', commission.total, commission.total > 0 ? [sides, vat].filter(Boolean).join('. ') : 'ما في عمولة على الطلب'));
 
-  if (customer.oldDebt > 0) boxes.push(box('debt', 'دين قديم إلنا', customer.oldDebt, `كان على ${payer} من قبل`));
+  if (customer.oldDebt > 0) boxes.push(box('debt', `دين قديم على ${payer}`, customer.oldDebt, 'بينقبض مع الطلب وبيتسدد من دينه، مش من حصتنا'));
   if (store) boxes.push(box('net', 'الصافي للمتجر', store.net, commission.store > 0 ? `${shekels(store.goods)} ناقص عمولته` : 'ثمن البضاعة كامل'));
   if (driver) boxes.push(box('net', 'الصافي للسائق', driver.net, commission.driver > 0 ? `${shekels(driver.price)} ناقص عمولته` : 'سعر التوصيل كامل'));
 
   // Two in a row: one left alone at the end takes the whole row.
   if (boxes.filter((item) => !item.wide).length % 2 === 1) boxes.at(-1).wide = true;
 
-  // Who holds our part of it.
-  const owes = [
-    driver && driver.owes > 0 && `على السائق ${shekels(driver.owes)}`,
-    store && store.owes > 0 && `على المتجر ${shekels(store.owes)}`,
+  // Whom our part of it comes from: not whether it was paid already.
+  const from = [
+    driver && driver.share > 0 && `من السائق ${shekels(driver.share)}`,
+    store && store.share > 0 && `من المتجر ${shekels(store.share)}`,
   ].filter(Boolean);
-  const ours = (driver ? driver.owes : 0) + (store ? store.owes : 0);
-  const line = !money.over && owes.length ? `<p class="order-boxes-sum">إلنا من الطلب ${escapeHtml(shekels(ours))}: ${escapeHtml(owes.join(' و'))}</p>` : '';
+  const ours = (driver ? driver.share : 0) + (store ? store.share : 0);
+  const line = !money.over && !money.demo && from.length ? `<p class="order-boxes-sum">حصتنا من الطلب ${escapeHtml(shekels(ours))}: ${escapeHtml(from.join(' و'))}</p>` : '';
 
   const DRIVER_WHY = {
     waived: 'انشالت عمولة هالطلب عن السائق.',
@@ -58,9 +62,12 @@ function orderMoneyHtml(file) {
     none: 'ما في عمولة على المتجر لهالطلب (فترة مجانية أو اشتراك شهري).',
     pending: 'عمولة المتجر لسا ما انسجّلت، وبتبين لحالها بعد شوي.',
   };
+  const still = [money.storeStillOwes.commission && 'العمولة', money.storeStillOwes.insurance && 'التأمين'].filter(Boolean).join(' و');
   const notes = [
+    money.demo && 'هاد طلب حساب عرض: مصاريه للتجربة وما بتنحسب.',
     money.over && 'الطلب ما تم: هاي الأرقام اللي كانت رح تنحسب.',
-    money.storeStillOwes && 'عمولة المتجر على هالطلب لسا مسجّلة عليه.',
+    still && `مع إنه الطلب ما تم، لسا محسوب على المتجر: ${still}.`,
+    money.answered && 'السائق كان معتذر عن الطلب والزبون أكّد إنه وصله، فما انحسب على السائق تأمين ولا دين قديم.',
     money.waitingDriver && 'لسا ما في سائق، فسعر التوصيل مش محسوب.',
     driver && DRIVER_WHY[driver.reason],
     store && STORE_WHY[store.reason],

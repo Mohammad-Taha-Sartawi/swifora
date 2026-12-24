@@ -96,7 +96,7 @@ async function orderFile({ kind, id, adminUser }) {
     // The store that asked for the driver itself: it is the order's customer.
     byStore: order?.byStore ? { id: String(order.byStore.storeId), name: order.byStore.name } : null,
     moneyHidden: !seesMoney,
-    money: seesMoney ? await splitOfOrder({ order, storeOrder }) : null,
+    money: seesMoney ? await splitOfOrder({ order, storeOrder, events, priceChanges }) : null,
     // The commission of each side, that can be let off or was (services/
     // commissionExemptions.js), and what the customer got back on the order.
     exemptions: seesMoney ? (await Promise.all([

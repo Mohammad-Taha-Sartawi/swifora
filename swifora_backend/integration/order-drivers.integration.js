@@ -226,6 +226,9 @@ test('replacing a driver is one step: the old one is off, the new one has it', a
   const event = await OrderEvent.findOne({ subject: _id, type: 'driver_assigned' }).lean();
   assert.deepEqual([String(event.previousProviderId), event.previousPrice, event.price], [current, 20, 25]);
   assert.equal(await OrderEvent.countDocuments({ subject: _id }), 1);
+  // The customer accepted the first price, not the one the team typed.
+  const { money } = (await admin.get(`/admin/orders/${_id}/file`).expect(200)).body.file;
+  assert.deepEqual([money.byTeam, money.driver.price], [true, 25]);
 });
 
 test('who cannot take the order is refused; who is only away is a warning to go past', async () => {

@@ -164,7 +164,7 @@ test('the money is what is stored, and only for who may see money', async () => 
       { delivery: 30, goods: 40, insurance: 3, oldDebt: 5, total: 78 },
       { total: 3, driver: 1, store: 2, exempt: false },
       { total: 3.48, vat: 0.48, beforeVat: 3, driver: 3.48, store: 0 },
-      { price: 30, net: 26.52, reason: '', owes: 9.48 },
+      { price: 30, net: 26.52, reason: '', share: 4.48 },
       null,
     ],
   );

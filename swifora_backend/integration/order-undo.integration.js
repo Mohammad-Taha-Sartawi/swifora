@@ -33,6 +33,7 @@ const { driverDues } = require('../src/services/driverDues');
 const { saveOwnerValue } = require('../src/services/ownerSettings');
 const { blockDirectOrders, allowDirectOrders } = require('../src/services/storeDirectOrders');
 const storeOrderTimes = require('../src/services/storeOrderTimes');
+const { splitOfOrder } = require('../src/services/orderSplit');
 const { answerReturn } = require('../src/services/deliveryReturns');
 const { undoOrder, undoPlan } = require('../src/services/orderUndo');
 const { forgetTeamRecordsOf } = require('../src/services/orderTeamPurge');
@@ -395,6 +396,11 @@ test('«وصلني» on an order its driver had given back: it waits for a drive
   const said = await answerReturn({ orderId: id, customerId: customer.id, received: true });
   assert.equal(said.completed, true);
   assert.equal((await figures({ driver })).commission, 2);
+  // «الفلوس» counts what he really owes: no insurance, no old debt.
+  await Order.updateOne({ _id: id }, { $set: { insuranceFee: 1, debtCharge: 5 } });
+  const split = await splitOfOrder({ order: await orderOf(id), storeOrder: null });
+  assert.deepEqual([split.answered, split.insurance.total, split.customer.oldDebt, split.driver.share], [true, 0, 0, 2]);
+  await Order.updateOne({ _id: id }, { $set: { insuranceFee: taken.insuranceFee, debtCharge: taken.debtCharge } });
   const { plan } = await undo('order', id);
   assert.equal(plan.to, 'pending');
   assert.equal((await orderOf(id)).providerId, null);
@@ -476,8 +482,12 @@ test('«وصلني» after the order had expired: the store owes its commission 
   await h.settle();
   assert.equal((await figures({ shop })).store, 0);
   assert.equal((await answerReturn({ orderId, customerId: customer.id, received: true })).completed, true);
+  const split = await splitOfOrder({ order: await orderOf(orderId), storeOrder: await storeOrderOf(storeOrderId) });
+  assert.deepEqual([split.store.share, split.store.reason], [0, 'waived'], '«الفلوس» says what the store owes now');
   await undo('order', orderId);
   assert.equal((await figures({ shop })).store, owed);
+  const again = await splitOfOrder({ order: await orderOf(orderId), storeOrder: await storeOrderOf(storeOrderId) });
+  assert.equal(again.store.share, owed);
   assert.equal((await storeOrderOf(storeOrderId)).deliveryClosedAt, null);
   await repairStoreOrderMoney({ now: later(5) });
   assert.equal((await figures({ shop })).store, owed);

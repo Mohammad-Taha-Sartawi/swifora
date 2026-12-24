@@ -8,12 +8,15 @@
 //                          + the driver's net + the store's net
 const { orderMoney } = require('./orderMoney');
 const { isPickup } = require('./storePickup');
+const DeliveryReturn = require('../models/DeliveryReturn');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
 const { commissionOfOrder } = require('./storeBilling');
 
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const NO_COMMISSION = Object.freeze({ amount: 0, vat: 0 });
 const STORE_OVER = Object.freeze(['refused', 'cancelled', 'expired']);
+/** A line of the store's account that still counts on it, paid or not. */
+const counts = (line) => Boolean(line) && !line.voidedAt && !line.creditedAt;
 
 /** Why the driver's commission is 0, or ''. */
 function driverReason(money) {
@@ -30,17 +33,19 @@ function driverReason(money) {
  */
 function storeCommission({ storeOrder, line, over }) {
   if (storeOrder.commissionExemptAt) return { ...NO_COMMISSION, reason: 'waived' };
-  if (!line) return { ...NO_COMMISSION, reason: storeOrder.moneyPending ? 'pending' : 'none' };
-  if ((line.voidedAt || line.creditedAt) && !over) return { ...NO_COMMISSION, reason: 'none' };
+  if (!line) return { ...NO_COMMISSION, reason: storeOrder.moneyPending && !over ? 'pending' : 'none' };
+  if (!counts(line) && !over) return { ...NO_COMMISSION, reason: 'waived' };
   return { ...commissionOfOrder(line, storeOrder.goodsPrice), reason: '' };
 }
 
 /**
  * [order]: the delivery, [storeOrder]: the store's order, either may be
- * null. [line]: the store's commission line for it. Null while no price is
- * agreed.
+ * null. [line], [insuranceLine]: the store's commission and insurance lines
+ * for it. [answered]: the driver gave it back and the customer then said it
+ * arrived (deliveryReturns.answerReturn): no insurance or debt moved with the
+ * driver. [byTeam]: the team set the price. Null while no price is agreed.
  */
-function orderSplit({ order = null, storeOrder = null, line = null }) {
+function orderSplit({ order = null, storeOrder = null, line = null, insuranceLine = null, answered = false, byTeam = false }) {
   const money = orderMoney(order);
   const agreed = storeOrder && storeOrder.goodsPrice != null && Boolean(storeOrder.agreedAt || storeOrder.orderId);
   if (!money && !agreed) return null;
@@ -51,9 +56,11 @@ function orderSplit({ order = null, storeOrder = null, line = null }) {
     : STORE_OVER.includes(storeOrder.status);
   // With no driver yet, what the store's side is known to be.
   const goods = money ? money.goods : round2(storeOrder.goodsPrice);
-  const storeInsurance = money ? money.storeInsurance : round2(storeOrder.insuranceFee);
-  const oldDebt = money ? money.oldDebt : round2(storeOrder.debtCharge);
-  const driverInsurance = money ? money.insurance : 0;
+  const storeFee = money ? money.storeInsurance : round2(storeOrder.insuranceFee);
+  const storeInsurance = answered && !counts(insuranceLine) ? 0 : storeFee;
+  // The delivery's own: an undone cancellation may have lowered it there.
+  const oldDebt = answered ? 0 : round2((order || storeOrder).debtCharge);
+  const driverInsurance = money && !answered ? money.insurance : 0;
 
   const store = agreed ? storeCommission({ storeOrder, line, over }) : null;
   const fromStore = store ? round2(store.amount) : 0;
@@ -64,13 +71,21 @@ function orderSplit({ order = null, storeOrder = null, line = null }) {
   return {
     pickup,
     over,
+    done: order ? order.status === 'completed' : storeOrder.status === 'handed_over',
+    answered,
+    byTeam,
+    // «حساب عرض» (services/demoKits.js): nothing of it is counted.
+    demo: Boolean(order?.demoKitId),
     // The store agreed and no driver has the order: the delivery is not in it.
     waitingDriver: !money && !pickup && !over,
     // The store's own account of the order is not kept (an old order, say).
     storeUnknown: !agreed && goods > 0,
-    // It ended without a sale and is still on the store's account: the goods
-    // stayed with the driver, say.
-    storeStillOwes: over && Boolean(store) && store.amount > 0 && !line.voidedAt && !line.creditedAt,
+    // It ended without a sale and still counts on the store's account: the
+    // goods stayed with the driver, say.
+    storeStillOwes: {
+      commission: over && Boolean(store) && store.amount > 0 && counts(line),
+      insurance: over && counts(insuranceLine) && insuranceLine.amount > 0,
+    },
     customer: {
       delivery: money ? money.delivery : null,
       goods,
@@ -95,25 +110,45 @@ function orderSplit({ order = null, storeOrder = null, line = null }) {
       price: money.delivery,
       net: money.driverKeeps,
       reason: driverReason(money),
-      // He takes the cash, so he owes the platform its part.
-      owes: round2(money.insurance + money.oldDebt + money.commission),
+      // The platform's part that comes through him. An old debt is not in
+      // it: it goes on to whoever the customer harmed (insurance.payDebts).
+      share: round2(driverInsurance + money.commission),
     },
     store: store && {
       goods,
       net: round2(goods - fromStore),
       reason: store.reason,
-      // At a pickup the store takes the cash, the earlier debt with it.
-      owes: round2(storeInsurance + fromStore + (pickup ? oldDebt : 0)),
+      share: round2(storeInsurance + fromStore),
     },
   };
 }
 
-/** The same, with the store's line read. */
-async function splitOfOrder({ order, storeOrder }) {
-  const line = storeOrder
-    ? await StoreBillingEntry.findOne({ storeOrderId: storeOrder._id, kind: 'commission' }).lean()
-    : null;
-  return orderSplit({ order, storeOrder, line });
+/**
+ * The team gave the order to its driver at a price it typed, and the customer
+ * has agreed to no other one since. [events]: orderEvents.eventsOf,
+ * [priceChanges]: orderPriceHistory.priceChangesOf.
+ */
+function pricedByTeam({ order, events, priceChanges }) {
+  if (!order?.acceptedAt) return false;
+  const assigned = events.filter((event) => event.type === 'driver_assigned').at(-1);
+  // Saved right after the acceptance it made; an older one is another driver's.
+  if (!assigned || String(assigned.providerId) !== String(order.providerId) || new Date(assigned.at) < new Date(order.acceptedAt)) return false;
+  return !priceChanges.some((change) => change.by === 'driver' && change.answer === 'agreed' && new Date(change.answeredAt) > new Date(assigned.at));
 }
 
-module.exports = { orderSplit, splitOfOrder };
+/** The same, with what it needs read. */
+async function splitOfOrder({ order, storeOrder, events = [], priceChanges = [] }) {
+  const lineOf = (kind) => (storeOrder ? StoreBillingEntry.findOne({ storeOrderId: storeOrder._id, kind }).lean() : null);
+  const [line, insuranceLine, answered] = await Promise.all([
+    lineOf('commission'),
+    lineOf('insurance'),
+    order?.status === 'completed'
+      ? DeliveryReturn.exists({ orderId: order._id, customerAnswer: 'received', answeredAt: order.completedAt })
+      : null,
+  ]);
+  return orderSplit({
+    order, storeOrder, line, insuranceLine, answered: Boolean(answered), byTeam: pricedByTeam({ order, events, priceChanges }),
+  });
+}
+
+module.exports = { orderSplit, pricedByTeam, splitOfOrder };
