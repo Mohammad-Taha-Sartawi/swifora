@@ -130,6 +130,13 @@ function storeOrderMoments(storeOrder, { customer = '', store = '', sentWiderByI
   return moments;
 }
 
+/** The order's code an event is about: orderCodes.js loads the order flow, so late. */
+const codeName = (event) => require('./orderCodes').CODES[event.code]?.name || 'رمز';
+// Where an undone order went back to.
+const UNDONE_TO = Object.freeze({
+  pending: 'ينتظر سائق', accepted: 'مقبول', fulfilling: 'بالطريق', priced: 'ينتظر جواب الزبون على السعر', preparing: 'قيد التحضير', ready: 'جاهز للاستلام',
+});
+
 const LOGGED = Object.freeze([
   'order_received', 'order_resent', 'order_expired', 'offer_sent', 'offer_withdrawn', 'offer_expired',
   'offer_accepted', 'offer_cancelled', 'offer_rejected_by_admin', 'order_rejected_by_driver',
@@ -193,6 +200,10 @@ function eventMoment(event, nameOf, { withValues = true } = {}) {
     store_accepted: () => `قبل ${who} الطلبية بدل المتجر بثمن بضاعة ${shekels(event.price)}`,
     store_refused: () => `رفض ${who} الطلبية بدل المتجر${reason}`,
     store_ready: () => `كبس ${who} «جاهز» بدل المتجر`,
+    code_unlocked: () => `انقفل ${codeName(event)} من كثر المحاولات الغلط، وفتحه ${who}`,
+    code_renewed: () => `بعت ${who} ${codeName(event)} جديد، والقديم ما عاد يزبط`,
+    message_removed: () => `حذف ${who} رسالة من محادثة الطلب${reason}`,
+    undone: () => `تراجع ${who} عن ${event.undone === 'completed' ? 'اكتمال' : 'إلغاء'} الطلب${event.undoneTo ? `، ورجع ${UNDONE_TO[event.undoneTo] || ''}${event.providerId ? ` مع ${driver}` : ''}` : ''}${reason}`,
   }[event.type];
   return { at: event.at, text: text(), kind: 'team', type: event.type };
 }

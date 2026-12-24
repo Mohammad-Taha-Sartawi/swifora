@@ -7,7 +7,8 @@
 // routes/adminStoreOrderSteps.js. A store's lines: js/order-invoice.js.
 // Uses main.js: adminFetch, adminPrompt, adminConfirm, adminAlert, adminCan,
 // accountActionButton, accountNotesSection, loadAccountNotes, escapeHtml,
-// shekels, formatDisplayDateTime, mapPointLink, showPopup.
+// shekels, formatDisplayDateTime, mapPointLink, showPopup; order-fixes.js:
+// orderCodesHtml.
 (function orderWindow() {
   const LOCATION_EVERY_MS = 20 * 1000;
   // Many orders change together: the open one is read again at most so often.
@@ -159,7 +160,7 @@
       host.innerHTML = `<div class="order-window-do"></div>${file.map ? '<div class="order-window-map"></div>' : ''}<div class="order-window-money"></div>`;
       state.map = null;
     }
-    host.querySelector('.order-window-do').innerHTML = actionsHtml(file);
+    host.querySelector('.order-window-do').innerHTML = actionsHtml(file) + orderCodesHtml(file);
     host.querySelector('.order-window-money').innerHTML = (file.invoice ? orderInvoiceHtml(file.invoice) : '') + moneyHtml(file);
     // The order's text and prices above say the same: once is enough.
     overlayOf(host).querySelectorAll('[data-in-invoice]').forEach((row) => { row.hidden = Boolean(file.invoice); });
@@ -369,6 +370,15 @@
     if (typeof loadOrders === 'function') loadOrders();
     shown.forEach((state, host) => {
       if (host.dataset.orderWindow === kind && host.dataset.orderId === id && isOpen(host)) reopen(host);
+    });
+  }
+
+  /** The same after a button of js/order-fixes.js, in whichever window shows the delivery [orderId]. */
+  function orderWindowDone(orderId, message) {
+    adminAlert(message);
+    if (typeof loadOrders === 'function') loadOrders();
+    shown.forEach((state, host) => {
+      if ((state.file?.orderId === orderId || host.dataset.orderId === orderId) && isOpen(host)) reopen(host);
     });
   }
 
@@ -688,5 +698,5 @@
     }
   }
 
-  Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction, openActionPopup: actionPopup });
+  Object.assign(window, { orderWindowParts, openOrderWindow, orderWindowLive, orderWindowAction, orderWindowDone, openActionPopup: actionPopup });
 }());

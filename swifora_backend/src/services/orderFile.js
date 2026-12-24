@@ -16,6 +16,7 @@ const { orderInvoice } = require('./orderInvoice');
 const { storeSteps } = require('./storeOrderByTeam');
 const { editableFields } = require('./orderEdit');
 const { canWiden } = require('./orderWiden');
+const { codesView } = require('./orderCodes');
 const { inPalestine } = require('./storeFields');
 const { metresBetween } = require('./orderRoute');
 
@@ -112,6 +113,8 @@ async function orderFile({ kind, id, adminUser }) {
       withGoods: order?.status === 'fulfilling',
     },
     widen: widenView(order, events),
+    // Each code in use now, and whether it is locked: never its digits.
+    codes: codesView(order, storeOrder),
     // The store's next step, when the team may do it for the store.
     storeSteps: kind === 'storeOrder' ? await storeSteps(storeOrder) : null,
     // The place itself is asked for under orders.view (GET /:id/location):

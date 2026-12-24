@@ -131,7 +131,7 @@ test('an order pressed in a file that was opened from another order opens over t
   const { context, popups } = dashboard({
     functions: ['openOrderDetails'], overlays: ['orderDetailsModal', 'quickAccount-driver'],
     adminFetch: async () => reply({ order }),
-    adminOrderCustomer: () => ({}), adminOrderProvider: () => ({}), orderWindowParts: () => ({ top: '', more: '' }), openOrderWindow() {},
+    adminOrderCustomer: () => ({}), adminOrderProvider: () => ({}), storeRequestMark: () => '', orderWindowParts: () => ({ top: '', more: '' }), openOrderWindow() {},
     adminOrderTypeLabel: nothing, adminOrderDate: nothing, adminOrderFormHtml: nothing, adminOrderPerson: nothing, adminOrderEnding: nothing,
     adminDeliveryPhotoHtml: nothing, adminOrderOffersTable: nothing, adminCopyValue: nothing, adminDeliveryCodeRow: nothing, adminOrderStatusBadge: nothing,
   });
@@ -146,7 +146,7 @@ test('an order pressed in a file that was opened from another order opens over t
 });
 
 test('the small window of an action (a pin, a rating, a store\'s step) opens over a file opened after it', () => {
-  const { context, popups } = dashboard({ files: ['order-window.js'], overlays: ['orderActionPopup', 'quickAccount-store'] });
+  const { context, popups } = dashboard({ files: ['order-fixes.js', 'order-window.js'], overlays: ['orderActionPopup', 'quickAccount-store'] });
   context.window.openActionPopup('أول', '');
   popups['quickAccount-store'].classList.add('show');
   context.window.openActionPopup('ثاني', '');
@@ -262,7 +262,7 @@ test('«رسالة» of staff who may not write opens, and the refusal is said i
     driver: {}, widen: {}, money: null, map: false,
   };
   const { context, popups } = dashboard({
-    files: ['order-window.js'], overlays: ['orderActionPopup'],
+    files: ['order-fixes.js', 'order-window.js'], overlays: ['orderActionPopup'],
     adminAccount: { isOwner: false }, adminCan: (permission) => permission !== 'chat.send', PERMISSION_DENIED_MESSAGE: 'لا',
     loadAccountNotes() {}, supportReplyRefused: (_id, _status, data) => data.message,
     adminFetch: async (url, options) => {

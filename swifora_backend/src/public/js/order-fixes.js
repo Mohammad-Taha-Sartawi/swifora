@@ -1,0 +1,85 @@
+// What the team puts right in the order window (the owner, 2026-12-24): a
+// code that locked after wrong tries is opened, or its owner gets a new one.
+// The digits never come to the dashboard. An abusive message is taken out of
+// the order's chat. The server: routes/adminOrderFixes.js. Drawn by
+// js/order-window.js and main.js (the chats); who may press is the server's
+// word (adminFetch offers to ask the owner).
+// Uses main.js: adminFetch, adminConfirm, adminPrompt, adminAlert,
+// escapeHtml, formatDisplayDateTime, viewStoreOrderChat; order-window.js:
+// orderWindowDone.
+
+/** A line for each code in use now, with what can be done to it. */
+function orderCodesHtml(file) {
+  if (!file.codes?.length) return '';
+  const button = (code, work, icon, label) => `<button type="button" class="action-btn" data-order-code="${escapeHtml(code.which)}" data-code-work="${work}" data-code-order="${escapeHtml(file.orderId)}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(label)}</button>`;
+  return file.codes.map((code) => `<div class="order-code${code.lockedUntil ? ' is-locked' : ''}">
+      <p class="order-window-note${code.lockedUntil ? ' warn' : ''}"><i class="fas fa-${code.lockedUntil ? 'lock' : 'key'}" aria-hidden="true"></i> ${escapeHtml(code.name)}: ${code.lockedUntil
+    ? `مقفول لحد ${escapeHtml(formatDisplayDateTime(code.lockedUntil))}، لأنه السائق كتبه غلط كذا مرة.`
+    : 'شغّال.'}</p>
+      <div class="order-window-actions">${code.lockedUntil ? button(code, 'unlock', 'lock-open', 'فك القفل') : ''}${button(code, 'renew', 'key', `ابعت ${code.to} رمز جديد`)}</div>
+    </div>`).join('');
+}
+
+/** Under a message of a chat: «احذفها», or who took it out, when and why. */
+function chatRemovalHtml(kind, orderId, message) {
+  if (message.removedAt) {
+    return `<p class="order-window-note warn"><i class="fas fa-eye-slash" aria-hidden="true"></i> محذوفة من عند الطرفين، وبتشوفوها إنتو بس. حذفها ${escapeHtml(message.removedByName || 'الفريق')} · ${escapeHtml(formatDisplayDateTime(message.removedAt))} · السبب: ${escapeHtml(message.removedReason)}</p>`;
+  }
+  return `<button type="button" class="order-action-btn cancel" data-remove-message="${escapeHtml(String(message.id))}" data-chat-kind="${escapeHtml(kind)}" data-chat-order="${escapeHtml(String(orderId))}"><i class="fas fa-trash" aria-hidden="true"></i> احذفها</button>`;
+}
+
+(function orderFixes() {
+  const QUESTIONS = {
+    unlock: 'السائق رح يقدر يكتب نفس الرمز من جديد. نفك القفل؟',
+    renew: 'الرمز القديم رح يوقف فوراً، وصاحبه بيشوف الجديد بتطبيقه. نبعت رمز جديد؟',
+  };
+
+  async function workOnCode(button) {
+    const { orderCode, codeWork, codeOrder } = button.dataset;
+    if (!await adminConfirm(QUESTIONS[codeWork])) return;
+    button.disabled = true;
+    try {
+      const res = await adminFetch(`/admin/orders/${encodeURIComponent(codeOrder)}/codes/${encodeURIComponent(orderCode)}/${codeWork}`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      window.orderWindowDone(codeOrder, data.message || data.error || 'ما زبطت. جرّب مرة ثانية.');
+    } catch (_) {
+      adminAlert('ما في اتصال. حدّث النافذة وشوف شو صار قبل ما تعيد.');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function removeMessage(button) {
+    const { removeMessage: messageId, chatKind, chatOrder } = button.dataset;
+    const reason = await adminPrompt('الرسالة بتختفي من عند الطرفين وما بترجع، وبتضل نسخة منها هون للفريق.\nليش بدك تحذفها؟');
+    if (reason === null || reason === undefined) return;
+    button.disabled = true;
+    try {
+      const base = chatKind === 'order' ? '/admin/orders' : '/admin/stores/orders';
+      const res = await adminFetch(`${base}/${encodeURIComponent(chatOrder)}/chat/${encodeURIComponent(messageId)}/remove`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: String(reason).trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const message = data.message || data.error || 'ما انحذفت الرسالة. جرّب مرة ثانية.';
+      if (chatKind === 'order') window.orderWindowDone(chatOrder, message);
+      else {
+        adminAlert(message);
+        viewStoreOrderChat(chatOrder);
+      }
+    } catch (_) {
+      adminAlert('ما في اتصال. افتح المحادثة من جديد وشوف إذا انحذفت.');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const code = target?.closest('[data-order-code]');
+    if (code) workOnCode(code);
+    const message = target?.closest('[data-remove-message]');
+    if (message) removeMessage(message);
+  });
+}());

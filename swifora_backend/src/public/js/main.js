@@ -9289,6 +9289,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
           ${message.text ? `<p class="order-chat-text">${escapeHtml(message.text)}</p>` : ''}
           ${image}
           <time class="order-chat-time">${escapeHtml(adminOrderDate(message.createdAt))}</time>
+          ${chatRemovalHtml('order', order._id, { ...message, id: message._id })}
         </div>`;
       });
       html += '</div>';
@@ -12974,6 +12975,7 @@ async function viewStoreOrderChat(id) {
           <div class="line"><strong>${escapeHtml(who)}</strong><span class="muted">${escapeHtml(adminOrderDate(message.createdAt))}</span></div>
           ${message.text ? `<div class="line"><span>${escapeHtml(message.text)}</span></div>` : ''}
           ${image}
+          ${chatRemovalHtml('storeOrder', id, message)}
         </div>`;
     }).join('');
   } catch (_) {

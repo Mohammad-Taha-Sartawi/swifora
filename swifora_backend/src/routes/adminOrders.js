@@ -32,6 +32,8 @@ const { priceChangeDropped } = require('../services/orderPriceHistory');
 const router = express.Router();
 // The order window's team actions, file and notes (routes/adminOrderTeam.js).
 router.use(require('./adminOrderTeam').orderRoutes);
+// What the team puts right on it (routes/adminOrderFixes.js).
+router.use(require('./adminOrderFixes').orderFixRoutes);
 
 // A dashboard cancellation needs a short reason, kept for the team.
 const CANCEL_REASON_MIN = 3;

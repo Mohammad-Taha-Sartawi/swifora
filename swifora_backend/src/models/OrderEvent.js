@@ -9,6 +9,12 @@ const ORDER_EVENT_TYPES = Object.freeze([
   'driver_removed', 'driver_assigned', 'edited', 'widened',
   // The store's own step, done for it (services/storeOrderByTeam.js).
   'store_accepted', 'store_refused', 'store_ready',
+  // A locked code opened, or a new one given (services/orderCodes.js).
+  'code_unlocked', 'code_renewed',
+  // Something taken out of its chat (services/chatRemoval.js).
+  'message_removed',
+  // A cancellation or a completion taken back (services/orderUndo.js).
+  'undone',
 ]);
 
 const orderEventSchema = new mongoose.Schema({
@@ -28,6 +34,11 @@ const orderEventSchema = new mongoose.Schema({
   price: { type: Number, default: null },
   previousPrice: { type: Number, default: null },
   reason: { type: String, default: '', maxlength: 300 },
+  // Which of the order's codes: never its digits.
+  code: { type: String, enum: ['', 'delivery', 'handover', 'return'], default: '' },
+  // An undo: what it was before it, and what it went back to.
+  undone: { type: String, enum: ['', 'completed', 'cancelled'], default: '' },
+  undoneTo: { type: String, default: '' },
   // An edit: each field with what it was and what it became.
   changes: {
     type: [new mongoose.Schema({

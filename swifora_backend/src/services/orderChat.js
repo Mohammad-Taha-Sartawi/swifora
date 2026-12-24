@@ -16,6 +16,7 @@ const Order = require('../models/Order');
 const OrderChatMessage = require('../models/OrderChatMessage');
 const OrderChatImage = require('../models/OrderChatImage');
 const { retentionEnd } = require('./dataRetention');
+const { publicMessage } = require('./chatMessageView');
 const { sendPushToUser } = require('./pushNotifications');
 
 const CHAT_OPEN_STATUSES = Object.freeze(['accepted', 'fulfilling']);
@@ -61,17 +62,6 @@ async function conversationFor(orderId, userId, role) {
     open,
     otherId: role === 'customer' ? order.providerId : order.customerId,
     filter: { orderId: order._id, providerId: order.providerId },
-  };
-}
-
-function publicMessage(message) {
-  return {
-    _id: message._id,
-    sender: message.sender,
-    text: message.text || '',
-    imageId: message.imageId || null,
-    readAt: message.readAt || null,
-    createdAt: message.createdAt,
   };
 }
 
@@ -191,6 +181,8 @@ async function chatSummary({ userId, role }) {
 async function imageFor({ orderId, imageId, userId, role }) {
   const { filter } = await conversationFor(orderId, userId, role);
   if (!mongoose.isValidObjectId(imageId)) throw notFound();
+  // Taken out by the team (services/chatRemoval.js).
+  if (await OrderChatMessage.exists({ ...filter, imageId, removedAt: { $ne: null } })) throw notFound();
   const image = await OrderChatImage.findOne({ _id: imageId, ...filter }).select('+data contentType').lean();
   if (!image) throw notFound();
   return image;
@@ -211,13 +203,17 @@ async function adminImage(orderId, imageId) {
   return OrderChatImage.findOne({ _id: imageId, orderId }).select('+data contentType').lean();
 }
 
-/** Sends a stored picture with headers that keep it from running as a page. */
-function sendImage(res, image) {
+/**
+ * Sends a stored picture with headers that keep it from running as a page.
+ * [maxAge]: how many seconds a browser may keep it; a chat's picture only a
+ * few minutes, as the team may take it out (services/chatRemoval.js).
+ */
+function sendImage(res, image, { maxAge = 86400 } = {}) {
   const data = Buffer.from(image.data.buffer || image.data);
   res.set({
     'Content-Type': image.contentType,
     'Content-Length': String(data.length),
-    'Cache-Control': 'private, max-age=86400',
+    'Cache-Control': `private, max-age=${maxAge}`,
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",
     'Content-Disposition': 'inline',
