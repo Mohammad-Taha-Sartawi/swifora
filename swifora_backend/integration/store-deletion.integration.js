@@ -158,7 +158,7 @@ test('a store asks to delete its account; fees owed stop it; approving moves it 
   });
   const busy = await request(app).post(`/admin/deletion-requests/${listed.id}/approve`).expect(200);
   assert.equal(busy.body.code, 'STORE_HAS_ACTIVE_ORDERS');
-  await StoreOrder.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
+  await StoreOrder.updateOne({ _id: order._id }, { $set: { status: 'refused', refusedBy: 'admin' } });
 
   const approved = await request(app).post(`/admin/deletion-requests/${listed.id}/approve`).expect(200);
   assert.equal(approved.body.success, true, approved.text);
@@ -183,6 +183,7 @@ test('a store asks to delete its account; fees owed stop it; approving moves it 
   assert.equal(details.body.account.store.plan, 'subscription');
   assert.equal(details.body.account.orders.total, 1);
   assert.equal(details.body.account.orders.orders[0].type, 'store');
+  assert.equal(details.body.account.orders.orders[0].refusedBy, 'admin');
   assert.equal(JSON.stringify(details.body).includes('password'), false);
 });
 

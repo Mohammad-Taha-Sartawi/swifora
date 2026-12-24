@@ -192,6 +192,8 @@ test('the words of a state: a pickup has its own once ready, a delivery keeps to
   assert.equal(badge({ status: 'ready', fulfillment: 'delivery', pickupStage: null }), '<span class="paid-badge">جاهزة وأُرسلت للسائقين</span>');
   assert.equal(badge({ status: 'preparing' }), '<span class="reset-badge">قيد التحضير</span>');
   assert.equal(badge({ status: 'refused' }), '<span class="unpaid-badge">رفضها المتجر</span>');
+  assert.equal(badge({ status: 'refused', refusedBy: null }), '<span class="unpaid-badge">رفضها المتجر</span>');
+  assert.equal(badge({ status: 'refused', refusedBy: 'admin' }), '<span class="unpaid-badge">رفضها الفريق بدل المتجر</span>');
   assert.equal(badge({ status: 'expired', fulfillment: 'delivery' }), '<span class="unpaid-badge">انتهت المهلة</span>');
 
   // A pickup: before ready the usual words, then its own; always labelled.
@@ -245,6 +247,7 @@ test('the list asks with the chosen filter and counts the waiting pickups', asyn
   await page.run('loadStoreOrders(1)');
   assert.deepEqual(page.asked, ['/admin/stores/orders?status=ready&fulfillment=pickup&page=1']);
   const counts = page.els.storeOrdersCounts.innerHTML;
+  assert.match(counts, / · مرفوضة: \d+ · /, 'by the store or by the team for it');
   // Of the 5 ready, 3 are pickups: 2 went to the drivers.
   assert.match(counts, /جاهزة وأُرسلت للسائقين: 2 · /);
   assert.match(counts, / · استلام من المحل بانتظار الزبون: 1 · استلمها الزبون من المحل: 2$/);

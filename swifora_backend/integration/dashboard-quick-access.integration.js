@@ -151,6 +151,12 @@ test('one store order opens on its own (its popup), with everything the list sho
   assert.equal(order.storeName, 'Sweets');
   assert.equal(order.customerPublicId, customer.publicId);
   assert.equal(order.refuseReason, 'Closed early');
+  // By the store, or by the team for it: the list and the search both say.
+  assert.equal(order.refusedBy, null);
+  const short = String(wanted._id).slice(-8);
+  assert.equal((await lookup(short)).storeOrders[0].refusedBy, null);
+  await StoreOrder.updateOne({ _id: wanted._id }, { $set: { refusedBy: 'admin' } });
+  assert.equal((await lookup(short)).storeOrders[0].refusedBy, 'admin');
 
   await request(app).get('/admin/stores/orders').query({ id: 'not-an-id' }).expect(400);
   const missing = (await request(app).get('/admin/stores/orders').query({ id: String(new mongoose.Types.ObjectId()) }).expect(200)).body;

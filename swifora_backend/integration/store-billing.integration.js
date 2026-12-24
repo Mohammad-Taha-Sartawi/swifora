@@ -407,10 +407,17 @@ test('the store invoice is as detailed as the driver\'s: the activity, each orde
 
   // The next invoice starts where this one ended: only the new order.
   await readyOrder(store, token, 50);
+  // Three refused in it, two of them by the team for the store.
+  assert.equal(invoice.summaryRows.some((row) => row.key === 'refusedByTeam'), false, 'no line of it on an invoice with none');
+  const turnedDown = { storeId: store._id, storeUserId: store.userId, customerId: new mongoose.Types.ObjectId(), description: 'x', phone: '0590000000', location: 'x', status: 'refused' };
+  await StoreOrder.create([turnedDown, { ...turnedDown, refusedBy: 'admin' }, { ...turnedDown, refusedBy: 'admin' }]);
   const again = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
   const next = await as(token).post('/api/stores/me/billing/confirm-code', { code: again.body.code }).expect(200);
   const second = (await as(token).get(`/api/stores/me/billing/invoices/${next.body.invoice.id}`).expect(200)).body.invoice;
   assert.deepEqual(second.orders.map((order) => order.goodsPrice), [50]);
+  assert.deepEqual(second.summaryRows.filter((row) => row.key.startsWith('refused')).map((row) => [row.label, row.value]), [
+    ['طلبات رفضها المتجر', 1], ['طلبات رفضها الفريق بدل المتجر', 2],
+  ]);
   assert.equal(new Date(second.periodFrom).getTime(), new Date(invoice.periodTo).getTime());
   assert.ok(first.orderId);
 });

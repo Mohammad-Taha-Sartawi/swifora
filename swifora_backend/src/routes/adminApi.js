@@ -470,7 +470,7 @@ router.get('/order-lookup', async (req, res) => {
         .select('status type area customerId createdAt').populate('customerId', 'fullName').lean(),
       adminCan(req.adminUser, 'stores.view')
         ? StoreOrder.find(endsWith).sort({ createdAt: -1 }).limit(8)
-          .select('status storeId customerId createdAt fulfillment handedOverAt noShowAt').lean()
+          .select('status refusedBy storeId customerId createdAt fulfillment handedOverAt noShowAt').lean()
         : [],
     ]);
     const [stores, customers] = await Promise.all([
@@ -493,6 +493,7 @@ router.get('/order-lookup', async (req, res) => {
       storeOrders: storeOrders.map((order) => ({
         _id: String(order._id),
         status: order.status,
+        refusedBy: order.refusedBy || null,
         // «استلام من المحل» (services/storePickup.js), and where it stands.
         fulfillment: isPickup(order) ? 'pickup' : 'delivery',
         pickupStage: pickupStage(order),

@@ -131,7 +131,7 @@ async function refuseForStore({ io, storeOrderId, reason, actor }) {
     throw new OrderActionError(400, 'INVALID_REASON', `السبب ${storeOrders.MAX_REFUSE_REASON} حرف على الأكثر.`);
   }
   const { storeUserId } = await orderToDo(storeOrderId);
-  const updated = await storeOrders.refuseStoreOrder({ io, storeUserId, storeOrderId, reason });
+  const updated = await storeOrders.refuseStoreOrder({ io, storeUserId, storeOrderId, reason, refusedBy: 'admin' });
   if (!updated) throw new OrderActionError(409, 'ORDER_MOVED_ON', MOVED_ON);
   return recordStep({
     io,

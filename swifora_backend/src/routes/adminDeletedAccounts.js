@@ -124,7 +124,7 @@ async function ordersPage(archive, page) {
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
-        .select('createdAt status goodsPrice fulfillment handedOverAt noShowAt')
+        .select('createdAt status refusedBy goodsPrice fulfillment handedOverAt noShowAt')
         .lean(),
       StoreOrder.countDocuments(filter),
     ]);
@@ -133,6 +133,7 @@ async function ordersPage(archive, page) {
         id: String(order._id),
         createdAt: order.createdAt,
         status: order.status,
+        refusedBy: order.refusedBy || null,
         // «استلام من المحل» (services/storePickup.js), and where it stands.
         fulfillment: isPickup(order) ? 'pickup' : 'delivery',
         pickupStage: pickupStage(order),

@@ -22,6 +22,7 @@ const StoreBillingEntry = require('../src/models/StoreBillingEntry');
 const StoreOrder = require('../src/models/StoreOrder');
 const User = require('../src/models/User');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
+const { deleteAccount } = require('../src/services/accountDeletion');
 const { commissionMonthReport } = require('../src/services/commissionMonthExport');
 const { commissionTotal } = require('../src/services/commissionReport');
 const { computeStats } = require('../src/services/dashboardStats');
@@ -119,6 +120,7 @@ async function octoberSales() {
   await storeOrder(demo, { goodsPrice: 900 });
   // What did not go through.
   await storeOrder(bakery, { status: 'refused', agreedAt: null });
+  await storeOrder(bakery, { status: 'refused', refusedBy: 'admin', agreedAt: null });
   await storeOrder(bakery, { status: 'expired', expiredWaitingFor: 'customer', agreedAt: null });
   await storeOrder(bakery, { status: 'expired', expiredWaitingFor: 'store', agreedAt: null });
   await storeOrder(bakery, { status: 'cancelled', cancelledBy: 'store', goodsPrice: 7 });
@@ -142,10 +144,11 @@ test('all the stores: sold, not completed and why, the best stores and items', a
     [report.orders, report.done, report.onTheWay, report.pickup, report.sales, report.discounts, report.averageOrder],
     [4, 3, 1, 1, 157.35, 2, 39.34],
   );
-  assert.equal(report.notCompleted, 9);
+  assert.equal(report.notCompleted, 10);
   assert.deepEqual(Object.fromEntries(report.notCompletedWhy.map((row) => [row.key, row.count])), {
-    refused: 1, storeSilent: 1, customerSilent: 1, store: 1, afterReady: 1, returned: 1, noShow: 1, pickupUnconfirmed: 1, undelivered: 1,
+    refused: 1, refusedByTeam: 1, storeSilent: 1, customerSilent: 1, store: 1, afterReady: 1, returned: 1, noShow: 1, pickupUnconfirmed: 1, undelivered: 1,
   });
+  assert.equal(report.notCompletedWhy.find((row) => row.key === 'refusedByTeam').label, 'رفضها الفريق بدل المتجر');
   assert.deepEqual(report.topStores.map((row) => [row.storeName, row.orders, row.sales, row.discounts]), [['بقالة', 2, 130, 0], ['مخبز', 2, 27.35, 2]]);
   assert.deepEqual(report.topItems.map((row) => [row.name, row.storeName, row.quantity, row.byWeight, row.orders, row.sales]), [
     ['خبز بلدي', 'مخبز', 7, false, 2, 21.35], ['جبنة', 'مخبز', 0.5, true, 1, 8],
@@ -233,7 +236,8 @@ test('the platform: orders by type, result and governorate, why they ended, and 
   assert.equal(now.orders.total, 8);
   assert.deepEqual([now.orders.completed, now.orders.completedPercent], [1, 13]);
   assert.deepEqual(now.orders.results, {
-    completed: 1, underway: 1, waiting: 2, cancelledByCustomer: 1, cancelledByAdmin: 1, cancelledByStore: 1, expired: 1,
+    completed: 1, underway: 1, waiting: 2, cancelledByCustomer: 1, cancelledByStoreItself: 0, cancelledByAdmin: 1,
+    cancelledByStore: 1, customerDeleted: 0, cancelledUnknown: 0, expired: 1,
   });
   assert.deepEqual(now.orders.types, {
     product: { total: 6, completed: 1 }, people: { total: 1, completed: 0 }, goods: { total: 1, completed: 0 },
@@ -252,6 +256,38 @@ test('the platform: orders by type, result and governorate, why they ended, and 
   assert.deepEqual([previous.orders.total, previous.active.drivers], [1, 1]);
   assert.deepEqual([sameLastMonth.range.fromDay, sameLastMonth.range.toDay], ['2026-09-01', '2026-09-30']);
   assert.equal((await get('/platform-report?from=2026-10-20&to=2026-11-10')).sameLastMonth, null);
+});
+
+test('who ended an order: the customer, the store that ordered it, or the deletion of an account', async () => {
+  const buyer = await person('customer');
+  const leaver = await person('customer');
+  const { owner, store } = await shop('مخبز');
+  const direct = { byStore: { storeId: store._id, name: 'مخبز' } };
+  await order(buyer, '10-10', { status: 'cancelled', cancelledBy: 'customer', cancelReason: 'غيّر الزبون رأيه' });
+  await order(owner, '10-10', { ...direct, status: 'cancelled', cancelledBy: 'customer' });
+  await order(owner, '10-10', { ...direct, status: 'cancelled', cancelledBy: 'admin' });
+  // Goods not taken: back at the store, or kept by the driver. One line, true for both.
+  await order(buyer, '10-11', { status: 'cancelled', cancelledBy: 'store', cancelReason: 'أعاد السائق البضاعة للمتجر بعد تعذّر التوصيل.' });
+  await order(buyer, '10-11', { status: 'cancelled', cancelledBy: 'store', cancelReason: 'رفض المتجر استرجاع البضاعة، فبقيت مع السائق.' });
+  // Stored with nobody on it: from before 2026-12-03, or a deletion before 2026-12-24.
+  await order(buyer, '10-12', { status: 'cancelled' });
+  const waiting = await order(leaver, '10-13');
+  await deleteAccount(leaver);
+
+  const ended = await Order.findById(waiting._id).select('+cancelReason').lean();
+  assert.deepEqual([ended.status, ended.cancelledBy, ended.cancelReason], ['cancelled', 'customer', 'حُذف حساب الزبون']);
+  assert.ok(Date.now() - ended.cancelledAt < 60000);
+
+  const { now, resultLabels } = await get(`/platform-report?${OCTOBER}`);
+  assert.deepEqual(now.orders.results, {
+    completed: 0, underway: 0, waiting: 0, cancelledByCustomer: 1, cancelledByStoreItself: 1, cancelledByAdmin: 1,
+    cancelledByStore: 2, customerDeleted: 1, cancelledUnknown: 1, expired: 0,
+  });
+  assert.match(resultLabels.cancelledByStore, /رجعت للمتجر أو ضلت مع السائق/);
+  assert.match(resultLabels.cancelledUnknown, /مش مسجّل/);
+  assert.ok(now.orders.cancelReasons.some((row) => row.label === 'حُذف حساب الزبون' && row.count === 1));
+  // The line for the old ones shows only in a period that has any.
+  assert.equal('cancelledUnknown' in (await get('/platform-report?from=2026-03-01&to=2026-03-05')).resultLabels, false);
 });
 
 test('its numbers are the ones the dashboard shows elsewhere', async () => {

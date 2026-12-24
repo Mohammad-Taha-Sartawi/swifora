@@ -14,7 +14,10 @@ const StoreCategory = require('../src/models/StoreCategory');
 const StoreItem = require('../src/models/StoreItem');
 const StoreOrder = require('../src/models/StoreOrder');
 const User = require('../src/models/User');
+const { isoDay } = require('../src/services/displayTime');
+const { reportRange } = require('../src/services/reportRange');
 const { presentActivity } = require('../src/services/staffActivity');
+const { storeSalesReport } = require('../src/services/storeSalesReport');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -130,6 +133,26 @@ test('refusing: a reason the customer reads, and the store is told', async () =>
   const lines = (await fileOf(staff, id)).timeline.map((line) => line.text).filter((text) => text.includes('رفض'));
   assert.equal(lines.length, 1);
   assert.match(lines[0], /رفض فريق سويفورا .* بدل المتجر \(السبب: المتجر مسكّر اليوم\)/);
+});
+
+test('refused by the team or by the store: each is told as what it was, and the apps as always', async () => {
+  const all = await people();
+  const staff = await harness.dashboard(PERMISSIONS);
+  const byTeam = await textOrder(all);
+  await act(staff, byTeam, 'refuse', { reason: 'المتجر مسكّر اليوم' }).expect(200);
+  const byStore = await textOrder(all);
+  const answer = await all.shop.put(`/api/store-orders/store/${byStore}/refuse`, { reason: 'خلصت البضاعة' }).expect(200);
+  assert.equal('refusedBy' in answer.body.order, false);
+
+  const { orders, counts } = (await staff.get('/admin/stores/orders?status=refused').expect(200)).body;
+  assert.equal(counts.refused, 2);
+  assert.deepEqual(Object.fromEntries(orders.map((order) => [order.id, order.refusedBy])), { [byTeam]: 'admin', [byStore]: null });
+  const day = isoDay(new Date());
+  const { range } = reportRange({ from: day, to: day });
+  const { notCompletedWhy } = await storeSalesReport({ range, storeUserId: all.shop.id, withMoney: false });
+  assert.deepEqual(notCompletedWhy, [
+    { key: 'refused', label: 'رفضها المتجر', count: 1 }, { key: 'refusedByTeam', label: 'رفضها الفريق بدل المتجر', count: 1 },
+  ]);
 });
 
 test('only one wins: a double press, a colleague, or the store itself', async () => {

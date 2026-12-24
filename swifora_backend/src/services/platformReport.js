@@ -20,6 +20,7 @@ const User = require('../models/User');
 const { platformIncome } = require('./commissionMonthExport');
 const { bookedInPeriodPipeline } = require('./commissionReport');
 const { RETURN_REASONS } = require('./deliveryReturns');
+const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { ORDER_TYPES } = require('./orderStats');
 const { resolveRegistrationLocation } = require('./registrationLocation');
 const { previousRange, rangeView, sameDaysLastMonth } = require('./reportRange');
@@ -34,16 +35,25 @@ const RESULTS = Object.freeze({
   underway: 'مع السائق الآن',
   waiting: 'بتستنى سائق',
   cancelledByCustomer: 'ألغاها الزبون',
+  cancelledByStoreItself: 'ألغاها المتجر (طلب سائق لحاله)',
   cancelledByAdmin: 'ألغاها الفريق',
-  cancelledByStore: 'رجعت للمتجر',
+  // Both ends of goods the customer did not take (services/storeReturns.js).
+  cancelledByStore: 'ما استلمها الزبون (رجعت للمتجر أو ضلت مع السائق)',
+  customerDeleted: 'انلغت مع حذف حساب الزبون',
+  cancelledUnknown: 'انلغت، ومش مسجّل مين لغاها',
   expired: 'ما لقت سائق',
 });
 
-function resultOf({ status, cancelledBy }) {
+function resultOf({ status, cancelledBy, customerDeleted, byStore }) {
   if (status === 'completed' || status === 'expired') return status;
   if (status === 'cancelled') {
     if (cancelledBy === 'admin') return 'cancelledByAdmin';
-    return cancelledBy === 'store' ? 'cancelledByStore' : 'cancelledByCustomer';
+    if (cancelledBy === 'store') return 'cancelledByStore';
+    if (customerDeleted) return 'customerDeleted';
+    // Until 2026-12-24 a deleted customer's orders ended with nobody written
+    // on them, as every cancelled order did before 2026-12-03.
+    if (!cancelledBy) return 'cancelledUnknown';
+    return byStore ? 'cancelledByStoreItself' : 'cancelledByCustomer';
   }
   return status === 'pending' || status === 'offered' ? 'waiting' : 'underway';
 }
@@ -58,7 +68,16 @@ async function orderFigures(within) {
       { $match: made },
       {
         $group: {
-          _id: { type: '$type', status: '$status', cancelledBy: '$cancelledBy', governorate: '$governorate', area: '$area' },
+          _id: {
+            type: '$type',
+            status: '$status',
+            cancelledBy: '$cancelledBy',
+            customerDeleted: { $eq: ['$cancelReason', CUSTOMER_DELETED_REASON] },
+            // The driver a store ordered for itself.
+            byStore: { $gt: ['$byStore', null] },
+            governorate: '$governorate',
+            area: '$area',
+          },
           count: { $sum: 1 },
         },
       },
@@ -232,8 +251,11 @@ async function platformReport({ range, withMoney }) {
   const now = await periodFigures(range, options);
   const previous = await periodFigures(before, options);
   const sameLastMonth = another ? await periodFigures(lastMonth, options) : null;
+  const { cancelledUnknown, ...labels } = RESULTS;
+  const old = [now, previous, sameLastMonth].some((period) => period?.orders.results.cancelledUnknown > 0);
   return {
-    resultLabels: RESULTS,
+    // Only old orders have nobody written on them: its line shows with them.
+    resultLabels: old ? RESULTS : labels,
     now,
     previous,
     sameLastMonth,

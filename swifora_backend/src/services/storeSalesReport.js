@@ -18,6 +18,7 @@ const TOP_STORES = 20;
 // Why an order did not go through, in the order the dashboard lists them.
 const NOT_COMPLETED = Object.freeze({
   refused: 'رفضها المتجر',
+  refusedByTeam: 'رفضها الفريق بدل المتجر',
   storeSilent: 'المتجر ما رد بالوقت',
   customerSilent: 'الزبون ما وافق على السعر بالوقت',
   customer: 'ألغاها الزبون',
@@ -33,6 +34,7 @@ const NOT_COMPLETED = Object.freeze({
 const NOT_COMPLETED_WHY = Object.freeze({
   $switch: {
     branches: [
+      { case: { $and: [{ $eq: ['$status', 'refused'] }, { $eq: ['$refusedBy', 'admin'] }] }, then: 'refusedByTeam' },
       { case: { $eq: ['$status', 'refused'] }, then: 'refused' },
       { case: { $and: [{ $eq: ['$status', 'expired'] }, { $eq: ['$expiredWaitingFor', 'customer'] }] }, then: 'customerSilent' },
       { case: { $eq: ['$status', 'expired'] }, then: 'storeSilent' },
