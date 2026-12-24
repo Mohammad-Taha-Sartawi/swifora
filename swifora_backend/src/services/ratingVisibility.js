@@ -16,6 +16,7 @@ const { executeTransaction } = require('./transaction');
 const VISIBLE = Object.freeze({ hiddenAt: null });
 
 const MAX_REASON = 200;
+const MAX_OLD_HIDDEN = 100;
 
 // Whose rating it is and who gave it, by the kind of the rated account.
 const KINDS = Object.freeze({
@@ -74,12 +75,27 @@ async function setRatingHidden({ kind, accountId, id, hidden, reason = '', actor
 }
 
 /**
+ * The ratings of [accountId] for its file, newest first: the last [limit],
+ * and every hidden one older than those, or it could never be put back once
+ * [limit] newer ones came.
+ */
+async function latestForTeam(kind, accountId, limit) {
+  const { model, rated } = KINDS[kind];
+  const find = (match) => model.find({ [rated]: accountId, ...match }).sort({ createdAt: -1, _id: -1 });
+  const latest = await find({}).limit(limit).lean();
+  if (latest.length < limit) return latest;
+  const older = await find({ hiddenAt: { $ne: null }, _id: { $nin: latest.map((row) => row._id) } })
+    .limit(MAX_OLD_HIDDEN).lean();
+  return [...latest, ...older];
+}
+
+/**
  * The latest ratings of a driver or a customer for its file, hidden ones
  * too: `[{ id, rating, comment, createdAt, raterName, raterPublicId, hidden }]`.
  */
 async function ratingsForTeam(kind, accountId, limit = 20) {
-  const { model, rated, rater } = KINDS[kind];
-  const rows = await model.find({ [rated]: accountId }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
+  const { rater } = KINDS[kind];
+  const rows = await latestForTeam(kind, accountId, limit);
   const people = await User.find({ _id: { $in: rows.map((row) => row[rater]) } }).select('fullName publicId').lean();
   const byId = new Map(people.map((person) => [String(person._id), person]));
   return rows.map((row) => {
@@ -96,4 +112,4 @@ async function ratingsForTeam(kind, accountId, limit = 20) {
   });
 }
 
-module.exports = { KINDS, MAX_REASON, VISIBLE, hiddenView, ratingsForTeam, recountStore, setRatingHidden };
+module.exports = { KINDS, MAX_REASON, VISIBLE, hiddenView, latestForTeam, ratingsForTeam, recountStore, setRatingHidden };

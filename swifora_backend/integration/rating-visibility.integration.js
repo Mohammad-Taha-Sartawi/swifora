@@ -4,6 +4,7 @@
 // The real routes on a real MongoDB (integration/orderWindowHarness.js).
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
 const harness = require('./orderWindowHarness');
 const CustomerRating = require('../src/models/CustomerRating');
 const DeletedAccount = require('../src/models/DeletedAccount');
@@ -93,6 +94,24 @@ test('a store’s rating: out of its average, count and list, still in its file,
   assert.match(read[0].headline, /^إخفاء تقييم 1 من 5 لـمتجر متجر \d+/);
   assert.match(read[0].note, /الطلب #\w+، السبب: كلام مش لائق/);
   assert.match(read[1].headline, /^إرجاع تقييم 1 من 5/);
+});
+
+test('a hidden rating older than the last 20 stays in the file, so it can be put back', async () => {
+  const [driver, customer] = [await harness.account('provider'), await harness.account('customer')];
+  const shop = await harness.store();
+  const old = (minutes) => new Date(Date.now() - minutes * 60000);
+  const id = () => new mongoose.Types.ObjectId();
+  const rows = Array.from({ length: 23 }, (_, i) => ({ rating: 5, comment: `رأي ${i}`, createdAt: old(i), ...(i === 22 ? { hiddenAt: old(1), hiddenByName: 'سامي' } : {}) }));
+  await StoreRating.insertMany(rows.map((row) => ({ ...row, storeOrderId: id(), storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id })));
+  await CustomerRating.insertMany(rows.map((row) => ({ ...row, orderId: id(), customerId: customer.id, providerId: driver.id })));
+  const staff = await harness.dashboard(STAFF);
+  const inStore = (await staff.get(`/admin/stores/${shop.storeId}`).expect(200)).body.store.ratings.ratings;
+  const inCustomer = (await staff.get(`/admin/users/search?id=${customer.id}`).expect(200)).body.user.ratings;
+  for (const list of [inStore, inCustomer]) {
+    assert.deepEqual([list.length, list[19].comment, list[20].comment, list[20].hidden.by], [21, 'رأي 19', 'رأي 22', 'سامي']);
+  }
+  await change(staff, 'store', shop.storeId, inStore[20].id, { hidden: false }).expect(200);
+  assert.deepEqual(await kept(shop), [115, 23]);
 });
 
 test('a new rating while others are hidden, and a double press: the kept count is right', async () => {

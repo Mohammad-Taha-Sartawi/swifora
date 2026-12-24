@@ -4752,7 +4752,7 @@ function renderUserResultFromDB(user) {
         key: 'driverRatings',
         icon: 'star',
         title: 'تقييمات السائقين له',
-        note: 'آخر 20 تقييماً',
+        note: 'آخر 20 تقييماً، وكل المخفي',
         fields: ratingRows('customer', id, user.ratings, 'ما قيّمه أي سائق بعد.'),
       }),
       profileReportsSection(user.profileStatus, 'user', id),
@@ -11499,7 +11499,7 @@ function renderStoreFile(store) {
         key: 'ratings',
         icon: 'star',
         title: 'تقييمات الزبائن',
-        note: 'آخر 20 تقييماً',
+        note: 'آخر 20 تقييماً، وكل المخفي',
         fields: storeRatingsHtml(store.ratings, id),
       }),
       accountSection({

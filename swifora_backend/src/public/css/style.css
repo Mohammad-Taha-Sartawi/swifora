@@ -849,6 +849,7 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-offer-row { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .order-offer-row .line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--text); font-size: 13px; }
 .order-offer-row .line .muted { color: var(--text-muted); }
+.order-offer-row > .acct-actions { margin-top: 8px; }
 .order-offer-row.rating-hidden .line { color: var(--text-muted); }
 .order-offer-row.rating-hidden { background: var(--surface-2); border-style: dashed; }
 
@@ -2698,6 +2699,7 @@ input::placeholder { line-height: 2; overflow: visible; }
 .order-window-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .order-window-actions .action-btn { min-height: 44px; padding: 8px 14px; }
 .order-window-note { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.order-asked { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg-sunken); color: var(--text-strong); font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .order-window-note.warn { color: var(--warning-text); }
 .order-window-note.error { color: var(--danger-text); }
 .order-window-top .order-section-title { margin-top: 4px; }

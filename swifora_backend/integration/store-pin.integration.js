@@ -117,7 +117,10 @@ test('it ends by itself with the last Palestine day, and unpinning is immediate'
   await pin(owner, store, daysAhead(2)).expect(200);
   const shown = (await owner.get('/admin/stores').expect(200)).body.stores.find((row) => row.name === 'ب');
   assert.equal(formatDate(shown.pin.until), formatDate(new Date(Date.now() + 2 * DAY_MS)));
+  const pinnedNow = async () => (await owner.get('/admin/stores?open=pinned').expect(200)).body.stores.map((row) => row.name);
+  assert.deepEqual(await pinnedNow(), ['ب'], 'the pinned ones alone');
   await owner.del(`/admin/stores/${store._id}/pin`).expect(200);
+  assert.deepEqual(await pinnedNow(), []);
   assert.deepEqual(await list(customer), ['أ', 'ب']);
   await owner.del(`/admin/stores/${store._id}/pin`).expect(409);
 });

@@ -26,7 +26,7 @@ function storeSteps(storeOrder) {
     // written freely the store types the price.
     return storeOrder.kind === 'cart'
       ? { accept: 'cart', total: storeOrder.listTotal, refuse: true, prepMinutes: storeOrders.PREP_MINUTES }
-      : { accept: 'price', refuse: true, prepMinutes: storeOrders.PREP_MINUTES };
+      : { accept: 'price', text: storeOrder.description, refuse: true, prepMinutes: storeOrders.PREP_MINUTES };
   }
   if (storeOrder?.status === 'preparing') {
     return { ready: true, pickup: isPickup(storeOrder), waitingPrice: Boolean(storeOrders.pendingPriceChange(storeOrder)) };
@@ -59,10 +59,11 @@ const what = (updated) => updated.description.replace(/\s+/g, ' ').slice(0, 160)
 
 /**
  * Accepts a new order: at [goodsPrice] (written freely), or at its list's
- * total ([seenTotal]: the one on the screen). [prepMinutes] as the store
- * would choose it.
+ * total. [seenText], [seenTotal]: the order as it was on the screen; the
+ * customer may change it while the store is asked for its price. [prepMinutes]
+ * as the store would choose it.
  */
-async function acceptForStore({ io, storeOrderId, goodsPrice, seenTotal, prepMinutes, actor }) {
+async function acceptForStore({ io, storeOrderId, goodsPrice, seenText, seenTotal, prepMinutes, actor }) {
   const minutes = storeOrders.prepMinutesOf(prepMinutes);
   if (minutes === undefined) throw new OrderActionError(400, 'INVALID_PREP_MINUTES', 'اختر وقت التحضير من القائمة.');
   const { storeUserId, kind } = await orderToDo(storeOrderId);
@@ -73,10 +74,11 @@ async function acceptForStore({ io, storeOrderId, goodsPrice, seenTotal, prepMin
       ? 'حدّث النافذة وجرّب كمان مرة.'
       : `اكتب ثمن البضاعة بالشيكل (أكبر من 0 وحتى ${storeOrders.MAX_GOODS_PRICE}).`);
   }
+  if (!cart && typeof seenText !== 'string') throw new OrderActionError(400, 'ORDER_TEXT_REQUIRED', 'حدّث النافذة وجرّب كمان مرة.');
   const step = { io, storeUserId, storeOrderId, goodsPrice: price, prepMinutes: minutes };
   let updated;
   try {
-    updated = cart ? await confirmCartOrder({ ...step, seenTotal: price }) : await storeOrders.priceStoreOrder(step);
+    updated = cart ? await confirmCartOrder({ ...step, seenTotal: price }) : await storeOrders.priceStoreOrder({ ...step, seenText });
   } catch (error) {
     if (error instanceof CartError) throw new OrderActionError(error.status, error.code, error.message);
     throw error;

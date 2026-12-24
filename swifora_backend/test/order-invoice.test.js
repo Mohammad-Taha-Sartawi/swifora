@@ -63,6 +63,13 @@ test('a pickup: what the customer pays the store; a delivery: with its price onc
   assert.equal(orderInvoice({ storeOrder: storeOrder(), order: { ...order, providerId: null }, seesMoney: true }).charges, null);
 });
 
+test('an order that is over: nobody is waited for, and a pickup’s total is what it would have been', () => {
+  const shown = (extra) => read(orderInvoice({ storeOrder: storeOrder(extra) })).join('|');
+  assert.doesNotMatch(shown({ status: 'refused', goodsPrice: null }), /لسا ما أكّد/);
+  assert.match(shown({ status: 'cancelled', fulfillment: 'pickup' }), /الطلب ملغي: هاي الأرقام اللي كانت رح تنحسب/);
+  assert.doesNotMatch(shown({ status: 'ready', fulfillment: 'pickup' }), /ملغي/);
+});
+
 test('what people wrote is drawn as text', () => {
   const html = context.orderInvoiceHtml(orderInvoice({ storeOrder: storeOrder({ cartNote: '<img>', items: [line({ name: '<script>', note: '<b>', options: [{ name: '<i>', price: 0 }] })] }) }));
   assert.doesNotMatch(html, /<script|<img|<b>|<i>/);

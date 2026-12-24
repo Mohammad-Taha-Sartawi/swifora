@@ -571,6 +571,7 @@
     const steps = file.storeSteps;
     const cart = steps.accept === 'cart';
     const popup = actionPopup('اقبل بدل المتجر', `
+      ${cart ? '' : `<p class="order-asked">${escapeHtml(steps.text)}</p>`}
       <p class="order-window-note">${cart
     ? `مجموع الأصناف: <strong>${escapeHtml(shekels(steps.total))}</strong>. بينقبل بهالسعر.`
     : 'اسأل المتجر عن ثمن البضاعة واكتبه. الزبون لازم يوافق عليه قبل ما يبلّش التحضير.'}</p>
@@ -590,7 +591,7 @@
       setMessage(message, 'جاري القبول...');
       try {
         const res = await send(`${pathOf(file.kind, file.id)}/accept`, 'POST', {
-          ...(cart ? { seenTotal: steps.total } : { goodsPrice: latinDigits(form.elements.price.value) }),
+          ...(cart ? { seenTotal: steps.total } : { goodsPrice: latinDigits(form.elements.price.value), seenText: steps.text }),
           prepMinutes: form.elements.minutes.value,
         });
         if (!res.ok) { setMessage(message, refusal(res, 'ما قدرنا نقبل الطلب.'), 'error'); return; }

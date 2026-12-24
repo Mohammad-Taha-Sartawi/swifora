@@ -75,6 +75,8 @@ function orderInvoice({ storeOrder, order = null, seesMoney = false }) {
     priceChange: goods === null ? 0 : round2(goods - (itemsTotal - storeDiscount)),
     goods,
     pickup: isPickup(storeOrder),
+    // Nobody pays it any more.
+    over: ['refused', 'cancelled', 'expired'].includes(storeOrder.status),
     charges: chargesOf(storeOrder, order, seesMoney),
   };
 }

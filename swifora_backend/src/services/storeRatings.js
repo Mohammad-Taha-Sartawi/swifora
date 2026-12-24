@@ -11,7 +11,7 @@ const StoreRating = require('../models/StoreRating');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
-const { VISIBLE, hiddenView, recountStore } = require('./ratingVisibility');
+const { VISIBLE, hiddenView, latestForTeam, recountStore } = require('./ratingVisibility');
 const { deliveryStage } = require('./storeHandover');
 const { executeTransaction } = require('./transaction');
 
@@ -122,15 +122,17 @@ async function ratingsOfOrders(storeOrderIds) {
 /**
  * A store's ratings, newest first: summary, how many of each star, and one
  * page of them with the customer's first name (for the store) or full name
- * and ID (for the team, [forTeam]). A rating the team hid is only in the
- * team's list, and never counted.
+ * and ID (for the team, [forTeam]: the latest [limit], not paged). A rating
+ * the team hid is only in the team's list, and never counted.
  */
 async function storeRatings(storeId, { skip = 0, limit = 30, forTeam = false } = {}) {
   const id = new mongoose.Types.ObjectId(String(storeId));
   const [store, stars, rows] = await Promise.all([
     Store.findById(id).select('ratingSum ratingCount').lean(),
     StoreRating.aggregate([{ $match: { storeId: id, ...VISIBLE } }, { $group: { _id: '$rating', n: { $sum: 1 } } }]),
-    StoreRating.find({ storeId: id, ...(forTeam ? {} : VISIBLE) }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    forTeam
+      ? latestForTeam('store', id, limit)
+      : StoreRating.find({ storeId: id, ...VISIBLE }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
   ]);
   const customers = await User.find({ _id: { $in: rows.map((row) => row.customerId) } })
     .select('fullName publicId').lean();

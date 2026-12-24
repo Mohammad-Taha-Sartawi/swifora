@@ -26,6 +26,7 @@ router.post('/:id/accept', answer(async (req, res) => {
     io: req.app.get('io'),
     storeOrderId: req.params.id,
     goodsPrice: req.body?.goodsPrice,
+    seenText: req.body?.seenText,
     seenTotal: req.body?.seenTotal,
     prepMinutes: req.body?.prepMinutes,
     actor: actorOf(req),

@@ -22,7 +22,9 @@ after(harness.stop);
 beforeEach(harness.reset);
 
 const PERMISSIONS = ['stores.view', 'orders.view', 'orders.store_act', 'dashboard.money'];
-const act = (staff, id, step, body) => staff.post(`/admin/stores/orders/${id}/${step}`, body);
+const TEXT = '2 شاورما وبيبسي';
+/** As the order window sends it: accepting also says which order it read. */
+const act = (staff, id, step, body) => staff.post(`/admin/stores/orders/${id}/${step}`, step === 'accept' ? { seenText: TEXT, ...body } : body);
 const fileOf = async (staff, id) => (await staff.get(`/admin/stores/orders/${id}/file`).expect(200)).body.file;
 const sentTo = (body) => ({ phone: '0590000011', location: 'الشارع الرئيسي', ...body });
 
@@ -33,7 +35,7 @@ async function people() {
   return { shop, customer };
 }
 async function textOrder({ shop, customer }) {
-  const res = await customer.post('/api/store-orders', sentTo({ storeId: String(shop.storeId), description: '2 شاورما وبيبسي' })).expect(201);
+  const res = await customer.post('/api/store-orders', sentTo({ storeId: String(shop.storeId), description: TEXT })).expect(201);
   return res.body.order.id;
 }
 async function item(shop, fields) {
@@ -46,7 +48,7 @@ test('an order written freely: the team types the price, the customer agrees, «
   const { shop, customer } = all;
   const staff = await harness.dashboard(PERMISSIONS);
   const id = await textOrder(all);
-  assert.deepEqual((await fileOf(staff, id)).storeSteps, { accept: 'price', refuse: true, prepMinutes: [10, 15, 20, 30, 45, 60] });
+  assert.deepEqual((await fileOf(staff, id)).storeSteps, { accept: 'price', text: TEXT, refuse: true, prepMinutes: [10, 15, 20, 30, 45, 60] });
 
   for (const goodsPrice of [undefined, '', '0', 'عشرين', 10001]) {
     assert.equal((await act(staff, id, 'accept', { goodsPrice }).expect(400)).body.code, 'INVALID_GOODS_PRICE');
@@ -96,6 +98,22 @@ test('an order written freely: the team types the price, the customer agrees, «
   assert.match(read[0].headline, /^قبول طلب #\w+ بدل متجر متجر \d+$/);
   assert.equal(read[0].note, 'ثمن البضاعة: 40.50 ₪');
   assert.match(read[1].headline, /^كبس «جاهز» على طلب/);
+});
+
+test('the customer changed the order while the store was asked for its price: nothing is priced', async () => {
+  const all = await people();
+  const staff = await harness.dashboard(PERMISSIONS);
+  const id = await textOrder(all);
+  await all.customer.put(`/api/store-orders/${id}/content`, { description: '20 شاورما' }).expect(200);
+  assert.equal((await act(staff, id, 'accept', { goodsPrice: 40 }).expect(409)).body.code, 'ORDER_MOVED_ON');
+  assert.equal((await act(staff, id, 'accept', { goodsPrice: 40, seenText: undefined }).expect(400)).body.code, 'ORDER_TEXT_REQUIRED');
+  assert.deepEqual([(await StoreOrder.findById(id).lean()).status, await OrderEvent.countDocuments({ subject: id })], ['pending', 0]);
+  const { storeSteps } = await fileOf(staff, id);
+  assert.equal(storeSteps.text, '20 شاورما');
+  await act(staff, id, 'accept', { goodsPrice: 400, seenText: storeSteps.text }).expect(200);
+  // The store's own app does not say what it read: as always.
+  const again = await textOrder({ ...all, customer: await harness.account('customer') });
+  await all.shop.put(`/api/store-orders/store/${again}/price`, { goodsPrice: 12 }).expect(200);
 });
 
 test('refusing: a reason the customer reads, and the store is told', async () => {

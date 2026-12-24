@@ -218,13 +218,14 @@ test('the window shows only what can be done now', async () => {
 });
 
 test('a store order: the store’s step is offered to the team when there is one', async () => {
-  const storeOrder = { ...FILE, kind: 'storeOrder', status: 'pending', edit: null, storeSteps: { accept: 'price', refuse: true, prepMinutes: [10] } };
+  const storeOrder = { ...FILE, kind: 'storeOrder', status: 'pending', edit: null, storeSteps: { accept: 'price', text: '2 <b>شاورما</b>', refuse: true, prepMinutes: [10] } };
   const shown = page(storeOrder);
   await shown.open();
   assert.match(shown.parts.do.innerHTML, /اقبل بدل المتجر[\s\S]*ارفض بدل المتجر/);
   assert.doesNotMatch(shown.parts.do.innerHTML, /جاهز|عيّن سائق/);
   await shown.context.window.orderWindowAction('storeAccept', 'storeOrder', ID);
   assert.match(shown.popupBody.innerHTML, /name="price"[\s\S]*<option value="10">10 دقيقة/);
+  assert.match(shown.popupBody.innerHTML, /2 &lt;b/, 'what is being priced, as text');
 
   const cart = page({ ...storeOrder, storeSteps: { accept: 'cart', total: 41, refuse: true, prepMinutes: [10] } });
   await cart.open();
