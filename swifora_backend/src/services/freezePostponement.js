@@ -37,7 +37,7 @@ const SIDES = Object.freeze({
     path: 'commissionBilling',
     missing: 'السائق غير موجود',
     find: (id) => User.findOne({ _id: id, role: 'provider', deleted: { $ne: true } })
-      .select('fullName commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable status licenseExpiresOn').lean(),
+      .select('fullName commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable status licenseExpiresOn papersDue.frozenAt').lean(),
     Model: User,
     stage: billing.billingStage,
     owed: billing.unpaidCommission,

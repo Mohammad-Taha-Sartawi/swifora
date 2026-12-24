@@ -550,6 +550,7 @@ const pages = {
   'refused-signups': document.getElementById('page-refused-signups'),
   'outside-drivers': document.getElementById('page-outside-drivers'),
   'fake-places': document.getElementById('page-fake-places'),
+  'driver-papers': document.getElementById('page-driver-papers'),
   'store-changes': document.getElementById('page-store-changes'),
   'driver-changes': document.getElementById('page-driver-changes'),
   'driver-licences': document.getElementById('page-driver-licences'),
@@ -863,6 +864,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'refused-signups': ['registrations.view', 'stores.view'],
   'outside-drivers': ['drivers.view'],
   'fake-places': ['drivers.view'],
+  'driver-papers': ['drivers.view'],
   'store-changes': ['stores.view'],
   'driver-changes': ['drivers.view'],
   'driver-licences': ['drivers.view'],
@@ -1097,6 +1099,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   viewPendingProviderDocuments: 'drivers.documents',
   uploadDriverDocument: 'drivers.documentsManage',
   deleteDriverDocument: 'drivers.documentsManage',
+  showDriverPhoto: 'drivers.documentsManage',
   selectDriverFromList: 'drivers.view',
   selectUserFromList: 'users.view',
   selectGovernorate: 'areas.view',
@@ -2913,6 +2916,7 @@ const adminActionHandlers = Object.freeze({
   viewPendingProviderDocuments,
   uploadDriverDocument,
   deleteDriverDocument,
+  showDriverPhoto,
   viewDriverOrdersViaDB,
   viewReportDetail,
   viewUserOrdersViaDB,
@@ -7480,7 +7484,8 @@ function renderDeletedAccount(account) {
         const meta = [
           driverDocumentTypeText(entry.contentType),
           formatProviderDocumentBytes(entry.size),
-          uploader ? formatProviderDocumentDate(entry.uploadedAt) : 'رُفعت عند التسجيل',
+          uploader || entry.byDriver ? formatProviderDocumentDate(entry.uploadedAt) : 'رُفعت عند التسجيل',
+          ...(entry.byDriver ? ['رفعها السائق'] : []),
         ].join(' · ');
         html += '<div class="ddoc-row">'
           + `<div class="ddoc-thumb" data-type="${isPdf ? 'pdf' : 'image'}"><i class="fas fa-${isPdf ? 'file-pdf' : 'image'}" aria-hidden="true"></i></div>`
@@ -8427,8 +8432,9 @@ function renderDriverDocuments(data, driverId) {
       driverDocumentTypeText(entry.contentType),
       formatProviderDocumentBytes(entry.size),
       formatProviderDocumentDate(entry.uploadedAt),
-      uploader ? `رفعها: ${uploader}` : 'رُفعت عند التسجيل',
-    ].join(' · ');
+      entry.byDriver ? 'رفعها السائق' : uploader ? `رفعها: ${uploader}` : 'رُفعت عند التسجيل',
+      entry.byDriver && entry.kind === 'personal_photo' ? (entry.shown ? 'ظاهرة لزبون الطلب' : 'مش ظاهرة للزبون لسا') : '',
+    ].filter(Boolean).join(' · ');
     const viewUrl = driverDocumentFileUrl(driverId, entry.id);
     const thumb = isPdf
       ? '<i class="fas fa-file-pdf" aria-hidden="true"></i>'
@@ -8444,6 +8450,8 @@ function renderDriverDocuments(data, driverId) {
       + '<div class="ddoc-acts">'
       + `<a class="ddoc-btn" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-eye" aria-hidden="true"></i> عرض</a>`
       + `<a class="ddoc-btn" href="${escapeHtml(`${viewUrl}?download=1`)}" download><i class="fas fa-download" aria-hidden="true"></i> تنزيل</a>`
+      + (entry.byDriver && entry.kind === 'personal_photo' && !entry.shown
+        ? `<button type="button" class="ddoc-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="showDriverPhoto" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(entry.id)}"><i class="fas fa-user-check" aria-hidden="true"></i> خليها تبيّن للزبون</button>` : '')
       + `<button type="button" class="ddoc-btn" data-tone="danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteDriverDocument" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(entry.id)}" data-admin-arg-2="${escapeHtml(driverDocumentLabel(entry))}"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button>`
       + '</div>'
       + '</div>';
@@ -8524,6 +8532,22 @@ async function uploadDriverDocument() {
     setDriverDocumentStatus('تعذر رفع الوثيقة. تحقق من الاتصال وحاول مرة أخرى.', 'error');
   } finally {
     button.disabled = false;
+  }
+}
+
+// A personal photo he sent from his app: the customer of his order sees it only
+// after the team says so.
+async function showDriverPhoto(documentId) {
+  if (!driverDocumentsContext || driverDocumentsContext.scope !== 'active') return;
+  const { providerId, providerName } = driverDocumentsContext;
+  if (!await adminConfirm(`نخلي صورة ${providerName} تبيّن لزبون الطلب اللي معه؟ تأكد إنها صورته الشخصية وواضحة.`)) return;
+  try {
+    const res = await adminFetch(driverDocumentFileUrl(providerId, documentId, '/show'), { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    adminAlert(data.message || 'ما زبط. جرّب كمان مرة.');
+    await reloadDriverDocuments();
+  } catch (_) {
+    adminAlert('انقطع الاتصال. جرّب كمان مرة.');
   }
 }
 
@@ -13266,7 +13290,7 @@ async function refreshDriverWaitingBadges() {
     const res = await adminFetch('/admin/drivers/waiting');
     const data = await res.json();
     if (!res.ok || !data.success) return;
-    for (const [id, count] of [['driverChangesBadge', data.changes], ['driverLicencesBadge', data.licences]]) {
+    for (const [id, count] of [['driverChangesBadge', data.changes], ['driverLicencesBadge', data.licences], ['driverPapersBadge', data.papers || 0]]) {
       const badge = document.getElementById(id);
       if (!badge) continue;
       badge.textContent = count;
@@ -13835,6 +13859,7 @@ const LIVE_PAGE_LOADERS = {
   'refused-signups': () => loadRefusedSignups(),
   'outside-drivers': () => loadOutsideDrivers(),
   'fake-places': () => loadFakePlaces(),
+  'driver-papers': () => loadDriverPapers(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),

@@ -57,6 +57,7 @@ import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
 import 'driver_dues_help_screen.dart';
 import 'driver_invoices_screen.dart';
+import 'driver_papers_screen.dart';
 import 'driver_work_hours_screen.dart';
 import 'earnings_history_screen.dart';
 import 'login_screen.dart';
@@ -1481,6 +1482,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           ),
           gap,
         ],
+        // The team's day for missing papers, or that orders stopped for them.
+        if (s.papersDue case final due?) ...[
+          SwiforaActionRow(
+            tapKey: const Key('driverPapersDue'),
+            icon: Icons.folder_shared_outlined,
+            tone: due.frozen ? AppTone.danger : AppTone.warning,
+            emphasized: true,
+            title: t('papers_due_title'),
+            subtitle: t(
+              due.frozen ? 'papers_due_frozen' : 'papers_due_day',
+            ).replaceFirst('{date}', due.dayText),
+            onTap: _openPapers,
+          ),
+          gap,
+        ],
         _buildNowCard(context, s),
         // Advertisements: right after the main card and before the orders
         // (same place on the customer's home).
@@ -1978,6 +1994,17 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     if (mounted) {
       _loadSupportUnreadCount();
     }
+  }
+
+  /// «وثائقي»; a paper sent may end the stop, so the page is read again.
+  Future<void> _openPapers() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DriverPapersScreen(token: widget.token),
+      ),
+    );
+    if (!mounted) return;
+    context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
   }
 
   /// «مواعيد دوامي»; saved with auto on, the availability may have moved.

@@ -21,7 +21,7 @@ const {
 } = require('./registrationLocation');
 const { getGovernorates, nearestGovernorate } = require('./locationCatalog');
 const { sendDataPushToUsers } = require('./pushNotifications');
-const { licenceValidFilter } = require('./driverLicence');
+const { notStoppedFilter } = require('./driverStops');
 const { recentlySeenFilter } = require('./driverPresence');
 const { driverVehicleFilter } = require('./vehicleMatch');
 const { NOT_FORBIDDEN } = require('./outsideRule');
@@ -64,7 +64,7 @@ function workingOptedInDrivers(now, homeGovernorate) {
     deleted: { $ne: true },
     isAvailable: { $ne: false },
     'commissionBilling.frozenAt': null,
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
     crossGovernorateOptIn: true,
     ...NOT_FORBIDDEN,
     // Never a «حساب عرض» driver (services/demoKits.js).
@@ -92,7 +92,7 @@ function awayDriversFilter(homeGovernorate, now = new Date()) {
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
     crossGovernorateOptIn: true,
     ...NOT_FORBIDDEN,
     demoKitId: null,

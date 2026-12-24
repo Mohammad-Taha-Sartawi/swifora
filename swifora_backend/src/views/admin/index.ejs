@@ -88,6 +88,9 @@
     { id: 'driver-licences', door: 'accounts', icon: 'fa-id-card', name: 'رخص السائقين', desc: 'مين خلصت رخصته أو قرّبت', tabs: [
       { page: 'driver-licences', name: 'رخص السائقين', badge: 'driverLicencesBadge', about: 'السائقون اللي خلصت رخصتهم أو بتخلص خلال شهر. اللي خلصت رخصته ما بتوصله طلبات جديدة لحد ما تكتب تاريخ الرخصة الجديدة.' },
     ] },
+    { id: 'driver-papers', door: 'accounts', icon: 'fa-folder-open', name: 'وثائق السائقين', desc: 'مين ناقصه، ومين رفع من تطبيقه', tabs: [
+      { page: 'driver-papers', name: 'وثائق السائقين', badge: 'driverPapersBadge', about: 'السائق بيرفع وثائقه من «وثائقي» بتطبيقه وبتوصل ملفه فوراً. هون بتشوف مين ناقصه وثيقة مطلوبة، ومين رفع جديد، ومين إله موعد أو توقفت عنه الطلبات. صاحب التطبيق بس بيختار شو المطلوب وبيحط الموعد.' },
+    ] },
     { id: 'outside', door: 'accounts', icon: 'fa-route', name: 'الشغل برّا المحافظة', desc: 'سائقين بياخدوا طلبات برّا محافظتهم', tabs: [
       { page: 'outside-drivers', name: 'الشغل برّا المحافظة', about: 'السائقين اللي شغّلوا «الطلبات برّا محافظتي» من تطبيقهم، واللي منعتوهم منها. اضغط على الاسم بيفتح ملفه: من هناك بتسكّرها أو بتمنعه أو بتسمحله.' },
     ] },
@@ -901,6 +904,20 @@
     <!-- الشغل برّا المحافظة (js/outside-drivers.js) -->
     <div id="page-outside-drivers" class="page-section">
       <div class="top-header"><h1>الشغل برّا المحافظة <small>مين مشغّله، ومين ممنوع منه</small></h1></div>
+      <form data-list-search class="search-container compact-search">
+        <div class="search-box">
+          <input type="search" dir="auto" placeholder="اسم، ID، أو جوال" aria-label="بحث في السائقين" autocomplete="off" maxlength="100">
+          <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </div>
+      </form>
+      <div class="status-chips" data-list-chips role="group" aria-label="مين نعرض"></div>
+      <div data-list-rows><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- وثائق السائقين (js/driver-papers.js) -->
+    <div id="page-driver-papers" class="page-section">
+      <div class="top-header"><h1>وثائق السائقين <small>مين ناقصه، ومين رفع من تطبيقه</small></h1></div>
+      <div data-list-summary></div>
       <form data-list-search class="search-container compact-search">
         <div class="search-box">
           <input type="search" dir="auto" placeholder="اسم، ID، أو جوال" aria-label="بحث في السائقين" autocomplete="off" maxlength="100">
@@ -1939,6 +1956,7 @@
   <script src="/js/refused-signups.js?v=<%= assetVersion %>"></script>
   <script src="/js/outside-drivers.js?v=<%= assetVersion %>"></script>
   <script src="/js/fake-places.js?v=<%= assetVersion %>"></script>
+  <script src="/js/driver-papers.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>

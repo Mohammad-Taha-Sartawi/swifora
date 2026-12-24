@@ -142,6 +142,26 @@ test('who works outside his governorate: since when, where now, and who is forbi
   assert.match(page.chips.innerHTML, /مشغّلينه \(1\).*ممنوعين منه \(1\)/s);
 });
 
+test('papers of drivers: who misses what, and the owner\'s buttons only for the owner', async () => {
+  const due = { day: '2027-03-10', daysLeft: 4, frozenAt: null, asked: [] };
+  const row = { id: 'd1', name: 'سامي <b>', publicId: '77', phone: '0590000001', missing: ['رخصة المركبة'], newAt: null, hasPage: false, due };
+  const open = async (isOwner, extra = {}) => {
+    const page = listPage('driver-papers', ['driver-papers.js'], () => list([row], { counts: { missing: 1, new: 0, due: 1, frozen: 0 }, anyRequired: true, ...extra }), {
+      quickAccountLink: (kind, id, name) => `<a ${kind} ${id}>${escapeHtml(name)}</a>`, adminAccount: { isOwner }, arabicDays: (days) => `${days} أيام`, PART_ACTIONS: {},
+    });
+    await page.open();
+    return page;
+  };
+  const page = await open(true);
+  assert.match(page.rows.innerHTML, /<a driver d1>سامي &#60;b&#62;<\/a>.*ناقصه: رخصة المركبة.*آخر يوم \[2027-03-10\] \(باقي 4 أيام\).*ما فتح صفحة/s);
+  assert.match(page.chips.innerHTML, /ناقصهم \(1\).*رفعوا جديد \(0\).*إلهم موعد \(1\).*موقوفين \(0\)/s);
+  const actions = (html) => [...html.matchAll(/data-papers-action="(\w+)"/g)].map((m) => m[1]).join();
+  assert.equal(actions(page.summary.innerHTML), 'required,due,cancel');
+  assert.equal(actions((await open(false)).summary.innerHTML), '');
+  // Nothing required yet: no day to set.
+  assert.equal(actions((await open(true, { anyRequired: false, counts: { missing: 0, new: 0, due: 0, frozen: 0 } })).summary.innerHTML), 'required');
+});
+
 test('made-up places: how many times, the first and the last', async () => {
   const page = listPage('fake-places', ['fake-places.js'], () => list([
     { id: 'd1', name: 'سامي <b>', publicId: '77', phone: '0590000001', governorate: 'سلفيت', count: 4, first: AT, last: AT },

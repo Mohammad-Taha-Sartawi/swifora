@@ -2788,6 +2788,55 @@ class AppLocalization {
       'en': 'The store opens and closes by them',
     },
     'work_hours_title': {'ar': 'مواعيد دوامي', 'en': 'My working hours'},
+    // «وثائقي»: the driver's papers (driver_papers_screen.dart).
+    'papers_title': {'ar': 'وثائقي', 'en': 'My papers'},
+    'papers_row_hint': {
+      'ar': 'صوّر رخصتك ووثائقك وابعتها من هون',
+      'en': 'Take pictures of your papers and send them here',
+    },
+    'papers_note': {
+      'ar':
+          'صوّر الوثيقة كاملة وواضحة. بتشوفها إنت وفريق سويفورا بس، وصورتك الشخصية ما بتظهر للزبون إلا بعد ما يراجعها الفريق.',
+      'en':
+          'Take a clear picture of the whole paper. Only you and the Swifora team see it; your personal photo is shown to a customer only after the team checks it.',
+    },
+    'papers_kind_driver_license': {
+      'ar': 'رخصة القيادة',
+      'en': "Driver's licence",
+    },
+    'papers_kind_identity_document': {
+      'ar': 'الهوية الشخصية',
+      'en': 'Identity card',
+    },
+    'papers_kind_vehicle_license': {
+      'ar': 'رخصة المركبة',
+      'en': 'Vehicle licence',
+    },
+    'papers_kind_personal_photo': {'ar': 'صورة شخصية', 'en': 'Personal photo'},
+    'papers_kind_other': {'ar': 'وثيقة ثانية', 'en': 'Another paper'},
+    'papers_arrived': {'ar': 'وصلت', 'en': 'Arrived'},
+    'papers_missing': {'ar': 'ناقصة', 'en': 'Missing'},
+    'papers_expired': {'ar': 'منتهية', 'en': 'Expired'},
+    'papers_optional': {'ar': 'مش مبعوتة', 'en': 'Not sent'},
+    'papers_required': {'ar': 'مطلوبة', 'en': 'Required'},
+    'papers_send': {'ar': 'صوّرها وابعتها', 'en': 'Take a picture and send'},
+    'papers_replace': {'ar': 'بدّلها بصورة جديدة', 'en': 'Replace the picture'},
+    'papers_show': {'ar': 'شوفها', 'en': 'View'},
+    'papers_sent_at': {'ar': 'بعتها يوم {date}', 'en': 'You sent it on {date}'},
+    'papers_sent': {'ar': 'وصلت الصورة لفريقنا', 'en': 'The picture arrived'},
+    'papers_due_title': {'ar': 'ناقصك وثائق', 'en': 'Some papers are missing'},
+    'papers_due_day': {
+      'ar': 'آخر يوم لتبعت الناقص: {date}. بعده بتوقف عنك الطلبات الجديدة.',
+      'en':
+          'Last day to send what is missing: {date}. After it, new orders stop.',
+    },
+    'papers_due_frozen': {
+      'ar':
+          'وقفت عنك الطلبات الجديدة لأنه لسا ناقصك وثائق. أول ما تبعتها بترجع لحالها.',
+      'en':
+          'New orders are stopped because papers are missing. They come back as soon as you send them.',
+    },
+    'papers_due_missing': {'ar': 'الناقص: {names}', 'en': 'Missing: {names}'},
     'work_hours_row_hint': {
       'ar': 'حدّد أيام وساعات شغلك، وخلّي توفرك يشتغل ويطفى لحاله',
       'en': 'Set your days and hours, and let your availability switch itself',

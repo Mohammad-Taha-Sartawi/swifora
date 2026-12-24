@@ -9,6 +9,7 @@ const User = require('../models/User');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { BadgeConditionError, driverBadge, setBadgeTick, storeBadge } = require('./badgeConditions');
 const { fakePlacePage, fakePlaceView } = require('./fakePlace');
+const { papersView } = require('./papersList');
 const { pageRequest } = require('./listPage');
 const {
   OutsideError, allowOutside, forbidOutside, outsideDriversPage, outsideView, switchOutsideOff,
@@ -32,7 +33,7 @@ const answer = (work) => async (req, res) => {
   }
 };
 
-const DRIVER_PART_FIELDS = 'area governorate crossGovernorateOptIn crossGovernorateConsentAt currentGovernorate currentGovernorateAt outsideBan fakePlace';
+const DRIVER_PART_FIELDS = 'area governorate crossGovernorateOptIn crossGovernorateConsentAt currentGovernorate currentGovernorateAt outsideBan fakePlace papersNewAt papersAppAt licenseExpiresOn licenseNotAvailable papersDue +providerDocuments';
 
 /** One line in the staff log: «الطلبات برّا محافظته: مسموح ← ممنوع». */
 function outsideStory(from, to, reason = '') {
@@ -62,7 +63,7 @@ function driverFileParts() {
       User.findById(req.params.id).select(DRIVER_PART_FIELDS).lean(),
     ]);
     if (!badge) throw new BadgeConditionError('السائق غير موجود', 404);
-    return { badge, outside: outsideView(driver), fake: fakePlaceView(driver) };
+    return { badge, outside: outsideView(driver), fake: fakePlaceView(driver), papers: await papersView(driver) };
   }));
 
   // «تابع الصفحة»، «قيّم التطبيق»، «كتب تم»: { done: true|false }.

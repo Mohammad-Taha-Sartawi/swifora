@@ -1,9 +1,9 @@
 // Parts of a driver's or a store's file read together when it opens (the
-// owner, 2026-12-24): the blue badge's conditions, a driver's orders
-// outside his governorate, and the made-up places his phone sent. Each part draws itself from
+// owner, 2026-12-24): the blue badge's conditions, a driver's papers,
+// his orders outside his governorate, and the made-up places his phone sent. Each part draws itself from
 // its piece of the answer; its buttons carry data-part-action and what they
 // need. The server: services/accountFileParts.js.
-// Uses main.js: accountChip, accountFields, accountSection, adminAlert,
+// Uses driver-papers.js: papersDueText; main.js: adminAccount, accountChip, accountFields, accountSection, adminAlert,
 // adminConfirm, adminFetch, escapeHtml, formatDisplayDate,
 // formatDisplayDateTime; order-window.js: openActionPopup.
 const PART_PATHS = Object.freeze({ driver: 'drivers', store: 'stores' });
@@ -36,6 +36,29 @@ function badgePartHtml(badge) {
     ? 'عنده الشارة الزرقاء، وبتضل عنده حتى لو نقص إشي من هون.'
     : badge.missing.length ? `ناقصه ${badge.missing.length}. إنت اللي بتقرر: الزر «توثيق الحساب» بيشتغل حتى لو في ناقص.` : 'كل الشروط موجودة. اعطيه الشارة من زر «توثيق الحساب».';
   return `<p class="acct-hint">${escapeHtml(state)}</p><ul class="badge-conditions">${badge.conditions.map(badgeConditionHtml).join('')}</ul>`;
+}
+
+// ---- «وثائقه»: the states and the owner's day; the pictures open from «الوثائق» ----
+const PAPER_STATES = Object.freeze({ arrived: ['وصلت', 'ok', 'check'], missing: ['ناقصة', 'warn', 'xmark'], expired: ['منتهية', 'bad', 'calendar-xmark'] });
+
+function papersPartHtml(papers) {
+  const kinds = papers.kinds.map(({ label, required, state }) => {
+    // One nobody asks for is not «ناقصة».
+    const [text, tone, icon] = state === 'missing' && !required ? ['مش موجودة', '', 'minus'] : PAPER_STATES[state];
+    return `<li>${accountChip(text, tone, icon)} <span>${escapeHtml(label)}${required ? ' <small>مطلوبة</small>' : ''}</span></li>`;
+  }).join('');
+  const { due } = papers;
+  const notes = [
+    due ? `${papersDueText(due)}. انطلب منه: ${due.asked.join('، ')}${due.by ? ` · حطه ${due.by}` : ''}` : '',
+    papers.sentByHim ? `رفع من تطبيقه: ${papers.sentByHim}` : '',
+    papers.hasPage ? '' : 'لسا ما فتح صفحة «وثائقي» بالتطبيق: إذا نسخته قديمة بيبعت الصور للدعم وبترفعوها إنتو.',
+  ].filter(Boolean).map((note) => `<p class="acct-hint">${escapeHtml(note)}</p>`).join('');
+  const buttons = [
+    papers.isNew ? partButton('papers-seen', {}, 'شفت اللي رفعه', 'check', 'success') : '',
+    adminAccount.isOwner && papers.missing ? partButton('papers-due', { day: due?.day || '' }, due ? 'غيّر الموعد' : 'حط موعد للناقص', 'calendar-day') : '',
+    adminAccount.isOwner && due ? partButton('papers-cancel', {}, 'الغي الموعد', 'calendar-xmark') : '',
+  ].join('');
+  return `<ul class="badge-conditions">${kinds}</ul>${notes}${buttons ? `<div class="acct-actions">${buttons}</div>` : ''}`;
 }
 
 // ---- «الطلبات برّا محافظته» ----
@@ -86,6 +109,7 @@ function openOutsideForbid({ kind, id, name }) {
 
 const FILE_PARTS = Object.freeze({
   badge: { kinds: ['driver', 'store'], icon: 'circle-check', title: 'شروط الشارة الزرقاء', html: badgePartHtml },
+  papers: { kinds: ['driver'], icon: 'folder-open', title: 'وثائقه', html: papersPartHtml },
   outside: { kinds: ['driver'], icon: 'route', title: 'الطلبات برّا محافظته', html: outsidePartHtml },
   fake: { kinds: ['driver'], icon: 'location-crosshairs', title: 'أماكن وهمية', html: fakePartHtml },
 });

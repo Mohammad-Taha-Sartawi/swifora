@@ -23,12 +23,16 @@ function openFile(kind, answer, globals = {}) {
   const file = { dataset: { account: kind, accountId: 'a1' }, querySelectorAll: () => places };
   const context = vm.createContext({
     escapeHtml, encodeURIComponent, console, adminTimeFormat: '24h',
-    document: { addEventListener: (type, run) => { listeners[type] = run; }, querySelectorAll: () => [file] },
+    document: { addEventListener: (type, run) => { (listeners[type] ||= []).push(run); }, querySelectorAll: () => [file] },
     formatDisplayDate: (value) => `[${value}]`,
     formatDisplayDateTime: (value) => `[${value}]`,
     accountChip: (text, tone) => `<chip ${tone}>${escapeHtml(text)}</chip>`,
     accountFields: (rows) => rows.filter(Boolean).map((row) => row.join(': ')).join('; '),
     accountSection: ({ key, title, fields }) => `<section ${key}>${title}${fields}</section>`,
+    adminAccount: { isOwner: true },
+    arabicDays: (days) => `${days} أيام`,
+    accountListPage: () => async () => {},
+    refreshDriverWaitingBadges: () => {},
     adminAlert: async (text) => { alerts.push(text); },
     adminConfirm: async (text) => { questions.push(text); return globals.agree !== false; },
     adminFetch: async (url, options = {}) => {
@@ -39,7 +43,8 @@ function openFile(kind, answer, globals = {}) {
     },
     ...globals,
   });
-  vm.runInContext(js('account-parts.js'), context);
+  // driver-papers.js adds its buttons to those of account-parts.js.
+  vm.runInContext(['account-parts.js', 'driver-papers.js'].map(js).join('\n'), context);
   const html = context.accountFileParts(kind, 'a1', 'سامي');
   for (const [, key] of html.matchAll(/data-file-part="([a-z-]+)"/g)) {
     places.push({ dataset: { filePart: key, fileKind: kind, fileId: 'a1', fileName: 'سامي' }, innerHTML: '' });
@@ -47,13 +52,21 @@ function openFile(kind, answer, globals = {}) {
   const part = (key) => places.find((place) => place.dataset.filePart === key);
   const press = (key, dataset) => {
     const button = { dataset, disabled: false, closest: () => part(key) };
-    return listeners.click({ target: { closest: () => button } });
+    return Promise.all(listeners.click.map((run) => run({ target: { closest: () => button } })));
   };
   return { context, file, part, press, calls, alerts, questions, html };
 }
 
 const condition = (extra) => ({ key: 'email', label: 'الإيميل', ok: true, hand: false, note: '', ...extra });
 const OUTSIDE = { on: true, since: AT, home: 'سلفيت', now: 'نابلس', forbidden: null };
+const PAPERS = {
+  kinds: [
+    { kind: 'driver_license', label: 'رخصة القيادة', required: true, state: 'expired' },
+    { kind: 'vehicle_license', label: 'رخصة المركبة', required: true, state: 'missing' },
+    { kind: 'personal_photo', label: 'صورة شخصية', required: false, state: 'missing' },
+  ],
+  missing: 2, sentByHim: 1, isNew: true, hasPage: false, due: null,
+};
 const BADGE = {
   given: false,
   missing: ['قيّم التطبيق'],
@@ -65,7 +78,7 @@ const BADGE = {
 };
 
 test('the badge list: ✓ or ✗ for each, who ticked by hand and when, and a button only for those', async () => {
-  const { context, file, part } = openFile('driver', () => ({ success: true, badge: BADGE, outside: OUTSIDE, fake: { count: 3, first: AT, last: AT } }));
+  const { context, file, part } = openFile('driver', () => ({ success: true, badge: BADGE, papers: PAPERS, outside: OUTSIDE, fake: { count: 3, first: AT, last: AT } }));
   await context.loadAccountParts(file);
   assert.match(part('fake').innerHTML, /<chip warn>3 مرة<\/chip>.*\[2027/s);
   const html = part('badge').innerHTML;
@@ -94,7 +107,7 @@ test('a tick is sent once and the file reads itself again', async () => {
 
 test('orders outside his governorate: on, off or forbidden, with the buttons that fit', async () => {
   const show = async (outside) => {
-    const opened = openFile('driver', () => ({ success: true, badge: BADGE, outside: { ...OUTSIDE, ...outside } }));
+    const opened = openFile('driver', () => ({ success: true, badge: BADGE, papers: PAPERS, outside: { ...OUTSIDE, ...outside } }));
     await opened.context.loadAccountParts(opened.file);
     const html = opened.part('outside').innerHTML;
     return { html, actions: [...html.matchAll(/data-part-action="([a-z-]+)"/g)].map((m) => m[1]).join() };
@@ -117,6 +130,25 @@ test('switching it off or allowing it asks first; a no sends nothing', async () 
   const no = openFile('driver', answer, { agree: false });
   await no.press('outside', { partAction: 'outside-off' });
   assert.deepEqual([no.calls.length, no.questions.length], [0, 1]);
+});
+
+test('his papers: each one\'s state, the day, and the owner\'s buttons only for the owner', async () => {
+  const show = async (papers, isOwner = true) => {
+    const opened = openFile('driver', () => ({ success: true, badge: BADGE, outside: OUTSIDE, papers: { ...PAPERS, ...papers } }), { adminAccount: { isOwner } });
+    await opened.context.loadAccountParts(opened.file);
+    const html = opened.part('papers').innerHTML;
+    return { html, actions: [...html.matchAll(/data-part-action="([a-z-]+)"/g)].map((m) => m[1]).join() };
+  };
+  const none = await show({});
+  assert.match(none.html, /<chip bad>منتهية<\/chip>.*رخصة القيادة.*مطلوبة.*<chip warn>ناقصة<\/chip>.*<chip >مش موجودة<\/chip>/s);
+  assert.match(none.html, /لسا ما فتح صفحة/);
+  assert.equal(none.actions, 'papers-seen,papers-due');
+  const due = { day: '2027-03-10', daysLeft: 4, by: 'سعاد <b>', told: true, frozenAt: null, asked: ['رخصة المركبة'] };
+  const waiting = await show({ due, isNew: false, hasPage: true });
+  assert.match(waiting.html, /آخر يوم \[2027-03-10\] \(باقي 4 أيام\).*سعاد &#60;b&#62;/s);
+  assert.equal(waiting.actions, 'papers-due,papers-cancel');
+  assert.match((await show({ due: { ...due, frozenAt: AT } })).html, /موقوف من/);
+  assert.equal((await show({ due }, false)).actions, 'papers-seen');
 });
 
 test('a file that cannot be read says so', async () => {

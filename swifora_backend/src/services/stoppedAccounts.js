@@ -29,7 +29,7 @@ const { primaryPhoneOf } = require('./phoneNumbers');
 
 const ROLES = Object.freeze({ provider: 'drivers.view', customer: 'users.view', store: 'stores.view' });
 // What the page filters by. 'held' is 'dues' for who may not see money.
-const KINDS = Object.freeze(['open', 'timed', 'dues', 'held', 'blocked', 'partial', 'licence']);
+const KINDS = Object.freeze(['open', 'timed', 'dues', 'held', 'blocked', 'partial', 'licence', 'papers']);
 const REAL = Object.freeze({ deleted: { $ne: true }, demoKitId: null });
 const FROZEN = Object.freeze({ $gt: 'active', $lt: 'pending' });
 const EVER = new Date(0);
@@ -122,6 +122,15 @@ async function licenceRows(roles, now) {
   }));
 }
 
+/** Drivers whose day for missing papers is over (services/papersDue.js). */
+async function papersRows(roles) {
+  if (!roles.includes('provider')) return [];
+  const users = await User.find({ 'papersDue.frozenAt': { $gt: EVER }, role: 'provider', ...REAL }).select('papersDue').lean();
+  return users.map(({ _id, papersDue: due }) => row(_id, 'provider', 'papers', due.frozenAt, {
+    why: `ناقصه وثائق، وكان آخر يوم ${dayText(due.day)}`, by: due.byName || AUTOMATIC,
+  }));
+}
+
 /** The blocked numbers and phones, together for the account they came from. */
 async function blockedRows(roles) {
   const blocks = await AccountBan.find({ active: true, kind: { $in: AccountBan.KINDS }, sourceRole: { $in: roles } })
@@ -201,6 +210,7 @@ async function stoppedAccountsPage({ roles, kind = '', search = '', seesMoney = 
     duesRows(roles, seesMoney),
     partialRows(roles, now),
     licenceRows(roles, now),
+    papersRows(roles),
     blockedRows(roles),
   ])).flat();
   const found = search ? await matching(all, search) : all;

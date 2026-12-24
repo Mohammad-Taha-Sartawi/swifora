@@ -41,4 +41,9 @@ async function driverLicencesWaiting() {
   };
 }
 
-module.exports = { driverChangesWaiting, driverLicencesWaiting };
+/** How many drivers sent papers nobody of the team looked at yet (services/driverPapers.js). */
+function driverPapersWaiting() {
+  return User.countDocuments({ role: 'provider', deleted: { $ne: true }, demoKitId: null, papersNewAt: { $gt: new Date(0) } });
+}
+
+module.exports = { driverChangesWaiting, driverLicencesWaiting, driverPapersWaiting };

@@ -33,6 +33,7 @@ const { isForbidden } = require('./outsideRule');
 const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const { SEEN_WINDOW_MS } = require('./driverPresence');
 const { dayText, licenceExpired } = require('./driverLicence');
+const { papersFrozen } = require('./driverStops');
 const { reachableDriversFilter } = require('./driverReach');
 const { reasonTextsForAdmin } = require('./moneyVisibility');
 const { findAccounts } = require('./accountSearch');
@@ -86,6 +87,7 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   if (driver.deleted === true || driver.status !== 'active') block('NOT_ACTIVE', 'حسابه مجمّد أو مش مفعّل');
   if (driver.commissionBilling?.frozenAt) block('FROZEN', 'خدمته مجمّدة لأنه ما دفع المستحق عليه');
   if (licenceExpired(driver, now)) block('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}. سجّل تاريخ الرخصة الجديدة بملفه أول`);
+  if (papersFrozen(driver)) block('PAPERS_MISSING', 'ناقصه وثائق مطلوبة وخلص موعدها. ارفعوها بملفه أو غيّروا موعدها أول');
   if (!sameKit(driver, order)) block('OTHER_KIT', 'حساب العرض إله طلباته وسائقه بس');
   if (!vehicleAllows(driver.vehicleType, order)) block('WRONG_VEHICLE', 'مركبته مش من النوع اللي طلبه الزبون');
 

@@ -19,6 +19,7 @@ const STOPPED_KINDS = Object.freeze({
   blocked: { name: 'رقم أو جهاز محظور', tone: 'cancelled' },
   partial: { name: 'ممنوع من إشي واحد', tone: 'offered' },
   licence: { name: 'رخصته خلصت', tone: 'pending' },
+  papers: { name: 'ناقصه وثائق', tone: 'pending' },
 });
 const stoppedChosen = { role: '', kind: '', search: '' };
 let stoppedAsked = 0;

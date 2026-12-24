@@ -17,7 +17,7 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   // What the team did on an order: the open order window reads it again.
   orderevents: ['orders', 'store-orders'],
-  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts', 'outside-drivers'],
+  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts', 'outside-drivers', 'driver-papers'],
   // A phone or a number blocked, or let go.
   accountbans: ['stopped-accounts'],
   // Names and phones changed, and new names of drivers waiting.

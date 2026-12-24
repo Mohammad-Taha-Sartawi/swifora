@@ -74,6 +74,7 @@ const {
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
 const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests');
 const { licenceView } = require('../services/driverLicence');
+const { settleDue } = require('../services/papersDue');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
 const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
 const { TimedFreezeError, backMessage, freezeInput, freezeOpenly } = require('../services/timedFreeze');
@@ -1843,6 +1844,9 @@ router.post('/documents/:id', (req, res) => {
         });
       }
 
+      // The paper he still owed ends the owner's day (services/papersDue.js).
+      await settleDue({ io: req.app.get('io'), id: req.params.id });
+
       return res.status(201).json({
         success: true,
         message: `تم رفع الوثيقة: ${providerDocumentLabel(document)}`,
@@ -1879,6 +1883,26 @@ router.delete('/documents/:id/files/:documentId', async (req, res) => {
       success: true,
       message: `تم حذف الوثيقة: ${providerDocumentLabel(document)}`,
     });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// A personal photo the driver sent himself: customers of his orders see it
+// from here on (services/driverIdentity.js), not before.
+router.post('/documents/:id/files/:documentId/show', async (req, res) => {
+  try {
+    const { provider, document } = await findDriverDocument(req.params.id, req.params.documentId);
+    if (!provider) return driverNotFound(res);
+    if (!document) return documentNotFound(res);
+    const shown = document.kind === 'personal_photo' && document.byDriver === true && await User.updateOne(
+      { _id: provider._id, providerDocuments: { $elemMatch: { storageKey: document.storageKey, shown: false } } },
+      { $set: { 'providerDocuments.$.shown': true } },
+    );
+    if (!shown || shown.modifiedCount !== 1) {
+      return res.status(409).json({ success: false, message: 'هالصورة ظاهرة للزبون أصلاً، أو مش صورة شخصية رفعها السائق.' });
+    }
+    return res.json({ success: true, message: 'صارت صورته ظاهرة لزبون الطلب اللي معه.' });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

@@ -439,6 +439,15 @@ const ROUTE_RULES = Object.freeze([
   // account may see, and names money only to who may see it
   // (routes/adminStoppedAccounts.js).
   R('GET', '/admin/stopped-accounts', 'self', 'عرض المجمّدين والمحظورين'),
+  // Papers of drivers (routes/adminDriverPapers.js): the day and what is
+  // required are the owner's.
+  R('GET', '/admin/driver-papers', 'drivers.view', 'عرض وثائق السائقين الناقصة'),
+  R('GET', '/admin/driver-papers/required', 'drivers.view', 'عرض الوثائق المطلوبة'),
+  R('PUT', '/admin/driver-papers/required', 'owner', 'تغيير الوثائق المطلوبة من السائقين'),
+  R('GET', '/admin/driver-papers/due/preview', 'owner', 'معاينة موعد الوثائق'),
+  R('POST', '/admin/driver-papers/due', 'owner', 'تحديد موعد لوثائق السائقين'),
+  R('POST', '/admin/driver-papers/due/cancel', 'owner', 'إلغاء موعد وثائق السائقين'),
+  R('POST', '/admin/driver-papers/:id/seen', 'drivers.documents', 'مشاهدة وثائق رفعها سائق', { target: ['driver', 'id'] }),
   // Refused sign-ups (routes/adminRefusedSignups.js): the page shows the kinds
   // this account may see; who may refuse one may put it back.
   R('GET', '/admin/refused-signups', 'self', 'عرض طلبات الانضمام المرفوضة'),
@@ -661,6 +670,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/drivers/documents/:id/files/:documentId', 'drivers.documents', 'فتح وثيقة سائق', { log: true, target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/documents/:id/files/:documentId/preview', 'drivers.documents', 'معاينة صورة وثيقة سائق'),
   R('POST', '/admin/drivers/documents/:id', 'drivers.documentsManage', 'رفع وثيقة لسائق', { target: ['driver', 'id'] }),
+  R('POST', '/admin/drivers/documents/:id/files/:documentId/show', 'drivers.documentsManage', 'إظهار صورة سائق للزبون', { target: ['driver', 'id'] }),
   R('DELETE', '/admin/drivers/documents/:id/files/:documentId', 'drivers.documentsManage', 'حذف وثيقة سائق', { target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/pending', 'registrations.view', 'عرض طلبات التسجيل'),
   R('POST', '/admin/drivers/pending/:id', 'registrations.approve', 'إدخال وثائق طلب تسجيل (متوقف)'),

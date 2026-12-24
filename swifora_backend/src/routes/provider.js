@@ -46,7 +46,7 @@ const { normalizeHours, publicHours } = require('../services/storeHours');
 const { applyDriverHours } = require('../services/workHours');
 const { attachPriceChanges } = require('../services/orderPriceChange');
 const { returnStateOf } = require('../services/storeReturns');
-const { LICENCE_EXPIRED, licenceExpired, licenceExpiredMessage } = require('../services/driverLicence');
+const { STOP_FIELDS, driverStop, papersFrozen } = require('../services/driverStops');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -65,7 +65,7 @@ router.put('/availability', async (req, res) => {
     // payment is confirmed.
     if (available) {
       const current = await User.findById(req.userId)
-        .select('commissionBilling.frozenAt licenseExpiresOn')
+        .select(`commissionBilling.frozenAt ${STOP_FIELDS}`)
         .lean();
       if (isCommissionFrozen(current)) {
         return res.status(403).json({
@@ -73,11 +73,9 @@ router.put('/availability', async (req, res) => {
           code: 'COMMISSION_FROZEN',
         });
       }
-      if (licenceExpired(current)) {
-        return res.status(403).json({
-          error: licenceExpiredMessage(current.licenseExpiresOn),
-          code: LICENCE_EXPIRED,
-        });
+      const stop = driverStop(current);
+      if (stop) {
+        return res.status(403).json({ error: stop.message, code: stop.code });
       }
     }
 
@@ -371,8 +369,8 @@ router.get('/stats', async (req, res) => {
         });
       }
     }
-    // None until the new licence is written (services/driverLicence.js).
-    if (licenceExpired(user, now)) pendingOrdersCount = 0;
+    // None until the new licence or the missing paper is there (services/driverStops.js).
+    if (driverStop(user, now)) pendingOrdersCount = 0;
     const t3 = Date.now();
 
     const totalSuccessful = monthlyOrders.filter(o => o.status === 'completed').length;
@@ -443,6 +441,9 @@ router.get('/stats', async (req, res) => {
       isAvailable: user.isAvailable !== false,
       // Periodic collection: notice, grace deadline and freeze.
       commissionBilling: billingState(user, now),
+      // The owner's day for papers he still misses, only when there is one
+      // (services/papersDue.js).
+      ...(user.papersDue?.day ? { papersDue: { day: user.papersDue.day, frozen: papersFrozen(user) } } : {}),
     });
   } catch (err) {
     console.error('Stats error:', err.message);
@@ -489,7 +490,7 @@ router.get('/pending-orders', async (req, res) => {
       if (batchOrderIds.length === 0) return res.json([]);
     }
 
-    if (user.isAvailable === false || isCommissionFrozen(user) || licenceExpired(user)) {
+    if (user.isAvailable === false || isCommissionFrozen(user) || driverStop(user)) {
       return res.json([]);
     }
 

@@ -8,7 +8,7 @@ const { governorateKey } = require('./registrationLocation');
 const { townFilter, townRooms } = require('./samePlace');
 const { sendPushToUsers } = require('./pushNotifications');
 const { recordActivity } = require('./accountActivity');
-const { expiredDriverIds } = require('./driverLicence');
+const { stoppedDriverIds } = require('./driverStops');
 const { reachableDriversFilter } = require('./driverReach');
 const { excludedDriverFilter } = require('./vehicleMatch');
 const { heldOutside } = require('./outsideRule');
@@ -97,8 +97,8 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       // An edit only makes the apps read their lists again, which leave the
       // order out for these drivers already.
       ...(edited ? [] : (await releasedDriverIds(value._id)).map((id) => `user:${id}`)),
-      // Nor for these: their licence ran out (services/driverLicence.js).
-      ...(edited ? [] : (await expiredDriverIds()).map((id) => `user:${id}`)),
+      // Nor for these: a licence that ran out, papers overdue (services/driverStops.js).
+      ...(edited ? [] : (await stoppedDriverIds()).map((id) => `user:${id}`)),
       // Nor these: the team forbids them to work outside their governorate.
       ...(value.crossGovernorate === true ? await heldOutsideRooms(value) : []),
     ];

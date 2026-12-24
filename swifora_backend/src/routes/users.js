@@ -48,7 +48,7 @@ const { newAccountEmailProblem } = require('../services/emailCheck');
 const { alertAdmins } = require('../services/adminAlerts');
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
 const { WAITS_MESSAGE, requestName } = require('../services/driverNameRequests');
-const { licenceValidFilter } = require('../services/driverLicence');
+const { notStoppedFilter } = require('../services/driverStops');
 const { recentlySeenFilter } = require('../services/driverPresence');
 const {
   normalizeMobileEmail,
@@ -198,7 +198,7 @@ router.get('/available-providers', requireRole('customer'), async (req, res) => 
       isAvailable: { $ne: false },
       // Used the app in the last 24 hours: not a driver who left it.
       ...recentlySeenFilter(now),
-      ...licenceValidFilter(now),
+      ...notStoppedFilter(now),
       $and: [
         {
           $or: [
@@ -307,6 +307,9 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
     sendInternalServerError(res, err);
   }
 });
+
+// «وثائقي»: the driver's own papers.
+router.use('/papers', require('./driverPapers'));
 
 // A driver turns "receive orders while in other governorates" on or off.
 // Turning it on needs the driver's consent to the GPS use (battery).

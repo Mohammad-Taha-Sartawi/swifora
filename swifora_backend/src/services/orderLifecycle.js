@@ -19,12 +19,7 @@ const {
 } = require('./orderVisibility');
 const { driverVehicleFilter } = require('./vehicleMatch');
 const { heldOutside } = require('./outsideRule');
-const {
-  LICENCE_EXPIRED,
-  licenceExpired,
-  licenceExpiredMessage,
-  licenceValidFilter,
-} = require('./driverLicence');
+const { driverStop, notStoppedFilter } = require('./driverStops');
 const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
 const { minutesAt, minutesFrom, orderTimes, unansweredFilter, unconfirmedSince } = require('./orderTimes');
 
@@ -205,7 +200,7 @@ async function suspendIfUnanswered(order, now = new Date()) {
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
     $and: [
       {
         $or: [
@@ -595,7 +590,7 @@ async function acceptOffer({
         deleted: { $ne: true },
         ...(byTeam ? {} : { isAvailable: { $ne: false } }),
         'commissionBilling.frozenAt': null,
-        ...licenceValidFilter(),
+        ...notStoppedFilter(),
         ...freeUnlessJoining(batch),
       };
       const provider = await User.findOneAndUpdate(
@@ -869,7 +864,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
       isAvailable: { $ne: false },
       // Frozen for unpaid commission (services/commissionBilling.js).
       'commissionBilling.frozenAt': null,
-      ...licenceValidFilter(now),
+      ...notStoppedFilter(now),
       ...freeUnlessJoining(batch, now),
       $and: [{
         $or: [
@@ -885,7 +880,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
 
     if (!provider) {
       const current = await User.findById(providerId)
-        .select('offerCooldownUntil blockedUntil isAvailable commissionBilling.frozenAt licenseExpiresOn')
+        .select('offerCooldownUntil blockedUntil isAvailable commissionBilling.frozenAt licenseExpiresOn papersDue.frozenAt')
         .session(session)
         .lean();
 
@@ -893,10 +888,11 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
         throw new LifecycleConflict('COMMISSION_FROZEN', orderId);
       }
 
-      if (licenceExpired(current, now)) {
-        const conflict = new LifecycleConflict(LICENCE_EXPIRED, orderId);
-        // Its day is in the words, which every app shows as they come.
-        conflict.message = licenceExpiredMessage(current.licenseExpiresOn);
+      const stop = driverStop(current, now);
+      if (stop) {
+        const conflict = new LifecycleConflict(stop.code, orderId);
+        // Why, and what to do, is in the words, which every app shows as they come.
+        conflict.message = stop.message;
         throw conflict;
       }
 

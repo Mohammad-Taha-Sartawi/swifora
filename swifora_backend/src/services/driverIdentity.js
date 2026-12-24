@@ -44,6 +44,8 @@ function driverPhotoDocument(documents) {
   for (const document of documents) {
     if (
       document?.kind !== 'personal_photo'
+      // Sent by himself (services/driverPapers.js): not before the team says so.
+      || (document.byDriver === true && document.shown !== true)
       || !PHOTO_CONTENT_TYPES.includes(document.contentType)
       || !providerDocumentId(document)
     ) continue;

@@ -111,6 +111,7 @@ class ErrorText {
     'PROVIDER_TAKEN': 'provider_taken',
     'PROVIDER_UNAVAILABLE': 'provider_unavailable',
     'COMMISSION_FROZEN': 'commission_frozen',
+    'PAPERS_MISSING': 'papers_missing',
     'OFFER_COOLDOWN': 'offer_cooldown',
     'INVALID_TRANSITION': 'invalid_transition',
     'DELIVERY_STARTED': 'delivery_started',
@@ -272,6 +273,12 @@ class ErrorText {
           'الخدمة مجمّدة لعدم دفع عمولة المنصة المستحقة. أكّد الدفع من شاشة «ادفع الآن».',
       'en':
           'The service is frozen until the due platform commission is paid. Confirm the payment from "Pay now".',
+    },
+    'papers_missing': {
+      'ar':
+          'وقفت عنك الطلبات والعروض الجديدة لأنه لسا ناقصك وثائق. ارفعها من حسابك من «وثائقي».',
+      'en':
+          'New orders and offers are stopped because some of your papers are missing. Send them from "My papers" in your account.',
     },
     'offer_cooldown': {
       'ar': 'لا يمكنك إرسال عرض جديد الآن. انتظر قليلاً ثم حاول.',

@@ -9,13 +9,14 @@ const PushToken = require('../models/PushToken');
 const User = require('../models/User');
 const { appTooOld, codeDeadline } = require('./codeRequired');
 const { formatDateTime } = require('./displayTime');
-const { dayText, licenceExpired, licenceValidFilter } = require('./driverLicence');
+const { dayText, licenceExpired } = require('./driverLicence');
+const { STOP_FIELDS, driverStop, notStoppedFilter, papersFrozen } = require('./driverStops');
 const { SEEN_WINDOW_MS, recentlySeenFilter } = require('./driverPresence');
 const { placeStops, stopFor } = require('./placeStops');
 const { governorateKey, isValidAreaForGovernorate } = require('./registrationLocation');
 const { isWithinHours, publicHours } = require('./storeHours');
 
-/** Active, switched on, not frozen for unpaid commission, licence still good. */
+/** Active, switched on, not frozen for unpaid commission, licence still good, no paper long overdue. */
 function takesOrdersFilter(now = new Date()) {
   return {
     role: 'provider',
@@ -23,7 +24,7 @@ function takesOrdersFilter(now = new Date()) {
     deleted: { $ne: true },
     isAvailable: { $ne: false },
     'commissionBilling.frozenAt': null,
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
   };
 }
 
@@ -34,11 +35,11 @@ function driverTakesOrders(driver, now = new Date()) {
     && driver.deleted !== true
     && driver.isAvailable !== false
     && !driver.commissionBilling?.frozenAt
-    && !licenceExpired(driver, now);
+    && !driverStop(driver, now);
 }
 
 /** What driverTakesOrders reads (populate or select). */
-const TAKES_ORDERS_FIELDS = 'status deleted isAvailable commissionBilling.frozenAt licenseExpiresOn';
+const TAKES_ORDERS_FIELDS = `status deleted isAvailable commissionBilling.frozenAt ${STOP_FIELDS}`;
 
 /** Not held by an order already with them. */
 function notBusyFilter(now = new Date()) {
@@ -79,6 +80,7 @@ function accountReasons(driver, now) {
   }
   if (driver.commissionBilling?.frozenAt) add('FROZEN', 'خدمته مجمّدة لأنه ما دفع المستحق عليه');
   if (licenceExpired(driver, now)) add('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}`);
+  if (papersFrozen(driver)) add('PAPERS_MISSING', 'ناقصه وثائق مطلوبة وخلص موعدها');
   if (driver.isAvailable === false) {
     const hours = driver.workHours?.auto === true ? publicHours(driver.workHours.hours) : null;
     if (hours && !isWithinHours(driver.workHours.hours, now)) add('OUT_OF_HOURS', 'برّا ساعات دوامه');

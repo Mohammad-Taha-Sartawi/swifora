@@ -110,7 +110,7 @@ function recordStatus(user, entry) {
 /**
  * What somebody reads when his account is open again, after his days or by
  * hand: «بشكل طبيعي» only when nothing else still stops him. [user]: its role,
- * status, commissionBilling.frozenAt, licenseExpiresOn and partialStops as
+ * status, commissionBilling.frozenAt, licenseExpiresOn, papersDue and partialStops as
  * they are now.
  */
 async function backMessage(user, now = new Date()) {
@@ -121,6 +121,7 @@ async function backMessage(user, now = new Date()) {
     status: user.status,
     duesFrozenAt: store ? store.billing?.frozenAt : user.commissionBilling?.frozenAt,
     licenseExpiresOn: user.licenseExpiresOn,
+    papersDue: user.papersDue,
   }, now);
   // The chat or the ratings alone (services/partialStops.js): the rest works.
   const partly = partialStopSentences(user, now);
@@ -147,7 +148,7 @@ async function endTimedFreezes({ io = null, now = new Date() } = {}) {
     const claimed = await User.findOneAndUpdate(
       { _id: user._id, status: { $ne: 'blocked' }, frozenUntil: user.frozenUntil },
       { $set: { frozenUntil: null } },
-    ).select('role status commissionBilling.frozenAt licenseExpiresOn partialStops').lean();
+    ).select('role status commissionBilling.frozenAt licenseExpiresOn papersDue.frozenAt partialStops').lean();
     if (!claimed) continue;
     await liftAccountBlocks(user._id, { fullName: BACK_BY_ITSELF }, now);
     await recordStatus(user, {

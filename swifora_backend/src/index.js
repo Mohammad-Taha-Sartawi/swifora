@@ -442,6 +442,8 @@ function startOfferCleanup() {
     ['end timed freezes', () => require('./services/timedFreeze').endTimedFreezes({ io })],
     // Drivers whose licence runs out: a month, a week, the day (services/driverLicence.js).
     ['licence reminders', () => require('./services/driverLicence').runLicenceReminders({ io })],
+    // The owner's day for papers drivers miss (services/papersDue.js).
+    ['driver papers', () => require('./services/papersDue').runPapersRound({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
     // The owner's places: read again, and what was being saved while a name changed.
@@ -850,6 +852,7 @@ app.use('/admin', adminAuthRoutes);
 app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDriverRoutes);
 app.use('/admin/users', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminUserRoutes);
 // Everybody who is stopped: frozen, blocked, stopped from one thing.
+app.use('/admin/driver-papers', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminDriverPapers'));
 app.use('/admin/refused-signups', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminRefusedSignups'));
 app.use('/admin/stopped-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminStoppedAccounts'));
 app.use('/admin/reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminReportRoutes);
