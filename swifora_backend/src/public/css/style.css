@@ -2658,3 +2658,66 @@ input::placeholder { line-height: 2; overflow: visible; }
 @media (max-width: 370px) {
   .option-tiles, .subject-head .option-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* The order window: what the team can do, the map, the money, the price
+   changes and its small action popups (js/order-window.js, js/order-map.js) */
+.order-window-top [hidden], .order-person[hidden], .order-action-form[hidden], .order-driver-list:empty { display: none; }
+.order-window-top { display: grid; gap: 10px; margin: 10px 0; min-width: 0; }
+.order-window-loading { margin: 0; color: var(--text-muted); font-size: 13px; }
+.order-window-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.order-window-actions .action-btn { min-height: 44px; padding: 8px 14px; }
+.order-window-note { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.order-window-note.warn { color: var(--warning-text); }
+.order-window-note.error { color: var(--danger-text); }
+.order-window-top .order-section-title { margin-top: 4px; }
+.action-btn.order-message-btn { min-height: 40px; padding: 6px 12px; font-size: 13px; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
+.order-message-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.order-money { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.order-money-side { background: var(--bg-sunken); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.order-money-side > small { display: block; margin-bottom: 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.order-money-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--text); font-size: 13.5px; }
+.order-money-row strong { color: var(--text-strong); white-space: nowrap; }
+.order-money-row.is-total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--border); font-weight: 700; }
+.order-price-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.order-price-change { background: var(--bg-sunken); border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+.order-price-change .order-chip { white-space: normal; }
+.order-price-change p { margin: 4px 0; }
+.order-price-change small { color: var(--text-muted); font-size: 12px; }
+.order-window-more .incident-event > span:last-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.order-window-more .incident-event.team { color: var(--primary-text); }
+.order-window-more .incident-event.problem, .order-window-more .incident-event.report { color: var(--warning-text); }
+.order-window-more + .acct-notes { margin-top: 18px; }
+.order-map { position: relative; direction: ltr; height: 280px; overflow: hidden; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); cursor: grab; touch-action: none; user-select: none; }
+.order-map-tiles, .order-map-markers { position: absolute; inset: 0; pointer-events: none; }
+.order-map-tile { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; }
+.order-map-pin { position: absolute; left: 0; top: 0; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 2px 6px color-mix(in srgb, var(--text-strong) 40%, transparent); font-size: 14px; }
+.order-map-pin.driver { background: var(--primary); color: var(--on-primary); }
+.order-map-pin.pickup { background: var(--warning); color: var(--on-warning); }
+.order-map-pin.dropoff { background: var(--success); color: var(--on-success); }
+.order-map-zoom { position: absolute; bottom: 10px; left: 10px; display: grid; gap: 6px; }
+.order-map-button { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-strong); cursor: pointer; }
+.order-map-button:focus-visible, .order-driver-choice:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
+.order-map-credit { position: absolute; right: 0; bottom: 0; padding: 2px 8px; border-start-start-radius: 8px; background: var(--surface); color: var(--text-muted); font-size: 11px; }
+.order-map-links { margin: 6px 0 0; font-size: 13px; line-height: 2; overflow-wrap: anywhere; }
+.order-action-body { margin-top: 14px; }
+.order-action-form { display: grid; gap: 12px; margin-top: 12px; }
+.order-action-form label { display: grid; gap: 6px; min-width: 0; color: var(--text); font-size: 13.5px; font-weight: 600; }
+.order-action-form label small { color: var(--text-muted); font-weight: 400; line-height: 1.6; }
+.order-action-form input, .order-action-form textarea { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 14px; }
+.order-action-form input:focus-visible, .order-action-form textarea:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
+.order-action-form textarea { resize: vertical; line-height: 1.6; }
+.order-action-form .action-btn { justify-content: center; min-height: 46px; }
+.order-action-form .action-btn:disabled { opacity: 0.6; cursor: wait; }
+.order-action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.order-driver-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; max-height: 340px; overflow-y: auto; }
+.order-driver-choice { width: 100%; min-height: 44px; display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.order-driver-choice strong { color: var(--text-strong); font-size: 15px; }
+.order-driver-choice[aria-pressed="true"] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.order-driver-choice:disabled { opacity: 0.65; cursor: not-allowed; }
+.order-driver-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.order-driver-chips .order-chip { white-space: normal; }
+@media (max-width: 600px) {
+  .order-money { grid-template-columns: 1fr; }
+  .order-window-actions .action-btn { flex: 1 1 100%; justify-content: center; }
+  .order-map { height: 240px; }
+}

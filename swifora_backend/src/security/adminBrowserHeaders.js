@@ -100,6 +100,8 @@ function createHelmetHeaders() {
         imgSrc: [
           "'self'",
           'data:',
+          // Street tiles of the order window's map (public/js/order-map.js).
+          'https://tile.openstreetmap.org',
         ],
         objectSrc: [
           "'none'",

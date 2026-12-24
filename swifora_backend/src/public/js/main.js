@@ -913,6 +913,11 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteDriver: 'drivers.delete',
   deleteUser: 'users.delete',
   deleteReport: 'reports.delete',
+  assignOrderDriver: 'orders.driver',
+  removeOrderDriver: 'orders.driver',
+  editOrderDetails: 'orders.edit',
+  widenOrder: 'orders.widen',
+  messageOrderPerson: 'chat.send',
   editFreeMonth: (kind) => (kind === 'store' ? 'stores.view' : 'drivers.view'),
   extendAllFreeMonths: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
   toggleFreeMonthFilter: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
@@ -2630,6 +2635,11 @@ function setInlineDisplay(element, visible) {
 }
 
 const adminActionHandlers = Object.freeze({
+  assignOrderDriver,
+  removeOrderDriver,
+  editOrderDetails,
+  widenOrder,
+  messageOrderPerson,
   activateDriver,
   activateUser,
   approveProvider,
@@ -3681,16 +3691,26 @@ function accountPageLoaded(container) {
 // ---- Team notes on a file (driver, customer, store) ----
 // Whoever opens the file reads them and adds one; colleagues see it the next
 // time they open the same file. The account itself never sees them.
-const ACCOUNT_NOTE_PATHS = Object.freeze({ driver: '/admin/drivers', user: '/admin/users', store: '/admin/stores' });
+const ACCOUNT_NOTE_PATHS = Object.freeze({
+  driver: '/admin/drivers',
+  user: '/admin/users',
+  store: '/admin/stores',
+  order: '/admin/orders',
+  storeOrder: '/admin/stores/orders',
+  report: '/admin/reports',
+});
+// What is no account: an order or a report, whose notes nobody outside sees.
+const NOTE_SUBJECTS = Object.freeze({ order: 'هذا الطلب', storeOrder: 'هذا الطلب', report: 'هذا البلاغ' });
 const ACCOUNT_NOTE_MAX = 1000;
 
 function accountNotesSection(kind, id) {
   const key = `${kind}-${id}`;
+  const subject = NOTE_SUBJECTS[kind];
   return `
     <section class="acct-section acct-notes" data-section="notes" data-notes-kind="${escapeHtml(kind)}" data-notes-id="${escapeHtml(id)}" aria-labelledby="acctNotesTitle-${escapeHtml(key)}">
-      <h5 id="acctNotesTitle-${escapeHtml(key)}"><i class="fas fa-note-sticky" aria-hidden="true"></i> ملاحظات الفريق <span class="acct-notes-total" hidden></span><span class="acct-note">يراها زملاؤك فقط، لا يراها صاحب الحساب</span></h5>
+      <h5 id="acctNotesTitle-${escapeHtml(key)}"><i class="fas fa-note-sticky" aria-hidden="true"></i> ملاحظات الفريق <span class="acct-notes-total" hidden></span><span class="acct-note">يراها زملاؤك فقط، لا ${subject ? 'تصل للتطبيق' : 'يراها صاحب الحساب'}</span></h5>
       <form class="acct-notes-form" novalidate>
-        <textarea class="acct-notes-input" rows="2" maxlength="${ACCOUNT_NOTE_MAX}" aria-label="ملاحظة جديدة لزملائك" placeholder="اكتب ملاحظة لزملائك عن هذا الحساب (مثلاً: اتصل يشتكي من تأخير، وعدناه بالمتابعة)"></textarea>
+        <textarea class="acct-notes-input" rows="2" maxlength="${ACCOUNT_NOTE_MAX}" aria-label="ملاحظة جديدة لزملائك" placeholder="اكتب ملاحظة لزملائك عن ${subject || 'هذا الحساب'} (مثلاً: اتصل يشتكي من تأخير، وعدناه بالمتابعة)"></textarea>
         <div class="acct-notes-form-row">
           <span class="acct-notes-count">0 / ${ACCOUNT_NOTE_MAX}</span>
           <button type="submit" class="action-btn acct-notes-add"><i class="fas fa-plus" aria-hidden="true"></i> إضافة الملاحظة</button>
@@ -6348,7 +6368,9 @@ async function openReplyModal(type, reportId) {
     const report = data.report;
 
     document.getElementById('reportDetailTitle').textContent = `إبلاغ رقم ${report.reportId} - ${report.category}`;
-    document.getElementById('reportDetailContent').innerHTML = incidentHtml(report, data.incident || {}, type);
+    const content = document.getElementById('reportDetailContent');
+    content.innerHTML = incidentHtml(report, data.incident || {}, type) + accountNotesSection('report', report._id);
+    loadAccountNotes(content);
     renderChatThread(report);
     renderReplyTo(data.people || []);
     document.getElementById('reportDetailModal').classList.add('show');
@@ -8966,6 +8988,11 @@ function adminOrderFormHtml(order) {
   return `<div class="order-summary">${rows.map(([label, value]) => `<div><small>${escapeHtml(label)}</small><span>${escapeHtml(value)}</span></div>`).join('')}</div>`;
 }
 
+const REJECTION_REASONS = Object.freeze({
+  offer_expired: 'انتهت مدة عرض السعر',
+  released_by_team: 'شاله الفريق عن الطلب',
+});
+
 async function openOrderDetails(orderId) {
   try {
     const res = await adminFetch(`/admin/orders/${encodeURIComponent(orderId)}`);
@@ -8985,14 +9012,17 @@ async function openOrderDetails(orderId) {
     ];
 
     // The order at a glance, then who is on it, then how it ended.
+    const parts = orderWindowParts('order', String(order._id));
     let html = `
       <div class="order-summary">${summary.map(([label, value]) => `<div><small>${escapeHtml(label)}</small><span>${escapeHtml(value)}</span></div>`).join('')}</div>
       ${order.description ? `<p class="order-description"><span>الوصف:</span> ${escapeHtml(order.description)}</p>` : ''}
       ${adminOrderFormHtml(order)}
       <div class="order-people">
-        <div class="order-person"><span class="order-person-role">الزبون</span>${adminOrderPerson(customer)}</div>
-        <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}</div>
+        <div class="order-person"><span class="order-person-role">الزبون</span>${adminOrderPerson(customer)}<span data-order-message="customer"></span></div>
+        <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}<span data-order-message="driver"></span></div>
+        <div class="order-person" data-order-store hidden><span class="order-person-role">المتجر</span><strong class="order-person-name" data-order-store-name></strong><span data-order-message="store"></span></div>
       </div>
+      ${parts.top}
       ${adminOrderEnding(order)}
       ${adminDeliveryPhotoHtml(order)}
       <div class="order-section-title">عروض السائقين <span class="order-chip" data-tone="info">${offers.length}</span></div>
@@ -9054,7 +9084,7 @@ async function openOrderDetails(orderId) {
       html += '<ul class="order-plain-list">';
       rejections.forEach((rejection) => {
         const driver = rejection.providerId && typeof rejection.providerId === 'object' ? rejection.providerId : {};
-        const reason = rejection.reason === 'offer_expired' ? 'انتهت مدة عرض السعر' : 'رفض الطلب';
+        const reason = REJECTION_REASONS[rejection.reason] || 'رفض الطلب';
         html += `<li><span>${adminCopyValue(driver.fullName || 'غير محدد', driver.fullName, 'الاسم')}${verifiedBadge(driver)}${driver.publicId ? ` · ID ${adminCopyValue(driver.publicId, driver.publicId, 'ID')}` : ''}</span><span class="order-chip" data-tone="neutral">${escapeHtml(reason)}</span><time>${escapeHtml(adminOrderDate(rejection.createdAt))}</time></li>`;
       });
       html += '</ul>';
@@ -9070,15 +9100,25 @@ async function openOrderDetails(orderId) {
     ].filter(([, value]) => value);
     html += '<div class="order-section-title">تفاصيل أخرى</div>';
     html += more.map(([label, value]) => `<div class="row"><span class="label">${escapeHtml(label)}</span><span class="value">${value}</span></div>`).join('');
-    html += adminDeliveryCodeRow(order);
+    html += adminDeliveryCodeRow(order) + parts.more;
 
     document.getElementById('orderDetailsSub').innerHTML = `طلب #${adminCopyValue(String(order._id).slice(-8), String(order._id), 'رقم الطلب')} · ${adminOrderStatusBadge(order.status)}`;
-    document.getElementById('orderDetailsContent').innerHTML = html;
+    const content = document.getElementById('orderDetailsContent');
+    content.innerHTML = html;
     document.getElementById('orderDetailsModal').classList.add('show');
+    openOrderWindow(content);
   } catch (err) {
     adminAlert('حدث خطأ في تحميل تفاصيل الطلب');
   }
 }
+
+// The buttons of the window's own part (js/order-window.js, loaded after
+// this file). [kind]: 'order' or 'storeOrder'.
+function assignOrderDriver(kind, id) { orderWindowAction('assign', kind, id); }
+function removeOrderDriver(kind, id) { orderWindowAction('remove', kind, id); }
+function editOrderDetails(kind, id) { orderWindowAction('edit', kind, id); }
+function widenOrder(kind, id) { orderWindowAction('widen', kind, id); }
+function messageOrderPerson(kind, id, who) { orderWindowAction('message', kind, id, who); }
 
 async function adminCancelOrder(orderId) {
   // Typing the reason is the confirmation. It stays with the team unless
@@ -13406,6 +13446,8 @@ function applyLiveTopics(topics) {
   open.forEach((page) => {
     if (page !== 'dashboard' && page !== 'home' && topics.has(page)) LIVE_PAGE_LOADERS[page]?.();
   });
+  // The order window that is open (js/order-window.js).
+  if (typeof orderWindowLive === 'function') orderWindowLive(topics);
 }
 
 /**

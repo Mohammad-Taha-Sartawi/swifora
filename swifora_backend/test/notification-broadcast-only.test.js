@@ -51,7 +51,8 @@ test('resending an order broadcasts it to drivers again', () => {
 });
 
 test('order, offer and report activity creates persisted notifications', () => {
-  const offers = source('src/routes/offers.js');
+  // The notices of an acceptance are shared with the dashboard's «عيّن سائق».
+  const offers = source('src/routes/offers.js') + source('src/services/acceptanceNotices.js');
   const orders = source('src/routes/orders.js');
   const reports = source('src/routes/adminReports.js');
 
