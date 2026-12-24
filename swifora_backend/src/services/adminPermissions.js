@@ -46,7 +46,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['drivers.restrict', 'منع سائق من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
       ['drivers.signOut', 'تخريج سائق من كل أجهزته'],
       ['drivers.availability', 'تغيير حالة توفر السائق (متاح / غير متاح)'],
-      ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق'],
+      ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق، وتعليم شروطها'],
       ['drivers.password', 'تغيير كلمة مرور سائق'],
       ['drivers.documents', 'عرض وثائق السائقين وطلبات التسجيل (الهوية والرخصة والصور)'],
       ['drivers.documentsManage', 'إضافة وحذف وثائق السائقين (صور وملفات PDF)'],
@@ -414,6 +414,10 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/:id/blocks/:blockId', 'stores.status', 'رفع حظر جهاز أو رقم عن متجر', { target: ['store', 'id'] }),
   // His app and notifications, one thing stopped for him, and signing him out
   // of every phone (services/accountAccessRoutes.js).
+  // The file's other parts (services/accountFileParts.js).
+  R('GET', '/admin/drivers/:id/parts', 'drivers.view', 'عرض أقسام ملف سائق'),
+  R('GET', '/admin/stores/:id/parts', 'stores.view', 'عرض أقسام ملف متجر'),
+  R('PUT', '/admin/drivers/:id/badge-conditions/:key', 'drivers.verify', 'تعليم شرط من شروط الشارة الزرقاء', { target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/:id/access', 'drivers.view', 'عرض تطبيق سائق وإشعاراته'),
   R('POST', '/admin/drivers/:id/sign-out', 'drivers.signOut', 'تخريج سائق من كل أجهزته', { target: ['driver', 'id'] }),
   R('PUT', '/admin/drivers/:id/stops/chat', 'drivers.restrict', 'منع سائق من المحادثة أو إرجاعها', { target: ['driver', 'id'] }),

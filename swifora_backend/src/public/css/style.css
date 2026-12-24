@@ -2854,3 +2854,8 @@ input::placeholder { line-height: 2; overflow: visible; }
 .section-arrow { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--primary); font-size: 16px; cursor: pointer; }
 .section-arrow:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
 .section-arrow:disabled { opacity: 0.4; cursor: default; }
+/* The blue badge's conditions in a file (js/account-parts.js). */
+.badge-conditions { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.badge-conditions li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
+.badge-conditions li > span:nth-child(2) { flex: 1; min-width: 180px; }
+.badge-conditions small { display: block; color: var(--text-muted); }

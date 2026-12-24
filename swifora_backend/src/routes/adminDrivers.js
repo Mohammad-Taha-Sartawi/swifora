@@ -47,6 +47,8 @@ router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 // How he reaches his account, what is stopped for him, signing him out.
 router.use(require('../services/accountAccessRoutes').accountAccessRoutes('driver'));
+// The file's other parts: the blue badge's conditions.
+router.use(require('../services/accountFileParts').driverFileParts());
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { driverOrderRooms } = require('../services/driverRooms');

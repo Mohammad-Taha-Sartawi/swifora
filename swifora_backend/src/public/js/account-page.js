@@ -42,6 +42,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   changes: 'أسماء وأرقام قديمة',
   app: 'تطبيقه وإشعاراته',
   stops: 'منع من إشي واحد',
+  badge: 'شروط الشارة',
   owner: 'صاحب المتجر',
   manage: 'إدارة الحساب',
   notes: 'ملاحظات الفريق',
@@ -59,7 +60,7 @@ const ACCOUNT_TAB_GROUPS = Object.freeze([
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },
   { key: 'ratings', label: 'التقييمات', icon: 'star', sections: ['driver-ratings'] },
   { key: 'reports', label: 'البلاغات', icon: 'flag', sections: ['reports', 'refusals'] },
-  { key: 'account', label: 'البيانات والحساب', icon: 'id-card', sections: ['name-request', 'personal', 'app', 'changes', 'manage', 'stops', 'devices', 'danger'] },
+  { key: 'account', label: 'البيانات والحساب', icon: 'id-card', sections: ['name-request', 'personal', 'app', 'changes', 'manage', 'badge', 'stops', 'devices', 'danger'] },
   { key: 'notes', label: 'ملاحظات الفريق', icon: 'note-sticky', sections: ['notes'] },
 ]);
 

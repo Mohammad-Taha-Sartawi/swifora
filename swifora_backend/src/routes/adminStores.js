@@ -120,6 +120,8 @@ router.use('/orders', require('./adminStoreOrderSteps'));
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('store'));
 // How its owner reaches the account, what is stopped for it, signing it out.
 router.use(require('../services/accountAccessRoutes').accountAccessRoutes('store'));
+// The file's other parts: the blue badge's conditions.
+router.use(require('../services/accountFileParts').storeFileParts());
 rejectInvalidObjectIdParams(router, ['id']);
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });

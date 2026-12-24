@@ -60,6 +60,7 @@ const IGNORED_FIELDS = new Set([
   // Told in their own words by their routes (services/accountAccessRoutes.js),
   // and a note the server makes on its own (services/pushResults.js).
   'partialStops',
+  'badgeTicks',
   'signedOutAt',
   'signedOutByName',
   'pushDroppedAt',

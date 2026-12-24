@@ -3809,6 +3809,11 @@ function accountAccessParts(kind, id, name) {
   return typeof accountAccessSections === 'function' ? accountAccessSections(kind, id, name) : '';
 }
 
+/** The file's parts of account-parts.js, or nothing without it. */
+function accountMoreParts(kind, id, name) {
+  return typeof accountFileParts === 'function' ? accountFileParts(kind, id, name) : '';
+}
+
 /** «الأسماء والأرقام القديمة» (account-changes.js), or nothing without it. */
 function accountChangesPart(kind, id) {
   return typeof accountChangesSection === 'function' ? accountChangesSection(kind, id) : '';
@@ -3858,6 +3863,7 @@ function accountPageLoaded(container) {
   loadAccountNotes(container);
   if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
   if (typeof loadAccountAccess === 'function') loadAccountAccess(container);
+  if (typeof loadAccountParts === 'function') loadAccountParts(container);
   if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
   if (typeof loadCannotDeliver === 'function') loadCannotDeliver(container);
   if (typeof accountPageReady === 'function') accountPageReady(container);
@@ -4387,6 +4393,7 @@ function renderDriverResultFromDB(data) {
       }),
       accountChangesPart('driver', id),
       accountAccessParts('driver', id, driver.name),
+      accountMoreParts('driver', id, driver.name),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -9573,6 +9580,7 @@ function accountVerifiedButton(kind, account) {
 async function toggleAccountVerified(kind, id, currentVerified) {
   const next = String(currentVerified) !== 'true';
   const base = { driver: '/admin/drivers', store: '/admin/stores' }[kind] || '/admin/users';
+  if (next && (kind === 'driver' || kind === 'store') && !await badgeMayBeGiven(kind, id)) return;
   try {
     const res = await adminFetch(`${base}/${encodeURIComponent(id)}/account-verified`, {
       method: 'PUT',
@@ -11797,6 +11805,7 @@ function renderStoreFile(store) {
       }),
       accountChangesPart('store', id),
       accountAccessParts('store', id, store.name),
+      accountMoreParts('store', id, store.name),
       accountSection({
         key: 'manage',
         icon: 'sliders',

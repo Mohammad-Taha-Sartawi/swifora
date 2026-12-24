@@ -70,6 +70,13 @@ const partialStopSchema = new mongoose.Schema({
   byName: { type: String, default: '', maxlength: 120 },
 }, { _id: false });
 
+// A condition of the blue badge ticked by a staff member (services/badgeConditions.js).
+const badgeTickSchema = new mongoose.Schema({
+  at: { type: Date, required: true },
+  byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  byName: { type: String, default: '', maxlength: 120 },
+}, { _id: false });
+
 const userSchema = new mongoose.Schema({
   fullName: { type: String, required: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
@@ -119,6 +126,12 @@ const userSchema = new mongoose.Schema({
   partialStops: {
     chat: { type: partialStopSchema, default: undefined },
     rating: { type: partialStopSchema, default: undefined },
+  },
+  // What only a person can check for the blue badge (services/badgeConditions.js).
+  badgeTicks: {
+    page: { type: badgeTickSchema, default: undefined },
+    rated: { type: badgeTickSchema, default: undefined },
+    said: { type: badgeTickSchema, default: undefined },
   },
   // The team signed him out of every phone: the last time, and who
   // (services/accountAccess.js).
