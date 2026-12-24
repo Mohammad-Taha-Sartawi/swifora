@@ -92,6 +92,13 @@ const storeSchema = new mongoose.Schema({
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
     byName: { type: String, default: '' },
   },
+  // May not order a driver for itself, since `at` (services/storeDirectOrders.js).
+  directOrdersBlock: {
+    at: { type: Date, default: null },
+    reason: { type: String, default: '', maxlength: 300 },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    byName: { type: String, default: '' },
+  },
   approvedAt: { type: Date, default: Date.now },
   // The free month (services/freeMonth.js): no commission or subscription
   // before it. Null: none (stores from before 2026-12-19).

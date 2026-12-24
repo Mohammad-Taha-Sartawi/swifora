@@ -93,7 +93,7 @@
       { page: 'store-deals', name: 'عروض المتاجر', about: 'الأصناف اللي حطّتها المتاجر في «خصومات وعروض المتاجر»: بتظهر للزبون فوراً وبتنتهي لحالها. إذا عرض غلط أو مضلّل أزله واكتب السبب، وبيوصل للمتجر.' },
     ] },
     { id: 'store-sections', door: 'accounts', icon: 'fa-shapes', name: 'أقسام المتاجر', desc: 'مطاعم، بقالة، صيدليات…', tabs: [
-      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة، وتظهر بترتيب إضافتها.' },
+      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة، والأسهم بترتّبها زي ما بدك.' },
     ] },
     { id: 'deletion', door: 'accounts', icon: 'fa-user-slash', name: 'حذف الحسابات', desc: 'طلبات الحذف والمحذوفة', tabs: [
       { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
@@ -1048,6 +1048,7 @@
           </div>
         </form>
       </div>
+      <p id="storeSectionOrderStatus" class="settings-message success" role="status"></p>
       <div id="storeSectionsList" class="commissions-table-container"><p>جاري تحميل الأقسام...</p></div>
     </div>
 
@@ -1740,6 +1741,8 @@
   <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-items.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-pin.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-direct-orders.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-section-order.js?v=<%= assetVersion %>"></script>
   <script src="/js/ratings.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>

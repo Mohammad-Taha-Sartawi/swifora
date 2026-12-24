@@ -15,7 +15,7 @@ const ORDER_OWNER_ROLES = ['customer', 'store'];
  */
 async function storeRequesterFor(userId) {
   const store = await Store.findOne({ userId })
-    .select('name sectionId governorate area location logo')
+    .select('name sectionId governorate area location logo directOrdersBlock')
     .lean();
   if (!store) return null;
   const section = store.sectionId

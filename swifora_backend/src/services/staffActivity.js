@@ -109,6 +109,7 @@ const FIELD_LABELS = {
   frozenUntil: 'التجميد لحد',
   frozenByName: 'مين جمّده',
   licenseExpiresOn: 'تاريخ انتهاء الرخصة',
+  directOrdersBlock: 'طلب سائق مباشرة',
   deleted: 'محذوف',
   deletedAt: 'تاريخ الحذف',
   accountVerified: 'شارة الحساب الموثّق',
@@ -176,6 +177,10 @@ const FIELD_LABELS = {
   newPassword: 'كلمة المرور الجديدة',
   cycleDays: 'أيام الدورة',
   enabled: 'مفعّل',
+  // The arrows of the sections page (routes/adminStoreSectionOrder.js).
+  rankNow: 'ترتيبه هلأ',
+  rankNew: 'ترتيبه الجديد',
+  rankPast: 'بيتبدّل مع قسم',
   // A stopped part of the app, and the places list.
   paused: 'موقوف',
   place: 'القرية أو المدينة',

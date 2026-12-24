@@ -74,6 +74,7 @@ const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 const { normalizeVehicleKind } = require('../services/vehicleMatch');
 const { newOrderRefusal } = require('../services/orderGate');
+const { directOrderRefusal } = require('../services/storeDirectOrders');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -204,6 +205,9 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       if (!requester) {
         return res.status(403).json({ error: 'لا يوجد متجر لهذا الحساب.', code: 'STORE_NOT_FOUND' });
       }
+      // This store alone was stopped by the team.
+      const blocked = directOrderRefusal(requester.store);
+      if (blocked) return res.status(blocked.status).json(blocked.body);
     }
 
     // Stopped by the owner: new orders, or the place of this one.

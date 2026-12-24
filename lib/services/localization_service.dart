@@ -4924,6 +4924,17 @@ class AppLocalization {
       'ar': 'جيب أغراض لمتجرك أو ابعث إشي مع سائق',
       'en': 'Get things for your store, or send something with a driver',
     },
+    // Stopped for this store by the team (the owner, 2026-12-24).
+    'store_direct_order_blocked_row': {
+      'ar': 'موقوف لمتجرك من فريق سويفورا',
+      'en': 'Stopped for your store by the Swifora team',
+    },
+    'store_direct_order_blocked': {
+      'ar':
+          'طلب السائق مباشرة موقوف لمتجرك. السبب: {reason}. طلبات زبائنك وتوصيلها شغّالة عادي. للاستفسار تواصل مع الدعم.',
+      'en':
+          'Requesting a driver is stopped for your store. Reason: {reason}. Your customers\' orders and their delivery go on as usual. Contact support to ask about it.',
+    },
     'store_direct_order_note': {
       'ar':
           'موقع التوصيل معبّى بموقع متجرك «{name}». غيّره إذا بدّك السائق يوصّل لمكان ثاني.',

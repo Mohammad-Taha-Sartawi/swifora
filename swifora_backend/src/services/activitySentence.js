@@ -190,6 +190,8 @@ const EXACT = {
   'تجميد أو تفعيل متجر': freezeOrActivate,
   'تثبيت متجر أول القائمة': pinned,
   'إلغاء تثبيت متجر أول القائمة': pinned,
+  'منع متجر من طلب سائق مباشرة': directOrders('منع', 'من طلب', 'ban'),
+  'السماح لمتجر بطلب سائق مباشرة': directOrders('السماح ل', 'بطلب', 'truck'),
   'إخفاء أو إرجاع تقييم متجر': ratingHidden,
   'إخفاء أو إرجاع تقييم سائق': ratingHidden,
   'إخفاء أو إرجاع تقييم زبون': ratingHidden,
@@ -272,6 +274,15 @@ function pinned(entry, subject) {
   const before = /\d/.test(until.from) ? `كان لحد ${until.from}` : '';
   if (!/\d/.test(until.to)) return { what: `إلغاء تثبيت ${store} أول القائمة`, note: before, icon: 'rotate-left' };
   return { what: `تثبيت ${store} أول القائمة`, note: `لحد ${until.to}${before && ` (${before})`}`, icon: 'thumbtack' };
+}
+
+/** "منع متجر الزيتون من طلب سائق مباشرة", with why; or allowing it. */
+function directOrders(verb, rest, icon) {
+  return (entry, subject) => {
+    if (!subject.label) return null;
+    const store = subject.label.replace(/^متجر: /, 'متجر ');
+    return { what: `${verb}${verb.endsWith('ل') ? '' : ' '}${store} ${rest} سائق مباشرة`, note: reasonNote(entry), icon };
+  };
 }
 
 /** "إخفاء تقييم 1 من 5 للسائق أحمد", with its order and why. */

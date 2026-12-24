@@ -997,6 +997,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   closeStoreNow: 'stores.status',
   pinStore: 'stores.pin',
   unpinStore: 'stores.pin',
+  blockStoreDirectOrders: 'stores.directOrders',
+  allowStoreDirectOrders: 'stores.directOrders',
   hideRating: 'ratings.hide',
   restoreRating: 'ratings.hide',
   clearStoreOldPhones: 'stores.edit',
@@ -1006,6 +1008,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   rejectStoreRequest: 'stores.reject',
   editStoreSection: 'stores.sections',
   deleteStoreSection: 'stores.sections',
+  moveStoreSection: 'stores.sections',
   toggleAdCountdown: 'ads.edit',
   toggleAd: 'ads.toggle',
   loadAdStats: 'ads.view',
@@ -2759,6 +2762,8 @@ const adminActionHandlers = Object.freeze({
   closeStoreNow,
   pinStore,
   unpinStore,
+  blockStoreDirectOrders,
+  allowStoreDirectOrders,
   hideRating,
   restoreRating,
   clearStoreOldPhones,
@@ -2768,6 +2773,7 @@ const adminActionHandlers = Object.freeze({
   rejectStoreRequest,
   editStoreSection,
   deleteStoreSection,
+  moveStoreSection,
   showAdTab,
   toggleAdCountdown,
   loadAdStats,
@@ -11556,7 +11562,7 @@ function renderStoreFile(store) {
       name: store.name,
       badge: verifiedBadge(store),
       sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.pin ? storePinnedChip(store.pin) : '', store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
+      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, store.pin ? storePinnedChip(store.pin) : '', store.directOrdersBlock ? accountChip('ممنوع يطلب سائق مباشرة', 'warn', 'ban') : '', store.openWithoutPhone ? accountChip('فاتح وما بتوصله إشعارات', 'bad', 'bell-slash') : '', emailStateChip(store.emailState)],
       phone: store.phone,
       email: store.email,
     }),
@@ -11679,6 +11685,7 @@ function renderStoreFile(store) {
           ['حالة الحساب', getStatusBadge(store.status)],
           ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
           store.pin && ['مثبّت أول القائمة', storePinText(store.pin)],
+          ['طلب سائق مباشرة', storeDirectOrdersText(store.directOrdersBlock)],
           store.openWithoutPhone && ['الإشعارات', 'ما في جوال مسجّل على حسابه: الطلب بييجي وهو ما بيعرف. اتصل فيه يفتح التطبيق ويسمح بالإشعارات.'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
           ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp, store.pickupEnabled))]] : []),
@@ -11691,6 +11698,7 @@ function renderStoreFile(store) {
           store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
           accountActionButton('pinStore', [id, store.name, store.pin?.until || ''], store.pin ? 'غيّر يوم التثبيت' : 'ثبّته أول القائمة', 'thumbtack'),
           store.pin ? accountActionButton('unpinStore', [id, store.name], 'إلغاء التثبيت', 'rotate-left') : '',
+          storeDirectOrdersButton(id, store),
           store.pickupApp?.oldPhones > 0
             ? accountActionButton('clearStoreOldPhones', [id], 'مسح الجوالات القديمة', 'mobile-screen-button')
             : '',
@@ -11803,6 +11811,10 @@ async function closeStoreNow(id) {
 // «ثبّته أول القائمة»: js/store-pin.js.
 function pinStore(id, name, until) { openStorePin(id, name, until); }
 function unpinStore(id, name) { removeStorePin(id, name); }
+
+// «امنعه من طلب سائق مباشرة»: js/store-direct-orders.js.
+function blockStoreDirectOrders(id, name) { openStoreDirectOrdersBlock(id, name); }
+function allowStoreDirectOrders(id, name) { allowStoreDirectOrdersAgain(id, name); }
 
 // «اخفِ التقييم» and «رجّعه» on a rating's row: js/ratings.js.
 function hideRating(kind, accountId, id) { openHideRating(kind, accountId, id); }
@@ -13516,7 +13528,8 @@ async function loadStoreSections() {
       return;
     }
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
-    const rows = storeSectionsCache.map((section) => `<tr>
+    const rows = storeSectionsCache.map((section, index) => `<tr>
+        <td>${storeSectionOrderHtml(section, index, storeSectionsCache.length)}</td>
         <td>${storeImageHtml(section.imageUrl, section.name)}<strong>${escapeHtml(section.name)}</strong></td>
         <td>${section.active ? '<span class="paid-badge">ظاهر</span>' : '<span class="unpaid-badge">مخفي</span>'}</td>
         <td>${escapeHtml(storeSectionKindText(section))}</td>
@@ -13524,15 +13537,21 @@ async function loadStoreSections() {
         <td>${escapeHtml(section.pending)}</td>
         <td>${button('editStoreSection', section.id, 'info', 'fa-pen', 'تعديل')}${button('deleteStoreSection', section.id, 'danger', 'fa-trash', 'حذف')}</td>
       </tr>`).join('');
+    const backToArrow = keepStoreSectionArrow();
     container.innerHTML = `<h3>الأقسام</h3>
+      <p>هاد ترتيبها عند الزبون بصفحة «تسوّق»، وكل كبسة على سهم بتنحفظ فوراً. القسم اللي ما فيه متاجر بيضل بعد الأقسام اللي فيها متاجر.</p>
       <table class="commissions-table">
-        <thead><tr><th>القسم</th><th>الحالة</th><th>نموذج المنتجات</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
+        <thead><tr><th>الترتيب</th><th>القسم</th><th>الحالة</th><th>نموذج المنتجات</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
+    backToArrow();
   } catch (_) {
     container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الأقسام</p>';
   }
 }
+
+// The arrows of the order: js/store-section-order.js.
+function moveStoreSection(id, way) { saveStoreSectionMove(id, way); }
 
 function editStoreSection(id) {
   const section = storeSectionsCache.find((item) => item.id === String(id));

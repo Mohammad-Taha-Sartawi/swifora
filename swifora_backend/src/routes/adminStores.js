@@ -11,6 +11,8 @@ const { PAY_VIA_LABELS, paymentExtras } = require('../services/paymentMethods');
 const { adminCan } = require('../services/adminPermissions');
 const { postponementView } = require('../services/postponement');
 const { pinView } = require('../services/storePin');
+const { SECTION_ORDER } = require('../services/storeSectionOrder');
+const { directOrdersBlockView } = require('../services/storeDirectOrders');
 const User = require('../models/User');
 const storeCart = require('../services/storeCart');
 const { reportPeriod } = require('../services/commissionReport');
@@ -98,6 +100,10 @@ const router = express.Router();
 router.use(require('../services/freezePostponementRoutes')('stores'));
 // «ثبّت المتجر أول القائمة» (services/storePin.js).
 router.use(require('./adminStorePin'));
+// The arrows that order the sections (services/storeSectionOrder.js).
+router.use(require('./adminStoreSectionOrder'));
+// «منع من طلب سائق مباشرة» (services/storeDirectOrders.js).
+router.use(require('./adminStoreDirectOrders'));
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
 // A store order's file, details and notes (routes/adminOrderTeam.js).
@@ -134,7 +140,7 @@ router.get('/section-kinds', (req, res) => res.json({ kinds: sectionKinds.kindCh
 
 router.get('/sections', async (req, res) => {
   try {
-    const sections = await StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).lean();
+    const sections = await StoreSection.find().sort(SECTION_ORDER).lean();
     const [stores, pending] = await Promise.all([
       Store.aggregate([{ $group: { _id: '$sectionId', count: { $sum: 1 } } }]),
       PendingStore.aggregate([{ $group: { _id: '$sectionId', count: { $sum: 1 } } }]),
@@ -169,7 +175,7 @@ router.post('/sections', storeImageUpload('image'), async (req, res) => {
       imageUrl = await saveStoreImage(req.file);
       if (!imageUrl) return fail(res, 400, STORE_IMAGE_MESSAGE);
     }
-    // The order is automatic (owner, 2026-12-12): a new section comes last.
+    // A new section comes last; the arrows move it (services/storeSectionOrder.js).
     const last = await StoreSection.findOne().sort({ sortOrder: -1 }).select('sortOrder').lean();
     await StoreSection.create({ ...fields, imageUrl, sortOrder: (last?.sortOrder ?? -1) + 1 });
     return res.status(201).json({ success: true, message: `تمت إضافة القسم (${fields.name})` });
@@ -1307,6 +1313,8 @@ router.get('/:id', async (req, res) => {
         freezePostponed: adminCan(req.adminUser, 'storeBilling.view') ? postponementView(store.billing) : null,
         // On top of the customers' lists: { until, at, by }, or null.
         pin: pinView(store),
+        // May not order a driver itself: { at, reason, by }, or null.
+        directOrdersBlock: directOrdersBlockView(store),
         ownerName: owner.fullName || '',
         email: owner.email || '',
         publicId: owner.publicId || '',
