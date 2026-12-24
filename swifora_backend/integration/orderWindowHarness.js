@@ -101,6 +101,7 @@ async function start(name) {
   app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/notifications', require('../src/routes/notifications'));
   app.use('/api/reports', require('../src/routes/reports'));
+  app.use('/api/feedback', require('../src/routes/feedback'));
   app.use(cookieParser());
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
@@ -115,6 +116,7 @@ async function start(name) {
   app.use('/admin/ratings', ...gate, require('../src/routes/adminRatings'));
   app.use('/admin/texts', ...gate, require('../src/routes/adminTexts'));
   app.use('/admin/broadcast', ...gate, require('../src/routes/adminBroadcast'));
+  app.use('/admin/feedback', ...gate, require('../src/routes/adminFeedback'));
   app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));
   app.use('/admin/staff-requests', ...gate, require('../src/routes/adminStaffRequests'));
   app.use('/admin/api', ...gate, require('../src/routes/adminApi'));

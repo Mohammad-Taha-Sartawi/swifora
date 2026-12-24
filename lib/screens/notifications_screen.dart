@@ -287,6 +287,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         return Icons.star_outline_rounded;
       case 'report_reply':
         return Icons.support_agent;
+      case 'feedback_reply':
+        return Icons.lightbulb_outline;
       case 'broadcast':
         return Icons.campaign;
       case 'order_cancelled':

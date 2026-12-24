@@ -2925,3 +2925,10 @@ button.report-person:focus-visible { outline: 2px solid var(--primary); outline-
 .report-team p { margin: 0 0 8px; line-height: 1.7; }
 .report-team-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .report-mine { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+
+/* The answer to a suggestion (js/feedback-reply.js; 2026-12-24). */
+.feedback-reply { margin-top: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.feedback-reply-text { margin: 6px 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-reply small { color: var(--text-muted); }
+.feedback-reply-form { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 8px; font-weight: 600; }
+.feedback-reply-form textarea { box-sizing: border-box; width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-weight: 400; line-height: 1.7; resize: vertical; }

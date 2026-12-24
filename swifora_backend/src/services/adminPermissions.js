@@ -142,6 +142,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['appUpdate.send', 'إرسال إشعار تحديث التطبيق للزبائن والسائقين والمتاجر، وإلغاؤه'],
       ['feedback.view', 'قراءة الاقتراحات'],
       ['feedback.manage', 'تعليم الاقتراحات كمقروءة أو منفّذة'],
+      ['feedback.reply', 'الرد على اقتراح (بيوصل لصاحبه)'],
     ],
   },
   {
@@ -674,6 +675,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/feedback', 'feedback.view', 'عرض الاقتراحات'),
   R('PUT', '/admin/feedback/:id/read', 'feedback.manage', 'تعليم اقتراح كمقروء', { target: ['feedback', 'id'] }),
   R('PUT', '/admin/feedback/:id/implemented', 'feedback.manage', 'تعليم اقتراح كمنفّذ', { target: ['feedback', 'id'] }),
+  R('PUT', '/admin/feedback/:id/reply', 'feedback.reply', 'رد على اقتراح', { target: ['feedback', 'id'] }),
   R('POST', '/admin/feedback/read-all', 'feedback.manage', 'تعليم كل الاقتراحات كمقروءة'),
 
   // Orders.

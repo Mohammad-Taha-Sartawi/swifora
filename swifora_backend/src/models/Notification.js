@@ -11,6 +11,9 @@ const notificationSchema = new mongoose.Schema({
     'availability_expiring',
     // The team's answer on a store's «اطلب تغيير بيانات المتجر».
     'store_change_request',
+    // The team's answer to a suggestion (services/feedbackReplies.js): the
+    // whole text, opens no screen.
+    'feedback_reply',
     // Orders from stores (StoreOrder): the store's side, then the customer's.
     'store_new_order', 'store_order_agreed', 'store_order_confirmed', 'store_order_edited', 'store_order_customer_edited', 'store_order_cancelled',
     'store_order_priced', 'store_order_refused', 'store_order_ready',

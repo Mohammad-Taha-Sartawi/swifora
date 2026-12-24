@@ -1088,6 +1088,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   openFeedbackDetail: 'feedback.view',
   toggleFeedbackImplemented: 'feedback.manage',
   markAllFeedbackRead: 'feedback.manage',
+  sendFeedbackReply: 'feedback.reply',
   adminCancelOrder: 'orders.cancel',
   adminCompleteOrder: 'orders.complete',
   adminEndSuspension: 'orders.endSuspension',
@@ -2890,6 +2891,7 @@ const adminActionHandlers = Object.freeze({
   closeFeedbackDetail,
   toggleFeedbackImplemented,
   markAllFeedbackRead,
+  sendFeedbackReply,
   selectGovernorate,
   sendBroadcast,
   editBroadcast,
@@ -7104,7 +7106,7 @@ async function loadFeedback(page) {
       if (item.status === 'new') classes.push('feedback-new');
       if (item.implemented) classes.push('feedback-implemented');
       // The whole row opens the details; the checkbox only ticks.
-      return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}</td></tr>`;
+      return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}${item.reply ? ' <span class="report-status-badge resolved">انرد عليه</span>' : ''}</td></tr>`;
     }).join('');
     // Carried out among all the suggestions this filter matches (every page).
     const doneCount = Number(data.implementedCount) || 0;
@@ -7123,7 +7125,8 @@ function renderFeedbackDetail(item) {
     <div class="row"><span class="label">تاريخ الإرسال</span><span class="value">${escapeHtml(formatDisplayDateTime(item.createdAt))}</span></div>
     <div class="row"><span class="label">الحالة</span><span class="value">${feedbackStatusBadge(item.status)}</span></div>
     <div class="row"><span class="label">تم التنفيذ</span><span class="value feedback-done-detail">${feedbackDoneCheckbox(item)} ${item.implemented ? `<span class="report-status-badge resolved">منفّذ${item.implementedAt ? ` — ${escapeHtml(formatDisplayDateTime(item.implementedAt))}` : ''}</span>` : '<span class="report-status-badge in-review">لم يُنفّذ بعد</span>'}</span></div>
-    <div class="feedback-detail-message">${escapeHtml(item.message || '')}</div>`;
+    <div class="feedback-detail-message">${escapeHtml(item.message || '')}</div>
+    ${feedbackReplyHtml(item)}`;
 }
 
 async function openFeedbackDetail(id) {
@@ -7173,6 +7176,9 @@ async function toggleFeedbackImplemented(id, current) {
   loadFeedback();
   loadDashboardStats();
 }
+
+// js/feedback-reply.js
+function sendFeedbackReply(id, seen) { saveFeedbackReply(id, seen); }
 
 async function markAllFeedbackRead() {
   try {

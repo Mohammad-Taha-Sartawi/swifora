@@ -214,6 +214,7 @@ const ACTIONS = Object.freeze({
   purgeDeletedAccount: ['حذف حساب نهائياً', 'deletedAccounts.manage'],
   openFeedbackDetail: ['فتح اقتراح', 'feedback.view'],
   toggleFeedbackImplemented: ['تعليم اقتراح كمنفّذ', 'feedback.manage'],
+  sendFeedbackReply: ['الرد على اقتراح', 'feedback.reply'],
   markAllFeedbackRead: ['تعليم كل الاقتراحات كمقروءة', 'feedback.manage'],
   adminCancelOrder: ['إلغاء طلب', 'orders.cancel'],
   adminCompleteOrder: ['إكمال طلب', 'orders.complete'],
