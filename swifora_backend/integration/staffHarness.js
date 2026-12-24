@@ -87,7 +87,7 @@ async function start(name) {
       viewPermissions: VIEW_PERMISSIONS,
       mustChangePassword: req.adminUser.mustChangePassword === true,
     },
-    adminSession: requireAdminSession.adminSessionView(req),
+    adminSession: requireAdminSession.adminSessionView(req.session.admin),
   }));
   return app;
 }

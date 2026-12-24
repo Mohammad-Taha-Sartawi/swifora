@@ -230,7 +230,7 @@ async function sendAccountSupport(form) {
 function accountDirectSection(kind, userId) {
   const target = ACCOUNT_BROADCAST_TARGETS[kind];
   if (!userId || !target) return '';
-  const canSend = adminCan(`broadcast.${target}`);
+  const canSend = adminCan({ drivers: 'broadcast.oneDriver', users: 'broadcast.oneUser', stores: 'broadcast.oneStore' }[target]);
   const canView = adminCan('broadcast.view');
   if (!canSend && !canView) return '';
   const everyone = { drivers: 'لكل السائقين', users: 'لكل الزبائن', stores: 'لكل المتاجر' }[target];

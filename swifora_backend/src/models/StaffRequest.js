@@ -48,6 +48,8 @@ const staffRequestSchema = new mongoose.Schema({
   },
   // The permission the staff member does not have (action and view).
   permission: { type: String, default: '' },
+  // Its version, as an account's ticks (services/permissionVersions.js).
+  permissionsVersion: { type: Number },
   target: {
     kind: { type: String, default: '' },
     id: { type: mongoose.Schema.Types.ObjectId, default: null },

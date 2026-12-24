@@ -6,6 +6,7 @@
 const { adminSessionLimits } = require('../middleware/requireAdminSession');
 const { mustSetupTwoFactor } = require('../services/adminAccounts');
 const { adminCan } = require('../services/adminPermissions');
+const { permissionsOf } = require('../services/permissionVersions');
 
 // How often an open connection re-reads its session.
 const CHECK_EVERY_MS = 60 * 1000;
@@ -40,7 +41,7 @@ function canReadSupportChat(admin) {
     && adminCan(
       {
         isOwner: admin.isOwner === true,
-        permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
+        permissions: permissionsOf(admin),
       },
       'chat.view',
     );

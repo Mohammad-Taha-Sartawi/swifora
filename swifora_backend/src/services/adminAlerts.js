@@ -14,7 +14,8 @@
 const webPush = require('web-push');
 const Admin = require('../models/Admin');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
-const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
+const { adminCan } = require('./adminPermissions');
+const { permissionLabel, permissionsOf } = require('./permissionVersions');
 
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
@@ -181,10 +182,10 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '',
     const who = { role: 'admin', status: 'active', deleted: { $ne: true } };
     if (adminId) who._id = adminId;
     const admins = (await Admin.find(who)
-      .select('_id sessionVersion isOwner permissions')
+      .select('_id sessionVersion isOwner permissions permissionsVersion')
       .lean())
       .filter((admin) => adminCan(
-        { isOwner: admin.isOwner === true, permissions: admin.permissions || [] },
+        { isOwner: admin.isOwner === true, permissions: permissionsOf(admin) },
         KIND_PERMISSIONS[kind] || 'owner',
       ));
     const versions = new Map(admins.map((admin) => [String(admin._id), Number(admin.sessionVersion) || 0]));
@@ -244,7 +245,7 @@ function staffRequestAlertText(request) {
   if (request?.kind === 'view') {
     text = `${who} ما عنده صلاحية ${details.page ? `عرض «${details.page}»` : 'العرض'}، وبدو يشوفها.`;
   } else if (request?.kind === 'action') {
-    const permission = PERMISSION_LABELS.get(request.permission) || request.permission || '';
+    const permission = permissionLabel(request.permission) || request.permission || '';
     text = `${who} ما عنده صلاحية «${permission}»، وبدو: ${details.action || 'إجراء'}${target}.`;
   } else {
     text = `${who} بدو موافقتك على: ${request?.summary || 'إجراء حساس'}`;

@@ -57,6 +57,9 @@ const adminSchema = new mongoose.Schema(
     // what [permissions] lists (services/adminPermissions.js).
     isOwner: { type: Boolean, default: false },
     permissions: { type: [String], default: [] },
+    // Which split of the permissions the ticks were written under; none:
+    // before the first one (services/permissionVersions.js).
+    permissionsVersion: { type: Number },
     // A staff account starts with a temporary password it must replace.
     mustChangePassword: { type: Boolean, default: false },
     // When the owner gave the current temporary password. It signs in for

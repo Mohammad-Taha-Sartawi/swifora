@@ -8,6 +8,7 @@ const {
   adminSessionVersionMatches,
   mustSetupTwoFactor,
 } = require('../services/adminAccounts');
+const { permissionsOf } = require('../services/permissionVersions');
 
 // Longest an admin stays signed in, counted from sign-in.
 const ADMIN_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -83,7 +84,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions mustChangePassword adminTotpEnabled')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled')
     .lean();
 }
 
@@ -190,7 +191,7 @@ function createRequireAdminSession({
         sessionVersion: admin.sessionVersion,
         timeFormat: admin.timeFormat === '24h' ? '24h' : '12h',
         isOwner: admin.isOwner === true,
-        permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
+        permissions: permissionsOf(admin),
         mustChangePassword: admin.mustChangePassword === true,
         mustSetupTwoFactor: mustSetupTwoFactor(admin),
       };

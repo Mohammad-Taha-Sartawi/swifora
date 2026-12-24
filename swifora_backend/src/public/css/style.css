@@ -905,6 +905,7 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-chip[data-tone="pending"] { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning-text); }
 .order-chip[data-tone="accepted"] { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success-text); }
 .order-chip[data-tone="rejected"] { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-text); }
+.order-chat-hidden { color: var(--text-muted); font-size: 13px; }
 .order-section-note { color: var(--text-faint); font-weight: 400; font-size: 12px; }
 .order-empty { color: var(--text-muted); font-size: 13px; margin: 0; }
 .order-offers-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 12px; }
@@ -1331,6 +1332,7 @@ tr.search-empty td { text-align: center; color: var(--text-muted); padding: 18px
 .staff-perm-group legend { padding: 0 6px; }
 .staff-check { display: flex; align-items: flex-start; gap: 10px; padding: 7px 4px; color: var(--text); font-size: 14px; cursor: pointer; line-height: 1.5; }
 .staff-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); flex-shrink: 0; cursor: pointer; }
+.staff-perm-help { display: block; color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .staff-check-group { font-weight: 800; color: var(--text-strong); }
 .staff-group-count { color: var(--text-muted); font-weight: 500; }
 .staff-modal-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }

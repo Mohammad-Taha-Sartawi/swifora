@@ -273,7 +273,7 @@
     <div id="pausesBanner" class="maintenance-banner" role="status" hidden>
       <i class="fas fa-ban" aria-hidden="true"></i>
       <span id="pausesBannerText"></span>
-      <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance">الصيانة</button>
+      <button type="button" class="maintenance-banner-link" data-goto-page="maintenance" data-perm-any="settings.view settings.maintenance settings.pause">الصيانة</button>
       <button type="button" class="maintenance-banner-link" data-goto-page="places" data-perm-any="areas.view">القرى والمدن</button>
       <% if (isOwner) { %><button type="button" class="maintenance-banner-link" data-goto-page="order-types">أنواع الطلبات</button><% } %>
     </div>
@@ -1271,22 +1271,22 @@
 
     <!-- الفلوس ← بيانات الفواتير -->
     <div id="page-company-details" class="page-section">
-      <div class="settings-card" data-perm-any="settings.view commissions.settings">
+      <div class="settings-card" data-perm-any="settings.view settings.company">
         <p>تُحفظ في الفاتورة عند إصدارها، والفواتير الصادرة قبل تعبئتها تعرض البيانات الحالية. ما يُترك فارغاً لا يظهر.</p>
         <form id="companyDetailsForm">
           <label for="companyName">اسم الشركة</label>
-          <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="commissions.settings">
+          <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="settings.company">
           <label for="companyDealerNumber">رقم المشتغل المرخص</label>
-          <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+          <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="settings.company">
           <label for="companyAddress">العنوان</label>
-          <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
+          <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="settings.company">
           <label for="companyPhone">رقم الهاتف</label>
-          <input id="companyPhone" type="tel" inputmode="tel" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+          <input id="companyPhone" type="tel" inputmode="tel" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="settings.company">
           <label for="companyNote">ملاحظة آخر الفاتورة (لحد 300 حرف)</label>
-          <textarea id="companyNote" rows="2" maxlength="300" dir="auto" data-perm-disable="commissions.settings"></textarea>
-          <label class="store-billing-check" for="companyShowLogo"><input id="companyShowLogo" type="checkbox" data-perm-disable="commissions.settings"> حط شعار سويفورا على الفاتورة</label>
+          <textarea id="companyNote" rows="2" maxlength="300" dir="auto" data-perm-disable="settings.company"></textarea>
+          <label class="store-billing-check" for="companyShowLogo"><input id="companyShowLogo" type="checkbox" data-perm-disable="settings.company"> حط شعار سويفورا على الفاتورة</label>
           <small>الهاتف والملاحظة والشعار بيظهروا على الفواتير اللي بتطلع من هلأ وطالع بس.</small>
-          <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
+          <button type="submit" class="btn-action reset" data-perm-disable="settings.company"><i class="fas fa-save"></i> حفظ</button>
         </form>
         <p id="companyDetailsMessage" class="settings-message" role="status"></p>
       </div>
@@ -1330,7 +1330,7 @@
         { part: 'stores', icon: 'fa-store', title: 'وقّف المتاجر', hint: 'الزبون ما بيتصفّح المتاجر ولا بيطلب منها. باقي التطبيق شغّال.' },
         { part: 'orders', icon: 'fa-box', title: 'وقّف الطلبات الجديدة', hint: 'ما حدا بيعمل طلب جديد: توصيل، أو مشوار، أو من متجر. الطلبات الجارية بتكمل.' },
       ].forEach(function (pause) { %>
-      <%- include('partials/pause-panel', { pause: pause, permission: 'settings.maintenance' }) %>
+      <%- include('partials/pause-panel', { pause: pause, permission: 'settings.pause' }) %>
       <% }); %>
     </div>
 

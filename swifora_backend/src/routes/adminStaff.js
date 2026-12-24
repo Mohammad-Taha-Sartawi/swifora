@@ -9,9 +9,11 @@ const Admin = require('../models/Admin');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
 const StaffActivity = require('../models/StaffActivity');
 const { sendInternalServerFailure } = require('../security/errorResponse');
-const { PERMISSION_GROUPS, normalizePermissions } = require('../services/adminPermissions');
+const { PERMISSION_GROUPS } = require('../services/adminPermissions');
+const { PERMISSIONS_VERSION, expandPermissions, permissionsOf } = require('../services/permissionVersions');
 const { dayStart, dayEnd } = require('../services/displayTime');
 const adminPresence = require('../services/adminPresence');
+const { staffAccountStory } = require('../services/staffAccountStory');
 const { unseenStaffActivityFilter } = require('../services/adminAttention');
 const { presentActivity } = require('../services/staffActivity');
 const { SUBJECT_TYPES, notQuietFilter, subjectOf } = require('../services/activitySentence');
@@ -37,7 +39,7 @@ function accountView(admin, presence = null) {
     email: admin.email || '',
     isOwner: admin.isOwner === true,
     status: admin.status === 'active' ? 'active' : 'frozen',
-    permissions: normalizePermissions(admin.permissions),
+    permissions: permissionsOf(admin),
     mustChangePassword: admin.mustChangePassword === true,
     twoFactor: admin.adminTotpEnabled === true,
     lastLoginAt: admin.lastLoginAt || null,
@@ -62,6 +64,17 @@ function notFound(res) {
   return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
 }
 
+/**
+ * The ticks the page sent, as they are kept. A page opened before a split
+ * does not say its version: its ticks mean what they meant there.
+ */
+function sentPermissions(body) {
+  return {
+    permissions: expandPermissions(body?.permissions, body?.permissionsVersion),
+    permissionsVersion: PERMISSIONS_VERSION,
+  };
+}
+
 function validName(value) {
   const name = String(value || '').trim();
   return name.length >= 2 && name.length <= 120 ? name : '';
@@ -76,6 +89,7 @@ router.get('/', async (req, res) => {
     res.json({
       accounts: admins.map((admin) => accountView(admin, presence.get(String(admin._id)))),
       groups: PERMISSION_GROUPS,
+      permissionsVersion: PERMISSIONS_VERSION,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -286,7 +300,7 @@ router.post('/', async (req, res) => {
       password: await bcrypt.hash(password, 12),
       status: 'active',
       isOwner: false,
-      permissions: normalizePermissions(req.body?.permissions),
+      ...sentPermissions(req.body),
       mustChangePassword: true,
       temporaryPasswordSetAt: new Date(),
       createdBy: req.adminUser.id,
@@ -307,15 +321,17 @@ router.put('/:id', async (req, res) => {
   try {
     const admin = await findStaff(req.params.id);
     if (!admin) return notFound(res);
+    const before = admin.toObject();
     if (req.body?.fullName !== undefined) {
       const fullName = validName(req.body.fullName);
       if (!fullName) return res.json({ success: false, message: 'الاسم يجب أن يكون بين حرفين و120 حرفاً.' });
       admin.fullName = fullName;
     }
     if (req.body?.permissions !== undefined) {
-      admin.permissions = normalizePermissions(req.body.permissions);
+      Object.assign(admin, sentPermissions(req.body));
     }
     await admin.save();
+    req.activityStory = staffAccountStory(before, admin.toObject());
     // Permissions are read on every request: the change applies at once.
     // The open dashboard reloads to show the new menus.
     const io = req.app?.get?.('io');

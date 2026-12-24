@@ -641,7 +641,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion isOwner permissions mustChangePassword adminTotpEnabled',
+          'role status deleted sessionVersion isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled',
         );
 
       if (

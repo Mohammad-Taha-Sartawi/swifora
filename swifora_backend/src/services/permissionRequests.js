@@ -31,6 +31,7 @@ const {
   ROUTE_RULES,
   adminCan,
 } = require('./adminPermissions');
+const { PERMISSIONS_VERSION, expandPermissions, permissionLabel } = require('./permissionVersions');
 const {
   FIELD_LABELS,
   snapshot,
@@ -66,10 +67,6 @@ const VIEW_PERMISSIONS = Object.freeze([...new Set(ROUTE_RULES
   .filter((rule) => rule.method === 'GET' && requestablePermission(rule.permission))
   .map((rule) => rule.permission))]);
 const VIEW_SET = new Set(VIEW_PERMISSIONS);
-
-function permissionLabel(permission) {
-  return PERMISSION_LABELS.get(permission) || permission || '';
-}
 
 function isChange(method) {
   return !['GET', 'HEAD', 'OPTIONS'].includes(String(method || '').toUpperCase());
@@ -115,8 +112,8 @@ async function viewGrantsFor(admin, now = new Date()) {
     kind: 'view',
     status: 'approved',
     approvedUntil: { $gt: now },
-  }).select('permission approvedUntil').lean();
-  const grants = [...new Set(rows.map((row) => row.permission).filter((p) => VIEW_SET.has(p)))];
+  }).select('permission permissionsVersion approvedUntil').lean();
+  const grants = [...new Set(rows.flatMap((row) => expandPermissions([row.permission], row.permissionsVersion)).filter((p) => VIEW_SET.has(p)))];
   // Kept until the first approval ends, at most GRANT_CACHE_MS.
   const ends = rows.map((row) => new Date(row.approvedUntil).getTime());
   const until = Math.min(now.getTime() + GRANT_CACHE_MS, ...ends);
@@ -161,7 +158,7 @@ function fullValue(value, key) {
   if (typeof value === 'number') return String(value);
   if (Array.isArray(value)) {
     if (!value.length) return '(فارغ)';
-    if (key === 'permissions') return value.map((p) => PERMISSION_LABELS.get(p) || String(p)).join('، ');
+    if (key === 'permissions') return value.map((p) => permissionLabel(p) || String(p)).join('، ');
     if (value.every((item) => item === null || typeof item !== 'object')) return value.map(String).join('، ');
     return JSON.stringify(value);
   }
@@ -319,6 +316,7 @@ async function captureAction(req, res, { matched, permission }) {
     adminEmail: admin.email || '',
     kind: 'action',
     permission,
+    permissionsVersion: PERMISSIONS_VERSION,
     target: described.target,
     details: { ...described.details, upload: files.length > 0, fileKey },
     call: { method, path, body },
@@ -376,6 +374,7 @@ async function createViewRequest(admin, input = {}) {
     adminEmail: admin.email || '',
     kind: 'view',
     permission,
+    permissionsVersion: PERMISSIONS_VERSION,
     details: { page },
     summary: `عرض ${page ? `صفحة «${page}»: ` : ''}${permissionLabel(permission)} (للقراءة فقط، لمدة ${VIEW_HOURS} ساعة).`,
     reason: cleanText(input.reason, REASON_MAX),

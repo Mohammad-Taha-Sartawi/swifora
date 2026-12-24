@@ -17,6 +17,7 @@ const Admin = require('../models/Admin');
 const { requestFiles } = require('./permissionRequests');
 const emptyBody = require('../middleware/emptyBody');
 const requireAdminPermission = require('../middleware/requireAdminPermission');
+const { expandPermissions, permissionsOf } = require('./permissionVersions');
 
 const RUN_HEADER = 'x-staff-run';
 const RUN_TIMEOUT_MS = 30 * 1000;
@@ -100,7 +101,7 @@ function runnerApp(app, { key, staff, request }) {
       sessionVersion: staff.sessionVersion,
       timeFormat: staff.timeFormat === '24h' ? '24h' : '12h',
       isOwner: false,
-      permissions: [...new Set([...(Array.isArray(staff.permissions) ? staff.permissions : []), request.permission])],
+      permissions: [...new Set([...permissionsOf(staff), ...expandPermissions([request.permission], request.permissionsVersion)])],
       mustChangePassword: false,
       mustSetupTwoFactor: false,
     };
@@ -213,7 +214,7 @@ async function sendForm({ port, method, path, form, key }) {
 async function runApprovedAction(app, request) {
   const staff = await Admin.findOne({
     _id: request.adminId, role: 'admin', status: 'active', deleted: { $ne: true },
-  }).select('_id email fullName isOwner permissions timeFormat sessionVersion').lean();
+  }).select('_id email fullName isOwner permissions permissionsVersion timeFormat sessionVersion').lean();
   if (!staff) {
     return { ok: false, statusCode: 0, message: 'حساب الموظف لم يعد فعّالاً، فلم يُنفَّذ الإجراء.' };
   }

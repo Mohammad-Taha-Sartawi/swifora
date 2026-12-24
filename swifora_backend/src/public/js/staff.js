@@ -154,6 +154,7 @@
       const data = await response.json();
       state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
       state.groups = Array.isArray(data.groups) ? data.groups : [];
+      state.permissionsVersion = data.permissionsVersion;
       renderAccounts();
       if (state.openId) {
         const account = accountById(state.openId);
@@ -415,7 +416,7 @@
           <label class="staff-check staff-check-group"><input type="checkbox" data-staff-group="${escapeHtml(group.key)}"> <span>${escapeHtml(group.label)}</span> <small class="staff-group-count"></small></label>
         </legend>
         ${group.permissions.map((permission) => `
-          <label class="staff-check"><input type="checkbox" name="staffPermission" value="${escapeHtml(permission.key)}" data-group="${escapeHtml(group.key)}"${owned.has(permission.key) ? ' checked' : ''}> <span>${escapeHtml(permission.label)}</span></label>`).join('')}
+          <label class="staff-check"><input type="checkbox" name="staffPermission" value="${escapeHtml(permission.key)}" data-group="${escapeHtml(group.key)}"${owned.has(permission.key) ? ' checked' : ''}> <span>${escapeHtml(permission.label)}${permission.help ? `<small class="staff-perm-help">${escapeHtml(permission.help)}</small>` : ''}</span></label>`).join('')}
       </fieldset>`).join('');
     syncGroupBoxes();
   }
@@ -509,7 +510,7 @@
       const response = await adminFetch(editing ? `/admin/staff/${encodeURIComponent(editing)}` : '/admin/staff', {
         method: editing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editing ? { fullName, permissions } : { fullName, email, permissions }),
+        body: JSON.stringify({ fullName, permissions, permissionsVersion: state.permissionsVersion, ...(editing ? {} : { email }) }),
       });
       const data = await readJson(response);
       if (!response.ok || !data.success) return editorError(data.message || 'تعذر حفظ الحساب.');
