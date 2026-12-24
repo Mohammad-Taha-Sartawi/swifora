@@ -91,6 +91,11 @@ const adminSchema = new mongoose.Schema(
     passwordResetExpiresAt: { type: Date, default: null },
     passwordResetRequestedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    // When a staff account may use the dashboard, and its last day
+    // ("2026-12-31", in Palestine); null and '': always
+    // (services/staffWorkTime.js; the shape of services/storeHours.js).
+    workHours: { type: mongoose.Schema.Types.Mixed, default: null },
+    lastWorkDay: { type: String, default: '' },
     // Frozen by the owner (status "inactive"): sign-in is refused with a
     // message saying so.
     frozenAt: { type: Date, default: null },

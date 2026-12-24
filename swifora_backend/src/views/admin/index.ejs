@@ -259,6 +259,7 @@
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
 <body data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+  <% if (!isOwner) { %><div id="workTimeWarning" class="idle-warning" role="alert" hidden></div><% } %>
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <%- include('partials/sidebar', { doors }) %>
@@ -1686,6 +1687,7 @@
         <div id="staffDetailHead"></div>
         <div id="staffDetailRequests"></div>
         <div id="staffDetailPerms"></div>
+        <div id="staffDetailWork"></div>
         <div id="staffDetailDevices"></div>
         <div id="staffDetailActivity"></div>
       </section>
@@ -1899,6 +1901,7 @@
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-templates.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-devices.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/staff-work-time.js?v=<%= assetVersion %>"></script><% } else { %><script src="/js/work-time.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/support-voice.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/server-health.js?v=<%= assetVersion %>"></script><% } %>

@@ -169,6 +169,8 @@
     }
   }
 
+  document.addEventListener('admin:staff-reload', loadStaff);
+
   function permissionSummary(account) {
     const owned = new Set(account.permissions || []);
     const parts = state.groups
@@ -184,6 +186,7 @@
       : '<p class="staff-muted">بلا صلاحيات: يرى الرئيسية وإعدادات حسابه فقط.</p>';
   }
 
+  const OUTSIDE_WORK = { hours: 'برّا دوامه هلأ', ended: 'خلصت مدته' };
   const PRESENCE_SHORT = { active: 'نشط الآن', idle: 'فاتح بلا حركة', hidden: 'الشاشة مصغّرة', offline: 'خارج اللوحة' };
 
   function initials(name) {
@@ -202,6 +205,7 @@
     let status;
     if (account.isOwner) status = chip('المدير', 'gold');
     else if (frozen) status = chip('مجمّد', 'danger');
+    else if (account.outsideWork) status = chip(OUTSIDE_WORK[account.outsideWork], 'warning');
     else {
       const presence = presenceState(account);
       status = `<span class="staff-tile-presence" data-state="${presence}"><span class="staff-presence-dot" aria-hidden="true"></span>${escapeHtml(PRESENCE_SHORT[presence])}</span>`;
@@ -260,6 +264,7 @@
     const chips = [];
     if (account.isOwner) chips.push(chip('المدير — كل الصلاحيات', 'gold'));
     else chips.push(account.status === 'active' ? chip('نشط', 'success') : chip('مجمّد', 'danger'));
+    if (account.outsideWork) chips.push(chip(OUTSIDE_WORK[account.outsideWork], 'warning'));
     if (account.mustChangePassword) chips.push(chip('لم يغيّر كلمة المرور المؤقتة بعد', 'warning'));
     if (account.twoFactor) chips.push(chip('المصادقة الثنائية مفعّلة', 'info'));
 

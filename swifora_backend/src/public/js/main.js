@@ -253,7 +253,7 @@ async function signOutForIdle(reason = 'idle') {
   } catch {
     // The server signs the session out on its own as well.
   }
-  window.location.href = `/admin/login?reason=${reason === 'expired' ? 'expired' : 'idle'}`;
+  window.location.href = `/admin/login?reason=${['expired', 'hours', 'ended'].includes(reason) ? reason : 'idle'}`;
 }
 
 function checkAdminIdle() {
@@ -14353,6 +14353,10 @@ function connectSupportSocket() {
   supportSocket.on('staff_requests', onStaffRequests);
   // A staff member: the owner decided on one of their requests.
   supportSocket.on('staff_request_decided', onMyRequestDecided);
+  // Her hours in the dashboard end soon, or are over (js/work-time.js).
+  supportSocket.on('admin_work_time', (time) => {
+    document.dispatchEvent(new CustomEvent('admin:work-time', { detail: time }));
+  });
   supportSocket.on('staff_presence', (presence) => {
     document.dispatchEvent(new CustomEvent('admin:staff-presence', { detail: presence }));
   });

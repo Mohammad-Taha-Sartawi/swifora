@@ -17,6 +17,7 @@ const Admin = require('../models/Admin');
 const { requestFiles } = require('./permissionRequests');
 const emptyBody = require('../middleware/emptyBody');
 const requireAdminPermission = require('../middleware/requireAdminPermission');
+const { outsideWork } = require('./staffWorkTime');
 const { expandPermissions, permissionsOf } = require('./permissionVersions');
 
 const RUN_HEADER = 'x-staff-run';
@@ -216,8 +217,9 @@ async function sendForm({ port, method, path, form, key }) {
 async function runApprovedAction(app, request) {
   const staff = await Admin.findOne({
     _id: request.adminId, role: 'admin', status: 'active', deleted: { $ne: true },
-  }).select('_id email fullName isOwner permissions permissionsVersion timeFormat sessionVersion').lean();
-  if (!staff) {
+  }).select('_id email fullName isOwner permissions permissionsVersion timeFormat sessionVersion workHours lastWorkDay').lean();
+  // After his last day too; outside his hours the owner's yes still counts.
+  if (!staff || outsideWork(staff) === 'ended') {
     return { ok: false, statusCode: 0, message: 'حساب الموظف لم يعد فعّالاً، فلم يُنفَّذ الإجراء.' };
   }
   const method = String(request.call?.method || '').toUpperCase();

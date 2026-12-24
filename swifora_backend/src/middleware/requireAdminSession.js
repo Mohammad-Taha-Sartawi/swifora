@@ -10,6 +10,7 @@ const {
 } = require('../services/adminAccounts');
 const { permissionsOf } = require('../services/permissionVersions');
 const adminDevices = require('../services/adminDevices');
+const { outsideWork } = require('../services/staffWorkTime');
 
 // Longest an admin stays signed in, counted from sign-in.
 const ADMIN_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -85,7 +86,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay')
     .lean();
 }
 
@@ -125,7 +126,8 @@ function rejectAdminSession(req, res, reason = 'invalid') {
     });
   }
 
-  return res.redirect(reason === 'idle' ? '/admin/login?reason=idle' : '/admin/login');
+  // The sign-in page says why (routes/adminAuth.js).
+  return res.redirect(['idle', 'hours', 'ended'].includes(reason) ? `/admin/login?reason=${reason}` : '/admin/login');
 }
 
 function createRequireAdminSession({
@@ -190,6 +192,9 @@ function createRequireAdminSession({
       if (adminDevices.wasSignedOut(admin, sessionAdmin, req.sessionID)) {
         return rejectAdminSession(req, res, 'signed-out');
       }
+      // Not his hours, or after his last day.
+      const outside = outsideWork(admin, new Date(now));
+      if (outside) return rejectAdminSession(req, res, outside);
       if (noteSession) await noteSession(req, admin, { used });
 
       req.adminUser = {

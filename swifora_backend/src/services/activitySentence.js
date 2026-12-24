@@ -164,6 +164,7 @@ const EXACT = {
   'تغيير دوام الدعم': asAnswered,
   'تغيير مهل الطلب': asAnswered,
   'إضافة قالب صلاحيات': asAnswered,
+  'تغيير دوام موظف باللوحة': asAnswered,
   'تسجيل خروج جهاز من اللوحة': asAnswered,
   'تسجيل خروج كل الأجهزة من اللوحة': asAnswered,
   'تغيير قالب صلاحيات': asAnswered,

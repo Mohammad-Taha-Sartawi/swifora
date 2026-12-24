@@ -40,6 +40,7 @@ const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const adminDevices = require('./services/adminDevices');
+const { outsideWork, runWorkTimeSweep } = require('./services/staffWorkTime');
 const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
 const { VIEW_PERMISSIONS } = require('./services/permissionRequests');
@@ -437,6 +438,8 @@ function startOfferCleanup() {
     ['store order money', () => repairStoreOrderMoney()],
     // Goods on their way back 30 minutes with no answer from the store.
     ['store returns with no answer', () => alertUnansweredReturns({ io })],
+    // A staff member's hours are over, or his last day (services/staffWorkTime.js).
+    ['staff work hours', () => runWorkTimeSweep({ io })],
     // Store billing: cycles, notices, freezing (services/storeBilling.js).
     ['store billing', () => runStoreBillingSweep({ io })],
     // The free month: told 3 days before it ends and on the day (services/freeMonth.js).
@@ -644,7 +647,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore',
+          'role status deleted sessionVersion isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay',
         );
 
       if (
@@ -666,8 +669,11 @@ io.use(async (socket, next) => {
           'Invalid authentication',
         );
       }
-      // Signed out from the list of its devices.
-      if (adminDevices.wasSignedOut(admin, socket.request.session.admin, socket.request.sessionID)) {
+      // Signed out from the list of its devices, or not its hours now.
+      if (
+        adminDevices.wasSignedOut(admin, socket.request.session.admin, socket.request.sessionID)
+        || outsideWork(admin)
+      ) {
         throw new Error(
           'Invalid authentication',
         );

@@ -177,12 +177,24 @@ async function endLock(io, key) {
   if (deletedCount) await announce(io, key);
 }
 
+/** Every conversation [adminId] holds is free: his time in the dashboard is over (services/staffWorkTime.js). */
+async function freeLocksOf(io, adminId) {
+  const held = await SupportLock.find({ adminId }).select('_id').lean();
+  for (const { _id } of held) {
+    // eslint-disable-next-line no-await-in-loop
+    const { deletedCount } = await SupportLock.deleteOne({ _id, adminId });
+    // eslint-disable-next-line no-await-in-loop
+    if (deletedCount) await announce(io, _id);
+  }
+}
+
 module.exports = {
   ChatLockedError,
   UNANSWERED_MS,
   assertMayWrite,
   customerWrote,
   endLock,
+  freeLocksOf,
   handOver,
   lockOf,
   lockView,

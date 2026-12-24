@@ -16,6 +16,7 @@ const {
 } = require('../services/adminPasswordReset');
 const requireAdminSession = require('../middleware/requireAdminSession');
 const adminDevices = require('../services/adminDevices');
+const { outsideWork, refusalText } = require('../services/staffWorkTime');
 const { ADMIN_SESSION_COOKIE, adminCookieName } = require('../middleware/adminSession');
 const { adminCsrfProtection } = require('../security/adminCsrf');
 const { isValidAdminPassword, MIN_ADMIN_PASSWORD_LENGTH } = require('../security/passwordPolicy');
@@ -86,6 +87,8 @@ function refuseWhileTemporaryPassword(req, res) {
 }
 
 const IDLE_SIGN_OUT_NOTICE = 'تم تسجيل خروجك تلقائياً بعد 30 دقيقة دون استخدام. سجّل الدخول من جديد.';
+const WORK_OVER_NOTICE = 'خلص وقت دوامك، فتسكّرت لوحة التحكم. بتقدر تدخل بوقت دوامك الجاي.';
+const ACCOUNT_OVER_NOTICE = 'خلصت مدة حسابك باللوحة. إذا في غلط احكي مع المدير.';
 const EXPIRED_SIGN_OUT_NOTICE = 'انتهت مدة الدخول، فسُجّل خروجك تلقائياً. سجّل الدخول من جديد.';
 
 // «احفظ هذا الجهاز» (the owner, 2026-12-16): the session is open 24 hours
@@ -343,6 +346,8 @@ router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
   let notice = null;
   if (req.query?.reason === 'idle') notice = IDLE_SIGN_OUT_NOTICE;
   if (req.query?.reason === 'expired') notice = EXPIRED_SIGN_OUT_NOTICE;
+  if (req.query?.reason === 'hours') notice = WORK_OVER_NOTICE;
+  if (req.query?.reason === 'ended') notice = ACCOUNT_OVER_NOTICE;
   if (req.query?.reason === 'password-reset') notice = PASSWORD_RESET_DONE_NOTICE;
   res.render('login', { error: null, notice, rememberChecked: req.cookies?.[REMEMBER_COOKIE] === '1' });
 });
@@ -465,6 +470,12 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
     if (admin.status !== 'active') {
       logAccountEvent(req, admin, 'محاولة دخول لحساب مجمّد', { success: false, message: frozenAccountMessage });
       return res.status(403).render('login', { error: frozenAccountMessage });
+    }
+
+    if (outsideWork(admin)) {
+      const message = refusalText(admin);
+      logAccountEvent(req, admin, 'محاولة دخول برّا وقت الدوام', { success: false, message });
+      return res.status(403).render('login', { error: message });
     }
 
     if (temporaryPasswordExpired(admin)) {

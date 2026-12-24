@@ -37,7 +37,7 @@ const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
 
 // What the server told the dashboards live: [room, event, data], and whom
 // it disconnected.
-const world = { emitted: [], disconnected: [], sessions: null, staff: 0, people: 0 };
+const world = { emitted: [], disconnected: [], sessions: null, io: null, staff: 0, people: 0 };
 let mongoServer;
 let app;
 
@@ -66,7 +66,8 @@ async function start(name) {
   app.set('views', path.join(__dirname, '..', 'src', 'views', 'admin'));
   app.set('trust proxy', true);
   app.locals.assetVersion = 'test';
-  app.set('io', fakeIo());
+  world.io = fakeIo();
+  app.set('io', world.io);
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
   app.use(cookieParser());

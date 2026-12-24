@@ -739,6 +739,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/staff/:id/unfreeze', 'owner', 'إلغاء تجميد حساب موظف', { target: ['staff', 'id'] }),
   R('POST', '/admin/staff/:id/reset-password', 'owner', 'إعادة تعيين كلمة مرور موظف', { target: ['staff', 'id'] }),
   R('DELETE', '/admin/staff/:id', 'owner', 'حذف حساب موظف', { target: ['staff', 'id'] }),
+  R('PUT', '/admin/staff-access/:id/work-time', 'owner', 'تغيير دوام موظف باللوحة', { target: ['staff', 'id'] }),
   R('GET', '/admin/staff-access/:id/devices', 'owner', 'عرض أجهزة موظف', { target: ['staff', 'id'], quiet: true }),
   R('DELETE', '/admin/staff-access/:id/devices/:device', 'owner', 'تسجيل خروج جهاز من اللوحة', { target: ['staff', 'id'] }),
   R('DELETE', '/admin/staff-access/:id/devices', 'owner', 'تسجيل خروج كل الأجهزة من اللوحة', { target: ['staff', 'id'] }),

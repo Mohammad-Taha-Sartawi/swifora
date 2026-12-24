@@ -13,6 +13,7 @@ const { PERMISSION_GROUPS } = require('../services/adminPermissions');
 const { PERMISSIONS_VERSION, expandPermissions, permissionsOf } = require('../services/permissionVersions');
 const { dayStart, dayEnd } = require('../services/displayTime');
 const adminPresence = require('../services/adminPresence');
+const { outsideWork, workTimeOf } = require('../services/staffWorkTime');
 const { staffAccountStory } = require('../services/staffAccountStory');
 const { listTemplates } = require('../services/permissionTemplates');
 const { unseenStaffActivityFilter } = require('../services/adminAttention');
@@ -46,6 +47,9 @@ function accountView(admin, presence = null) {
     lastLoginAt: admin.lastLoginAt || null,
     frozenAt: admin.frozenAt || null,
     createdAt: admin.createdAt || null,
+    ...workTimeOf(admin),
+    // 'hours' or 'ended': he cannot come in now.
+    outsideWork: outsideWork(admin),
   };
 }
 
