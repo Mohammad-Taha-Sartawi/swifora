@@ -22,7 +22,7 @@ const User = require('../src/models/User');
 const { AD_UPLOAD_DIR } = require('../src/services/adImageStorage');
 const { deleteAccount } = require('../src/services/accountDeletion');
 const { deliver } = require('../src/services/broadcastDelivery');
-const { LATE_LIMIT_MS, STOPPED_AFTER_MS, sendDue } = require('../src/services/broadcastSchedule');
+const { LATE_LIMIT_MS, STOPPED_AFTER_MS, dropOldPictures, sendDue } = require('../src/services/broadcastSchedule');
 const { formatDateTime } = require('../src/services/displayTime');
 const { setMessagingClientForTesting } = require('../src/services/pushNotifications');
 
@@ -305,6 +305,27 @@ test('a picture and a button: kept, sent to the app, changed, and gone from the 
   assert.equal(onDisk(image), false);
   await owner.post(`${url}/withdraw`).expect(200);
   assert.deepEqual((await customer.get('/api/notifications').expect(200)).body, []);
+});
+
+test('changed by a form that does not say what it saw: refused, not broken', async () => {
+  const owner = await dashboard();
+  const { id } = (await owner.post('/admin/broadcast/users/scheduled', later()).expect(201)).body;
+  for (const seen of [undefined, 'x', 1.5]) {
+    assert.equal((await owner.put(`/admin/broadcast/users/scheduled/${id}`, later({ seen })).expect(409)).body.code, 'CHANGED');
+  }
+});
+
+test('the picture of one that was never sent goes with it, and not before', async () => {
+  const owner = await dashboard();
+  const { id } = (await owner.form('/admin/broadcast/stores/scheduled', later(), jpeg(), 'images').expect(201)).body;
+  await pass();
+  const { image, state, expireAt } = await ScheduledBroadcast.findById(id).lean();
+  assert.equal(state, 'missed');
+  await dropOldPictures();
+  assert.equal(onDisk(image), true);
+  await dropOldPictures(new Date(expireAt.getTime() - 60 * 1000));
+  assert.equal(onDisk(image), false);
+  assert.equal((await ScheduledBroadcast.findById(id).lean()).image, '');
 });
 
 test('a plain message is as it was for the app', async () => {

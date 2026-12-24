@@ -42,6 +42,14 @@ test('the assistant is always said to be artificial intelligence', () => {
   }
 });
 
+test('her name is not given to a person of the team', () => {
+  for (const change of [
+    { names: ['ريم', 'ميرنا'] }, { names: ['ميرنا سويفورا'] }, { names: ['مِيرنـا'] }, { managerName: 'ميرنا' },
+    { aiName: 'سما', names: ['سما'] }, { aiName: 'سما', managerName: 'سما' }, { aiName: 'سما', names: ['ميرنا'] },
+  ]) assert.match(parse(change).error || '', /اسم مساعدة الذكاء الاصطناعي/, JSON.stringify(change));
+  assert.equal(parse({ aiName: 'سما', names: ['سماح', 'سمارة'] }).error, undefined);
+});
+
 test('a conversation from before the names could change goes by the usual ones', () => {
   assert.deepEqual(signatureOfVoice({ mode: 'ai', staffName: 'ريم' }), { title: 'مساعدة ذكاء اصطناعي', name: 'ميرنا' });
   const titles = names.namesFrom(parse({ managerName: 'أبو علي', staffTitle: 'مسؤولة دعم' }).value).titles;

@@ -66,6 +66,15 @@ test('what a person wrote is never read as a part, and an empty part leaves no g
   assert.equal(long, `ابدأ بتحضير الطلب: ${'خ'.repeat(5000)}`.slice(0, 300));
 });
 
+test('long words of the owner never push out the order or the reason the notice carries', async () => {
+  const order = 'خبز '.repeat(100).trim();
+  const usual = notices.originalWords('store_order_agreed', { الطلبية: order }).body.replace('ابدأ بتحضير الطلب: ', '');
+  saved = { store_order_agreed: { title: 'يلا', body: `${'كلام طويل من المدير. '.repeat(25)}الطلب: {الطلبية}` } };
+  const { title, body } = await notices.noticeWords('store_order_agreed', { الطلبية: order });
+  assert.equal(title, 'يلا');
+  assert.equal(body.split('الطلب: ')[1], usual, 'as much of it as the usual words carry');
+});
+
 test('switched off: the phone is silent and the line is still written; an important one cannot be off', async () => {
   saved = { new_rating: { off: true }, account_frozen: { off: true } };
   assert.equal((await notices.noticeWords('new_rating', { النجوم: 5 })).silent, true);

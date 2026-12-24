@@ -226,14 +226,15 @@ async function sendDue({ io = null, now = () => new Date() } = {}) {
   }
 }
 
-/** The pictures of messages the archive is about to let go. */
+/** The pictures of messages the archive is about to let go, and of those never sent. */
 async function dropOldPictures(now = new Date()) {
-  const old = await BroadcastMessage.find({ expireAt: { $lt: new Date(now.getTime() + 2 * DAY_MS) }, image: { $gt: '' } }).select('image').lean();
-  for (const { _id, image } of old) {
-    await deleteAdImageByUrl(image);
-    await BroadcastMessage.updateOne({ _id }, { $set: { image: '' } });
+  const old = { expireAt: { $lt: new Date(now.getTime() + 2 * DAY_MS) }, image: { $gt: '' } };
+  for (const [Model, filter] of [[BroadcastMessage, old], [ScheduledBroadcast, { ...old, state: 'missed' }]]) {
+    for (const { _id, image } of await Model.find(filter).select('image').lean()) {
+      await deleteAdImageByUrl(image);
+      await Model.updateOne({ _id }, { $set: { image: '' } });
+    }
   }
-  return old.length;
 }
 
 let timer = null;

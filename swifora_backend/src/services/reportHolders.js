@@ -99,4 +99,9 @@ async function releaseIfNeeded(admin) {
   return releaseReportsOf(admin._id);
 }
 
-module.exports = { HolderError, hand, handBack, releaseIfNeeded, staffToChoose };
+/** After a closed report is opened again: free, when the one who had it can no longer have reports. */
+async function releaseIfGone(holderId) {
+  if (holderId && !await chosen(String(holderId))) await releaseReportsOf(holderId);
+}
+
+module.exports = { HolderError, hand, handBack, releaseIfGone, releaseIfNeeded, staffToChoose };

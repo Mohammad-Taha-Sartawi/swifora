@@ -106,11 +106,13 @@ router.put('/:target/scheduled/:id', broadcastPicture, async (req, res) => {
     if (!isId(req.params.id)) return refuse(res, 404, 'الرسالة مش موجودة. حدّث الصفحة.', 'NOT_FOUND');
     const form = await laterForm(req, res);
     if (!form) return undefined;
+    const seen = Number(req.body.seen ?? NaN);
+    if (!Number.isInteger(seen)) return refuse(res, 409, ...CHANGED);
     const { image, ...fields } = form;
     // Without a new picture it keeps the one it has, unless it is taken off.
     const newPicture = Boolean(image) || wantsNoPicture(req.body);
     const before = await schedule.reschedule(
-      { id: req.params.id, target: req.params.target, seen: Number(req.body.seen) },
+      { id: req.params.id, target: req.params.target, seen },
       newPicture ? form : fields,
       sender(req),
     );

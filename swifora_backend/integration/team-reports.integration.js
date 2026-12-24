@@ -213,6 +213,24 @@ test('frozen, deleted, or without the reports permission: his open reports are f
   assert.equal(String((await Report.findOne({ reportId: id }).lean()).holderId), holder);
 });
 
+test('closed with him, then he may not have it any more: opened again it is free', async () => {
+  const owner = await dashboard();
+  const reopenedAfter = async (change) => {
+    await dashboard(['reports.view']);
+    const holder = String(await staffId());
+    const id = await madeReport(owner);
+    await owner.put(`/admin/reports/${id}/holder`, { to: holder, seen: '' }).expect(200);
+    await owner.put(`/admin/reports/${id}/status`, { status: 'resolved' }).expect(200);
+    await change(holder);
+    await owner.put(`/admin/reports/${id}/status`, { status: 'in-review' }).expect(200);
+    const report = await Report.findOne({ reportId: id }).lean();
+    return [String(report.holderId) === holder, Boolean(report.holderName)];
+  };
+  assert.deepEqual(await reopenedAfter((id) => owner.post(`/admin/staff/${id}/freeze`).expect(200)), [false, false]);
+  assert.deepEqual(await reopenedAfter((id) => owner.del(`/admin/staff/${id}`).expect(200)), [false, false]);
+  assert.deepEqual(await reopenedAfter(() => {}), [true, true], 'one who still may keeps it');
+});
+
 test('an app\'s own report is as it was', async () => {
   const [customer, driver] = [await account('customer'), await account('provider')];
   const res = await customer.post('/api/reports', { reportedPublicId: driver.publicId, reportType: 'driver', content: 'تأخر' }).expect(201);

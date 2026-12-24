@@ -37,6 +37,12 @@ const FIELDS = Object.freeze({
   aiMore: 'إضافة على صفة المساعدة',
 });
 
+/** [name] without the marks and the stretching that change nothing in how it is read. */
+const plain = (name) => name.normalize('NFC').replace(/[\p{M}ـ]/gu, '').toLowerCase();
+
+/** Whether [name] (or its first word) is hers: the one she has now, or the usual one people know. */
+const isHers = (name, aiName) => [aiName, DEFAULT.aiName].map(plain).some((hers) => plain(name) === hers || plain(name).startsWith(`${hers} `));
+
 const typed = (value) => (typeof value === 'string' ? oneLine(value) : '');
 
 function wordError(label, word) {
@@ -63,6 +69,8 @@ function parse(body = {}) {
   if (A_PERSON.test(`${value.aiName} ${value.aiMore}`)) {
     return { error: 'المساعدة ذكاء اصطناعي، ولازم الناس يعرفوا: ما بينفع اسمها أو صفتها تقول غير هيك.' };
   }
+  const hers = [...names, value.managerName].find((name) => isHers(name, value.aiName));
+  if (hers) return { error: `«${hers}» اسم مساعدة الذكاء الاصطناعي: ما بينفع يكون لحدا من الفريق.` };
   value.endText = typeof body?.endText === 'string' ? lines(body.endText) : '';
   if (value.endText.length < 10) return { error: 'اكتب الجملة اللي بتنهي المحادثة (10 أحرف على الأقل).' };
   if (value.endText.length > END_MAX) return { error: `جملة النهاية ${END_MAX} حرف على الأكثر.` };

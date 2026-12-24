@@ -15,7 +15,7 @@ const { sendImage } = require('../services/orderChat');
 const supportImages = require('../services/supportImages');
 const { wordsOf } = require('../services/readyTexts');
 const { CAME_BY, openTeamReport, peopleToChoose, readForm } = require('../services/teamReports');
-const { HolderError, hand, handBack, staffToChoose } = require('../services/reportHolders');
+const { HolderError, hand, handBack, releaseIfGone, staffToChoose } = require('../services/reportHolders');
 const { accountNotesRoutes, removeNotesOf } = require('../services/accountNotes');
 
 // Team notes on a report, by its database id (services/accountNotes.js).
@@ -256,6 +256,7 @@ router.put('/:id/status', async (req, res) => {
       report.expiresAt = null;
     }
     await report.save();
+    if (!report.closedAt) await releaseIfGone(report.holderId);
     await supportImages.keepReportPicturesUntil(report._id, report.expiresAt);
 
     const io = req.app.get('io');

@@ -23,13 +23,19 @@ const has = (key) => Object.hasOwn(NOTICES, key);
 /** The parts the notice [key] can fill: those of its usual words. */
 const partsOf = (key) => partsIn(NOTICES[key].title, NOTICES[key].body);
 
-/** { title, body } of [words] with [parts]; the [long] part is cut to keep the text short. */
-function filled({ title, body }, parts, long) {
+/**
+ * [parts] with the long one of the notice [key] cut so that the usual words
+ * stay short. The owner's words carry as much of it, however long they are.
+ */
+function cutParts(key, parts) {
+  const { body, long } = NOTICES[key];
   const over = long ? fill(body, parts).length - LONG_MAX : 0;
-  const value = over > 0 ? String(parts[long] ?? '') : '';
-  const values = value ? { ...parts, [long]: value.slice(0, Math.max(0, value.length - over)) } : parts;
-  return { title: fill(title, values), body: fill(body, values) };
+  if (over <= 0) return parts;
+  const value = String(parts[long] ?? '');
+  return { ...parts, [long]: value.slice(0, Math.max(0, value.length - over)) };
 }
+
+const filled = ({ title, body }, parts) => ({ title: fill(title, parts), body: fill(body, parts) });
 
 /** «the order's text», short, for the part {وصف_الطلب}; '' for an order without one. */
 function quotedText(text) {
@@ -38,8 +44,7 @@ function quotedText(text) {
 
 /** The usual words of the notice [key], whatever the owner wrote. */
 function originalWords(key, parts = {}) {
-  const notice = NOTICES[key];
-  return filled(notice, parts, notice.long);
+  return filled(NOTICES[key], cutParts(key, parts));
 }
 
 /** What the owner saved: { [key]: { title, body, off } }; nothing when it cannot be read. */
@@ -57,7 +62,7 @@ async function savedNotices() {
 function savedWords(key, saved, parts) {
   if (!saved?.title || !saved?.body) return null;
   if (partsIn(saved.title, saved.body).some((name) => isMissing(parts[name]))) return null;
-  const words = filled(saved, parts, NOTICES[key].long);
+  const words = filled(saved, cutParts(key, parts));
   return words.title && words.body ? words : null;
 }
 

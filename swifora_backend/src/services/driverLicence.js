@@ -121,7 +121,6 @@ async function settleLicenceNotices(userId) {
 async function runLicenceReminders({ io = null, now = new Date() } = {}) {
   const User = require('../models/User');
   const { createUserNotification } = require('./mobileNotifications');
-const { originalWords } = require('./noticeTexts');
   const { alertAdmins } = require('./adminAlerts');
   const drivers = await User.find({
     role: 'provider',
