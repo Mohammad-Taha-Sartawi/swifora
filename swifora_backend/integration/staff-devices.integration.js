@@ -114,3 +114,55 @@ test('without its alerts, the end of a day keeps the phone ringing in the next o
   assert.equal(wasSignedOut({ signedIn: [] }, { listed: true }, undefined), false);
   assert.equal(await noteSession({ session: { admin: { id: account.id } } }, { _id: account.id }), undefined);
 });
+
+
+test('the same browser signed in again is one line, and an older line of it never takes the owner out', async () => {
+  const boss = await h.owner();
+  const me = (await Admin.findOne({ isOwner: true }).lean())._id;
+  // Closed and opened: the browser keeps its own cookie, not the session's.
+  const again = (session) => {
+    session.agent.jar.setCookie('swifora_admin.sid=gone; path=/admin; expires=Thu, 01 Jan 1970 00:00:00 GMT', '127.0.0.1', '/admin');
+    return h.owner({ agent: session.agent });
+  };
+  const now = await again(boss);
+  const [only, ...more] = await devicesOf(now, me);
+  assert.deepEqual([only.here, more.length], [true, 0], 'the session he left is not another device');
+
+  // One that was on the list from before (a session of the same browser).
+  const kept = await Admin.findById(me).select('signedIn').lean();
+  await Admin.updateOne({ _id: me }, { $push: { signedIn: { ...kept.signedIn[0], id: 'f'.repeat(32) } } });
+  await alertsOn(me, now, 'mine');
+  await now.del(`/admin/staff-access/${me}/devices/${'f'.repeat(32)}`).expect(200);
+  await now.get('/admin/staff').expect(200);
+  assert.deepEqual((await devicesOf(now, me)).map((d) => d.here), [true]);
+  assert.equal(await AdminPushSubscription.countDocuments(), 1, 'this browser still rings');
+  assert.equal((await Admin.findById(me).select('+knownDevices').lean()).knownDevices.length, 1);
+});
+
+test('a browser whose alerts were turned on before the list stops ringing with it', async () => {
+  const boss = await h.owner();
+  const account = await h.staffAccount(['orders.view']);
+  await h.browserOf(account);
+  await AdminPushSubscription.collection.insertOne({ adminId: (await Admin.findById(account.id))._id, endpoint: 'https://fcm.googleapis.com/old', keys: { p256dh: 'k', auth: 'a' }, sessionVersion: 0 });
+  const [device] = await devicesOf(boss, account.id);
+  await boss.del(`/admin/staff-access/${account.id}/devices/${device.id}`).expect(200);
+  assert.equal(await AdminPushSubscription.countDocuments(), 0);
+});
+
+test('a request already on its way when he was signed out does not bring the session back', async () => {
+  const account = await h.staffAccount(['orders.view']);
+  await h.browserOf(account);
+  const req = { sessionID: 'an-old-session', cookies: {}, get: () => 'x', session: { admin: { id: account.id, loginAt: Date.now() - 60000, lastActiveAt: Date.now() } } };
+  const readBefore = await Admin.findById(account.id).select('signedIn signedOutBefore').lean();
+  await signOutEverywhere(null, account.id);
+  await noteSession(req, readBefore);
+  assert.equal(wasSignedOut(await Admin.findById(account.id).select('signedIn signedOutBefore').lean(), req.session.admin, req.sessionID), true);
+
+  // Two requests of a session from before the list: whichever is saved last,
+  // the session knows it is on the list.
+  const joined = { sessionID: 'another', cookies: {}, get: () => 'x', session: { admin: { id: account.id, loginAt: Date.now() + 1000, lastActiveAt: Date.now() } } };
+  await noteSession(joined, await Admin.findById(account.id).select('signedIn').lean());
+  delete joined.session.admin.listed;
+  await noteSession(joined, await Admin.findById(account.id).select('signedIn').lean());
+  assert.equal(joined.session.admin.listed, true);
+});

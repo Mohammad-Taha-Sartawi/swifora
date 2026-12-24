@@ -36,6 +36,8 @@ const changedMeanwhile = (res) => res.status(409).json({
 });
 const mine = (req, admin) => String(admin._id) === req.adminUser.id;
 const here = (req) => adminDevices.sessionKey(req.sessionID);
+/** The browser the owner is on, when the account is his own: it stays in. */
+const keepHere = (req, admin) => (mine(req, admin) ? { key: here(req), device: adminDevices.deviceHashOf(req) } : null);
 
 router.get('/:id/devices', forAccount(async (req, res, admin) => {
   res.set('Cache-Control', 'no-store');
@@ -47,16 +49,14 @@ router.delete('/:id/devices/:device', forAccount(async (req, res, admin) => {
   if (mine(req, admin) && key === here(req)) {
     return res.status(409).json({ success: false, message: 'هاد الجهاز اللي إنت عليه هلأ. إذا بدك تطلع منه اضغط «تسجيل الخروج» من القائمة.' });
   }
-  const gone = await adminDevices.signOutDevice(req.app.get('io'), admin._id, key);
+  const gone = await adminDevices.signOutDevice(req.app.get('io'), admin._id, key, { keep: keepHere(req, admin) });
   if (!gone) return res.status(409).json({ success: false, code: 'DEVICE_GONE', message: 'هالجهاز طالع من الحساب أصلاً.' });
   return res.json({ success: true, message: `طلّعت جهاز (${gone.name}) من حساب ${admin.fullName}. كلمة السر زي ما هي.` });
 }));
 
 router.delete('/:id/devices', forAccount(async (req, res, admin) => {
   const own = mine(req, admin);
-  const count = await adminDevices.signOutEverywhere(req.app.get('io'), admin._id, {
-    keep: own ? { key: here(req), device: adminDevices.deviceHashOf(req) } : null,
-  });
+  const count = await adminDevices.signOutEverywhere(req.app.get('io'), admin._id, { keep: keepHere(req, admin) });
   return res.json({
     success: true,
     message: own

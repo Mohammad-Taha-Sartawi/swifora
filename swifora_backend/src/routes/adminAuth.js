@@ -530,7 +530,7 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
       req.session.cookie.maxAge = requireAdminSession.adminSessionLimits(req.session.admin).maxAgeMs;
       keepRememberChoice(res, remember);
       // The list the owner sees; a session that missed it joins at its next request.
-      await adminDevices.listSession(req, req.session.admin, device.hash).catch(() => {});
+      await adminDevices.startSession(req, req.session.admin, device.hash).catch(() => {});
       req.session.save((saveErr) => {
         if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
         Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});

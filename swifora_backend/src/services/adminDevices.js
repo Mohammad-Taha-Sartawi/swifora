@@ -45,15 +45,31 @@ function entryOf(req, sessionAdmin, device) {
   };
 }
 
-/** Puts this request's session on the list, once however many requests come together. */
+/**
+ * Puts this request's session on the list, once however many requests come
+ * together, and not when it was signed out while the request was on its way.
+ */
 async function listSession(req, sessionAdmin, device = deviceHashOf(req)) {
   const entry = entryOf(req, sessionAdmin, device);
   await Admin.updateOne(
-    { _id: sessionAdmin.id, 'signedIn.id': { $ne: entry.id } },
+    {
+      _id: sessionAdmin.id,
+      'signedIn.id': { $ne: entry.id },
+      $or: [{ signedOutBefore: null }, { signedOutBefore: { $lt: entry.since } }],
+    },
     { $push: { signedIn: { $each: [entry], $slice: -MAX_LISTED } } },
     { timestamps: false },
   );
   sessionAdmin.listed = true;
+}
+
+/**
+ * A new sign-in on the browser [device]: it holds one session at a time, so
+ * the one it had (the browser was closed and opened) leaves the list.
+ */
+async function startSession(req, sessionAdmin, device) {
+  if (device) await Admin.updateOne({ _id: sessionAdmin.id }, { $pull: { signedIn: { device } } }, { timestamps: false });
+  await listSession(req, sessionAdmin, device);
 }
 
 /** Whether the session [sessionAdmin] of [admin] was signed out from the list. */
@@ -74,7 +90,11 @@ async function noteSession(req, admin, { used = false } = {}) {
   if (!key) return;
   if (!(admin.signedIn || []).some((entry) => entry.id === key)) {
     await listSession(req, sessionAdmin);
-  } else if (used) {
+    return;
+  }
+  // Said again by the later of two first requests, whose copy is saved last.
+  if (sessionAdmin.listed !== true) sessionAdmin.listed = true;
+  if (used) {
     await Admin.updateOne(
       { _id: admin._id, 'signedIn.id': key },
       { $set: { 'signedIn.$.lastUseAt': new Date(sessionAdmin.lastActiveAt) } },
@@ -127,9 +147,10 @@ async function signedInNow(adminId, { here = '', now = Date.now() } = {}) {
 /**
  * Signs one browser out: its session, its live connection, its alerts, and
  * its place among the known devices (its next sign-in is a new device's).
- * Its line, or null when it is not signed in any more.
+ * Its line, or null when it is not signed in any more. [keep]: the owner's
+ * own request { key, device }, which stays in whatever he presses.
  */
-async function signOutDevice(io, adminId, key) {
+async function signOutDevice(io, adminId, key, { keep = null } = {}) {
   const before = await Admin.findOneAndUpdate(
     { _id: adminId, 'signedIn.id': key },
     { $pull: { signedIn: { id: key } } },
@@ -137,12 +158,15 @@ async function signOutDevice(io, adminId, key) {
   ).select('signedIn').lean();
   const entry = before?.signedIn.find((one) => one.id === key);
   if (!entry) return null;
-  // Another window of the same browser may hold a session of its own.
-  if (entry.device) {
-    const twins = before.signedIn.filter((one) => one.device === entry.device && one.id !== key).map((one) => one.id);
+  // An older line of the browser he is on: only that line goes.
+  if (!keep?.device || entry.device !== keep.device) {
+    // The same browser may have an older line of its own.
+    const twins = before.signedIn.filter((one) => entry.device && one.device === entry.device && one.id !== key && one.id !== keep?.key).map((one) => one.id);
     await Promise.all([
-      Admin.updateOne({ _id: adminId }, { $pull: { knownDevices: { hash: entry.device }, signedIn: { device: entry.device } } }, { timestamps: false }),
-      AdminPushSubscription.deleteMany({ adminId, device: entry.device }),
+      entry.device && Admin.updateOne({ _id: adminId }, { $pull: { knownDevices: { hash: entry.device }, signedIn: { id: { $in: twins } } } }, { timestamps: false }),
+      // Alerts turned on before the list do not say on which browser: they
+      // may be this one's, and come back when another opens its dashboard.
+      AdminPushSubscription.deleteMany({ adminId, device: { $in: [entry.device, '', null] } }),
     ]);
     twins.forEach((id) => io?.in(roomOf(id)).disconnectSockets(true));
   }
@@ -174,6 +198,6 @@ async function signOutEverywhere(io, adminId, { keep = null, forget = true, now 
 }
 
 module.exports = {
-  DEVICE_COOKIE, deviceHashOf, dropSession, keepVersion, listSession, noteSession, roomOf, sessionKey,
+  DEVICE_COOKIE, deviceHashOf, dropSession, keepVersion, noteSession, roomOf, sessionKey, startSession,
   signOutDevice, signOutEverywhere, signedInNow, wasSignedOut,
 };

@@ -8,7 +8,7 @@ const {
   adminSessionVersionMatches,
   mustSetupTwoFactor,
 } = require('../services/adminAccounts');
-const { permissionsOf } = require('../services/permissionVersions');
+const { PERMISSIONS_VERSION, permissionsOf } = require('../services/permissionVersions');
 const adminDevices = require('../services/adminDevices');
 const { outsideWork } = require('../services/staffWorkTime');
 
@@ -206,6 +206,8 @@ function createRequireAdminSession({
         timeFormat: admin.timeFormat === '24h' ? '24h' : '12h',
         isOwner: admin.isOwner === true,
         permissions: permissionsOf(admin),
+        // Already in today's: not to be split a second time.
+        permissionsVersion: PERMISSIONS_VERSION,
         mustChangePassword: admin.mustChangePassword === true,
         mustSetupTwoFactor: mustSetupTwoFactor(admin),
         alertsOff: admin.alertsOff || [],
