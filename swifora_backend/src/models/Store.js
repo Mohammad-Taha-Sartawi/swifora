@@ -81,6 +81,9 @@ const storeSchema = new mongoose.Schema({
     ...POSTPONEMENT_FIELDS,
     codeFailures: { type: Number, default: 0 },
     codeLockedUntil: { type: Date, default: null },
+    // The team opened the lock early (services/paymentCodeHours.js).
+    codeUnlockedAt: { type: Date, default: undefined },
+    codeUnlockedByName: { type: String, default: undefined },
     // Leaving the subscription for the per-order plan waits for the end of
     // the paid cycle (services/storeBilling.js).
     pendingPlan: { type: String, enum: ['commission', null], default: null },

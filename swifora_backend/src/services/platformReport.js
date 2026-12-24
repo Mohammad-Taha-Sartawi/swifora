@@ -11,14 +11,20 @@
 //             listed in «تقرير العمولة»;
 // commission  booked in the period: the drivers' orders as the home cards
 //             (commissionTotal), and the rest as the accountant's sheet
-//             (services/commissionMonthExport.js platformIncome).
+//             (services/commissionMonthExport.js platformIncome). Beside it,
+//             what was given back to customers (services/customerRefunds.js)
+//             and what is left of the income after it, and what orders were
+//             let off (services/commissionExemptions.js), which is not in the
+//             income any more.
 const DeliveryReturn = require('../models/DeliveryReturn');
 const Order = require('../models/Order');
 const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
+const { exemptedInPeriod } = require('./commissionExemptions');
 const { platformIncome } = require('./commissionMonthExport');
 const { bookedInPeriodPipeline } = require('./commissionReport');
+const { refundedInPeriod } = require('./customerRefunds');
 const { RETURN_REASONS } = require('./deliveryReturns');
 const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { ORDER_TYPES } = require('./orderStats');
@@ -209,6 +215,19 @@ function governorateRows(orders, accounts) {
   })).sort((a, b) => b.orders - a.orders || b.customers - a.customers || a.name.localeCompare(b.name, 'ar'));
 }
 
+/** The platform's income of [range], what it gave back and its net. */
+async function incomeFigures(range) {
+  const [income, refunds, exempted] = await Promise.all([
+    platformIncome(range), refundedInPeriod(range), exemptedInPeriod(range),
+  ]);
+  return {
+    ...income,
+    refunds: refunds.total,
+    net: Math.round((income.total - refunds.total) * 100) / 100,
+    exempted: Math.round((exempted.drivers + exempted.stores) * 100) / 100,
+  };
+}
+
 async function periodFigures(range, { withMoney, demoStores, demoAccounts }) {
   const within = { $gte: range.from, $lt: range.to };
   const [orders, returns, accounts, active, storeOrders, commission] = await Promise.all([
@@ -217,7 +236,7 @@ async function periodFigures(range, { withMoney, demoStores, demoAccounts }) {
     newAccounts(within, demoStores),
     activeAccounts(range, within, demoStores),
     storeOrderFigures(within, demoStores),
-    withMoney ? platformIncome(range) : null,
+    withMoney ? incomeFigures(range) : null,
   ]);
   const { governorates: orderPlaces, ...orderNumbers } = orders;
   const { governorates: accountPlaces, ...newNumbers } = accounts;

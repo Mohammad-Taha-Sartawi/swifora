@@ -24,6 +24,16 @@
     return [...labels].map((label) => [escapeHtml(label), money(is.get(label)), money(was.get(label))]);
   }
 
+  /** What was given back, the net after it and what was let off: only when there is any. */
+  function extraMoneyRows(periods) {
+    const any = (key) => periods.some((period) => period?.commission?.[key] > 0);
+    return [
+      any('refunds') && ['مبالغ رجّعناها لزبائن', (period) => period.commission.refunds, shekels],
+      any('refunds') && ['الصافي بعد المبالغ الراجعة', (period) => period.commission.net, shekels],
+      any('exempted') && ['عمولات أعفينا منها (مش بالمجموع)', (period) => period.commission.exempted, shekels],
+    ].filter(Boolean);
+  }
+
   function html(data) {
     const { now, previous, sameLastMonth, resultLabels } = data;
     // A row: its name, how to read it from a period, and how to write it.
@@ -58,7 +68,9 @@
         ${accountKpi('تمّت', `${money(now.orders.completed)} <small>${percentText(now.orders.completedPercent)}</small>`)}
         ${accountKpi('زبائن طلبوا', money(now.active.customers))}
         ${accountKpi('سائقين اشتغلوا', money(now.active.drivers))}
-        ${now.commission ? accountKpi('دخل المنصة', shekels(now.commission.total), 'money') : ''}
+        ${now.commission ? accountKpi('دخل المنصة', now.commission.refunds > 0
+    ? `${shekels(now.commission.net)} <small>بعد ${shekels(now.commission.refunds)} رجعت لزبائن</small>`
+    : shekels(now.commission.total), 'money') : ''}
       </div>
       ${compare('طلبات التوصيل', 'box', [
     ['كل الطلبات', (period) => period.orders.total],
@@ -86,6 +98,7 @@
     ['اشتراكات السائقين', (period) => period.commission.driverSubscriptions, shekels],
     ['المتاجر: عمولة واشتراكات', (period) => period.commission.stores, shekels],
     ['المجموع', (period) => period.commission.total, shekels],
+    ...extraMoneyRows([now, previous, sameLastMonth]),
   ], 'أول رقم هو «عمولة المنصة» اللي بالرئيسية وبتقرير العمولة، والمجموع هو اللي بملف Excel للمحاسب.') : ''}
       ${reportTable('ليش انلغت الطلبات', 'ban', ['السبب', 'هالفترة', 'الفترة اللي قبلها'], reasonRows(now.orders.cancelReasons, previous.orders.cancelReasons))}
       ${reportTable('ليش السائق ما قدر يوصّل', 'rotate-left', ['السبب', 'هالفترة', 'الفترة اللي قبلها'], reasonRows(now.returns.reasons, previous.returns.reasons))}

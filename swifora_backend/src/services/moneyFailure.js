@@ -1,0 +1,15 @@
+// Answers a refused money action of the dashboard with its own message; any
+// other error is a plain 500, without its details.
+const { sendInternalServerFailure } = require('../security/errorResponse');
+const { OrderActionError } = require('./orderEvents');
+const { OwnCommissionError } = require('./ownCommission');
+const { StoreBillingError } = require('./storeBilling');
+
+const REFUSALS = [OrderActionError, OwnCommissionError, StoreBillingError];
+
+function sendMoneyFailure(res, err) {
+  if (!REFUSALS.some((Refusal) => err instanceof Refusal)) return sendInternalServerFailure(res, err);
+  return res.status(err.status).json({ success: false, code: err.code, message: err.message });
+}
+
+module.exports = { sendMoneyFailure };

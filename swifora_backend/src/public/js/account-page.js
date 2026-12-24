@@ -29,6 +29,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   refusals: 'طلبيات ما استلمها',
   money: 'المال',
   insurance: 'التأمين',
+  refunds: 'مبالغ رجّعناها',
   direct: 'رسالة له وحده',
   personal: 'البيانات والوثائق',
   store: 'بيانات المتجر',
@@ -51,7 +52,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
 const ACCOUNT_TAB_GROUPS = Object.freeze([
   { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders', 'sales', 'driverRatings'] },
   { key: 'store', label: 'المتجر', icon: 'store', sections: ['store', 'hours', 'ratings', 'owner'] },
-  { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance'] },
+  { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance', 'refunds'] },
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },
   { key: 'ratings', label: 'التقييمات', icon: 'star', sections: ['driver-ratings'] },
   { key: 'reports', label: 'البلاغات', icon: 'flag', sections: ['reports', 'refusals'] },

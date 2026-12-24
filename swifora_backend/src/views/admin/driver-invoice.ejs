@@ -26,12 +26,13 @@
 
   <header class="doc-head invoice-head">
     <div>
-      <p class="brand">سويفورا <span dir="ltr">Swifora</span></p>
+      <p class="brand"><% if (invoice.company && invoice.company.showLogo) { %><img class="invoice-logo" src="/icons/icon-192.png" alt=""> <% } %>سويفورا <span dir="ltr">Swifora</span></p>
       <% if (invoice.company) { %>
         <div class="company-details">
           <% if (invoice.company.name) { %><p class="company-name"><%= invoice.company.name %></p><% } %>
           <% if (invoice.company.dealerNumber) { %><p>رقم المشتغل المرخص: <span dir="ltr"><%= invoice.company.dealerNumber %></span></p><% } %>
           <% if (invoice.company.address) { %><p><%= invoice.company.address %></p><% } %>
+          <% if (invoice.company.phone) { %><p>الهاتف: <span dir="ltr"><%= invoice.company.phone %></span></p><% } %>
         </div>
       <% } %>
       <h1>فاتورة مبيعات سائق<% if (invoice.partial) { %> — دفعة جزئية<% } %></h1>
@@ -131,6 +132,8 @@
       </tbody>
     </table>
   </section>
+
+  <% if (invoice.company && invoice.company.note) { %><p class="invoice-note"><%= invoice.company.note %></p><% } %>
 
   <footer class="doc-foot muted">
     فاتورة صادرة إلكترونياً من نظام سويفورا عند تأكيد الدفع. الأوقات بتوقيت فلسطين.

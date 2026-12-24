@@ -12,6 +12,8 @@ const { eventsOf } = require('./orderEvents');
 const { priceChangesOf } = require('./orderPriceHistory');
 const { orderTimeline } = require('./orderTimeline');
 const { orderMoney } = require('./orderMoney');
+const { exemptionState } = require('./commissionExemptions');
+const { refundsOnOrder } = require('./customerRefunds');
 const { orderInvoice } = require('./orderInvoice');
 const { storeSteps } = require('./storeOrderByTeam');
 const { editableFields } = require('./orderEdit');
@@ -90,6 +92,17 @@ async function orderFile({ kind, id, adminUser }) {
     people,
     moneyHidden: !seesMoney,
     money: seesMoney && order ? orderMoney(order) : null,
+    // The commission of each side, that can be let off or was (services/
+    // commissionExemptions.js), and what the customer got back on the order.
+    exemptions: seesMoney ? (await Promise.all([
+      order && exemptionState('order', order._id),
+      storeOrder && exemptionState('storeOrder', storeOrder._id),
+    ])).filter(Boolean) : [],
+    refunds: adminCan(adminUser, 'customerRefunds.view')
+      ? await refundsOnOrder({ orderId: order?._id, storeOrderId: storeOrder?._id })
+      : [],
+    // The store itself is the customer of a driver it ordered: nothing to give back.
+    canRefund: Boolean(people.customer) && !order?.byStore,
     // A store's order line by line; null when it has no lines.
     invoice: orderInvoice({ storeOrder, order, seesMoney }),
     priceChanges,

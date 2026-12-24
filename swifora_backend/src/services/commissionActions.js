@@ -362,6 +362,7 @@ async function latestUndoableBatch() {
 
 module.exports = {
   billingRestore,
+  billingSnapshot,
   snapshot,
   commissionStateFilter,
   recordAction,

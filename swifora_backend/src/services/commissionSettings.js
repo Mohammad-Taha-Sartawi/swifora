@@ -127,12 +127,20 @@ function bookedCommission(price, { plan = DEFAULT_PLAN, config = DEFAULT_COMMISS
   };
 }
 
+/** The driver's own per-order amount (services/ownCommission.js), or null. */
+function ownRateOf(account) {
+  const value = account?.ownCommission?.value;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 /**
- * The per-order amount for [account] (a driver) now: the one kept for the
- * rest of the month it was in when the general amount changed, or the
- * general one [general].
+ * The per-order amount for [account] (a driver) now: his own when the owner
+ * gave him one, the one kept for the rest of the month it was in when the
+ * general amount changed, or the general one [general].
  */
 function driverCommissionConfig(account, general, now = new Date()) {
+  const own = ownRateOf(account);
+  if (own !== null) return { type: 'fixed', value: own };
   const billing = account?.commissionBilling || {};
   const value = Number(billing.lockedRateValue);
   if (billing.lockedRateUntil && new Date(billing.lockedRateUntil) > now
@@ -200,5 +208,6 @@ module.exports = {
   getCommissionConfig,
   calculateCommission,
   driverCommissionConfig,
+  ownRateOf,
   keepDriversRateUntilMonthEnd,
 };

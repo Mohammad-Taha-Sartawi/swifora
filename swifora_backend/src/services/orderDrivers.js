@@ -26,7 +26,7 @@ const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { storeDeliveryEvent } = require('./storeHandover');
 const { notifyLeftOut } = require('./acceptanceNotices');
 const { getCommissionConfig, getPlanSettings } = require('./commissionSettings');
-const { currentFee } = require('./insurance');
+const { feeForOrder } = require('./insurance');
 const { MAX_OFFER_PRICE, offerPricing } = require('./offerPricing');
 const { canProviderSeeOrder, orderResponderFilter, sameKit } = require('./orderVisibility');
 const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
@@ -308,8 +308,10 @@ async function assignDriver({
   const price = await checkedPrice(askedPrice);
   const estimatedTime = checkedMinutes(askedMinutes);
   // Read before the transaction: the same figures an acceptance uses.
-  const [commissionConfig, { vatPercent }, insuranceFee] = await Promise.all([
-    getCommissionConfig(), getPlanSettings(), currentFee(),
+  const [commissionConfig, { vatPercent }, insurance] = await Promise.all([
+    getCommissionConfig(),
+    getPlanSettings(),
+    Order.findById(orderId).select('customerId storeOrderId').lean().then(feeForOrder),
   ]);
 
   const done = await inTransaction(async (session) => {
@@ -347,7 +349,8 @@ async function assignDriver({
       customerId: order.customerId,
       commissionConfig,
       vatPercent,
-      insuranceFee,
+      insuranceFee: insurance.fee,
+      insuranceExempt: insurance.exempt,
       byTeam: { session },
     });
     await saveOrderEvent({
@@ -401,7 +404,7 @@ async function assignDriver({
     // Opens the customer's orders in progress.
     type: 'order_pending',
     title: released ? 'تغيّر سائق طلبك' : 'صار لطلبك سائق',
-    body: `عيّن فريق سويفورا السائق ${driver.fullName || ''} لطلبك${what(order)}. أجرة التوصيل ${priceText(price)} ₪${insuranceFee > 0 ? ` وتأمين ${priceText(insuranceFee)} ₪` : ''}. إذا ما ناسبك بتقدر تلغي القبول قبل ما يبدأ التوصيل.`,
+    body: `عيّن فريق سويفورا السائق ${driver.fullName || ''} لطلبك${what(order)}. أجرة التوصيل ${priceText(price)} ₪${insurance.fee > 0 ? ` وتأمين ${priceText(insurance.fee)} ₪` : ''}. إذا ما ناسبك بتقدر تلغي القبول قبل ما يبدأ التوصيل.`,
     expireAt: notificationExpiry(),
   }).catch(() => {});
   await notifyLeftOut(io, accepted);

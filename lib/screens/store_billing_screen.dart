@@ -21,7 +21,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import 'commission_payment_screen.dart';
 import 'driver_invoices_screen.dart'
-    show DriverInvoicePdfHandler, InvoiceRow, InvoiceSection;
+    show DriverInvoicePdfHandler, InvoiceNotice, InvoiceRow, InvoiceSection;
 
 /// The store's account with the platform ("حسابي مع المنصة"), as drivers
 /// have theirs: its plan, what it owes now, the cycle and the deadlines,
@@ -158,6 +158,7 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                         token: widget.token,
                         service: _service,
                         lockedUntil: billing.codeLockedUntil,
+                        codeHours: billing.codeHours,
                         onPaid: _paid,
                       ),
                     ],
@@ -263,9 +264,16 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                       invoice.code,
                       textDirection: TextDirection.ltr,
                       textAlign: TextAlign.start,
+                      style: invoice.voided
+                          ? const TextStyle(
+                              decoration: TextDecoration.lineThrough,
+                            )
+                          : null,
                     ),
                     subtitle: Text(
                       [
+                        if (invoice.voided)
+                          AppLocalization.get(context, 'invoice_voided'),
                         if (invoice.issuedAt != null)
                           formatDisplayDateTime(invoice.issuedAt!),
                         '${AppLocalization.get(context, 'store_billing_paid_label')} ${money(invoice.paidAmount)}',
@@ -341,7 +349,12 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                   .replaceAll('{rate}', plainNumber(entry.rateValue ?? 0))
                   .replaceAll('{price}', money(entry.goodsPrice)),
       if (entry.at != null) formatDisplayDateTime(entry.at!),
-      if (entry.voided) AppLocalization.get(context, 'store_billing_voided'),
+      if (entry.voided)
+        AppLocalization.get(context, switch (entry.voidReason) {
+          'payment_undone' ||
+          'exemption_undone' => 'store_billing_voided_by_team',
+          _ => 'store_billing_voided',
+        }),
     ].join(' · ');
     final payment = entry.amount < 0;
     return ListTile(
@@ -551,7 +564,11 @@ class _StoreCodeCard extends StatefulWidget {
   final DateTime? lockedUntil;
   final ValueChanged<StoreCodeResult> onPaid;
 
+  /// How many hours a code works.
+  final int codeHours;
+
   const _StoreCodeCard({
+    required this.codeHours,
     required this.token,
     required this.service,
     required this.lockedUntil,
@@ -643,7 +660,10 @@ class _StoreCodeCardState extends State<_StoreCodeCard> {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            AppLocalization.get(context, 'store_billing_code_instructions'),
+            AppLocalization.get(
+              context,
+              'store_billing_code_instructions',
+            ).replaceAll('{hours}', '${widget.codeHours}'),
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -855,6 +875,15 @@ class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
       // The company's tax details, only when the server sent some.
       if (invoice.company case final company?)
         InvoiceCompanyHeader(company: company),
+      if (invoice.voided) ...[
+        InvoiceNotice(
+          key: const Key('storeInvoiceVoidedBanner'),
+          tone: appToneStyle(context, AppTone.danger),
+          icon: Icons.block,
+          text: t('invoice_voided_banner'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
       InvoiceSection(
         title: t('invoice_details'),
         icon: Icons.receipt_long_outlined,
@@ -991,6 +1020,8 @@ class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
             ),
         ],
       ),
+      if (invoice.company?.note case final note? when note.isNotEmpty)
+        InvoiceCompanyNote(note: note),
       const SizedBox(height: AppSpacing.lg),
       Text(
         t('invoice_footer'),

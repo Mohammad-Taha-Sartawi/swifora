@@ -36,6 +36,14 @@ const ACTIVITY_TYPES = [
   'commission_reset',
   'commission_undone',
   'commission_adjusted',
+  // One order let off its commission (services/commissionExemptions.js).
+  'commission_exempted',
+  'commission_exempt_undone',
+  // His own commission (services/ownCommission.js).
+  'commission_rate_changed',
+  // Money given back to a customer (services/customerRefunds.js).
+  'customer_refund',
+  'customer_refund_cancelled',
   'payment_code_generated',
   'billing_frozen',
   'billing_unfrozen',

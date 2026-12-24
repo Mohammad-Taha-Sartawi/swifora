@@ -13,6 +13,7 @@ const SETTINGS = Object.freeze({
   'payment-contact': { rules: require('../services/paymentContact'), name: 'طريقة الدفع' },
   'offer-pricing': { rules: require('../services/offerPricing'), name: 'أسعار التوصيل' },
   'free-days': { rules: require('../services/newAccountFreeDays'), name: 'الأيام المجانية للجداد' },
+  'payment-code-hours': { rules: require('../services/paymentCodeHours'), name: 'مدة رمز الدفع' },
   'refusal-limit': { rules: require('../services/customerRefusals'), name: 'رفض الطلبيات' },
   'support-hours': { rules: require('../services/supportHours'), name: 'دوام الدعم' },
   'contact-links': { rules: require('../services/contactLinks'), name: 'تواصل معنا' },

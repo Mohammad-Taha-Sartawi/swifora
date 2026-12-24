@@ -204,7 +204,10 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPri
         ? { platformCommission: 0, commissionVat: 0, commissionVatPercent: 0 }
         : bookedCommission(change.price, {
           plan: current.commissionPlan || 'per_order',
-          config: driverCommissionConfig(driver, await getCommissionConfig()),
+          // His own amount as it was when the offer was accepted.
+          config: driverCommissionConfig(
+            { ...driver, ownCommission: { value: current.commissionOwnRate } }, await getCommissionConfig(),
+          ),
           vatPercent: current.commissionVatPercent || 0,
         });
       set = {

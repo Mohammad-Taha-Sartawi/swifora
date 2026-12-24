@@ -590,6 +590,8 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
           ),
         ],
       ),
+      if (invoice.company?.note case final note? when note.isNotEmpty)
+        InvoiceCompanyNote(note: note),
       const SizedBox(height: AppSpacing.lg),
       Text(
         AppLocalization.get(context, 'invoice_footer'),

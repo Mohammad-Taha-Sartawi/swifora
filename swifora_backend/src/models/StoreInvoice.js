@@ -48,6 +48,10 @@ const storeInvoiceSchema = new mongoose.Schema({
     name: { type: String, default: '' },
     dealerNumber: { type: String, default: '' },
     address: { type: String, default: '' },
+    // How it looks: absent unless set when it was issued.
+    phone: { type: String, default: undefined },
+    note: { type: String, default: undefined },
+    showLogo: { type: Boolean, default: undefined },
   },
   issuedAt: { type: Date, default: Date.now },
   periodFrom: { type: Date, default: null },
@@ -72,6 +76,9 @@ const storeInvoiceSchema = new mongoose.Schema({
   remaining: { type: Number, default: 0 },
   partial: { type: Boolean, default: false },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  // Its payment was undone (services/storePaymentUndo.js).
+  voidedAt: { type: Date, default: null },
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
 });
 
 storeInvoiceSchema.index({ storeId: 1, issuedAt: -1 });

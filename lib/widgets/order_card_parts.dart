@@ -697,7 +697,8 @@ class GoodsPriceStrip extends StatelessWidget {
 
 /// For the driver: what to collect from the customer and whose it is (the
 /// owner, 2026-12-13): his price, the store's goods, and for the platform
-/// the insurance and any part of an earlier debt. Nothing while there is no
+/// the insurance and any part of an earlier debt. An order left out of the
+/// insurance says so (the owner, 2026-12-24). Nothing while there is no
 /// insurance on the order.
 class InsuranceCollectStrip extends StatelessWidget {
   final Map<String, dynamic> order;
@@ -711,7 +712,9 @@ class InsuranceCollectStrip extends StatelessWidget {
     final goods = OrderCardParts.goodsPriceOf(order) ?? 0;
     // A store order shows it even without insurance (the owner,
     // 2026-12-18): what to collect in all, and the store's part.
-    if (fee + debt <= 0 && goods <= 0) return const SizedBox.shrink();
+    final collects = fee + debt > 0 || goods > 0;
+    final exempt = order['insuranceExempt'] == true && fee <= 0;
+    if (!collects && !exempt) return const SizedBox.shrink();
     final price = (order['price'] as num?)?.toDouble() ?? 0;
     final storeFee = OrderCardParts.storeInsuranceFeeOf(order);
     final total = price + fee + debt + goods + storeFee;
@@ -744,18 +747,26 @@ class InsuranceCollectStrip extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            t('insurance_collect_total').replaceFirst('%s', money(total)),
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-              color: tone.foreground,
-            ),
-          ),
-          const SizedBox(height: 4),
-          for (final (label, value) in rows)
+          if (collects) ...[
             Text(
-              '$label: $value',
+              t('insurance_collect_total').replaceFirst('%s', money(total)),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+                color: tone.foreground,
+              ),
+            ),
+            const SizedBox(height: 4),
+            for (final (label, value) in rows)
+              Text(
+                '$label: $value',
+                style: TextStyle(fontSize: 13, color: tone.foreground),
+              ),
+          ],
+          if (exempt)
+            Text(
+              t('insurance_exempt_order'),
+              key: const Key('insuranceExemptOrder'),
               style: TextStyle(fontSize: 13, color: tone.foreground),
             ),
         ],

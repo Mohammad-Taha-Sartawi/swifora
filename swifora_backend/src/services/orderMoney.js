@@ -13,7 +13,8 @@ function orderMoney(order) {
   const oldDebt = round2(order.debtCharge);
   // The stored commission has its VAT inside (commissionSettings.js).
   const commission = round2(order.platformCommission);
-  const vat = round2(order.commissionVat);
+  // (Waived, it is 0 and its VAT went with it.)
+  const vat = commission > 0 ? round2(order.commissionVat) : 0;
   return {
     delivery,
     goods,

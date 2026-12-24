@@ -23,7 +23,7 @@ const { executeTransaction } = require('./transaction');
 const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
 const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
-const { currentFee } = require('./insurance');
+const { feeFor } = require('./insurance');
 const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { priceChangeAsked, priceChangeAnswered, priceChangeDropped } = require('./orderPriceHistory');
 const { isPickup } = require('./storePickup');
@@ -268,7 +268,8 @@ async function priceStoreOrder({
   // Too late (the sweep has not run yet): it ends now, and the price is not taken.
   await expireStoreOrders({ io, match: { _id: storeOrderId } });
   // The insurance on top of it (services/insurance.js), fixed now.
-  const insuranceFee = await currentFee();
+  const asked = await StoreOrder.findById(storeOrderId).select('customerId storeUserId').lean();
+  const { fee: insuranceFee } = await feeFor({ customerId: asked?.customerId, storeUserId });
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending', ...(seenText === null ? {} : { description: seenText }) },
     { $set: { status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date(), prepMinutes } },

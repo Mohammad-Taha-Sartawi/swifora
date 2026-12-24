@@ -317,7 +317,9 @@ test('its numbers are the ones the dashboard shows elsewhere', async () => {
   const [year, month] = isoDay(now).split('-').map(Number);
   const sheet = await commissionMonthReport({ year, month });
   assert.equal(report.now.commission.total, sheet.totals.all.total);
-  assert.deepEqual(report.now.commission, { driverOrders: 11.75, driverSubscriptions: 30, stores: 40, total: 81.75 });
+  assert.deepEqual(report.now.commission, {
+    driverOrders: 11.75, driverSubscriptions: 30, stores: 40, total: 81.75, refunds: 0, net: 81.75, exempted: 0,
+  });
   assert.equal(report.now.active.drivers, 1);
 });
 

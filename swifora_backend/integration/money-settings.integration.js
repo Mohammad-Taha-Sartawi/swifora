@@ -178,7 +178,7 @@ test('«تواصل معنا»: what the terms say until the owner fills it in; e
 
 test('the settings are the owner\'s only', async () => {
   admin = STAFF;
-  for (const name of ['payment-contact', 'offer-pricing', 'free-days', 'refusal-limit', 'support-hours', 'contact-links']) {
+  for (const name of ['payment-contact', 'offer-pricing', 'free-days', 'refusal-limit', 'support-hours', 'contact-links', 'payment-code-hours']) {
     await setting(name).expect(403);
     await save(name, { version: 0 }).expect(403);
   }

@@ -46,6 +46,14 @@ const storeBillingEntrySchema = new mongoose.Schema({
   invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreInvoice', default: null },
   voidedAt: { type: Date, default: null },
   voidReason: { type: String, default: '', maxlength: 100 },
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: undefined },
+  // A payment: the store's month and freeze before it, and the credit line
+  // it came with, for its undo (services/storePaymentUndo.js).
+  before: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  creditId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+  // Closed by an invoice whose payment was undone: owed again, but what
+  // changed on its order meanwhile is in lines of its own.
+  reopenedAt: { type: Date, default: undefined },
   // A commission already paid on an invoice when its order was not sold
   // after all: when it was given back, as a credit adjustment line.
   creditedAt: { type: Date, default: null },

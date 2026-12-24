@@ -48,6 +48,10 @@ class StoreBillingEntry {
   final String method;
   final String note;
   final bool voided;
+
+  /// Why it is voided, in the server's words for it: payment_undone,
+  /// exemption_undone, or a cancelled delivery's.
+  final String voidReason;
   final bool invoiced;
 
   const StoreBillingEntry({
@@ -62,6 +66,7 @@ class StoreBillingEntry {
     this.method = '',
     this.note = '',
     this.voided = false,
+    this.voidReason = '',
     this.invoiced = false,
   });
 
@@ -78,6 +83,7 @@ class StoreBillingEntry {
         method: json['method']?.toString() ?? '',
         note: json['note']?.toString() ?? '',
         voided: json['voided'] == true,
+        voidReason: json['voidReason']?.toString() ?? '',
         invoiced: json['invoiced'] == true,
       );
 }
@@ -92,6 +98,9 @@ class StoreInvoiceSummary {
   final double remaining;
   final bool partial;
 
+  /// Its payment was undone by the team.
+  final bool voided;
+
   const StoreInvoiceSummary({
     required this.id,
     required this.code,
@@ -100,6 +109,7 @@ class StoreInvoiceSummary {
     this.paidAmount = 0,
     this.remaining = 0,
     this.partial = false,
+    this.voided = false,
   });
 
   factory StoreInvoiceSummary.fromJson(Map<String, dynamic> json) =>
@@ -111,6 +121,7 @@ class StoreInvoiceSummary {
         paidAmount: _money(json['paidAmount']),
         remaining: _money(json['remaining']),
         partial: json['partial'] == true,
+        voided: json['voided'] == true,
       );
 }
 
@@ -224,6 +235,9 @@ class StoreInvoice {
   final double remaining;
   final bool partial;
 
+  /// Its payment was undone by the team.
+  final bool voided;
+
   /// The plan when issued (per_order, subscription or ''), the VAT of the
   /// lines with its percent, and the lines' total before it.
   final String plan;
@@ -251,6 +265,7 @@ class StoreInvoice {
     this.paidAmount = 0,
     this.remaining = 0,
     this.partial = false,
+    this.voided = false,
     this.plan = '',
     this.vatPercent = 0,
     this.vatTotal = 0,
@@ -286,6 +301,7 @@ class StoreInvoice {
       paidAmount: _money(json['paidAmount']),
       remaining: _money(json['remaining']),
       partial: json['partial'] == true,
+      voided: json['voided'] == true,
       plan: json['plan']?.toString() ?? '',
       vatPercent: _money(json['vatPercent']),
       vatTotal: _money(json['vatTotal']),
@@ -312,6 +328,9 @@ class StoreBilling {
 
   /// Wrong codes paused typing them until then.
   final DateTime? codeLockedUntil;
+
+  /// How many hours a payment code works (an older server does not say it).
+  final int codeHours;
   final double owed;
 
   /// What a payment of all of it takes now, from a server that says it.
@@ -331,6 +350,7 @@ class StoreBilling {
     this.graceEndsAt,
     this.frozenAt,
     this.codeLockedUntil,
+    this.codeHours = 24,
     this.owed = 0,
     this.payable,
     this.entries = const [],
@@ -362,6 +382,7 @@ class StoreBilling {
       graceEndsAt: _date(json['graceEndsAt']),
       frozenAt: _date(json['frozenAt']),
       codeLockedUntil: _date(json['codeLockedUntil']),
+      codeHours: (json['codeHours'] as num?)?.toInt() ?? 24,
       owed: _money(json['owed']),
       payable: _maybeMoney(json['payable']),
       entries: _maps(json['entries']).map(StoreBillingEntry.fromJson).toList(),

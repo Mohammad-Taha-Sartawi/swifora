@@ -39,6 +39,10 @@ const driverInvoiceSchema = new mongoose.Schema({
     name: { type: String, default: '' },
     dealerNumber: { type: String, default: '' },
     address: { type: String, default: '' },
+    // How it looks: absent unless set when it was issued.
+    phone: { type: String, default: undefined },
+    note: { type: String, default: undefined },
+    showLogo: { type: Boolean, default: undefined },
   },
   issuedAt: { type: Date, required: true },
   periodFrom: { type: Date, default: null },

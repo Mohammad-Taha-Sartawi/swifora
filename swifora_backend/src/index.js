@@ -110,6 +110,8 @@ const adminStoreRoutes = require('./routes/adminStores');
 const adminStoreItemRoutes = require('./routes/adminStoreItems');
 const adminRatingRoutes = require('./routes/adminRatings');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
+const adminCommissionExemptionRoutes = require('./routes/adminCommissionExemptions');
+const adminCustomerRefundRoutes = require('./routes/adminCustomerRefunds');
 const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
@@ -895,6 +897,8 @@ app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requir
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
+app.use('/admin/commission-exemptions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionExemptionRoutes);
+app.use('/admin/customer-refunds', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCustomerRefundRoutes);
 app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDemoKitRoutes);
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {

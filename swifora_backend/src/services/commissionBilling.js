@@ -30,13 +30,16 @@ const CommissionPayment = require('../models/CommissionPayment');
 const DriverSubscriptionCharge = require('../models/DriverSubscriptionCharge');
 const {
   PLAN_CYCLE_DAYS,
+  driverCommissionConfig,
   getPlanSettings,
   normalizePlan,
+  ownRateOf,
   planOf,
 } = require('./commissionSettings');
 const {
   splitCommission, commissionCutoff, commissionDueAt, isCommissionDue, insuranceCreditAfterPayment, adjustmentAfterPayment,
 } = require('./commissionLedger');
+const { codeExpiry } = require('./paymentCodeHours');
 const { payableOf, isWorthAsking, settlesDue } = require('./wholeShekels');
 const { actionSummary, snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
 const { executeTransaction } = require('./transaction');
@@ -71,7 +74,7 @@ const DEFAULT_CYCLE_DAYS = 30;
 const MIN_CYCLE_DAYS = 1;
 const MAX_CYCLE_DAYS = 365;
 const CODE_LENGTH = 8;
-const CODE_TTL_MS = DAY_MS;
+
 const MAX_CODE_FAILURES = 5;
 const CODE_LOCK_MS = 60 * 60 * 1000;
 const REMINDER_INTERVAL_MS = DAY_MS;
@@ -457,7 +460,7 @@ async function generatePaymentCode(driverId, {
     amount: request.amount,
     graceDays: request.graceDays,
     cutoffAt: now,
-    expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+    expiresAt: await codeExpiry(now),
     createdBy: mongoose.isValidObjectId(adminId) ? adminId : null,
     createdAt: now,
   });
@@ -1365,7 +1368,11 @@ async function applyPendingPlans(now = new Date()) {
 
 /** The driver's plan as the app and the dashboard show it. */
 async function driverPlanState(driver, now = new Date()) {
-  const [settings, owed] = await Promise.all([getPlanSettings(), unpaidCommission(driver)]);
+  const [general, owed] = await Promise.all([getPlanSettings(), unpaidCommission(driver)]);
+  // His own per-order amount is what the plan costs him (ownCommission.js).
+  const settings = ownRateOf(driver) === null
+    ? general
+    : { ...general, perOrder: driverCommissionConfig(driver, general.perOrder, now) };
   const billing = driver.commissionBilling || {};
   return {
     plan: planOf(driver),
@@ -1380,7 +1387,7 @@ async function driverPlanState(driver, now = new Date()) {
   };
 }
 
-const PLAN_FIELDS = 'commissionPlan pendingCommissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable';
+const PLAN_FIELDS = 'commissionPlan pendingCommissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable ownCommission';
 
 /**
  * The driver changes the plan from the account (the owner, 2026-12-09 and
@@ -1530,7 +1537,7 @@ module.exports = {
   MIN_CYCLE_DAYS,
   MAX_CYCLE_DAYS,
   CODE_LENGTH,
-  CODE_TTL_MS,
+
   MAX_CODE_FAILURES,
   CODE_LOCK_MS,
   MAX_PARTIAL_GRACE_DAYS,

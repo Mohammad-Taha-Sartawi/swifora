@@ -2037,9 +2037,9 @@ class AppLocalization {
     },
     'store_billing_code_instructions': {
       'ar':
-          'أدخل رمز تأكيد الدفع (8 أرقام) كما وصلك من فريق المبيعات. يعمل مرة واحدة ولمدة 24 ساعة.',
+          'أدخل رمز تأكيد الدفع (8 أرقام) كما وصلك من فريق المبيعات. يعمل مرة واحدة ولمدة {hours} ساعة.',
       'en':
-          'Enter the 8-digit payment code the sales team sent you. It works once, for 24 hours.',
+          'Enter the 8-digit payment code the sales team sent you. It works once, for {hours} hours.',
     },
     'store_billing_code_format': {
       'ar': 'رمز تأكيد الدفع 8 أرقام.',
@@ -2104,6 +2104,11 @@ class AppLocalization {
     'store_billing_voided': {
       'ar': 'أُلغيت: أُلغي التوصيل',
       'en': 'Cancelled: the delivery was cancelled',
+    },
+    // The team undid a payment, or a commission it had let an order off.
+    'store_billing_voided_by_team': {
+      'ar': 'أُلغيت: تراجع عنها فريق سويفورا',
+      'en': 'Cancelled: the Swifora team undid it',
     },
     'store_invoice_title': {'ar': 'الفاتورة', 'en': 'Invoice'},
     // The store's invoice, as detailed as the driver's (2026-12-18).
@@ -3684,6 +3689,7 @@ class AppLocalization {
       'ar': 'رقم المشتغل المرخص',
       'en': 'Licensed dealer no.',
     },
+    'invoice_company_phone': {'ar': 'هاتف', 'en': 'Phone'},
     'payment_code_submit': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
     'payment_code_format_error': {
       'ar': 'أدخل رمز التأكيد المكوّن من 8 أرقام.',
@@ -4793,6 +4799,18 @@ class AppLocalization {
     'insurance_off_note': {
       'ar': 'التأمين غير مفعّل حالياً: لا يُضاف شيء على الأسعار.',
       'en': 'The insurance is off for now: nothing is added to prices.',
+    },
+    // An account the owner left out of the insurance.
+    'insurance_exempt_note': {
+      'ar':
+          'حسابك بلا تأمين: ما بينزاد إشي على أسعار طلباتك الجديدة. الرصيد أو الدين القديم بيضل زي ما هو.',
+      'en':
+          'Your account has no insurance: nothing is added to the prices of your new orders. An earlier credit or debt stays as it is.',
+    },
+    'insurance_exempt_order': {
+      'ar': 'هالطلب بلا تأمين: إذا الزبون رفض يستلم، ما في تعويض من التأمين.',
+      'en':
+          'This order has no insurance: if the customer refuses it, there is no compensation from the insurance.',
     },
     'insurance_about_customer': {
       'ar':

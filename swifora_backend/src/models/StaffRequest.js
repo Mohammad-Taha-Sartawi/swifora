@@ -38,6 +38,8 @@ const staffRequestSchema = new mongoose.Schema({
       'driverPostpone', 'storePostpone',
       // An account's email opens it (2026-12-23).
       'customerEmail', 'driverEmail', 'storeEmail',
+      // services/moneyApprovals.js (2026-12-24).
+      'storePayUndo', 'commissionExempt', 'commissionExemptUndo', 'customerRefund', 'customerRefundCancel',
       'action', 'view',
     ],
     required: true,

@@ -79,10 +79,52 @@ async function insuranceSettings({ fresh = false } = {}) {
   return cached;
 }
 
-/** The fee a price gets now: 0 while the insurance is off. */
-async function currentFee() {
+/** Whether one of [accountIds] was left out of the insurance by the owner. */
+async function anyExempt(accountIds) {
+  const ids = accountIds.filter(Boolean);
+  return ids.length > 0
+    && Boolean(await User.exists({ _id: { $in: ids }, 'insuranceExempt.at': { $ne: null } }));
+}
+
+/**
+ * The fee a price gets now, for the customer who pays it and the store it is
+ * from (its account), if any: { fee, exempt }. 0 while the insurance is off,
+ * and [exempt] when one of them is left out of it.
+ */
+async function feeFor({ customerId, storeUserId = null }) {
   const settings = await insuranceSettings();
-  return settings.enabled ? settings.fee : 0;
+  if (!settings.enabled) return { fee: 0, exempt: false };
+  const exempt = await anyExempt([customerId, storeUserId]);
+  return { fee: exempt ? 0 : settings.fee, exempt };
+}
+
+/** The same for the driver's price on a delivery [order]. */
+async function feeForOrder(order) {
+  const storeOrder = order?.storeOrderId
+    ? await StoreOrder.findById(order.storeOrderId).select('storeUserId').lean()
+    : null;
+  return feeFor({ customerId: order?.customerId, storeUserId: storeOrder?.storeUserId });
+}
+
+/**
+ * The owner leaves a customer or a store out of the insurance ([exempt]), or
+ * brings the account back: for the prices accepted from now on. What was
+ * booked before, the wallet and its credit stay as they are.
+ */
+async function setInsuranceExempt({ accountId, exempt, admin = {}, now = new Date() }) {
+  if (typeof exempt !== 'boolean') throw new InsuranceError('INVALID', 'حدد: مستثنى من التأمين أو لا.');
+  const account = await User.findOneAndUpdate(
+    { _id: accountId, role: { $in: ['customer', 'store'] }, 'insuranceExempt.at': exempt ? null : { $ne: null } },
+    exempt
+      ? { $set: { insuranceExempt: { at: now, by: mongoose.isValidObjectId(admin.id) ? admin.id : null, byName: admin.name || '' } } }
+      : { $unset: { insuranceExempt: 1 } },
+    { returnDocument: 'after' },
+  ).select('role fullName').lean();
+  if (account) return account;
+  if (await User.exists({ _id: accountId, role: { $in: ['customer', 'store'] } })) {
+    throw new InsuranceError('UNCHANGED', exempt ? 'الحساب مستثنى من التأمين من قبل.' : 'الحساب مش مستثنى من التأمين.', 409);
+  }
+  throw new InsuranceError('NOT_FOUND', 'الاستثناء من التأمين لزبون أو متجر بس.', 404);
 }
 
 /** The dashboard's { enabled, fee }: { value } or { error }. */
@@ -334,7 +376,7 @@ async function bookStoreInsurance(storeOrder, { now = new Date(), strict = false
 async function voidStoreInsurance(storeOrderId, reason, { now = new Date() } = {}) {
   try {
     const voided = await StoreBillingEntry.updateOne(
-      { storeOrderId, kind: 'insurance', voidedAt: null, invoiceId: null },
+      { storeOrderId, kind: 'insurance', voidedAt: null, invoiceId: null, creditedAt: null },
       { $set: { voidedAt: now, voidReason: reason } },
     );
     if (voided.modifiedCount > 0) return;
@@ -637,6 +679,8 @@ async function openCaseFromReturn({ order, deliveryReturn, now = new Date() }) {
   try {
     if (!order?.customerId || !CUSTOMER_FAULT_REASONS.includes(deliveryReturn?.reason)) return null;
     if (!(await insuranceSettings()).enabled) return null;
+    // Left out of the insurance when it was accepted: nothing to pay from.
+    if (order.insuranceExempt === true && !(Number(order.storeInsuranceFee) > 0)) return null;
     let storeOrder = null;
     let store = null;
     if (order.storeOrderId) {
@@ -893,8 +937,9 @@ function entryView(entry) {
 /** A customer's wallet, as their app shows it. */
 async function walletOf(customerId) {
   await reconcilePending(customerId);
-  const [settings, balance, entries, debts, toPay] = await Promise.all([
+  const [settings, exempt, balance, entries, debts, toPay] = await Promise.all([
     insuranceSettings(),
+    anyExempt([customerId]),
     settledBalance(customerId),
     InsuranceEntry.find({ accountId: customerId, role: 'customer' }).sort({ at: -1 }).limit(100).lean(),
     debtReasons(customerId),
@@ -903,7 +948,9 @@ async function walletOf(customerId) {
   const pending = round2(entries.filter((e) => e.kind === 'fee' && e.state === 'pending').reduce((sum, e) => sum + e.amount, 0));
   return {
     enabled: settings.enabled,
-    fee: settings.fee,
+    // What is added on this customer's own prices.
+    fee: exempt ? 0 : settings.fee,
+    exempt,
     minInstallment: MIN_INSTALLMENT,
     balance,
     credit: round2(Math.max(0, balance)),
@@ -951,7 +998,7 @@ function caseView(c) {
 
 /** What a dashboard account card shows: what it has, owes, and its cases. */
 async function accountInsurance(userId) {
-  const user = await User.findById(userId).select('role fullName publicId').lean();
+  const user = await User.findById(userId).select('role fullName publicId insuranceExempt').lean();
   if (!user || !['customer', 'provider', 'store'].includes(user.role)) return null;
   const role = user.role;
   // A store that ordered a driver for itself is that order's customer: its
@@ -986,7 +1033,9 @@ async function accountInsurance(userId) {
       charged: round2(-sum('charged')),
     };
   }
-  return { role, summary, entries: entries.map(entryView), cases };
+  return {
+    role, summary, exempt: Boolean(user.insuranceExempt?.at), entries: entries.map(entryView), cases,
+  };
 }
 
 /** Cases as the dashboard shows them, with who the customer, driver and store are. */
@@ -1180,8 +1229,11 @@ module.exports = {
   forgiveDebt,
   walletsOverview,
   creditCustomer,
-  currentFee,
+  anyExempt,
   customerDebt,
+  feeFor,
+  feeForOrder,
+  setInsuranceExempt,
   debtBlocksDeletionMessage,
   debtForNewOrder,
   decideCase,

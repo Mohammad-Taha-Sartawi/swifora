@@ -29,8 +29,11 @@ const {
 const { getCompanyDetails, setCompanyDetails } = require('../services/companyDetails');
 const { dashboardStats } = require('../services/dashboardStats');
 const { commissionReport } = require('../services/commissionReport');
+const { exemptedInPeriod } = require('../services/commissionExemptions');
+const { refundedInPeriod } = require('../services/customerRefunds');
 const {
   commissionCsvRows,
+  extraCsvRows,
   commissionMonthReport,
   exportFileName,
   parseReportMonth,
@@ -91,7 +94,9 @@ router.use(require('./adminNumbers'));
 router.get('/commission-report', async (req, res) => {
   try {
     const period = req.query.period === 'month' ? 'month' : 'today';
-    res.json(await commissionReport(period));
+    const report = await commissionReport(period);
+    const [refunds, exempted] = await Promise.all([refundedInPeriod(report), exemptedInPeriod(report)]);
+    res.json({ ...report, refunds: refunds.total, exempted: exempted.drivers });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -106,7 +111,10 @@ router.get('/commission-report/export.csv', async (req, res) => {
       return res.status(400).json({ success: false, message: 'اختر شهراً صحيحاً (هذا الشهر أو شهراً قبله).' });
     }
     const report = await commissionMonthReport(month);
-    return sendCsv(res, exportFileName(report), commissionCsvRows(report));
+    const [refunds, exempted] = await Promise.all([refundedInPeriod(report), exemptedInPeriod(report)]);
+    return sendCsv(res, exportFileName(report), [
+      ...commissionCsvRows(report), ...extraCsvRows(report, { refunds, exempted }),
+    ]);
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -366,7 +374,11 @@ const COMPANY_DETAIL_LABELS = [
   ['name', 'اسم الشركة'],
   ['dealerNumber', 'رقم المشتغل المرخص'],
   ['address', 'العنوان'],
+  ['phone', 'رقم الهاتف'],
+  ['note', 'الملاحظة'],
+  ['showLogo', 'شعار سويفورا'],
 ];
+const detailText = (value) => (value === true ? 'ظاهر' : value || '—');
 
 router.put('/company-details', async (req, res) => {
   try {
@@ -376,7 +388,7 @@ router.put('/company-details', async (req, res) => {
     // For the staff log: each detail that changed, before and after.
     const changed = COMPANY_DETAIL_LABELS
       .filter(([key]) => previous[key] !== result.details[key])
-      .map(([key, label]) => `${label} من «${previous[key] || '—'}» إلى «${result.details[key] || '—'}»`);
+      .map(([key, label]) => `${label} من «${detailText(previous[key])}» إلى «${detailText(result.details[key])}»`);
     res.json({
       success: true,
       details: result.details,

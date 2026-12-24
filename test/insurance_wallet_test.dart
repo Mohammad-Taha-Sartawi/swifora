@@ -264,6 +264,51 @@ void main() {
     expect(find.byType(Container), findsNothing);
   });
 
+  // The owner, 2026-12-24: an order of an account left out of the insurance.
+  testWidgets('the driver sees that an order has no insurance', (tester) async {
+    Future<void> show(Map<String, dynamic> order) => tester.pumpWidget(
+      _app(Scaffold(body: InsuranceCollectStrip(order: order))),
+    );
+    final note = find.byKey(const Key('insuranceExemptOrder'));
+
+    await show({'_id': 'a', 'price': 15, 'insuranceExempt': true});
+    expect(note, findsOneWidget);
+    expect(find.textContaining('اقبض من الزبون'), findsNothing);
+
+    // A store's order: what to collect, without a shekel for the platform.
+    await show({
+      '_id': 'b',
+      'storeOrderId': 's1',
+      'price': 15,
+      'goodsPrice': 50,
+      'insuranceExempt': true,
+    });
+    expect(note, findsOneWidget);
+    expect(find.textContaining('اقبض من الزبون 65'), findsOneWidget);
+    expect(find.textContaining('للمنصة'), findsNothing);
+
+    // Everyone else's reads as before.
+    await show({'_id': 'c', 'price': 15, 'insuranceFee': 1});
+    expect(note, findsNothing);
+    expect(find.textContaining('اقبض من الزبون 16'), findsOneWidget);
+  });
+
+  testWidgets('a customer without insurance reads it in the wallet', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        InsuranceWalletScreen(
+          token: 't',
+          service: _FakeInsurance({'enabled': true, 'fee': 0, 'exempt': true}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('حسابك بلا تأمين'), findsOneWidget);
+    expect(find.textContaining('0 ₪ تأمين'), findsNothing);
+  });
+
   // The owner, 2026-12-18: 10 goods + 1 insurance = 11 to the store; the
   // driver offers 20, the customer sees 21; the driver collects 32.
   testWidgets('the customer sees all they pay; the driver all to collect', (

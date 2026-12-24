@@ -17,6 +17,8 @@ const DRIVER_MONEY_FIELDS = Object.freeze([
   'insuranceDue',
   'lastCommissionAction',
   'commissionBilling',
+  'ownCommission',
+  'codeLock',
 ]);
 
 // The driver card's answer around the driver.

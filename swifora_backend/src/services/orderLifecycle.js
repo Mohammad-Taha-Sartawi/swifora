@@ -6,7 +6,7 @@ const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const { executeTransaction } = require('./transaction');
 const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus } = require('./orderState');
-const { bookedCommission, driverCommissionConfig, planOf } = require('./commissionSettings');
+const { bookedCommission, driverCommissionConfig, ownRateOf, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
 const { isFreeAt } = require('./freeMonth');
 const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
@@ -551,7 +551,7 @@ async function afterAcceptance(result, actor) {
  */
 async function acceptOffer({
   offerId, customerId, commissionConfig, vatPercent = 0, seenPrice = null, insuranceFee = 0, seenInsuranceFee = null,
-  byTeam = null,
+  insuranceExempt = false, byTeam = null,
 }) {
   try {
     const run = byTeam ? (work) => work(byTeam.session) : inTransaction;
@@ -684,7 +684,9 @@ async function acceptOffer({
           commissionVat,
           commissionVatPercent,
           commissionFree,
+          commissionOwnRate: ownRateOf(provider),
           insuranceFee: Number(insuranceFee) > 0 ? Number(insuranceFee) : 0,
+          insuranceExempt: insuranceExempt === true,
           estimatedTime: offer.estimatedTime || 0,
           acceptedAt,
           offerWindowExpiredAt: null,

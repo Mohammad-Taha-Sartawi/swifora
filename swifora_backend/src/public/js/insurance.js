@@ -201,6 +201,42 @@ function insuranceCustomerActions(view, userId) {
     ${view.summary.credit > 0 ? `<button type="button" class="action-btn" data-ins-refund="${escapeHtml(userId)}"><i class="fas fa-rotate-left" aria-hidden="true"></i> إرجاع رصيده (${escapeHtml(insuranceMoney(view.summary.credit))})</button>` : ''}`;
 }
 
+/**
+ * «بدون تأمين» of a customer or a store, for the owner (2026-12-24), with
+ * what it costs the driver; the others read it when it is so.
+ */
+function insuranceExemptHtml(view, userId) {
+  if (view.role === 'provider') return '';
+  const about = view.role === 'store' ? 'طلبات زبائن هالمتجر' : 'طلبات هالزبون';
+  const state = view.exempt ? `<p class="ins-hint"><span class="ins-chip warn">بدون تأمين</span> ما بينزاد تأمين على ${about} الجديدة.</p>` : '';
+  if (!adminAccount.isOwner) return state;
+  const button = view.exempt
+    ? accountActionButton('setInsuranceExemption', [userId, view.role, ''], 'رجّع التأمين', 'shield-alt')
+    : accountActionButton('setInsuranceExemption', [userId, view.role, 'exempt'], 'استثنيه من التأمين', 'ban');
+  return `${state}<div class="ins-exempt">${button}<p class="ins-hint">إذا رفض يستلم، السائق ما بيكون إله تعويض من التأمين على هالطلب.</p></div>`;
+}
+
+/** The owner's button above; what runs now keeps what it had. */
+async function changeInsuranceExemption(userId, role, exempt) {
+  const about = role === 'store' ? 'طلبات زبائن المتجر' : 'طلبات الزبون';
+  if (!await adminConfirm(exempt
+    ? `تشيل التأمين عن ${about} الجديدة؟\nإذا رفض يستلم، السائق ما بيكون إله تعويض من التأمين على هالطلب.\nالطلبات اللي ماشية هلأ بتضل زي ما هي.`
+    : `ترجّع التأمين على ${about} الجديدة؟`)) return;
+  try {
+    const data = await insuranceRequest(`/admin/insurance/accounts/${encodeURIComponent(userId)}/exemption`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exempt }),
+    });
+    adminAlert(data.message);
+  } catch (error) {
+    adminAlert(error.message);
+  }
+  document.querySelectorAll('.acct-insurance').forEach((section) => {
+    if (section.dataset.insuranceId === String(userId)) loadAccountInsurance(section.parentElement);
+  });
+}
+
 async function loadAccountInsurance(container) {
   const section = typeof container?.querySelector === 'function' ? container.querySelector('.acct-insurance') : null;
   if (!section) return;
@@ -214,6 +250,7 @@ async function loadAccountInsurance(container) {
     const title = kind === 'user' ? 'طلبات لم يستلمها' : 'طلبات لم يستلمها الزبون';
     body.innerHTML = `
       ${insuranceSummaryHtml(view)}
+      ${insuranceExemptHtml(view, userId)}
       <h6 class="ins-sub">${escapeHtml(title)} (${escapeHtml(cases.length)})</h6>
       ${cases.length ? cases.map((c) => insuranceCaseHtml(c, kind)).join('') : '<p class="ins-empty">لا يوجد.</p>'}
       ${insuranceEntriesHtml(view.entries || [])}

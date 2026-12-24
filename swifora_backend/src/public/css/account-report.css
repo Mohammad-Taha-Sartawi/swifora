@@ -29,6 +29,8 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
 /* The company's tax details at the top of an invoice. */
 .company-details { margin: 4px 0 6px; font-size: 13px; }
 .company-details p { margin: 0; }
+.invoice-logo { width: 40px; height: 40px; border-radius: 10px; vertical-align: middle; }
+.invoice-note { margin: 14px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 .company-details .company-name { font-weight: 700; }
 h1 { margin: 2px 0 4px; font-size: 24px; }
 h2 { margin: 20px 0 8px; font-size: 17px; }

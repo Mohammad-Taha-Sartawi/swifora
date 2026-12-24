@@ -428,6 +428,23 @@ function commissionCsvRows(report) {
   ];
 }
 
+/**
+ * The lines under the total, only in a month that has any: what was given
+ * back to customers with the net after it, and the commission let off.
+ */
+function extraCsvRows(report, { refunds, exempted }) {
+  // Under «المجموع», the column the totals stand in.
+  const line = (label, count, amount) => [label, '', '', '', count, '', '', money(amount), '', ''];
+  const letOff = round2(exempted.drivers + exempted.stores);
+  return [
+    ...(refunds.total > 0 ? [
+      line('مبالغ رجّعناها لزبائن', '', -refunds.total),
+      line('الصافي بعد المبالغ الراجعة', '', report.totals.all.total - refunds.total),
+    ] : []),
+    ...(letOff > 0 ? [line('عمولات أعفينا منها (مش بالمجموع)', String(exempted.orders), letOff)] : []),
+  ];
+}
+
 function exportFileName(report) {
   return `swifora-commission-${report.month}.csv`;
 }
@@ -438,6 +455,7 @@ module.exports = {
   commissionCsvRows,
   commissionMonthReport,
   exportFileName,
+  extraCsvRows,
   monthPeriod,
   parseReportMonth,
   planLabel,

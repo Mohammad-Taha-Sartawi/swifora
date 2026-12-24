@@ -15,6 +15,8 @@ const {
   activeCodeSummary,
   recentCodes,
 } = require('../services/commissionBilling');
+const { actorOf } = require('../services/orderEvents');
+const { codeHours, codeLockView, unlockPaymentCode } = require('../services/paymentCodeHours');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
 
 const router = express.Router();
@@ -48,6 +50,8 @@ async function driverDetails(driver, now = new Date()) {
     payable: payableOf(unpaid),
     commissionPaidAt: driver.commissionPaidAt || null,
     billing: billingState(driver, now),
+    codeLock: codeLockView(driver.commissionBilling, now),
+    codeHours: await codeHours(),
     activeCode: await activeCodeSummary(driver._id, now),
     codes: await recentCodes(driver._id),
   };
@@ -109,6 +113,18 @@ router.post('/:id/code', async (req, res) => {
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
+  }
+});
+
+// The hour's lock after wrong payment codes, opened at once.
+router.post('/:id/unlock-code', async (req, res) => {
+  try {
+    if (!await unlockPaymentCode('driver', req.params.id, { byName: actorOf(req).adminName })) {
+      return res.status(409).json({ success: false, message: 'رمز الدفع مش مقفول عند هالسائق.' });
+    }
+    return res.json({ success: true, message: 'انفك القفل. السائق بيقدر يكتب الرمز هلأ.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 
