@@ -13,6 +13,7 @@ const { bookedCommission, driverCommissionConfig, getCommissionConfig } = requir
 const { isCommissionDue } = require('./commissionLedger');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
+const { priceChangeAsked, priceChangeAnswered } = require('./orderPriceHistory');
 
 const ANSWER_MINUTES = 30;
 const MINUTE = 60 * 1000;
@@ -94,6 +95,17 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
+  await priceChangeAsked({
+    kind: 'order',
+    subject: order._id,
+    customerId: order.customerId,
+    stage: 'offer',
+    askedBy: providerId,
+    oldPrice: current.price,
+    newPrice: price,
+    askedAt: now,
+    answer: 'direct',
+  });
 
   const driver = await User.findById(providerId).select('fullName').lean();
   const name = driver?.fullName || 'السائق';
@@ -138,6 +150,18 @@ async function requestOrderPriceChange({ io, providerId, orderId, price, note = 
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
+  await priceChangeAsked({
+    kind: 'order',
+    subject: updated._id,
+    customerId: updated.customerId,
+    stage: 'order',
+    askedBy: providerId,
+    oldPrice: current.price,
+    newPrice: price,
+    note,
+    askedAt: now,
+    answer: 'waiting',
+  });
 
   const change = `من ${priceText(current.price)} إلى ${priceText(price)} ₪${note ? ` (${note})` : ''}`;
   if (io) io.to(`user:${updated.customerId}`).emit('order_status_changed', { orderId: updated._id, status: 'accepted' });
@@ -200,6 +224,13 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPri
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
+  await priceChangeAnswered({
+    kind: 'order',
+    subject: updated._id,
+    askedAt: current.pendingPriceAt,
+    // Said yes, but its commission was paid meanwhile: nothing changed.
+    answer: taken ? 'agreed' : accept ? 'closed' : 'refused',
+  });
 
   if (io && updated.providerId) {
     io.to(`user:${updated.providerId}`).emit('order_status_changed', { orderId: updated._id, status: 'accepted' });

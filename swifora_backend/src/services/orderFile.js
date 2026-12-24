@@ -1,0 +1,153 @@
+// What the dashboard's order window shows beside the order itself, for a
+// delivery order and for a store's: the people to write to, the money, the
+// price changes, what happened when, and what the team can do on it now.
+const Order = require('../models/Order');
+const StoreOrder = require('../models/StoreOrder');
+const Store = require('../models/Store');
+const User = require('../models/User');
+const { ACCEPTABLE_ORDER_STATUSES } = require('./orderLifecycle');
+const { canSeeMoney } = require('./moneyVisibility');
+const { adminCan } = require('./adminPermissions');
+const { eventsOf } = require('./orderEvents');
+const { priceChangesOf } = require('./orderPriceHistory');
+const { orderTimeline } = require('./orderTimeline');
+const { orderMoney } = require('./orderMoney');
+const { editableFields } = require('./orderEdit');
+const { canWiden } = require('./orderWiden');
+const { inPalestine } = require('./storeFields');
+const { metresBetween } = require('./orderRoute');
+
+const RUNNING = Object.freeze(['accepted', 'fulfilling']);
+// The driver's app has not said where he is for this long.
+const STALE_MS = 5 * 60 * 1000;
+
+const numberOf = (doc) => String(doc._id).slice(-8).toUpperCase();
+
+/** The accounts on the order the team may write to, those still there. */
+async function peopleOf(order, storeOrder, store) {
+  const ids = {
+    customer: (order || storeOrder).customerId,
+    driver: order?.providerId || null,
+    store: storeOrder?.storeUserId || null,
+  };
+  const users = await User.find({ _id: { $in: Object.values(ids).filter(Boolean) } })
+    .select('fullName publicId').lean();
+  const byId = new Map(users.map((user) => [String(user._id), user]));
+  const person = (id) => {
+    const user = byId.get(String(id || ''));
+    return user ? { id: String(user._id), name: user.fullName || '', publicId: user.publicId || '' } : null;
+  };
+  const people = { customer: person(ids.customer), driver: person(ids.driver), store: person(ids.store) };
+  if (people.store && store?.name) people.store.name = store.name;
+  return people;
+}
+
+/** «ابعته لكل سائقين المحافظة»: possible now, or who did it and when. */
+function widenView(order, events) {
+  if (!order) return null;
+  const event = [...events].reverse().find((item) => item.type === 'widened');
+  return {
+    can: canWiden(order),
+    wide: order.sentWider === true,
+    at: event?.at || null,
+    byName: event ? event.adminName : '',
+    // A store's order nobody offered on: it was sent wider by itself.
+    automatic: order.sentWider === true && !event,
+  };
+}
+
+/** The file of the order [id], or null. [kind]: 'order' or 'storeOrder'. */
+async function orderFile({ kind, id, adminUser }) {
+  const readOrder = (match) => Order.findOne(match).select('+dropoff +pickupPoint +cancelReason').lean();
+  let order = kind === 'order' ? await readOrder({ _id: id }) : null;
+  const storeOrderId = kind === 'order' ? order?.storeOrderId : id;
+  const storeOrder = storeOrderId ? await StoreOrder.findById(storeOrderId).lean() : null;
+  if (kind === 'storeOrder' && storeOrder?.orderId) order = await readOrder({ _id: storeOrder.orderId });
+  if (!(kind === 'order' ? order : storeOrder)) return null;
+
+  const store = storeOrder ? await Store.findById(storeOrder.storeId).select('name').lean() : null;
+  const [events, orderPrices, storePrices, people] = await Promise.all([
+    eventsOf([
+      order && { kind: 'order', subject: order._id },
+      storeOrder && { kind: 'storeOrder', subject: storeOrder._id },
+    ].filter(Boolean)),
+    order ? priceChangesOf('order', order) : [],
+    storeOrder ? priceChangesOf('storeOrder', storeOrder) : [],
+    peopleOf(order, storeOrder, store),
+  ]);
+  const priceChanges = [...storePrices, ...orderPrices];
+  const driverId = order?.status === 'accepted' ? String(order.providerId) : '';
+  const seesMoney = canSeeMoney(adminUser);
+
+  return {
+    kind,
+    id: String(id),
+    number: numberOf(order || storeOrder),
+    orderId: order ? String(order._id) : null,
+    status: (order || storeOrder).status,
+    people,
+    moneyHidden: !seesMoney,
+    money: seesMoney && order ? orderMoney(order) : null,
+    priceChanges,
+    timeline: await orderTimeline({
+      order,
+      storeOrder,
+      storeName: store?.name || '',
+      events,
+      priceChanges,
+      withReports: adminCan(adminUser, 'reports.view'),
+    }),
+    edit: editableFields({ order, storeOrder }),
+    driver: {
+      currentId: driverId,
+      canRemove: Boolean(driverId),
+      canAssign: Boolean(order) && (Boolean(driverId) || ACCEPTABLE_ORDER_STATUSES.includes(order.status)),
+      withGoods: order?.status === 'fulfilling',
+    },
+    widen: widenView(order, events),
+    map: RUNNING.includes(order?.status),
+  };
+}
+
+const placeOf = (point) => (point && inPalestine(point.lat, point.lng) ? { lat: point.lat, lng: point.lng } : null);
+
+/**
+ * Where the driver of a running order is, with its pick-up and drop-off.
+ * Null when no driver has the order now: his place is nobody's business.
+ */
+async function orderLocation(orderId, now = new Date()) {
+  const order = await Order.findOne({ _id: orderId, status: { $in: RUNNING }, providerId: { $ne: null } })
+    .select('+dropoff +pickupPoint status providerId storeOrderId byStore').lean();
+  if (!order) return null;
+  let pickup = placeOf(order.pickupPoint);
+  if (!pickup) {
+    const storeId = order.byStore?.storeId
+      || (order.storeOrderId && (await StoreOrder.findById(order.storeOrderId).select('storeId').lean())?.storeId);
+    if (storeId) pickup = placeOf((await Store.findById(storeId).select('location').lean())?.location);
+  }
+  const dropoff = placeOf(order.dropoff);
+  const user = await User.findById(order.providerId)
+    .select('fullName lastLatitude lastLongitude lastLocationUpdate').lean();
+  const place = user && placeOf({ lat: user.lastLatitude, lng: user.lastLongitude });
+  const at = user?.lastLocationUpdate || null;
+  // Where he is going now: to the goods first, then to the customer.
+  const toPickup = order.status === 'accepted' && Boolean(pickup);
+  const target = toPickup ? pickup : dropoff;
+  return {
+    status: order.status,
+    driver: place ? {
+      ...place,
+      name: user.fullName || '',
+      at,
+      secondsAgo: at ? Math.max(0, Math.round((now - new Date(at)) / 1000)) : null,
+      stale: !at || now - new Date(at) > STALE_MS,
+    } : null,
+    pickup,
+    dropoff,
+    target: target ? (toPickup ? 'pickup' : 'dropoff') : null,
+    // In a straight line: the road is longer.
+    metresLeft: place && target ? Math.round(metresBetween(place, target)) : null,
+  };
+}
+
+module.exports = { orderFile, orderLocation };

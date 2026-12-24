@@ -15,6 +15,8 @@ const COLLECTION_TOPICS = Object.freeze({
   orders: ['dashboard', 'orders', 'commissions', 'money-due', 'drivers', 'users', 'deletion-requests'],
   offers: ['dashboard', 'orders'],
   rejectedorders: ['orders'],
+  // What the team did on an order: the open order window reads it again.
+  orderevents: ['orders', 'store-orders'],
   users: ['dashboard', 'drivers', 'users', 'areas'],
   pendingproviders: ['dashboard', 'pending-providers'],
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],

@@ -1,0 +1,118 @@
+// Every price change a driver or a store asked for on an order: kept as it
+// happens (models/OrderPriceChange.js) and listed for the dashboard's order
+// window. The order holds only the last one, so changes from before the
+// history are shown from what the order still has.
+const OrderPriceChange = require('../models/OrderPriceChange');
+
+// How long the customer has to answer (orderPriceChange.js, storeOrders.js).
+const ANSWER_MS = 30 * 60 * 1000;
+
+const ANSWER_LABELS = Object.freeze({
+  waiting: 'بانتظار جواب الزبون',
+  direct: 'صار هو السعر فوراً (قبل موافقة الزبون على أي سعر)',
+  agreed: 'وافق الزبون',
+  refused: 'رفض الزبون، وضل السعر القديم',
+  replaced: 'انكتب سعر ثاني بداله قبل ما يجاوب الزبون',
+  cancelled: 'لغى الزبون الطلب بسببه',
+  expired: 'ما جاوب الزبون خلال 30 دقيقة، وضل السعر القديم',
+  closed: 'سقط لأن الطلب مشي أو تغيّر قبل ما يجاوب الزبون',
+  applied: 'صار هو السعر',
+});
+
+/** Never lets a failed line stop the price change itself. */
+async function quietly(work) {
+  try {
+    await work();
+  } catch (error) {
+    console.error('Price history failed:', error.message);
+  }
+}
+
+/**
+ * [change]: { kind, subject, customerId, stage, askedBy, oldPrice, newPrice,
+ * note, askedAt, answer }. One still waiting is over: the newer took its place.
+ */
+function priceChangeAsked(change) {
+  return quietly(async () => {
+    const { kind, subject, askedAt } = change;
+    await OrderPriceChange.updateMany(
+      { kind, subject, answer: 'waiting', askedAt: { $gt: new Date(askedAt.getTime() - ANSWER_MS) } },
+      { $set: { answer: 'replaced', answeredAt: askedAt } },
+    );
+    await OrderPriceChange.create(change);
+  });
+}
+
+/** The customer's answer to the change asked at [askedAt]. */
+function priceChangeAnswered({ kind, subject, askedAt, answer }) {
+  return quietly(() => OrderPriceChange.updateOne(
+    { kind, subject, askedAt, answer: 'waiting' },
+    { $set: { answer, answeredAt: new Date() } },
+  ));
+}
+
+const same = (a, b) => Math.abs(Number(a) - Number(b)) < 0.005;
+
+/** What an order from before the history still says of its last change. */
+function fromStoredFields(current, known) {
+  const found = [];
+  const base = { stage: current.stage, askedBy: current.askedBy };
+  if (current.previous != null && !known.some((row) => same(row.newPrice, current.price) && same(row.oldPrice, current.previous))) {
+    found.push({ ...base, oldPrice: current.previous, newPrice: current.price, note: current.note || '', askedAt: null, answer: 'applied' });
+  }
+  if (current.pending != null && current.pendingAt
+    && !known.some((row) => new Date(row.askedAt).getTime() === new Date(current.pendingAt).getTime())) {
+    found.push({ ...base, oldPrice: current.price, newPrice: current.pending, note: current.pendingNote || '', askedAt: current.pendingAt, answer: 'waiting' });
+  }
+  return found;
+}
+
+/** The order's own fields, named alike for a delivery and a store's order. */
+function currentOf(kind, doc) {
+  return kind === 'order' ? {
+    kind, stage: 'order', askedBy: doc.providerId || null, waitingStatus: 'accepted', status: doc.status,
+    price: doc.price, previous: doc.previousPrice, note: doc.priceNote,
+    pending: doc.pendingPrice, pendingNote: doc.pendingPriceNote, pendingAt: doc.pendingPriceAt,
+  } : {
+    kind, stage: 'goods', askedBy: doc.storeUserId || null, waitingStatus: 'preparing', status: doc.status,
+    price: doc.goodsPrice, previous: doc.previousGoodsPrice, note: doc.priceNote,
+    pending: doc.pendingGoodsPrice, pendingNote: doc.pendingPriceNote, pendingAt: doc.pendingPriceAt,
+  };
+}
+
+/** What became of a change nobody answered. */
+function answerNow(row, current, now) {
+  if (row.answer !== 'waiting') return row.answer;
+  if (now - new Date(row.askedAt) >= ANSWER_MS) return 'expired';
+  const open = current.status === current.waitingStatus && current.pendingAt
+    && new Date(current.pendingAt).getTime() === new Date(row.askedAt).getTime();
+  return open ? 'waiting' : 'closed';
+}
+
+/**
+ * The price changes of an order ([kind] 'order' or 'storeOrder', [doc] as
+ * stored), oldest first.
+ */
+async function priceChangesOf(kind, doc, { now = new Date() } = {}) {
+  const current = currentOf(kind, doc);
+  const rows = await OrderPriceChange.find({ kind, subject: doc._id }).sort({ askedAt: 1, _id: 1 }).lean();
+  return [...rows, ...fromStoredFields(current, rows)]
+    .sort((a, b) => new Date(a.askedAt || 0) - new Date(b.askedAt || 0))
+    .map((row) => {
+      const answer = answerNow(row, current, now);
+      return {
+        stage: row.stage,
+        by: row.stage === 'goods' ? 'store' : 'driver',
+        askedBy: row.askedBy ? String(row.askedBy) : null,
+        oldPrice: row.oldPrice,
+        newPrice: row.newPrice,
+        note: row.note || '',
+        askedAt: row.askedAt,
+        answer,
+        answerText: ANSWER_LABELS[answer],
+        answeredAt: row.answeredAt || (answer === 'expired' ? new Date(new Date(row.askedAt).getTime() + ANSWER_MS) : null),
+      };
+    });
+}
+
+module.exports = { priceChangeAnswered, priceChangeAsked, priceChangesOf };

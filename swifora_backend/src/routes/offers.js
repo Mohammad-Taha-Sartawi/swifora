@@ -52,48 +52,9 @@ const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { storeDeliveryEvent } = require('../services/storeHandover');
 const { changeOfferPrice } = require('../services/orderPriceChange');
 const { currentFee } = require('../services/insurance');
+const { notifyDriverTaken, notifyLeftOut } = require('../services/acceptanceNotices');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
-
-async function notifyOfferNotSelected(io, providerId, orderId, price) {
-  if (io) {
-    io.to(`user:${providerId}`).emit('offer_not_selected', {
-      orderId,
-      price,
-    });
-  }
-
-  await createUserNotification({
-    io,
-    userId: providerId,
-    orderId,
-    type: 'offer_not_selected',
-    title: 'تم اختيار سائق آخر',
-    body: `تم قبول عرض سائق آخر لهذا الطلب بقيمة ${Number(price).toFixed(2)} ₪.`,
-    expireAt: notificationExpiry(),
-  }).catch(() => {});
-}
-
-async function notifyDriverTaken(io, customerId, orderId, offerId, providerId) {
-  if (io) {
-    io.to(`user:${customerId}`).emit('offer_cancelled', {
-      orderId,
-      offerId,
-      providerId,
-    });
-  }
-
-  await createUserNotification({
-    io,
-    userId: customerId,
-    orderId,
-    type: 'driver_taken',
-    title: 'السائق لم يعد متاحاً',
-    body:
-      'هذا السائق استلم طلباً آخر، لذلك أُلغي عرض سعره. يمكنك إعادة إرسال الطلب مرة أخرى لسائق آخر متاح، أو قبول عرض سائق آخر.',
-    expireAt: notificationExpiry(),
-  }).catch(() => {});
-}
 
 router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateIpLimiter, async (req, res) => {
   try {
@@ -549,24 +510,7 @@ router.post('/:id/accept', auth, requireRole(...ORDER_OWNER_ROLES), async (req, 
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
-    for (const providerId of result.competingProviderIds || []) {
-      await notifyOfferNotSelected(
-        io,
-        providerId,
-        result.orderId,
-        result.price,
-      );
-    }
-
-    for (const affected of result.unavailableOffers || []) {
-      await notifyDriverTaken(
-        io,
-        affected.customerId,
-        affected.orderId,
-        affected.offerId,
-        result.providerId,
-      );
-    }
+    await notifyLeftOut(io, result);
 
     res.json({ message: 'Offer accepted' });
   } catch (err) {

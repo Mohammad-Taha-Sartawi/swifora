@@ -322,6 +322,7 @@ router.get('/stats', async (req, res) => {
           $match: {
             providerId: new mongoose.Types.ObjectId(req.userId),
             createdAt: { $lte: now },
+            reason: { $ne: 'released_by_team' },
           },
         },
         {
@@ -661,6 +662,8 @@ router.get('/rejected-orders', async (req, res) => {
       RejectedOrder.find({
         providerId: req.userId,
         createdAt: { $lte: new Date() },
+        // Taken off it by the team: not his refusal.
+        reason: { $ne: 'released_by_team' },
       })
         .sort({ createdAt: -1 })
         .lean(),

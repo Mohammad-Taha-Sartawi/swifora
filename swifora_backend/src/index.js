@@ -299,6 +299,8 @@ const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
 const DeletedAccount = require('./models/DeletedAccount');
 const IdentityLock = require('./models/IdentityLock');
+const OrderEvent = require('./models/OrderEvent');
+const OrderPriceChange = require('./models/OrderPriceChange');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
@@ -351,6 +353,8 @@ async function ensureMongoIndexes() {
     Feedback.createIndexes(),
     DeletedAccount.createIndexes(),
     IdentityLock.createIndexes(),
+    OrderEvent.createIndexes(),
+    OrderPriceChange.createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.

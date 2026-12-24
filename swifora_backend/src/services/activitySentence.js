@@ -171,6 +171,21 @@ const EXACT = {
     const ad = subject.noun || 'الإعلان';
     return isYes(on) ? { what: `تشغيل ${ad}`, icon: 'toggle-on' } : { what: `إيقاف ${ad}`, icon: 'toggle-off' };
   },
+  'تعيين سائق لطلب': (entry, subject) => {
+    const driver = changeOf(entry, 'providerId');
+    if (!driver || entry.success === false) return null;
+    const replaced = driver.from && driver.from !== '—' ? `بدل ${driver.from}` : '';
+    return {
+      what: `تعيين ${driver.to} ${withLam(subject.noun || 'الطلب')}`,
+      note: [replaced, reasonNote(entry)].filter(Boolean).join('، '),
+      icon: 'user-plus',
+    };
+  },
+  'شيل السائق عن طلب': (entry, subject) => {
+    const driver = changeOf(entry, 'providerId');
+    if (!driver || entry.success === false) return null;
+    return { what: `شيل ${driver.from} عن ${subject.noun || 'الطلب'}`, note: reasonNote(entry), icon: 'user-minus' };
+  },
   'تغيير عمولة المنصة': (entry) => {
     const value = detailOf(entry, 'value')?.value;
     if (value === undefined) return null;
@@ -181,6 +196,11 @@ const EXACT = {
     };
   },
 };
+
+function reasonNote(entry) {
+  const reason = detailOf(entry, 'reason')?.value;
+  return reason ? `السبب: ${clip(reason)}` : '';
+}
 
 /** "تشغيل وضع الصيانة" or "إيقاف وضع الصيانة", from what was sent. */
 function onOrOff(entry, thing) {

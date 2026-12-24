@@ -7,7 +7,7 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const User = require('../models/User');
 const Report = require('../models/Report');
-const DeliveryReturn = require('../models/DeliveryReturn');
+const { orderMoments, reportsOf, returnMoments, shortText } = require('./orderTimeline');
 
 const PERSON_FIELDS = 'fullName publicId role email phoneNumbers area governorate vehiclePlate licenseType lastLatitude lastLongitude lastLocationUpdate';
 const ROLE_NAMES = Object.freeze({ provider: 'سائق', customer: 'زبون', store: 'متجر' });
@@ -21,14 +21,6 @@ const STATUS_NAMES = Object.freeze({
   cancelled: 'ملغي',
   expired: 'انتهى بدون سائق',
 });
-const RETURN_REASONS = Object.freeze({
-  customer_unreachable: 'الزبون لا يرد',
-  customer_refused: 'الزبون رفض الاستلام',
-  item_unavailable: 'الغرض غير متوفر',
-  vehicle_breakdown: 'عطل في المركبة',
-  other: 'سبب آخر',
-});
-const CANCELLED_BY = Object.freeze({ customer: 'الزبون', admin: 'فريق سويفورا', store: 'المتجر' });
 const ORDER_ID_IN_TEXT = /(?:رقم|الطلب|التوصيل) ([a-f0-9]{24})/;
 
 /** The order a report is about: its field, or "رقم …" in older texts. */
@@ -97,11 +89,6 @@ async function replyPeople(report) {
   return { people: await reportPeople(report, order), order };
 }
 
-const shortText = (text, max = 120) => {
-  const value = String(text || '').replace(/\s+/g, ' ').trim();
-  return value.length > max ? `${value.slice(0, max)}…` : value;
-};
-
 /** The whole file: people, order, and what happened when (oldest first). */
 async function incidentFile(report) {
   const order = await reportOrder(report);
@@ -114,34 +101,13 @@ async function incidentFile(report) {
   const add = (at, text, kind = 'order') => { if (at) timeline.push({ at, text, kind }); };
 
   if (order) {
-    const customer = nameOf(order.customerId);
-    const driver = nameOf(order.providerId);
-    add(order.createdAt, `أرسل الزبون${customer ? ` ${customer}` : ''} الطلب`);
-    if (order.sentToDriversAt && order.createdAt
-      && new Date(order.sentToDriversAt) - new Date(order.createdAt) > 60 * 1000) {
-      add(order.sentToDriversAt, 'انبعت الطلب للسائقين من جديد');
-    }
-    add(order.acceptedAt, `انقبل عرض السائق${driver ? ` ${driver}` : ''}${order.price ? ` بسعر ${order.price} ₪` : ''}`);
-    add(order.fulfillingAt, 'استلم السائق الطلب وبلّش التوصيل');
-    add(order.completionRequestedAt, 'طلب السائق من الزبون تأكيد الاستلام');
-    add(order.deliveryConfirmedAt, 'أكّد الزبون الاستلام');
-    add(order.deliveryRejectedAt, 'رفض الزبون تأكيد الاستلام');
-    add(order.completedAt, 'اكتمل الطلب');
-    add(order.cancelledAt, `انلغى الطلب${CANCELLED_BY[order.cancelledBy] ? ` من ${CANCELLED_BY[order.cancelledBy]}` : ''}${order.cancelReason ? ` (السبب: ${order.cancelReason})` : ''}`);
-
-    const returns = await DeliveryReturn.find({ orderId: order._id }).sort({ createdAt: 1 }).lean();
-    for (const item of returns) {
-      add(
-        item.createdAt,
-        `أبلغ السائق${nameOf(item.providerId) ? ` ${nameOf(item.providerId)}` : ''} إنه ما بقدر ${item.stage === 'after_start' ? 'يكمّل التوصيل' : 'ياخد الطلب'} (السبب: ${RETURN_REASONS[item.reason] || item.reason}${item.reasonNote ? ` — «${shortText(item.reasonNote)}»` : ''})`,
-        'problem',
-      );
-    }
+    timeline.push(
+      ...orderMoments(order, { customer: nameOf(order.customerId), driver: nameOf(order.providerId) }),
+      ...await returnMoments(order._id, nameOf),
+    );
 
     // Every report on this order, this one too.
-    const reports = await Report.find({
-      $or: [{ orderId: order._id }, { content: { $regex: String(order._id) } }],
-    }).select('reportId category reporterId reporter createdAt content').lean();
+    const reports = await reportsOf(order._id);
     for (const other of reports) {
       const by = nameOf(other.reporterId) || (other.reporterId ? '' : 'النظام');
       const self = other.reportId === report.reportId ? ' (هذا البلاغ)' : '';

@@ -26,6 +26,9 @@ const PERMISSION_GROUPS = Object.freeze([
       ['orders.complete', 'إكمال طلب لم يؤكده الزبون'],
       ['orders.endSuspension', 'إنهاء إيقاف طلب'],
       ['orders.rejectOffer', 'رفض عرض سعر من سائق'],
+      ['orders.driver', 'شيل السائق عن طلب، أو تعيين سائق للطلب بسعر'],
+      ['orders.edit', 'تعديل عنوان الطلب ورقم التواصل وملاحظته'],
+      ['orders.widen', 'إرسال طلب لكل سائقين المحافظة'],
     ],
   },
   {
@@ -371,6 +374,12 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/:id/billing/invoices/:invoiceId/print', 'storeBilling.view', 'طباعة فاتورة متجر', { log: true, target: ['store', 'id'] }),
   R('POST', '/admin/stores/orders/:id/cancel', 'stores.cancelOrder', 'إلغاء طلب زبون من متجر', { target: ['storeOrder', 'id'] }),
+  R('GET', '/admin/stores/orders/:id/file', 'stores.view', 'عرض ملف طلب متجر', { quiet: true }),
+  R('PUT', '/admin/stores/orders/:id/details', 'orders.edit', 'تعديل تفاصيل طلب متجر', { target: ['storeOrder', 'id'] }),
+  R('GET', '/admin/stores/orders/:id/notes', 'stores.view', 'عرض ملاحظات طلب متجر'),
+  R('GET', '/admin/stores/orders/:id/notes/archive', 'stores.view', 'عرض أرشيف ملاحظات طلب متجر'),
+  R('POST', '/admin/stores/orders/:id/notes', 'stores.view', 'إضافة ملاحظة على طلب متجر', { target: ['storeOrder', 'id'] }),
+  R('DELETE', '/admin/stores/orders/:id/notes/:noteId', 'stores.view', 'حذف ملاحظة من طلب متجر', { target: ['storeOrder', 'id'] }),
   R('GET', '/admin/stores/orders/:id/chat', 'stores.view', 'قراءة محادثة طلب متجر', { log: true, view: true }),
   R('GET', '/admin/stores/orders/:id/chat/images/:imageId', 'stores.view', 'فتح صورة من محادثة طلب متجر'),
   R('GET', '/admin/stores/image-reviews', 'stores.view', 'عرض صور المتاجر بانتظار المراجعة'),
@@ -504,6 +513,19 @@ const ROUTE_RULES = Object.freeze([
   // Orders.
   R('GET', '/admin/orders', 'orders.view', 'عرض الطلبات'),
   R('GET', '/admin/orders/:id', 'orders.view', 'عرض تفاصيل طلب', { log: true, view: true, target: ['order', 'id'] }),
+  // The order window (routes/adminOrderTeam.js). The driver's place is asked
+  // for every 20 seconds while the map is open: no line in the log.
+  R('GET', '/admin/orders/:id/file', 'orders.view', 'عرض ملف طلب', { quiet: true }),
+  R('GET', '/admin/orders/:id/location', 'orders.view', 'عرض مكان سائق طلب على الخريطة', { quiet: true }),
+  R('GET', '/admin/orders/:id/drivers', 'orders.driver', 'البحث عن سائق لطلب'),
+  R('POST', '/admin/orders/:id/driver/remove', 'orders.driver', 'شيل السائق عن طلب', { target: ['order', 'id'] }),
+  R('POST', '/admin/orders/:id/driver/assign', 'orders.driver', 'تعيين سائق لطلب', { target: ['order', 'id'] }),
+  R('PUT', '/admin/orders/:id/details', 'orders.edit', 'تعديل تفاصيل طلب', { target: ['order', 'id'] }),
+  R('POST', '/admin/orders/:id/widen', 'orders.widen', 'إرسال طلب لكل سائقين المحافظة', { target: ['order', 'id'] }),
+  R('GET', '/admin/orders/:id/notes', 'orders.view', 'عرض ملاحظات طلب'),
+  R('GET', '/admin/orders/:id/notes/archive', 'orders.view', 'عرض أرشيف ملاحظات طلب'),
+  R('POST', '/admin/orders/:id/notes', 'orders.view', 'إضافة ملاحظة على طلب', { target: ['order', 'id'] }),
+  R('DELETE', '/admin/orders/:id/notes/:noteId', 'orders.view', 'حذف ملاحظة من طلب', { target: ['order', 'id'] }),
   R('GET', '/admin/orders/:id/chat-images/:imageId', 'orders.view', 'عرض صورة من محادثة طلب'),
   R('GET', '/admin/orders/:id/delivery-photo', 'orders.view', 'عرض صورة التسليم لطلب'),
   R('POST', '/admin/orders/:id/cancel', 'orders.cancel', 'إلغاء طلب', { target: ['order', 'id'] }),
@@ -514,6 +536,11 @@ const ROUTE_RULES = Object.freeze([
 
   // Reports.
   R('GET', '/admin/reports/:type', 'reports.view', 'عرض الإبلاغات'),
+  // Team notes on a report (services/accountNotes.js).
+  R('GET', '/admin/reports/:id/notes', 'reports.view', 'عرض ملاحظات بلاغ'),
+  R('GET', '/admin/reports/:id/notes/archive', 'reports.view', 'عرض أرشيف ملاحظات بلاغ'),
+  R('POST', '/admin/reports/:id/notes', 'reports.view', 'إضافة ملاحظة على بلاغ', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id/notes/:noteId', 'reports.view', 'حذف ملاحظة من بلاغ', { target: ['report', 'id'] }),
   R('GET', '/admin/reports/detail/:id', 'reports.view', 'عرض تفاصيل بلاغ', { log: true, view: true, target: ['report', 'id'] }),
   R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
   R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),

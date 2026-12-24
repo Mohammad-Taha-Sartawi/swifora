@@ -241,6 +241,7 @@ router.get('/:id/reports', async (req, res) => {
       RejectedOrder.find({
         providerId: provider._id,
         createdAt: { $lte: now },
+        reason: { $ne: 'released_by_team' },
       }).sort({ createdAt: -1 }).limit(DRIVER_REPORT_LIMIT).lean(),
       Order.find({
         providerId: provider._id,
@@ -404,7 +405,7 @@ router.get('/search', async (req, res) => {
     const orderCount = orders.length;
     const acceptedOrdersCount = orders.length;
     const [rejectedOrderIds, driverOffers] = await Promise.all([
-      RejectedOrder.find({ providerId: match._id }).distinct('orderId'),
+      RejectedOrder.find({ providerId: match._id, reason: { $ne: 'released_by_team' } }).distinct('orderId'),
       Offer.find({ providerId: match._id })
         .select('orderId status expiresAt')
         .lean(),

@@ -11,6 +11,10 @@ const {
 } = require('../services/mobileNotifications');
 const { sendSupportMessage } = require('../services/supportMessage');
 const { assertMayWrite, sendLockedError } = require('../services/supportLock');
+const { accountNotesRoutes, removeNotesOf } = require('../services/accountNotes');
+
+// Team notes on a report, by its database id (services/accountNotes.js).
+router.use(accountNotesRoutes('report'));
 
 // A reply opens with the report it answers (the support chat holds them all).
 const replyHeading = (reportId) => `بخصوص بلاغك #${reportId}:\n`;
@@ -167,6 +171,7 @@ router.delete('/:id', async (req, res) => {
   try {
     const report = await Report.findOneAndDelete({ reportId: req.params.id });
     if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود. حدّث القائمة.' });
+    await removeNotesOf('report', [report._id]);
     res.json({ success: true });
   } catch (err) {
     sendInternalServerFailure(res, err);

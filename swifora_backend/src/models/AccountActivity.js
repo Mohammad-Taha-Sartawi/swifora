@@ -22,6 +22,7 @@ const ACTIVITY_TYPES = [
   'offer_rejected_by_admin',
   'order_rejected_by_driver',
   'acceptance_revoked', // the customer took back an accepted offer
+  'driver_removed_by_team', // the dashboard took the driver off it before pick-up
   'delivery_returned', // the driver cannot deliver: the order is open again
   'delivery_issue_reported', // the driver reported a problem after starting
   // Delivery.
