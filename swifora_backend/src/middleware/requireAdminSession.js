@@ -86,7 +86,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay alertsOff quietHours')
     .lean();
 }
 
@@ -208,6 +208,8 @@ function createRequireAdminSession({
         permissions: permissionsOf(admin),
         mustChangePassword: admin.mustChangePassword === true,
         mustSetupTwoFactor: mustSetupTwoFactor(admin),
+        alertsOff: admin.alertsOff || [],
+        quietHours: admin.quietHours || null,
       };
 
       return next();

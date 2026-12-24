@@ -40,6 +40,7 @@ const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const adminDevices = require('./services/adminDevices');
+const { dashboardAlertsOf } = require('./services/staffAlertSettings');
 const { outsideWork, runWorkTimeSweep } = require('./services/staffWorkTime');
 const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
@@ -929,6 +930,8 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
     // A saved device, and when this session ends: the page signs itself
     // out then (main.js).
     adminSession: requireAdminSession.adminSessionView(req.session.admin),
+    // Which new things make a sound in it (js/alert-wishes.js).
+    adminAlertWishes: dashboardAlertsOf(req.adminUser),
     // What this account may see and do: the page hides the rest (the
     // server refuses it anyway, middleware/requireAdminPermission.js).
     adminAccount: {

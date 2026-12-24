@@ -96,6 +96,10 @@ const adminSchema = new mongoose.Schema(
     // (services/staffWorkTime.js; the shape of services/storeHours.js).
     workHours: { type: mongoose.Schema.Types.Mixed, default: null },
     lastWorkDay: { type: String, default: '' },
+    // The kinds of alerts the owner turned off for the account, and the hours
+    // in which nothing rings { from, to, critical }: services/alertRecipients.js.
+    alertsOff: { type: [String], default: [] },
+    quietHours: { type: mongoose.Schema.Types.Mixed, default: null },
     // Frozen by the owner (status "inactive"): sign-in is refused with a
     // message saying so.
     frozenAt: { type: Date, default: null },

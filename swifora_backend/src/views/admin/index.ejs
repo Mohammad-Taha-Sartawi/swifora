@@ -7,6 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="admin-session" content="<%= typeof adminSession === 'object' && adminSession && adminSession.remembered ? 'remembered' : 'normal' %>" data-ends-at="<%= typeof adminSession === 'object' && adminSession ? Number(adminSession.endsAt) || 0 : 0 %>">
   <meta name="admin-time-format" content="<%= typeof adminTimeFormat === 'string' && adminTimeFormat === '24h' ? '24h' : '12h' %>">
+  <meta name="admin-alerts" content="<%= JSON.stringify(locals.adminAlertWishes || {}) %>">
   <title>سويفورا — لوحة التحكم</title>
   <meta name="theme-color" content="#061624">
   <meta name="color-scheme" content="dark light">
@@ -1688,6 +1689,7 @@
         <div id="staffDetailRequests"></div>
         <div id="staffDetailPerms"></div>
         <div id="staffDetailWork"></div>
+        <div id="staffDetailAlerts"></div>
         <div id="staffDetailDevices"></div>
         <div id="staffDetailActivity"></div>
       </section>
@@ -1857,6 +1859,7 @@
   <script src="/js/popup-close.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-access.js?v=<%= assetVersion %>"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
+  <script src="/js/alert-wishes.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-map.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-invoice.js?v=<%= assetVersion %>"></script>
   <script src="/js/order-fixes.js?v=<%= assetVersion %>"></script>
@@ -1901,6 +1904,7 @@
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-templates.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-devices.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/staff-alerts.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-work-time.js?v=<%= assetVersion %>"></script><% } else { %><script src="/js/work-time.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/support-voice.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>

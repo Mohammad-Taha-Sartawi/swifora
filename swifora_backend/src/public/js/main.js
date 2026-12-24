@@ -1494,7 +1494,10 @@ function showLocalAlertNotification(source, { body = 'اضغط لفتح الصف
   } catch (_) {}
 }
 
-function announceAlerts(fresh) {
+function announceAlerts(arrived) {
+  // Only the kinds this account hears, and not in its quiet hours (js/alert-wishes.js).
+  const fresh = arrived.filter((source) => alertRings(source.page));
+  if (!fresh.length) return;
   const settings = readAlertSettings();
   const away = document.hidden || !document.hasFocus();
   if (settings.sound) playAlertSound();
@@ -14224,7 +14227,7 @@ document.querySelectorAll('.staff-requests-filter').forEach((button) => {
 let staffRequestsTimer = null;
 function onStaffRequests(data) {
   // A new request: the owner hears it now (the phone gets its own alert).
-  if (data?.created && adminAccount.isOwner && readAlertSettings().sound) playAlertSound();
+  if (data?.created && adminAccount.isOwner && alertRings('staff-requests') && readAlertSettings().sound) playAlertSound();
   clearTimeout(staffRequestsTimer);
   staffRequestsTimer = setTimeout(() => {
     loadStaffRequestsBadge();
@@ -14353,7 +14356,10 @@ function connectSupportSocket() {
   supportSocket.on('staff_requests', onStaffRequests);
   // A staff member: the owner decided on one of their requests.
   supportSocket.on('staff_request_decided', onMyRequestDecided);
-  // Her hours in the dashboard end soon, or are over (js/work-time.js).
+  supportSocket.on('admin_alert_wishes', (wishes) => {
+    document.dispatchEvent(new CustomEvent('admin:alert-wishes', { detail: wishes }));
+  });
+  // The account's hours in the dashboard end soon, or are over (js/work-time.js).
   supportSocket.on('admin_work_time', (time) => {
     document.dispatchEvent(new CustomEvent('admin:work-time', { detail: time }));
   });

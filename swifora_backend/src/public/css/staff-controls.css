@@ -15,3 +15,8 @@
 .staff-device small { color: var(--text-muted); font-size: 13px; }
 .staff-hours { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 20px; }
 .staff-hours li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.staff-alert-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 12px; margin-bottom: 12px; }
+.staff-quiet { border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.staff-quiet-times { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
+.staff-quiet-times[hidden] { display: none; }
+.staff-quiet-times small { flex-basis: 100%; color: var(--text-muted); }

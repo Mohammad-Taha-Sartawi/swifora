@@ -12,10 +12,9 @@
 // staff member and what they ask (the payload is encrypted for the owner's
 // browser; the push service cannot read it).
 const webPush = require('web-push');
-const Admin = require('../models/Admin');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
-const { adminCan } = require('./adminPermissions');
-const { permissionLabel, permissionsOf } = require('./permissionVersions');
+const { recipientsOf } = require('./alertRecipients');
+const { permissionLabel } = require('./permissionVersions');
 
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
@@ -163,8 +162,8 @@ function defaultSender() {
 }
 
 /**
- * Tells every active admin's subscribed devices (or only [adminId]'s) that
- * an item of [kind] arrived. Never throws; callers do not wait for it.
+ * Tells the subscribed devices of whoever hears of [kind] now (or only
+ * [adminId]'s; services/alertRecipients.js) that an item of it arrived. Never throws; callers do not wait for it.
  */
 async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '' } = {}) {
   const base = KINDS[kind];
@@ -179,15 +178,7 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '',
   lastSentAt.set(cooldownKey, now);
 
   try {
-    const who = { role: 'admin', status: 'active', deleted: { $ne: true } };
-    if (adminId) who._id = adminId;
-    const admins = (await Admin.find(who)
-      .select('_id sessionVersion isOwner permissions permissionsVersion')
-      .lean())
-      .filter((admin) => adminCan(
-        { isOwner: admin.isOwner === true, permissions: permissionsOf(admin) },
-        KIND_PERMISSIONS[kind] || 'owner',
-      ));
+    const admins = await recipientsOf(kind, KIND_PERMISSIONS[kind] || 'owner', { adminId, now: new Date(now) });
     const versions = new Map(admins.map((admin) => [String(admin._id), Number(admin.sessionVersion) || 0]));
     const subscriptions = await AdminPushSubscription.find({ adminId: { $in: [...versions.keys()] } }).lean();
     const current = subscriptions.filter(

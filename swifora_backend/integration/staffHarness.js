@@ -29,6 +29,7 @@ const { setEmailDomainLookupForTests } = require('../src/services/emailCheck');
 const { resetOwnerSettingsCacheForTesting } = require('../src/services/ownerSettings');
 const { forgetViewGrants, VIEW_PERMISSIONS } = require('../src/services/permissionRequests');
 const { forgetRecentForTesting } = require('../src/services/staffActivity');
+const { dashboardAlertsOf } = require('../src/services/staffAlertSettings');
 const { ADMIN_ROUTES } = require('../src/services/staffRequestRunner');
 
 const OWNER_EMAIL = 'owner@example.test';
@@ -89,6 +90,7 @@ async function start(name) {
       mustChangePassword: req.adminUser.mustChangePassword === true,
     },
     adminSession: requireAdminSession.adminSessionView(req.session.admin),
+    adminAlertWishes: dashboardAlertsOf(req.adminUser),
   }));
   return app;
 }

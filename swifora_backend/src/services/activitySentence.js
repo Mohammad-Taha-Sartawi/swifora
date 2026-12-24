@@ -165,6 +165,7 @@ const EXACT = {
   'تغيير مهل الطلب': asAnswered,
   'إضافة قالب صلاحيات': asAnswered,
   'تغيير دوام موظف باللوحة': asAnswered,
+  'تغيير تنبيهات حساب باللوحة': asAnswered,
   'تسجيل خروج جهاز من اللوحة': asAnswered,
   'تسجيل خروج كل الأجهزة من اللوحة': asAnswered,
   'تغيير قالب صلاحيات': asAnswered,
