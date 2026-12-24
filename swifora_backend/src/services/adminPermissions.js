@@ -68,6 +68,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'المستخدمون (الزبائن)',
     permissions: [
       ['users.view', 'عرض قائمة المستخدمين والبحث فيها'],
+      ['users.add', 'إضافة زبون من اللوحة'],
       ['users.edit', 'تعديل بيانات المستخدم'],
       ['users.status', 'تجميد وتفعيل المستخدمين'],
       ['users.restrict', 'منع زبون من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
@@ -702,6 +703,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Users (customers).
   R('GET', '/admin/users', 'users.view', 'عرض المستخدمين'),
+  R('POST', '/admin/users', 'users.add', 'إضافة زبون', { target: ['user', 'created'] }),
   R('GET', '/admin/users/search', 'users.view', 'البحث عن مستخدم'),
   R('POST', '/admin/users/:id/profile-reports/clear', 'users.clearReports', 'مسح إبلاغات ملف مستخدم', { target: ['user', 'id'] }),
   R('PUT', '/admin/users/:id/profile', 'users.edit', 'تعديل بيانات مستخدم', { target: ['user', 'id'] }),

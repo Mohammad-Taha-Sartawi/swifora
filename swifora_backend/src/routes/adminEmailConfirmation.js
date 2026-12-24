@@ -66,6 +66,9 @@ router.post('/send/:id', async (req, res) => {
         .lean()
       : null;
     if (!user) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (emailStateOf(user) === 'none') {
+      return res.status(409).json({ success: false, message: 'هذا الحساب ما إله إيميل (بيدخل باسم دخول من رقمه)، فما في إشي نأكّده.' });
+    }
     if (emailStateOf(user) === 'confirmed') {
       return res.status(409).json({ success: false, message: 'بريد هذا الحساب مؤكَّد من قبل.' });
     }

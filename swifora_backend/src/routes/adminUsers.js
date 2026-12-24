@@ -77,6 +77,9 @@ const {
   phoneListOf,
 } = require('../services/phoneNumbers');
 
+// «إضافة زبون» (services/addCustomer.js).
+router.post('/', require('../services/addCustomer').addCustomer);
+
 router.get('/', async (req, res) => {
   try {
     const filter = {
@@ -169,7 +172,7 @@ router.get('/search', async (req, res) => {
       freeze: freezeView(user),
       publicId: user.publicId || '',
       accountVerified: user.accountVerified === true,
-      // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
+      // 'confirmed', 'waiting', 'old' or 'none' (services/oldAccountsEmail.js).
       emailState: emailStateOf(user),
       rating: ratingSummary,
       // The drivers' latest ratings of the customer, hidden ones too.

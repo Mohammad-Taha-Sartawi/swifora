@@ -842,6 +842,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'pending-providers': ['registrations.view'],
   'add-driver': ['drivers.add'],
   'add-store': ['stores.add'],
+  'add-customer': ['users.add'],
   'driver-reports': ['reports.view'],
   'user-reports': ['reports.view'],
   'broadcast-drivers': ['broadcast.drivers', 'broadcast.view'],
@@ -1916,6 +1917,18 @@ function navigateTo(pageId, { push = true } = {}) {
     openAddStorePanel();
     return;
   }
+  // إضافة زبون, a popup over الزبائن (add-customer.js).
+  if (pageId === 'add-customer') {
+    if (!adminCanOpenPage('add-customer') && !(push && adminCanAskOwner('users.add'))) {
+      if (push) refuseAdminAttempt('page', 'add-customer');
+      else navigateTo('home', { push: false });
+      return;
+    }
+    if (!pages.users.classList.contains('active-page')) navigateTo('users', { push });
+    if (!pages.users.classList.contains('active-page')) return;
+    openAddCustomer();
+    return;
+  }
   // A page this account may not open: a click stays where it is and says
   // so; an address (reload, back button) goes to the home page.
   // A staff member may ask the owner to see it.
@@ -2615,7 +2628,7 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     return;
   }
   const initial = (location.hash || '').slice(1);
-  if (initial === 'add-driver' || initial === 'add-store' || MOVED_PAGES[initial]) {
+  if (initial === 'add-driver' || initial === 'add-store' || initial === 'add-customer' || MOVED_PAGES[initial]) {
     navigateTo(initial, { push: false });
   } else if (initial && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
@@ -10288,12 +10301,14 @@ function openAccountStatement(kind, accountId) {
 }
 
 // Whether the account's email is confirmed (services/oldAccountsEmail.js):
-// 'confirmed', 'waiting' (a new account that has not opened its link) or
-// 'old' (made before confirming was asked, never confirmed).
+// 'confirmed', 'waiting' (a new account that has not opened its link),
+// 'old' (made before confirming was asked, never confirmed) or 'none' (the
+// team added him without an email).
 function emailStateChip(state) {
   if (state === 'old') return accountChip('البريد غير مؤكَّد (حساب قديم)', 'warn', 'envelope');
   if (state === 'waiting') return accountChip('لم يفتح رابط تأكيد البريد بعد', 'warn', 'envelope');
   if (state === 'confirmed') return accountChip('البريد مؤكَّد', 'ok', 'envelope-open-text');
+  if (state === 'none') return accountChip('بدون إيميل: بيدخل باسم من رقمه', '', 'envelope');
   return '';
 }
 

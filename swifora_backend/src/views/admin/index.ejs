@@ -52,6 +52,7 @@
     { id: 'accounts', icon: 'fa-users', name: 'الحسابات', desc: 'السائقون والزبائن والمتاجر', actions: [
       { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق' },
       { page: 'add-store', icon: 'fa-store', label: 'إضافة متجر' },
+      { page: 'add-customer', icon: 'fa-user-plus', label: 'إضافة زبون' },
     ], tabs: [
       { page: 'drivers', name: 'السائقون', total: 'drivers', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
       { page: 'users', name: 'الزبائن', total: 'users', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
@@ -1887,6 +1888,7 @@
   <script src="/js/account-changes.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-access.js?v=<%= assetVersion %>"></script>
   <script src="/js/stopped-accounts.js?v=<%= assetVersion %>"></script>
+  <script src="/js/add-customer.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>

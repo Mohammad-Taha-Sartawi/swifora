@@ -236,7 +236,7 @@ async function messageLinkForAccount(userId, { req = null, anyUnconfirmed = fals
     role: { $in: ['customer', 'provider', 'store'] },
   }).select(`email ${EMAIL_STATE_FIELDS}`).lean();
   if (!user) return '';
-  const wanted = anyUnconfirmed ? emailStateOf(user) !== 'confirmed' : emailVerificationPending(user);
+  const wanted = anyUnconfirmed ? ['waiting', 'old'].includes(emailStateOf(user)) : emailVerificationPending(user);
   return wanted ? createMessageVerificationLink({ email: user.email, req }) : '';
 }
 

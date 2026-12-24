@@ -18,6 +18,7 @@ const PAGES = Object.freeze({
   'pending-providers': ['طلبات انضمام السائقين', ['registrations.view']],
   'add-driver': ['إضافة سائق', ['drivers.add']],
   'add-store': ['إضافة متجر', ['stores.add']],
+  'add-customer': ['إضافة زبون', ['users.add']],
   'driver-reports': ['بلاغات عن السائقين', ['reports.view']],
   'user-reports': ['بلاغات عن الزبائن', ['reports.view']],
   'store-reports': ['بلاغات عن المتاجر', ['reports.view']],
