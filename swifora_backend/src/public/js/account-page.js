@@ -24,6 +24,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   summary: 'ملخّص',
   support: 'الدعم',
   orders: 'الطلبات',
+  sales: 'المبيعات',
   reports: 'البلاغات',
   refusals: 'طلبيات ما استلمها',
   money: 'المال',
@@ -48,7 +49,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
 // group of sections, in this order; a section not listed goes to
 // «البيانات والحساب». A tab with none of its sections on the file is left out.
 const ACCOUNT_TAB_GROUPS = Object.freeze([
-  { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders', 'driverRatings'] },
+  { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders', 'sales', 'driverRatings'] },
   { key: 'store', label: 'المتجر', icon: 'store', sections: ['store', 'hours', 'ratings', 'owner'] },
   { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance'] },
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },
@@ -129,7 +130,7 @@ async function openAccountSupport(section) {
       <form class="acct-support-form" data-lock-box="${escapeHtml(userId)}" novalidate>
         <textarea class="acct-support-input" rows="2" maxlength="${ACCOUNT_SUPPORT_MAX}" aria-label="ردّك عليه" placeholder="اكتب ردّك هنا"></textarea>
         <p class="acct-form-error" role="alert"></p>
-        <div class="acct-actions"><button type="submit" class="action-btn chat"><i class="fas fa-paper-plane" aria-hidden="true"></i> إرسال الرد</button></div>
+        <div class="acct-actions"><button type="submit" class="action-btn chat"><i class="fas fa-paper-plane" aria-hidden="true"></i> إرسال الرد</button>${supportPicturePickerHtml()}</div>
       </form>` : '<p class="acct-notes-empty">لا تملك صلاحية الرد في محادثات الدعم.</p>'}`;
     const thread = body.querySelector('.acct-thread');
     thread.scrollTop = thread.scrollHeight;
@@ -174,10 +175,12 @@ function accountThreadHtml(messages) {
       return `<li class="acct-msg-end"${message._id ? ` data-message-id="${escapeHtml(message._id)}"` : ''}><p>${escapeHtml(message.text || '')}</p><time>${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time></li>`;
     }
     const mine = message.sender === 'admin';
+    // With a picture: what was written with it (support-pictures.js).
+    const words = message.imageId ? (message.caption || '') : (message.text || '');
     return `<li class="acct-msg${mine ? ' mine' : ''}"${message._id ? ` data-message-id="${escapeHtml(message._id)}"` : ''}>
       <span class="acct-msg-who">${escapeHtml(message.kind === 'auto' ? SUPPORT_AUTO_NAME : mine ? accountSupportWho(message.signature) : 'هو')}</span>
-      <p>${escapeHtml(message.text || '')}</p>
-      <time>${String(message.text || '').trim() ? `<span class="copy-mark chat-copy" role="button" tabindex="0" data-copy-value="${escapeHtml(message.text)}" aria-label="نسخ الرسالة" title="نسخ الرسالة"><i class="fas fa-copy" aria-hidden="true"></i></span> ` : ''}${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time>
+      <p>${escapeHtml(words)}</p>${message.imageId ? supportPictureHtml(message) : ''}
+      <time>${words.trim() ? `<span class="copy-mark chat-copy" role="button" tabindex="0" data-copy-value="${escapeHtml(words)}" aria-label="نسخ الرسالة" title="نسخ الرسالة"><i class="fas fa-copy" aria-hidden="true"></i></span> ` : ''}${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time>
     </li>`;
   }).join('');
 }
@@ -188,18 +191,18 @@ async function sendAccountSupport(form) {
   const error = form.querySelector('.acct-form-error');
   const button = form.querySelector('button[type="submit"]');
   const text = input.value.trim();
-  if (!text) {
+  const picture = pickedSupportPicture(form);
+  if (!text && !picture) {
     error.textContent = 'اكتب الرد أولاً.';
     input.focus();
     return;
   }
   button.disabled = true;
   try {
-    const res = await adminFetch(`/api/chat/admin/reply/${encodeURIComponent(section.dataset.supportUser)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-    });
+    const res = await adminFetch(
+      `/api/chat/admin/reply/${encodeURIComponent(section.dataset.supportUser)}`,
+      supportReplyRequest({ text }, picture),
+    );
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const why = supportReplyRefused(section.dataset.supportUser, res.status, data);

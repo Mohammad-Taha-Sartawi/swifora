@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const ChatMessage = require('../models/ChatMessage');
 const { replyUnderLock, sendLockedError } = require('../services/supportLock');
 const { sendSupportMessage } = require('../services/supportMessage');
+const { pictureView } = require('../services/supportImages');
 const User = require('../models/User');
 const { pageRequest, pageInfo } = require('../services/listPage');
 
@@ -20,6 +21,7 @@ function formatMessage(message) {
     sender: message.sender === 'admin' ? 'admin' : 'other',
     text: message.text,
     ...(message.kind ? { kind: message.kind } : {}),
+    ...pictureView(message),
     at: message.createdAt,
     time: new Date(message.createdAt).toLocaleTimeString(
       'ar-EG-u-nu-latn',

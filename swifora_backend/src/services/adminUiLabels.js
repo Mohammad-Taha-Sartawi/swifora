@@ -9,6 +9,7 @@
 const PAGES = Object.freeze({
   home: ['الرئيسية', []],
   dashboard: ['أرقام المنصة', []],
+  'platform-report': ['تقرير المنصة', ['dashboard.view']],
   more: ['المزيد', []],
   orders: ['طلبات التوصيل', ['orders.view']],
   commissions: ['عمولة السائقين', ['commissions.view']],
@@ -41,6 +42,7 @@ const PAGES = Object.freeze({
   'store-billing': ['حسابات المتاجر المالية', ['storeBilling.view']],
   'money-due': ['مين عليه فلوس للمنصة', ['commissions.view', 'storeBilling.view']],
   'commission-report': ['تقرير العمولة', ['dashboard.money']],
+  'store-sales': ['مبيعات المتاجر', ['stores.view']],
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
   places: ['القرى والمدن', ['areas.view']],
   'store-pickup': ['استلام من المحل', ['stores.view']],
@@ -66,6 +68,7 @@ const PAGES = Object.freeze({
   'free-days': ['الأيام المجانية للجداد', ['owner']],
   'refusal-limit': ['رفض طلبيات المتاجر', ['owner']],
   'support-hours': ['دوام الدعم', ['owner']],
+  'contact-links': ['تواصل معنا', ['owner']],
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);

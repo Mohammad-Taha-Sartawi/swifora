@@ -7,6 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const contactLinks = require('../src/services/contactLinks');
+
+const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const js = (name) => fs.readFileSync(path.join(__dirname, '../src/public/js', name), 'utf8');
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
@@ -220,6 +223,32 @@ test('refusals: the list names the day, the order and the store; the restart ask
   yes = true;
   await click('[data-refusals]', { refusals: 'restart', id: 'c1' });
   assert.deepEqual(calls.slice(1), ['POST /admin/users/c1/store-refusals/restart', 'open c1']);
+});
+
+test('«تواصل معنا»: every box of the form is filled, asked about and sent', async () => {
+  const submit = element();
+  const form = element({ querySelector: () => submit, parentElement: { querySelector: () => element() } });
+  const html = read('src/views/admin/index.ejs').match(/<form id="contactLinksForm"[\s\S]*?<\/form>/)[0];
+  const boxes = [...html.matchAll(/<input id="(\w+)"/g)].map((match) => match[1]);
+  const elements = { contactLinksForm: form, ...Object.fromEntries(boxes.map((id) => [id, element()])) };
+  const keys = Object.keys(contactLinks.DEFAULT);
+  const value = Object.fromEntries(keys.map((key) => [key, `old ${key}`]));
+  const questions = [];
+  const sent = [];
+  const { document } = page(['money-settings.js'], {
+    elements,
+    adminConfirm: async (text) => { questions.push(text); return true; },
+    adminFetch: async (url, options) => { if (options) sent.push(JSON.parse(options.body)); return reply({ success: true, value, version: 3 }); },
+  });
+  document.fire('admin:page-open', { detail: { page: 'contact-links' } });
+  await settle();
+  // The boxes stand in the order the app shows them in.
+  assert.deepEqual(boxes.map((id) => elements[id].value), keys.map((key) => `old ${key}`));
+  elements.contactThreads.value = '';
+  form.fire('submit', { currentTarget: form });
+  await settle();
+  assert.match(questions[0], /ثريدز: من «old threads» إلى «فاضي»/);
+  assert.deepEqual(sent, [{ ...value, threads: '', version: 3 }]);
 });
 
 test('settings: opened, asked «من … إلى …», saved over the version that was read', async () => {

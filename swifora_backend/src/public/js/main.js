@@ -525,11 +525,13 @@ setInterval(() => {
 const pages = {
   home: document.getElementById('page-home'),
   dashboard: document.getElementById('page-dashboard'),
+  'platform-report': document.getElementById('page-platform-report'),
   orders: document.getElementById('page-orders'),
   drivers: document.getElementById('page-drivers'),
   users: document.getElementById('page-users'),
   commissions: document.getElementById('page-commissions'),
   'commission-report': document.getElementById('page-commission-report'),
+  'store-sales': document.getElementById('page-store-sales'),
   'payment-confirmation': document.getElementById('page-payment-confirmation'),
   'pending-providers': document.getElementById('page-pending-providers'),
   'driver-reports': document.getElementById('page-driver-reports'),
@@ -581,6 +583,7 @@ const pages = {
   'free-days': document.getElementById('page-free-days'),
   'refusal-limit': document.getElementById('page-refusal-limit'),
   'support-hours': document.getElementById('page-support-hours'),
+  'contact-links': document.getElementById('page-contact-links'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -824,6 +827,8 @@ const PAGE_PERMISSIONS = Object.freeze({
   orders: ['orders.view'],
   commissions: ['commissions.view'],
   'commission-report': ['dashboard.money'],
+  'store-sales': ['stores.view'],
+  'platform-report': ['dashboard.view'],
   'payment-confirmation': ['paymentCodes.generate'],
   drivers: ['drivers.view'],
   'pending-providers': ['registrations.view'],
@@ -878,6 +883,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'free-days': ['owner'],
   'refusal-limit': ['owner'],
   'support-hours': ['owner'],
+  'contact-links': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -4934,7 +4940,8 @@ function renderChatMessages(messages, name, paging = null) {
     div.className = `chat-msg ${msg.sender === 'admin' ? 'admin' : 'other'}`;
     const signed = msg.kind === 'auto' ? SUPPORT_AUTO_NAME : msg.sender === 'admin' ? supportSignatureText(msg.signature) : '';
     const senderName = msg.sender === 'admin' ? (signed || 'المدير') : (name || 'الطرف الآخر');
-    div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
+    const words = msg.imageId ? `${escapeHtml(msg.caption || '')}${supportPictureHtml(msg)}` : escapeHtml(msg.text);
+    div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${words}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
     container.appendChild(div);
   });
   // Older and newer messages, above the conversation (only when it is long).
@@ -6518,6 +6525,7 @@ async function openReplyModal(type, reportId) {
     renderReplyTo(data.people || []);
     document.getElementById('reportDetailModal').classList.add('show');
     document.getElementById('replyInput').value = '';
+    document.getElementById('replyPicture').innerHTML = adminCan('reports.reply') ? supportPicturePickerHtml() : '';
   } catch (err) { adminAlert('حدث خطأ في فتح الإبلاغ'); }
 }
 
@@ -6618,7 +6626,7 @@ function incidentHtml(report, incident, type) {
     ${people.length ? `<div class="incident-section"><h4>الأشخاص</h4>${incident.contactsHidden ? '<p class="incident-muted">الهواتف والعناوين والمواقع بتظهر بس لمن عنده صلاحية الحسابات.</p>' : ''}${people.map(incidentPersonHtml).join('')}</div>` : ''}
     ${orderHtml}
     ${timeline ? `<div class="incident-section"><h4>شو صار ووقتيش</h4><ol class="incident-timeline">${timeline}</ol></div>` : ''}
-    <div data-presentation="p024"><span data-presentation="p025">نص البلاغ الكامل:</span><p data-presentation="p026" class="incident-content">${escapeHtml(report.content)}</p></div>
+    <div data-presentation="p024"><span data-presentation="p025">نص البلاغ الكامل:</span><p data-presentation="p026" class="incident-content">${escapeHtml(report.content)}</p>${report.imageId ? supportPictureHtml(report, 'report') : ''}</div>
   </div>`;
 }
 
@@ -6669,7 +6677,8 @@ function renderChatThread(report) {
     div.className = `chat-msg ${msg.sender === 'admin' ? 'admin' : 'other'}`;
     const senderName = msg.sender === 'admin' ? 'المدير' : reportReporterName(report);
     const to = msg.sender === 'admin' && Array.isArray(msg.to) && msg.to.length ? `<div class="reply-sent-to">← ${escapeHtml(msg.to.join('، '))}</div>` : '';
-    div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}${to}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
+    const words = msg.imageId ? `${escapeHtml(msg.caption || '')}${supportPictureHtml(msg, 'report')}` : escapeHtml(msg.text);
+    div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${words}${to}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
     threadDiv.appendChild(div);
   });
   threadDiv.scrollTop = threadDiv.scrollHeight;
@@ -6678,8 +6687,10 @@ function renderChatThread(report) {
 async function sendReply() {
   if (!currentReportType || !currentReportId) { adminAlert('لا يوجد إبلاغ مفتوح!'); return; }
   const input = document.getElementById('replyInput');
+  const pictureBox = document.getElementById('replyPicture');
   const text = input.value.trim();
-  if (!text) { adminAlert('الرجاء كتابة رد.'); return; }
+  const picture = pickedSupportPicture(pictureBox);
+  if (!text && !picture) { adminAlert('الرجاء كتابة رد.'); return; }
   const boxes = [...document.querySelectorAll('#replyTo input[type="checkbox"]')];
   const to = boxes.filter((b) => b.checked).map((b) => b.value);
   if (boxes.length && to.length === 0) { adminAlert('اختار لمين بدك تبعت الرد.'); return; }
@@ -6690,17 +6701,17 @@ async function sendReply() {
   if (button) button.disabled = true;
   const reportId = currentReportId;
   try {
-    const res = await adminFetch(`/admin/reports/reply/${reportId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(boxes.length ? { text, to } : { text })
-    });
+    const res = await adminFetch(
+      `/admin/reports/reply/${reportId}`,
+      supportReplyRequest(boxes.length ? { text, to } : { text }, picture),
+    );
     const data = await res.json();
     if (data.success) {
       // Another report may be open by now: its thread and box stay.
       if (currentReportId === reportId) {
         renderChatThread(data.report);
         input.value = '';
+        setSupportPicture(pictureBox, null);
       }
       loadDashboardStats();
       adminAlert(data.sentTo?.length
@@ -6710,7 +6721,7 @@ async function sendReply() {
       adminAlert(data.message);
     }
   } catch (err) {
-    adminAlert('حدث خطأ في إرسال الرد. النص لسا بالمربع.');
+    adminAlert(`حدث خطأ في إرسال الرد. النص${picture ? ' والصورة' : ''} لسا بالمربع.`);
   } finally {
     if (button) button.disabled = false;
   }
@@ -7406,7 +7417,7 @@ function renderDeletedAccount(account) {
   const messages = account.supportMessages || [];
   html += '<section class="dacc-sec"><h3><i class="fas fa-comments" aria-hidden="true"></i> محادثة الدعم</h3>';
   html += messages.length
-    ? `<div class="dacc-chat">${messages.map((message) => `<div class="dacc-msg" data-from="${message.sender === 'admin' ? 'admin' : 'user'}">${escapeHtml(message.text)}<small>${message.kind === 'auto' ? `${SUPPORT_AUTO_NAME} · ` : message.sender === 'admin' ? 'فريق الدعم · ' : ''}${escapeHtml(formatDisplayDateTime(message.createdAt))}</small></div>`).join('')}</div>`
+    ? `<div class="dacc-chat">${messages.map((message) => `<div class="dacc-msg" data-from="${message.sender === 'admin' ? 'admin' : 'user'}">${message.imageId ? `${escapeHtml(message.caption || '')}${adminCan('chat.view') ? supportPictureHtml(message) : ' 📷 صورة'}` : escapeHtml(message.text)}<small>${message.kind === 'auto' ? `${SUPPORT_AUTO_NAME} · ` : message.sender === 'admin' ? 'فريق الدعم · ' : ''}${escapeHtml(formatDisplayDateTime(message.createdAt))}</small></div>`).join('')}</div>`
     : '<p class="dacc-muted">لا توجد رسائل.</p>';
   html += '</section>';
 
@@ -11579,6 +11590,7 @@ function renderStoreFile(store) {
           accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping'),
         ],
       }),
+      typeof storeSalesSection === 'function' ? storeSalesSection(id) : '',
       accountSection({
         key: 'money',
         icon: 'coins',
@@ -14182,7 +14194,7 @@ function connectSupportSocket() {
     if (document.getElementById('page-support-chat').classList.contains('active-page')) {
       loadConversations();
       if (activeChatUserId === data.userId && !chatLineShown(data._id)) {
-        appendChatMessage('user', data.text, data.createdAt, null, { id: data._id });
+        appendChatMessage('user', data.text, data.createdAt, null, { id: data._id, imageId: data.imageId, caption: data.caption });
         // The conversation is open in front of us: the user sees two blue ticks.
         markActiveChatSeen();
       }
@@ -14207,12 +14219,14 @@ function onSupportStaffReply(data) {
   if (!data?.userId) return;
   const open = document.getElementById('page-support-chat')?.classList.contains('active-page');
   if (open && String(activeChatUserId) === String(data.userId) && !chatLineShown(data._id)) {
-    appendChatMessage('admin', data.text, data.createdAt, data.signature || null, { kind: data.kind || null, id: data._id });
+    appendChatMessage('admin', data.text, data.createdAt, data.signature || null, {
+      kind: data.kind || null, id: data._id, imageId: data.imageId, caption: data.caption,
+    });
   }
   // The list's last line follows too («تم الحل» takes the row away by itself).
   const row = data.kind ? null : conversations.find((item) => String(item.userId) === String(data.userId));
   if (row) {
-    row.lastMessage = data.text;
+    row.lastMessage = data.imageId ? `📷 ${data.caption || 'صورة'}` : data.text;
     row.lastTime = data.createdAt;
     if (open) renderConversations();
   }
@@ -14417,6 +14431,7 @@ async function openSupportChat(
       <div class="chat-lock" data-lock-of="${escapeHtml(userId)}" role="status" hidden></div>
       <div class="chat-input-area" data-lock-box="${escapeHtml(userId)}">
         ${adminCan('chat.send') ? '<button type="button" id="quickRepliesButton" class="quick-replies-button" aria-haspopup="dialog" aria-expanded="false" title="ردود جاهزة"><i class="fas fa-bolt" aria-hidden="true"></i><span>ردود جاهزة</span></button>' : ''}
+        ${adminCan('chat.send') ? supportPicturePickerHtml() : ''}
         <input
           type="text"
           id="adminChatInput"
@@ -14509,7 +14524,7 @@ async function loadChatMessages(userId) {
     const area = document.getElementById('chatMessagesArea');
     if (!area) return;
     area.innerHTML = '';
-    chatHistoryLines(messages).forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read, kind: m.kind, id: m._id }));
+    chatHistoryLines(messages).forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read, kind: m.kind, id: m._id, imageId: m.imageId, caption: m.caption }));
     area.scrollTop = area.scrollHeight;
 
     const readRes = await adminFetch(
@@ -14589,6 +14604,8 @@ function supportSignatureText(signature) {
 // [signature]: the name on a support line, as the app shows it
 // (services/supportSignature.js). Every line shows its date and time.
 // [kind] 'end': «تم إنهاء المحادثة», a grey line in the middle.
+// [imageId], [caption]: its picture and what was written with it (the line's
+// own text then is for an app that cannot show it; support-pictures.js).
 // A copy mark on each support message, ours or theirs (the owner, 2026-12-21):
 // it copies the whole text (copyable.js copies a .copy-mark's value).
 function chatCopyMark(text) {
@@ -14613,9 +14630,10 @@ function chatLineShown(id) {
 // The message that goes by itself outside support's hours, as the team sees it.
 const SUPPORT_AUTO_NAME = 'رسالة تلقائية · خارج الدوام';
 
-function appendChatMessage(sender, text, time, signature = null, { read = false, kind = null, id = null } = {}) {
+function appendChatMessage(sender, text, time, signature = null, { read = false, kind = null, id = null, imageId = null, caption = '' } = {}) {
   const area = document.getElementById('chatMessagesArea');
   if (!area) return;
+  const words = String((imageId ? caption : text) || '');
 
   if (kind === 'end') {
     const end = document.createElement('div');
@@ -14651,17 +14669,22 @@ function appendChatMessage(sender, text, time, signature = null, { read = false,
 
   const body = document.createElement('div');
   body.className = 'chat-text';
-  body.textContent = text || '';
+  body.textContent = words;
 
   const timeEl = document.createElement('div');
   timeEl.className = 'chat-time';
   timeEl.textContent = time ? formatDisplayDateTime(time) : '';
-  if (String(text || '').trim()) timeEl.prepend(chatCopyMark(text), ' ');
+  if (words.trim()) timeEl.prepend(chatCopyMark(words), ' ');
   if (sender === 'admin' && activeChatUserId && !String(activeChatUserId).startsWith('contact:')) {
     timeEl.append(' ', chatTicks(read === true));
   }
 
-  div.appendChild(body);
+  if (words || !imageId) div.appendChild(body);
+  if (imageId) {
+    const picture = document.createElement('div');
+    picture.innerHTML = supportPictureHtml({ imageId });
+    div.appendChild(picture);
+  }
   div.appendChild(timeEl);
 
   area.appendChild(div);
@@ -14680,11 +14703,17 @@ async function sendAdminReply(presetText = null) {
 
   const preset = typeof presetText === 'string';
   const text = (preset ? presetText : input.value).trim();
-  if (!text) return;
+  // A picture picked beside the box goes with what is typed, or alone; a
+  // ready reply goes as it is.
+  const pictureBox = preset ? null : input.parentElement;
+  const picture = pictureBox ? pickedSupportPicture(pictureBox) : null;
+  if (!text && !picture) return;
   // The conversation it was written in, whichever one is open afterwards.
   const userId = activeChatUserId;
 
   if (!preset) input.value = '';
+  // Out of the picker while it goes: a second press does not send it twice.
+  if (picture) setSupportPicture(pictureBox, picture, { sending: true });
 
   // Not sent: the text goes back to the box; or, when another conversation
   // is open by now or something new is typed there, it is in the message.
@@ -14692,13 +14721,15 @@ async function sendAdminReply(presetText = null) {
     const box = document.getElementById('adminChatInput');
     const back = Boolean(box) && activeChatUserId === userId && !box.value.trim();
     if (back) box.value = text;
-    adminAlert(back ? `${why}\nالنص رجع للمربع.` : `${why}\nالنص اللي ما انبعت:\n${text}`);
+    if (picture) setSupportPicture(pictureBox, picture);
+    const kept = text ? (back ? '\nالنص رجع للمربع.' : `\nالنص اللي ما انبعت:\n${text}`) : '';
+    adminAlert(`${why}${kept}${picture ? '\nوالصورة ما انبعتت.' : ''}`);
   };
 
   try {
     const res = await adminFetch(
       `/api/chat/admin/reply/${userId}`,
-      {
+      picture ? supportReplyRequest({ text }, picture) : {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -14719,9 +14750,10 @@ async function sendAdminReply(presetText = null) {
         text,
         sent.createdAt || new Date().toISOString(),
         sent.signature || null,
-        { id: sent._id },
+        { id: sent._id, imageId: sent.imageId, caption: sent.caption },
       );
     }
+    if (picture) setSupportPicture(pictureBox, null);
     loadConversations();
   } catch (err) {
     console.error(err);
@@ -14882,7 +14914,7 @@ async function openArchivedConversation(conversation) {
     if (activeArchiveKey !== key) return;
     const area = document.getElementById('chatMessagesArea');
     area.innerHTML = '';
-    messages.forEach((m) => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { kind: m.kind }));
+    messages.forEach((m) => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { kind: m.kind, imageId: m.imageId, caption: m.caption }));
     area.scrollTop = area.scrollHeight;
   } catch (err) {
     console.error(err);

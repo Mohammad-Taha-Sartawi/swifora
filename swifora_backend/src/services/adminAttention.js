@@ -47,6 +47,7 @@ const Order = require('../models/Order');
 const { overdueOrdersFilter, overdueSince } = require('./overdueOrders');
 const { adminCan } = require('./adminPermissions');
 const { lastWrittenLine } = require('./supportHours');
+const { PREVIEW_EXPRESSION } = require('./supportImages');
 
 // The newest items shown under each kind; the full list is on its page.
 const ITEMS_PER_GROUP = 5;
@@ -153,7 +154,7 @@ async function support() {
         $group: {
           _id: '$userId',
           unread: { $sum: 1 },
-          lastText: { $first: '$text' },
+          lastText: { $first: PREVIEW_EXPRESSION },
           lastTime: { $first: '$createdAt' },
         },
       },

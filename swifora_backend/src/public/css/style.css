@@ -864,6 +864,15 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-without-code { color: var(--warning-text); font-weight: 700; }
 .order-section-title { color: var(--text-strong); font-weight: 700; margin: 18px 0 8px; font-size: 15px; }
 .order-chat-image { display: block; max-width: 220px; max-height: 220px; margin-top: 6px; border-radius: 8px; object-fit: cover; }
+/* A picture with a support line or a report (support-pictures.js). */
+.support-picture-link { display: inline-block; max-width: 100%; }
+.support-picture-link .order-chat-image { max-width: min(220px, 100%); }
+.support-picture-gone { display: block; margin-top: 6px; font-size: 12.5px; color: var(--text-muted); }
+.support-picture { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.support-picture-chosen { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-size: 13px; color: var(--text); }
+.support-picture-chosen[hidden] { display: none; }
+.support-picture-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.support-picture .support-picture-chosen button { min-width: 32px; min-height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; }
 .order-offer-row { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .order-offer-row .line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--text); font-size: 13px; }
 .order-offer-row .line .muted { color: var(--text-muted); }
@@ -1865,6 +1874,18 @@ body.side-panel-open { overflow: hidden; }
 .report-period-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
 .report-period-btn:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
 .report-sub { margin: 0 0 12px; color: var(--text-muted); font-size: 14px; }
+/* A report of any period: js/report-period.js */
+.report-period-many { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+.report-period-many .report-period-btn { flex: 1 1 auto; padding: 0 14px; }
+.report-days[hidden], .report-message:empty { display: none; }
+.report-out > .acct-kpis, .report-part { margin-bottom: 16px; }
+.report-out > .acct-kpis + .report-sub { margin-top: -4px; }
+.report-change { white-space: nowrap; }
+.report-change i { color: var(--text-muted); font-size: 12px; }
+.report-bar { display: block; width: 100%; max-width: 160px; height: 6px; margin-top: 6px; border: 0; border-radius: 999px; overflow: hidden; background: var(--surface-3); appearance: none; }
+.report-bar::-webkit-progress-bar { background: var(--surface-3); border-radius: 999px; }
+.report-bar::-webkit-progress-value { background: var(--primary); border-radius: 999px; }
+.report-bar::-moz-progress-bar { background: var(--primary); border-radius: 999px; }
 
 /* «طلبات الموظفين» (the owner): sensitive actions waiting for a decision. */
 .staff-requests-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }

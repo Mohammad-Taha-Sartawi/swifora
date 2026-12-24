@@ -8,6 +8,7 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const Report = require('../models/Report');
 const { orderMoments, reportsOf, returnMoments, shortText } = require('./orderTimeline');
+const { previewOf } = require('./supportImages');
 
 const PERSON_FIELDS = 'fullName publicId role email phoneNumbers area governorate vehiclePlate licenseType lastLatitude lastLongitude lastLocationUpdate';
 const ROLE_NAMES = Object.freeze({ provider: 'سائق', customer: 'زبون', store: 'متجر' });
@@ -119,7 +120,7 @@ async function incidentFile(report) {
   for (const reply of report.replies || []) {
     if (reply.sender !== 'admin') continue;
     const to = Array.isArray(reply.to) && reply.to.length ? ` لـ ${reply.to.join('، ')}` : '';
-    add(reply.at, `ردّ فريق سويفورا${to}: «${shortText(reply.text)}»`, 'reply');
+    add(reply.at, `ردّ فريق سويفورا${to}: «${shortText(previewOf(reply))}»`, 'reply');
   }
   timeline.sort((a, b) => new Date(a.at) - new Date(b.at));
 

@@ -3,7 +3,9 @@ import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/report_service.dart';
 import '../services/responsive.dart';
+import '../services/support_chat_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/chat_picture.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/latin_digits_formatter.dart';
@@ -31,6 +33,9 @@ class ReportScreen extends StatefulWidget {
   final Map<String, String> about;
   final String aboutLabel;
 
+  /// Replaced in tests; picks with the camera or gallery otherwise.
+  final ChatImagePicker? pickImage;
+
   const ReportScreen({
     super.key,
     required this.token,
@@ -40,6 +45,7 @@ class ReportScreen extends StatefulWidget {
     this.service,
     this.about = const {},
     this.aboutLabel = '',
+    this.pickImage,
   });
 
   @override
@@ -58,6 +64,10 @@ class _ReportScreenState extends State<ReportScreen> {
   bool _loadingHistory = true;
   bool _historyFailed = false;
   bool _sending = false;
+
+  /// The picture of the problem, sent with the report.
+  PickedChatImage? _picture;
+  late final ChatService _pictures = ChatService(widget.token);
 
   bool get _fromPlace => widget.about.isNotEmpty;
 
@@ -93,14 +103,28 @@ class _ReportScreenState extends State<ReportScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _sending = true);
+    final reportedPublicId = _fromPlace ? '' : _idController.text.trim();
+    final content = _contentController.text.trim();
+    final picture = _picture;
     try {
-      await _service.submitReport(
-        token: widget.token,
-        reportedPublicId: _fromPlace ? '' : _idController.text.trim(),
-        reportType: widget.reportType,
-        content: _contentController.text.trim(),
-        about: widget.about,
-      );
+      if (picture == null) {
+        await _service.submitReport(
+          token: widget.token,
+          reportedPublicId: reportedPublicId,
+          reportType: widget.reportType,
+          content: content,
+          about: widget.about,
+        );
+      } else {
+        await _service.submitReportWithPicture(
+          token: widget.token,
+          reportedPublicId: reportedPublicId,
+          reportType: widget.reportType,
+          content: content,
+          picture: picture,
+          about: widget.about,
+        );
+      }
       if (!mounted) return;
       if (_fromPlace) {
         AppFeedback.success(
@@ -112,6 +136,7 @@ class _ReportScreenState extends State<ReportScreen> {
       }
       _idController.clear();
       _contentController.clear();
+      _picture = null;
       AppFeedback.success(context, AppLocalization.get(context, 'report_sent'));
       _loadHistory();
     } catch (e) {
@@ -126,6 +151,52 @@ class _ReportScreenState extends State<ReportScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _pickPicture() async {
+    final picked = await pickChatPicture(context, picker: widget.pickImage);
+    if (picked != null && mounted) setState(() => _picture = picked);
+  }
+
+  /// «أضف صورة», or the picture picked with a button to take it off.
+  Widget _pictureField(BuildContext context) {
+    final picture = _picture;
+    if (picture == null) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: OutlinedButton.icon(
+          key: const Key('reportAddPicture'),
+          onPressed: _sending ? null : _pickPicture,
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          label: Text(AppLocalization.get(context, 'report_add_picture')),
+        ),
+      );
+    }
+    return Row(
+      children: [
+        Flexible(child: ChatPictureView(bytes: picture.bytes)),
+        IconButton(
+          key: const Key('reportRemovePicture'),
+          tooltip: AppLocalization.get(context, 'report_remove_picture'),
+          onPressed: _sending ? null : () => setState(() => _picture = null),
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    );
+  }
+
+  /// The picture of a report or of a reply to it; nothing without one.
+  Widget _pictureIn(Map<dynamic, dynamic> line) {
+    final imageId = line['imageId']?.toString() ?? '';
+    if (imageId.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: ChatPicture(
+        key: Key('reportImage:$imageId'),
+        imageId: imageId,
+        load: () => _pictures.image(imageId),
+      ),
+    );
   }
 
   String _statusLabel(BuildContext context, String? s) {
@@ -278,6 +349,8 @@ class _ReportScreenState extends State<ReportScreen> {
                           ? AppLocalization.get(context, 'required')
                           : null,
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _pictureField(context),
                     const SizedBox(height: 20),
                     SizedBox(
                       height: 48,
@@ -377,6 +450,7 @@ class _ReportScreenState extends State<ReportScreen> {
                                     color: scheme.onSurfaceVariant,
                                   ),
                                 ),
+                                _pictureIn(r),
                                 if (r['date'] != null) ...[
                                   const SizedBox(height: 4),
                                   Text(
@@ -453,12 +527,14 @@ class _ReportScreenState extends State<ReportScreen> {
                                             ],
                                           ),
                                           const SizedBox(height: 4),
-                                          Text(
-                                            reply['text'] ?? '',
-                                            style: const TextStyle(
-                                              fontSize: 13,
+                                          if (_replyWords(reply).isNotEmpty)
+                                            Text(
+                                              _replyWords(reply),
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                              ),
                                             ),
-                                          ),
+                                          _pictureIn(reply),
                                         ],
                                       ),
                                     );
@@ -479,6 +555,11 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 }
+
+/// What a reply says: with a picture, the words written with it.
+String _replyWords(Map<dynamic, dynamic> reply) =>
+    (reply['imageId'] == null ? reply['text'] : reply['caption'])?.toString() ??
+    '';
 
 /// A reply's time in Palestine, as on the dashboard, from its moment
 /// (`at`). Very old replies have only the server's text.

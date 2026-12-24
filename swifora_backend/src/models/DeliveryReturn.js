@@ -37,5 +37,7 @@ const deliveryReturnSchema = new mongoose.Schema({
 
 deliveryReturnSchema.index({ providerId: 1, createdAt: -1 });
 deliveryReturnSchema.index({ orderId: 1, createdAt: -1 });
+// Every return of a period (services/platformReport.js).
+deliveryReturnSchema.index({ createdAt: 1 });
 
 module.exports = mongoose.model('DeliveryReturn', deliveryReturnSchema);

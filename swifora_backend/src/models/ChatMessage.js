@@ -3,7 +3,12 @@ const mongoose = require('mongoose');
 const chatMessageSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   sender: { type: String, enum: ['user', 'admin'], required: true },
-  text: { type: String, required: true, maxlength: 2000 },
+  // Up to 2000 written; with a picture, the words an app that cannot show
+  // it reads instead are added (services/supportImages.js).
+  text: { type: String, required: true, maxlength: 2200 },
+  // A picture (models/SupportImage.js) and what was written with it.
+  imageId: { type: mongoose.Schema.Types.ObjectId, ref: 'SupportImage', default: undefined },
+  caption: { type: String, maxlength: 2000, default: undefined },
   // A reply from the owner: the name they set, shown in the app inside the
   // bubble («سارة · موظفة دعم»), as it was when sent (services/supportSignature.js).
   signature: {

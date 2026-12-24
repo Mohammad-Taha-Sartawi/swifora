@@ -26,6 +26,7 @@ const { isPickup, pickupStage } = require('../services/storePickup');
 const { escapeRegex, looseNamePattern, phoneCore } = require('../services/accountSearch');
 const { normalizePhoneNumber } = require('../services/phoneNumbers');
 const { canSeeMoney } = require('../services/moneyVisibility');
+const { pictureView } = require('../services/supportImages');
 const {
   findProviderDocumentById,
   isProviderDocumentId,
@@ -276,6 +277,7 @@ router.get('/:id', async (req, res) => {
         sender: message.sender === 'admin' ? 'admin' : 'user',
         text: String(message.text || ''),
         ...(message.kind ? { kind: message.kind } : {}),
+        ...pictureView(message),
         createdAt: message.createdAt || null,
       })),
       ratings: {

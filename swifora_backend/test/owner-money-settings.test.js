@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const contact = require('../src/services/paymentContact');
 const pricing = require('../src/services/offerPricing');
 const freeDays = require('../src/services/newAccountFreeDays');
+const links = require('../src/services/contactLinks');
+const { DEFAULT_LEGAL_TEXT } = require('../src/services/legalDefaults');
 const refusals = require('../src/services/customerRefusals');
 const { payText, paymentExtras } = require('../src/services/paymentMethods');
 const { currentDeadline, deadlineFields, isPostponed, postponeDaysOf, postponementView } = require('../src/services/postponement');
@@ -40,6 +42,52 @@ test('how to pay: numbers are tidied, a half-filled account and a mistyped IBAN 
     contact.changes(contact.DEFAULT, { ...contact.DEFAULT, whatsapp: '+970590000001' }),
     [{ label: 'واتساب الدفع', from: 'فاضي', to: '+970590000001' }],
   );
+});
+
+test('«تواصل معنا»: starts with the phone and the email of the terms, and invents nothing', () => {
+  const { whatsapp, phone, email, ...rest } = links.DEFAULT;
+  assert.match(phone, /^\+\d{9,15}$/);
+  assert.equal(whatsapp, phone);
+  assert.ok(email.includes('@'));
+  for (const known of [phone, email]) assert.ok(DEFAULT_LEGAL_TEXT.terms.includes(known));
+  assert.deepEqual(rest, { facebook: '', instagram: '', tiktok: '', threads: '', whatsappChannel: '', website: '' });
+  assert.deepEqual(links.parse(links.DEFAULT).value, links.DEFAULT, 'saving it as it is changes nothing');
+});
+
+test('«تواصل معنا»: numbers are tidied, and a link only to the site it is for', () => {
+  const parsed = (field, value) => { const { value: all, error } = links.parse({ [field]: value }); return error || all[field]; };
+  assert.equal(parsed('whatsapp', '0590000001'), '+970590000001');
+  assert.equal(parsed('whatsapp', '00970 59-000 0001'), '+970590000001');
+  assert.equal(parsed('phone', '02 295 0000'), '022950000');
+  for (const [field, given, kept] of [
+    ['facebook', 'facebook.com/example', 'https://facebook.com/example'],
+    ['facebook', 'https://www.facebook.com/profile.php?id=1', 'https://www.facebook.com/profile.php?id=1'],
+    ['instagram', 'https://www.instagram.com/example/', 'https://www.instagram.com/example/'],
+    ['tiktok', 'https://www.tiktok.com/@example', 'https://www.tiktok.com/@example'],
+    ['threads', 'https://www.threads.net/@example', 'https://www.threads.net/@example'],
+    ['whatsappChannel', 'https://whatsapp.com/channel/EXAMPLE', 'https://whatsapp.com/channel/EXAMPLE'],
+    ['website', 'example.test', 'https://example.test/'],
+    ['email', 'Help@Example.com', 'help@example.com'],
+  ]) assert.equal(parsed(field, given), kept);
+  for (const [field, given, error] of [
+    ['whatsapp', '022950000', /مقدمة الدولة/],
+    ['phone', '12', /رقم الهاتف/],
+    ['facebook', 'https://facebook.com', /فيسبوك/],
+    ['facebook', 'https://facebook.com.example.test/x', /فيسبوك/],
+    ['facebook', 'https://notfacebook.com/x', /فيسبوك/],
+    ['facebook', 'http://facebook.com/x', /فيسبوك/],
+    ['facebook', 'https://a:b@facebook.com/x', /فيسبوك/],
+    ['instagram', 'https://facebook.com/x', /إنستغرام/],
+    ['whatsappChannel', 'https://whatsapp.com/x', /قناة الواتساب/],
+    ['website', 'javascript:alert(1)', /الموقع/],
+    ['website', 'https://localhost', /الموقع/],
+    ['website', 'https://example.test/a b', /الموقع/],
+    ['email', 'help@', /البريد/],
+  ]) assert.match(parsed(field, given), error, `${field} ${given}`);
+  assert.equal(links.parse({ facebook: { $gt: '' }, email: 5 }).value.facebook, '', 'only text is read');
+  assert.deepEqual(links.changes(links.DEFAULT, { ...links.DEFAULT, website: 'https://example.test/' }), [
+    { label: 'الموقع', from: 'فاضي', to: 'https://example.test/' },
+  ]);
 });
 
 test('delivery prices: whole shekels, ascending buttons, none under the lowest', () => {

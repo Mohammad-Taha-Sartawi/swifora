@@ -7,6 +7,11 @@ const replySchema = new mongoose.Schema({
   at: { type: Date, default: Date.now },
   // A team reply: whom it reached (names, as the dashboard shows them).
   to: { type: [String], default: undefined },
+  // A picture sent with it (services/supportImages.js), what was written
+  // with it, and whether the reporter was one of those it was sent to.
+  imageId: { type: mongoose.Schema.Types.ObjectId, ref: 'SupportImage', default: undefined },
+  caption: { type: String, default: undefined },
+  imageForReporter: { type: Boolean, default: undefined },
 }, { _id: false });
 
 const reportSchema = new mongoose.Schema({
@@ -21,6 +26,8 @@ const reportSchema = new mongoose.Schema({
   date: { type: String, default: () => new Date().toISOString().split('T')[0] },
   status: { type: String, enum: ['in-review', 'in-progress', 'resolved', 'rejected'], default: 'in-review' },
   content: { type: String, required: true, maxlength: 2000 },
+  // One picture of the problem, from the reporter (services/supportImages.js).
+  imageId: { type: mongoose.Schema.Types.ObjectId, ref: 'SupportImage', default: null },
   // The order it is about (services/reportContext.js).
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
   // «بلّغ» from where it happened (services/reportContext.js): the store

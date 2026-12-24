@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
+import 'picture_upload.dart';
 
 /// A report the server refused; [message] is the server's own text, or
 /// empty when there is none (no connection, timeout).
@@ -29,17 +32,47 @@ class ReportService {
     // Where it was sent from ({'orderId': …}, {'itemId': …}, …): the server
     // finds who it is about; [reportedPublicId] is then empty.
     Map<String, String> about = const {},
-  }) async {
+  }) => _submit(token, {
+    'reportedPublicId': reportedPublicId,
+    'reportType': reportType,
+    'content': content,
+    ...about,
+  });
+
+  /// [submitReport] with a [picture] of the problem.
+  Future<Map<String, dynamic>> submitReportWithPicture({
+    required String token,
+    required String reportedPublicId,
+    required String reportType,
+    required String content,
+    required ({Uint8List bytes, String name}) picture,
+    Map<String, String> about = const {},
+  }) => _submit(
+    token,
+    FormData.fromMap({
+      'reportedPublicId': reportedPublicId,
+      'reportType': reportType,
+      'content': content,
+      ...about,
+      'image': picturePart(picture.bytes, picture.name),
+    }),
+  );
+
+  Future<Map<String, dynamic>> _submit(String token, Object data) async {
+    final withPicture = data is FormData;
     try {
       final res = await _dio.post(
         '/reports',
-        data: {
-          'reportedPublicId': reportedPublicId,
-          'reportType': reportType,
-          'content': content,
-          ...about,
-        },
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
+        data: data,
+        options: Options(
+          headers: {'Authorization': 'Bearer $token'},
+          // A picture takes longer than words.
+          contentType: withPicture
+              ? Headers.multipartFormDataContentType
+              : null,
+          sendTimeout: withPicture ? const Duration(seconds: 60) : null,
+          receiveTimeout: withPicture ? const Duration(seconds: 30) : null,
+        ),
       );
       return res.data;
     } on DioException catch (e) {

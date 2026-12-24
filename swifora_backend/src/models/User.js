@@ -282,6 +282,8 @@ const userSchema = new mongoose.Schema({
 // whose licence day is written (services/driverLicence.js): few of them each.
 userSchema.index({ frozenUntil: 1 }, { partialFilterExpression: { frozenUntil: { $type: 'date' } } });
 userSchema.index({ licenseExpiresOn: 1 }, { partialFilterExpression: { licenseExpiresOn: { $gt: '' } } });
+// Who signed up in a period (services/platformReport.js).
+userSchema.index({ role: 1, createdAt: 1 });
 // The free month notices (services/freeMonth.js).
 userSchema.index({ freeUntil: 1 }, { partialFilterExpression: { freeUntil: { $type: 'date' } } });
 // One account per Google account (only accounts that have one).

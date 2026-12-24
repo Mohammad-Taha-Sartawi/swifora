@@ -129,13 +129,20 @@ void main() {
 
     expect(lifecycle, contains('unavailableOffers'));
 
-    expect(offers, contains('notifyOfferNotSelected'));
+    // Who is told once an offer is accepted: one service, for the customer's
+    // acceptance and for the team's.
+    final notices = File(
+      'swifora_backend/src/services/acceptanceNotices.js',
+    ).readAsStringSync();
+    expect(offers, contains("require('../services/acceptanceNotices')"));
+
+    expect(notices, contains('notifyOfferNotSelected'));
 
     expect(offers, contains('notifyDriverTaken'));
 
-    expect(offers, contains("'offer_not_selected'"));
+    expect(notices, contains("'offer_not_selected'"));
 
-    expect(offers, contains("'offer_cancelled'"));
+    expect(notices, contains("'offer_cancelled'"));
 
     // A resent order is announced like a new one (live event + push).
     final announcement = File(

@@ -1,10 +1,12 @@
 const { sendInternalServerError } = require('../security/errorResponse');
 const { alertAdmins } = require('../services/adminAlerts');
 const express = require('express');
+const mongoose = require('mongoose');
 const Report = require('../models/Report');
 const User = require('../models/User');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
+const { readPicture, withPicture } = require('../services/supportImages');
 const { ReportContextError, hasReportContext, resolveReportContext } = require('../services/reportContext');
 const {
   reportCreateLimiter,
@@ -14,7 +16,7 @@ const {
 const router = express.Router();
 router.use(auth, requireRole('customer', 'provider', 'store'));
 
-router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) => {
+router.post('/', reportCreateLimiter, reportCreateIpLimiter, readPicture, async (req, res) => {
   try {
     const reportedPublicId =
       typeof req.body?.reportedPublicId === 'string'
@@ -67,7 +69,11 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
 
     const reportId = `RPT-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-    const report = await Report.create({
+    const _id = new mongoose.Types.ObjectId();
+    const report = await withPicture(req.picture, {
+      userId: req.userId, reportId: _id, uploadedBy: 'user',
+    }, (imageId) => Report.create({
+      _id,
       reportId,
       reportType: normalizedReportType,
       reporterId: req.userId,
@@ -80,7 +86,8 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
       itemName: context.itemName || '',
       category: { driver: 'الابلاغ عن سائق', user: 'الابلاغ عن زبون', store: 'الابلاغ عن متجر' }[normalizedReportType],
       content,
-    });
+      imageId,
+    }));
     alertAdmins(`${normalizedReportType}-report`);
 
     res.status(201).json({ success: true, report });
@@ -89,13 +96,26 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
   }
 });
 
+/**
+ * A team reply as the reporter's app gets it: the picture of a reply that
+ * went only to the others stays with them.
+ */
+function replyForReporter({ imageForReporter, ...reply }) {
+  if (!reply.imageId || imageForReporter) return reply;
+  const { imageId, ...rest } = reply;
+  return { ...rest, text: reply.caption || 'صورة' };
+}
+
 router.get('/my', async (req, res) => {
   try {
     const reports = await Report.find({ reporterId: req.userId })
       .sort({ createdAt: -1 })
       .limit(10)
       .lean();
-    res.json(reports);
+    res.json(reports.map((report) => ({
+      ...report,
+      replies: (report.replies || []).map(replyForReporter),
+    })));
   } catch (err) {
     sendInternalServerError(res, err);
   }

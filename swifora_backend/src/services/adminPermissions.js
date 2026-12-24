@@ -281,6 +281,11 @@ const ROUTE_RULES = Object.freeze([
   // platform's money), logged as the statements' downloads are.
   R('GET', '/admin/api/commission-report/export.csv', 'dashboard.money', 'تنزيل تقرير العمولة الشهري Excel', { log: true }),
   R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
+  // The amounts in both only with dashboard.money; the second answers only
+  // who has dashboard.view, checked in the route as the figures above are
+  // (that permission is never asked for: services/permissionRequests.js).
+  R('GET', '/admin/api/store-sales', 'stores.view', 'عرض مبيعات المتاجر'),
+  R('GET', '/admin/api/platform-report', 'self', 'عرض تقرير المنصة'),
 
   // Maintenance mode: every account reads it (the banner at the top of the
   // dashboard); switching it and its message need settings.maintenance.
@@ -302,6 +307,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/refusal-limit', 'owner', 'تغيير عدد مرات الرفض قبل التجميد'),
   R('GET', '/admin/money-settings/support-hours', 'owner', 'عرض دوام الدعم'),
   R('PUT', '/admin/money-settings/support-hours', 'owner', 'تغيير دوام الدعم'),
+  R('GET', '/admin/money-settings/contact-links', 'owner', 'عرض روابط «تواصل معنا»'),
+  R('PUT', '/admin/money-settings/contact-links', 'owner', 'تغيير روابط «تواصل معنا»'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
 
@@ -482,6 +489,7 @@ const ROUTE_RULES = Object.freeze([
   // The support inbox lives under /api/chat/admin (routes/chat.js).
   R('GET', '/api/chat/admin/conversations', 'chat.view', 'عرض محادثات الدعم'),
   R('GET', '/api/chat/admin/messages/:userId', 'chat.view', 'قراءة محادثة دعم', { log: true, view: true, target: ['account', 'userId'] }),
+  R('GET', '/api/chat/admin/images/:imageId', 'chat.view', 'عرض صورة من محادثة دعم'),
   R('POST', '/api/chat/admin/messages/:userId/read', 'chat.view', 'تعليم محادثة كمقروءة', { quiet: true }),
   R('POST', '/api/chat/admin/reply/:userId', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'userId'] }),
   // Who the owner speaks as in a conversation (services/supportVoice.js).
@@ -619,6 +627,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/reports/:id/notes', 'reports.view', 'إضافة ملاحظة على بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id/notes/:noteId', 'reports.view', 'حذف ملاحظة من بلاغ', { target: ['report', 'id'] }),
   R('GET', '/admin/reports/detail/:id', 'reports.view', 'عرض تفاصيل بلاغ', { log: true, view: true, target: ['report', 'id'] }),
+  R('GET', '/admin/reports/images/:imageId', 'reports.view', 'عرض صورة من بلاغ'),
   R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
   R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id', 'reports.delete', 'حذف بلاغ', { target: ['report', 'id'] }),

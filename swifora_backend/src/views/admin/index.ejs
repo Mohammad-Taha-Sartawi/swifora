@@ -119,6 +119,9 @@
     { id: 'report', door: 'money', icon: 'fa-chart-line', name: 'تقرير العمولة', desc: 'اليوم والشهر، وملف Excel', tabs: [
       { page: 'commission-report', name: 'تقرير العمولة', about: 'عمولة المنصة اليوم أو هذا الشهر لكل سائق، وتنزيل تقرير أي شهر بملف Excel للمحاسب (السائقون والمتاجر).' },
     ] },
+    { id: 'store-sales', door: 'money', icon: 'fa-basket-shopping', name: 'مبيعات المتاجر', desc: 'كم باعت بأي فترة', tabs: [
+      { page: 'store-sales', name: 'مبيعات المتاجر', about: 'كم طلب باعت المتاجر بالفترة اللي بتختارها، وكم ما تمّ وليش، وأكثر المتاجر وأكثر الأصناف. ونفس الأرقام لمتجر لحاله بملفه.' },
+    ] },
     // «التأمين» (the owner, 2026-12-18): every insurance action in one
     // place; each account page keeps its own insurance section too.
     { id: 'insurance', door: 'money', icon: 'fa-shield-alt', name: 'التأمين', desc: 'القضايا والمحافظ والإعداد', tabs: [
@@ -171,6 +174,9 @@
     { id: 'figures', door: 'more', group: 'المنصة', icon: 'fa-chart-pie', name: 'أرقام المنصة', desc: 'الحسابات والطلبات والعمولة', tabs: [
       { page: 'dashboard', name: 'أرقام المنصة', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
     ] },
+    { id: 'platform-report', door: 'more', group: 'المنصة', icon: 'fa-scale-balanced', name: 'تقرير المنصة', desc: 'أي فترة مقارنة مع اللي قبلها', tabs: [
+      { page: 'platform-report', name: 'تقرير المنصة', about: 'الطلبات والناس والإلغاءات والمحافظات بأي فترة لحد سنة، وجنبها نفس العدد من الأيام قبلها عشان تعرف زدنا ولا نقصنا.' },
+    ] },
   ];
   if (isOwner) {
     // The last day of the old driver apps, beside the app update (js/code-deadline.js).
@@ -196,6 +202,10 @@
     ] });
     subjects.push({ id: 'refusal-limit', door: 'accounts', icon: 'fa-box-open', name: 'رفض طلبيات المتاجر', desc: 'بعد كم رفض بيتجمّد الزبون', tabs: [
       { page: 'refusal-limit', name: 'رفض طلبيات المتاجر', about: 'زبون طلب من متجر وما استلم: بعد كم مرة بيتجمّد حسابه لحاله. قبلها بيوصله تحذير.' },
+    ] });
+    // «تواصل معنا» of the app, beside its texts: js/money-settings.js too.
+    subjects.splice(subjects.findIndex(function (subject) { return subject.id === 'legal'; }) + 1, 0, { id: 'contact-links', door: 'more', group: 'التطبيق', icon: 'fa-address-book', name: 'تواصل معنا', desc: 'أرقامك وروابطك بالتطبيق', tabs: [
+      { page: 'contact-links', name: 'تواصل معنا', about: 'أرقام الواتساب والهاتف وصفحاتكم على فيسبوك وإنستغرام وغيرها، زي ما بتظهر بصفحة «تواصل معنا» بالتطبيق. اللي بتتركه فاضي ما بيظهر.' },
     ] });
     // «حساب عرض» (the owner, 2026-12-18): js/demo-kits.js.
     subjects.push({ id: 'demo', door: 'more', group: 'المنصة', icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'لشخص بيشرح التطبيق', tabs: [
@@ -433,6 +443,12 @@
 
     </div>
 
+    <!-- المزيد ← تقرير المنصة: js/platform-report.js -->
+    <div id="page-platform-report" class="page-section">
+      <div class="top-header"><h1>تقرير المنصة <small>أي فترة، مقارنة مع اللي قبلها</small></h1></div>
+      <div data-report-page="platform-report"></div>
+    </div>
+
     <!-- الطلبات -->
     <div id="page-orders" class="page-section">
       <div class="top-header"><h1>الطلبات <small>جميع طلبات التوصيل والنقل</small></h1></div>
@@ -563,6 +579,12 @@
       </div>
       <p id="commissionReportSub" class="report-sub" role="status" aria-live="polite"></p>
       <div id="commissionReportContent"><p>جاري التحميل...</p></div>
+    </div>
+
+    <!-- الفلوس ← مبيعات المتاجر: js/store-sales.js -->
+    <div id="page-store-sales" class="page-section">
+      <div class="top-header"><h1>مبيعات المتاجر <small>كل المتاجر بأي فترة</small></h1></div>
+      <div data-report-page="store-sales"></div>
     </div>
 
     <!-- تأكيد الدفع: رمز من 8 أرقام لسائق واحد -->
@@ -1423,6 +1445,35 @@
       </div>
     </div>
 
+    <div id="page-contact-links" class="page-section">
+      <div class="settings-card">
+        <p>بيظهروا بصفحة «تواصل معنا» عند الزبون والسائق والمتجر، وكمان قبل تسجيل الدخول، وبنفس هالترتيب. اللي بتتركه فاضي ما بيظهر.</p>
+        <p><strong>انتبه:</strong> الصفحة موجودة بالنسخة الجديدة من التطبيق بس. وتغيير الرقم هون ما بيغيّره بنص الشروط والخصوصية ولا بشاشة الدفع.</p>
+        <form id="contactLinksForm" novalidate>
+          <label for="contactWhatsapp">رقم واتساب (مع مقدمة الدولة)</label>
+          <input id="contactWhatsapp" type="text" inputmode="tel" maxlength="24" dir="ltr" autocomplete="off">
+          <label for="contactPhone">رقم الهاتف</label>
+          <input id="contactPhone" type="text" inputmode="tel" maxlength="24" dir="ltr" autocomplete="off">
+          <label for="contactFacebook">رابط صفحة فيسبوك</label>
+          <input id="contactFacebook" type="text" inputmode="url" maxlength="300" dir="ltr" autocomplete="off" placeholder="https://www.facebook.com/...">
+          <label for="contactInstagram">رابط إنستغرام</label>
+          <input id="contactInstagram" type="text" inputmode="url" maxlength="300" dir="ltr" autocomplete="off" placeholder="https://www.instagram.com/...">
+          <label for="contactTiktok">رابط تيك توك</label>
+          <input id="contactTiktok" type="text" inputmode="url" maxlength="300" dir="ltr" autocomplete="off" placeholder="https://www.tiktok.com/@...">
+          <label for="contactThreads">رابط ثريدز</label>
+          <input id="contactThreads" type="text" inputmode="url" maxlength="300" dir="ltr" autocomplete="off" placeholder="https://www.threads.com/@...">
+          <label for="contactWhatsappChannel">رابط قناة الواتساب</label>
+          <input id="contactWhatsappChannel" type="text" inputmode="url" maxlength="300" dir="ltr" autocomplete="off" placeholder="https://whatsapp.com/channel/...">
+          <label for="contactEmail">البريد الإلكتروني</label>
+          <input id="contactEmail" type="text" inputmode="email" maxlength="254" dir="ltr" autocomplete="off">
+          <label for="contactWebsite">رابط الموقع</label>
+          <input id="contactWebsite" type="text" inputmode="url" maxlength="300" dir="ltr" autocomplete="off" placeholder="https://...">
+          <button type="submit" class="btn-action reset" disabled><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p class="settings-message" role="status"></p>
+      </div>
+    </div>
+
     <!-- المزيد ← السيرفر (js/server-health.js, services/serverHealth.js; the owner, 2026-12-22) -->
     <div id="page-server-health" class="page-section">
       <section id="serverHealthPanel" class="server-health" aria-label="السيرفر">
@@ -1693,6 +1744,10 @@
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
   <script src="/js/support-lock.js?v=<%= assetVersion %>"></script>
+  <script src="/js/support-pictures.js?v=<%= assetVersion %>"></script>
+  <script src="/js/report-period.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-sales.js?v=<%= assetVersion %>"></script>
+  <script src="/js/platform-report.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-page.js?v=<%= assetVersion %>"></script>
   <script src="/js/record-payment.js?v=<%= assetVersion %>"></script>
   <script src="/js/freeze-postponement.js?v=<%= assetVersion %>"></script>

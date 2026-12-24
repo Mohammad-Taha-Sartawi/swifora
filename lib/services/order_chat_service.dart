@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'mobile_api_client.dart';
+import 'picture_upload.dart';
 
 /// Which order's chat is on screen, so a push about it is not shown on top.
 abstract final class OrderChatPresence {
@@ -59,15 +60,7 @@ class OrderChatService {
   }) async {
     final form = FormData.fromMap({
       'text': text,
-      if (imageBytes != null)
-        'image': MultipartFile.fromBytes(
-          imageBytes,
-          filename: imageName,
-          contentType: DioMediaType(
-            'image',
-            imageName.toLowerCase().endsWith('.png') ? 'png' : 'jpeg',
-          ),
-        ),
+      if (imageBytes != null) 'image': picturePart(imageBytes, imageName),
     });
     try {
       final res = await _dio.post(

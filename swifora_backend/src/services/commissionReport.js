@@ -144,6 +144,8 @@ function bookedInPeriodPipeline({ from, to }) {
         providerId: { $ne: null },
         // Not a «حساب عرض» kit's order (services/demoKits.js).
         demoKitId: null,
+        // The same dates as below, said so that the indexes find them.
+        ...bookedInPeriodFilter({ from, to }),
       },
     },
     { $addFields: { bookedAt: { $ifNull: ['$commissionBookedAt', { $ifNull: ['$acceptedAt', '$createdAt'] }] } } },

@@ -180,6 +180,11 @@ const storeOrderSchema = new mongoose.Schema({
 });
 
 storeOrderSchema.index({ storeUserId: 1, status: 1, createdAt: -1 });
+// What the stores sold in a period, one of them or all
+// (services/storeSalesReport.js, storeCart.js monthFigures).
+storeOrderSchema.index({ storeUserId: 1, agreedAt: 1 });
+storeOrderSchema.index({ agreedAt: 1 });
+storeOrderSchema.index({ createdAt: 1 });
 storeOrderSchema.index({ customerId: 1, createdAt: -1 });
 // A customer's open order at a store: one at a time (openStoreOrderOf).
 storeOrderSchema.index({ customerId: 1, storeId: 1, status: 1 });

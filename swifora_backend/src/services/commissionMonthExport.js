@@ -382,6 +382,21 @@ async function commissionMonthReport(monthInfo) {
   };
 }
 
+/**
+ * What the platform booked in any [period] ({ from, to }), by the rules of
+ * the month's sheet above: the drivers' orders and subscriptions, and the
+ * stores' commission and subscriptions. For «تقرير المنصة».
+ */
+async function platformIncome(period) {
+  const [drivers, stores] = await Promise.all([driverRows(period), storeRows(period)]);
+  const driverOrders = round2(drivers.reduce((total, row) => total + row.orderCommission, 0));
+  const driverSubscriptions = round2(drivers.reduce((total, row) => total + row.subscription, 0));
+  const storesTotal = sumRows(stores).total;
+  return {
+    driverOrders, driverSubscriptions, stores: storesTotal, total: round2(driverOrders + driverSubscriptions + storesTotal),
+  };
+}
+
 function moneyCells(row) {
   return [
     money(row.commissionBeforeVat),
@@ -426,5 +441,6 @@ module.exports = {
   monthPeriod,
   parseReportMonth,
   planLabel,
+  platformIncome,
   sumRows,
 };

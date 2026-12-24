@@ -373,14 +373,15 @@ test('support message renderer treats message text as text rather than HTML', ()
   const renderer =
     adminJs.slice(start, end);
 
+  // A picture's words are its caption (2026-12-24); both stay text.
   assert.match(
     renderer,
-    /body\.textContent = text \|\| ''/,
+    /const words = String\(\(imageId \? caption : text\) \|\| ''\);[\s\S]*body\.textContent = words;/,
   );
 
   assert.doesNotMatch(
     renderer,
-    /innerHTML\s*=.*text/,
+    /innerHTML\s*=.*(?:text|words|caption)/,
   );
 });
 

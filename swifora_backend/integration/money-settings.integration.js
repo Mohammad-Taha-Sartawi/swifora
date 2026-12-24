@@ -31,6 +31,7 @@ const OwnerSetting = require('../src/models/OwnerSetting');
 const PendingProvider = require('../src/models/PendingProvider');
 const PendingStore = require('../src/models/PendingStore');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
+const contactLinks = require('../src/services/contactLinks');
 const { recordStoreRefusal } = require('../src/services/customerRefusals');
 const { resetOwnerSettingsCacheForTesting } = require('../src/services/ownerSettings');
 
@@ -64,6 +65,7 @@ before(async () => {
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/offers', require('../src/routes/offers'));
   app.use('/api/money-settings', require('../src/routes/moneySettings'));
+  app.use('/api/contact-links', require('../src/routes/contactLinks'));
   app.use('/admin', (req, res, next) => {
     req.session = { admin: { id: admin.id, role: 'admin' } };
     req.adminUser = admin;
@@ -158,9 +160,25 @@ test('how to pay: wrong input is refused in words', async () => {
   assert.equal(await OwnerSetting.countDocuments(), 0);
 });
 
+test('«تواصل معنا»: what the terms say until the owner fills it in; everybody reads it, no sign-in', async () => {
+  const read = () => request(app).get('/api/contact-links').expect(200);
+  const first = await read();
+  assert.deepEqual(first.body, contactLinks.DEFAULT);
+  assert.match(first.headers['cache-control'], /public, max-age=300/);
+  const links = { ...contactLinks.DEFAULT, whatsapp: '0590000001', phone: '', instagram: 'instagram.com/example' };
+  const saved = await save('contact-links', { ...links, version: 0 }).expect(200);
+  assert.match(saved.body.message, /^تواصل معنا: واتساب من «.+» إلى «\+970590000001»، الهاتف من «.+» إلى «فاضي»، إنستغرام من «فاضي»/);
+  const next = (await read()).body;
+  assert.deepEqual(next, { ...links, whatsapp: '+970590000001', instagram: 'https://instagram.com/example' }, 'an emptied one is empty, not the default again');
+  // Pressed twice, or saved over somebody's change: refused, nothing moves.
+  assert.equal((await save('contact-links', { ...links, website: 'https://example.test', version: 0 }).expect(409)).body.code, 'SETTING_CHANGED');
+  assert.match((await save('contact-links', { ...links, tiktok: 'https://example.test/@x', version: 1 }).expect(400)).body.message, /تيك توك/);
+  assert.deepEqual((await read()).body, next);
+});
+
 test('the settings are the owner\'s only', async () => {
   admin = STAFF;
-  for (const name of ['payment-contact', 'offer-pricing', 'free-days', 'refusal-limit', 'support-hours']) {
+  for (const name of ['payment-contact', 'offer-pricing', 'free-days', 'refusal-limit', 'support-hours', 'contact-links']) {
     await setting(name).expect(403);
     await save(name, { version: 0 }).expect(403);
   }

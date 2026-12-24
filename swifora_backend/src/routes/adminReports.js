@@ -11,6 +11,8 @@ const {
 } = require('../services/mobileNotifications');
 const { sendSupportMessage } = require('../services/supportMessage');
 const { assertMayWrite, sendLockedError } = require('../services/supportLock');
+const { sendImage } = require('../services/orderChat');
+const supportImages = require('../services/supportImages');
 const { accountNotesRoutes, removeNotesOf } = require('../services/accountNotes');
 
 // Team notes on a report, by its database id (services/accountNotes.js).
@@ -47,7 +49,24 @@ router.get('/detail/:id', async (req, res) => {
   }
 });
 
-router.post('/reply/:id', async (req, res) => {
+// A picture sent with a report, or with the team's reply to one.
+router.get('/images/:imageId', async (req, res) => {
+  try {
+    const image = await supportImages.reportPicture(req.params.imageId);
+    if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
+    return sendImage(res, image);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+/** The people ticked: a list, or one alone from a form with a picture. */
+function askedRecipients(to) {
+  if (Array.isArray(to)) return to.map(String);
+  return typeof to === 'string' && to ? [to] : null;
+}
+
+router.post('/reply/:id', supportImages.readPicture, async (req, res) => {
   try {
     const text = typeof req.body?.text === 'string'
       ? req.body.text.trim()
@@ -55,7 +74,7 @@ router.post('/reply/:id', async (req, res) => {
 
     const report = await Report.findOne({ reportId: req.params.id });
     if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود' });
-    if (!text || (replyHeading(report.reportId) + text).length > 2000) {
+    if ((!text && !req.picture) || (replyHeading(report.reportId) + text).length > 2000) {
       return res.status(400).json({
         success: false,
         message: `نص الرد مطلوب وبحد أقصى ${2000 - replyHeading(report.reportId).length} حرف`,
@@ -65,7 +84,7 @@ router.post('/reply/:id', async (req, res) => {
     // To whom: people of this report only; without a choice, the reporter
     // (as before).
     const { people, order } = await replyPeople(report);
-    const asked = Array.isArray(req.body?.to) ? req.body.to.map(String) : null;
+    const asked = askedRecipients(req.body?.to);
     const recipients = asked
       ? people.filter((p) => asked.includes(p.id))
       : people.filter((p) => p.reporter);
@@ -80,13 +99,21 @@ router.post('/reply/:id', async (req, res) => {
     // answers them there (services/supportLock.js); before anything is saved.
     for (const person of recipients) await assertMayWrite(person.id, req.adminUser);
 
-    report.replies.push({
-      sender: 'admin',
-      text,
-      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
-      to: recipients.map(personLabel),
+    // The report keeps its own copy of the picture; the reporter's app may
+    // open it when the reply was sent to them.
+    const reporter = recipients.find((person) => person.reporter);
+    await supportImages.withPicture(req.picture, {
+      userId: reporter?.id || null, reportId: report._id, uploadedBy: 'admin', expiresAt: report.expiresAt,
+    }, (imageId) => {
+      report.replies.push({
+        sender: 'admin',
+        ...supportImages.pictureFields(imageId, text, 'admin'),
+        ...(imageId ? { imageForReporter: Boolean(reporter) } : {}),
+        time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
+        to: recipients.map(personLabel),
+      });
+      return report.save();
     });
-    await report.save();
 
     // Into each one's support chat (the owner, 2026-12-18), where they can
     // answer; the report keeps its copy above. Each line says what it is
@@ -99,8 +126,9 @@ router.post('/reply/:id', async (req, res) => {
       await sendSupportMessage({
         io,
         userId: person.id,
-        text: heading + text,
+        text: (heading + text).trim(),
         adminUser: req.adminUser,
+        picture: req.picture,
       });
     }
 
@@ -143,6 +171,7 @@ router.put('/:id/status', async (req, res) => {
       report.expiresAt = null;
     }
     await report.save();
+    await supportImages.keepReportPicturesUntil(report._id, report.expiresAt);
 
     const io = req.app.get('io');
     const statusLabel = {
@@ -172,6 +201,7 @@ router.delete('/:id', async (req, res) => {
     const report = await Report.findOneAndDelete({ reportId: req.params.id });
     if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود. حدّث القائمة.' });
     await removeNotesOf('report', [report._id]);
+    await supportImages.deleteReportPictures([report._id]);
     res.json({ success: true });
   } catch (err) {
     sendInternalServerFailure(res, err);

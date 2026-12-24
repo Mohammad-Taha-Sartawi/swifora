@@ -278,6 +278,7 @@ const Offer = require('./models/Offer');
 const RejectedOrder = require('./models/RejectedOrder');
 const Notification = require('./models/Notification');
 const ChatMessage = require('./models/ChatMessage');
+const SupportImage = require('./models/SupportImage');
 const ContactRequest = require('./models/ContactRequest');
 const SupportAutoReply = require('./models/SupportAutoReply');
 const BroadcastMessage = require('./models/BroadcastMessage');
@@ -347,6 +348,7 @@ async function ensureMongoIndexes() {
     RejectedOrder.createIndexes(),
     Notification.createIndexes(),
     ChatMessage.createIndexes(),
+    SupportImage.createIndexes(),
     ContactRequest.createIndexes(),
     SupportAutoReply.createIndexes(),
     BroadcastMessage.createIndexes(),
@@ -832,6 +834,7 @@ app.use('/api/store-order-chat', storeOrderChatRoutes);
 app.use('/api/app', appUpdateRoutes);
 // Privacy policy and terms of use (public, read-only).
 app.use('/api/legal', legalRoutes);
+app.use('/api/contact-links', require('./routes/contactLinks'));
 app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
 // The link in the sign-up email: confirms the address (public, one use).

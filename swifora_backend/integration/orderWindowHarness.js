@@ -162,7 +162,14 @@ async function dashboard(permissions = null) {
     post: (url, body = {}) => call('post', url, body),
     put: (url, body = {}) => call('put', url, body),
     del: (url) => call('delete', url),
+    form: (url, fields, picture) => multipart(call('post', url), fields, picture),
   };
+}
+
+/** A request sent as a form: [fields], and [picture] as its `image`. */
+function multipart(req, fields, picture) {
+  for (const [name, value] of Object.entries(fields)) [].concat(value).forEach((item) => req.field(name, item));
+  return picture ? req.attach('image', picture, 'picture.jpg') : req;
 }
 
 /** An account of the app, signed in. */
@@ -195,6 +202,7 @@ async function account(role, extra = {}) {
     get: (url) => as(request(world.app).get(url)),
     post: (url, body = {}) => as(request(world.app).post(url)).send(body),
     put: (url, body = {}) => as(request(world.app).put(url)).send(body),
+    form: (url, fields, picture) => multipart(as(request(world.app).post(url)), fields, picture),
   };
 }
 
