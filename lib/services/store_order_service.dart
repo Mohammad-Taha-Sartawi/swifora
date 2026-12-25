@@ -139,6 +139,31 @@ class StoreOrderTimes {
   }
 }
 
+/// What a store owes for an order it delivers itself («بوصّلها أنا»), as the
+/// server says it: a fixed amount, or a percent of its delivery price.
+class OwnDeliveryCommission {
+  final bool percent;
+  final double value;
+
+  /// Whether VAT is added on top.
+  final bool vat;
+
+  const OwnDeliveryCommission({
+    required this.value,
+    this.percent = false,
+    this.vat = true,
+  });
+
+  static OwnDeliveryCommission? fromJson(Object? json) {
+    if (json is! Map || json['value'] is! num) return null;
+    return OwnDeliveryCommission(
+      value: (json['value'] as num).toDouble(),
+      percent: json['type'] == 'percent',
+      vat: ((json['vatPercent'] as num?) ?? 0) > 0,
+    );
+  }
+}
+
 /// A new price the store wrote after the customer agreed, waiting for the
 /// customer's yes until [expiresAt] (then the agreed price stays).
 class StorePriceChange {
@@ -377,6 +402,9 @@ class StoreOrderItem {
   /// For the store, on a new order: it may price it as «بوصّلها أنا».
   final bool ownDeliveryAvailable;
 
+  /// What it owes for that; null from an older server.
+  final OwnDeliveryCommission? ownDeliveryCommission;
+
   /// For the store of its own delivery, once agreed: where to take it.
   final double? dropoffLat;
   final double? dropoffLng;
@@ -465,6 +493,7 @@ class StoreOrderItem {
     this.isStoreDelivery = false,
     this.storeDeliveryFee,
     this.ownDeliveryAvailable = false,
+    this.ownDeliveryCommission,
     this.dropoffLat,
     this.dropoffLng,
     this.pickupStage,
@@ -613,6 +642,9 @@ class StoreOrderItem {
       isStoreDelivery: json['fulfillment'] == 'store',
       storeDeliveryFee: (json['storeDeliveryFee'] as num?)?.toDouble(),
       ownDeliveryAvailable: json['ownDeliveryAvailable'] == true,
+      ownDeliveryCommission: OwnDeliveryCommission.fromJson(
+        json['ownDeliveryCommission'],
+      ),
       dropoffLat: number(dropoff, 'lat'),
       dropoffLng: number(dropoff, 'lng'),
       pickupStage: pickup is Map ? _pickupStageOf(pickup['stage']) : null,

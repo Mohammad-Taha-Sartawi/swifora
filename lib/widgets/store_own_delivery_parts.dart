@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/localization_service.dart';
+import '../services/money.dart';
 import '../services/store_order_service.dart';
 import '../services/theme_service.dart';
 import 'ui/directions_button.dart';
@@ -9,7 +10,25 @@ import 'ui/directions_button.dart';
 /// «بوصّلها أنا» (the owner, 2026-12-25): when it prices an order, the
 /// store picks who takes it to the customer, a Swifora driver or itself,
 /// and then writes its own delivery price. The platform charges it a
-/// driver's commission on it (1 ₪ + VAT; nothing in its free month).
+/// driver's commission on it (1 ₪ + VAT, unless the team changed it;
+/// nothing in its free month).
+
+/// [commission] in words: «2 ₪ + ضريبة», «10% من سعر التوصيل». An older
+/// server does not say it: the amount it began with.
+String ownDeliveryCommissionText(
+  BuildContext context,
+  OwnDeliveryCommission? commission,
+) {
+  String t(String key) => AppLocalization.get(context, key);
+  final rate = commission ?? const OwnDeliveryCommission(value: 1);
+  final value = plainNumber(rate.value);
+  final amount = rate.percent
+      ? t('store_own_delivery_percent').replaceAll('{n}', value)
+      : '$value ₪';
+  return rate.vat && rate.value > 0
+      ? '$amount${t('store_own_delivery_plus_vat')}'
+      : amount;
+}
 
 /// The delivery price as typed (Arabic digits and a comma too), 0 allowed
 /// and no top (the owner, 2026-12-25: the store sets it); null when it is
@@ -35,7 +54,15 @@ class OwnDeliveryChoice extends StatelessWidget {
   final ValueNotifier<bool> own;
   final TextEditingController fee;
 
-  const OwnDeliveryChoice({super.key, required this.own, required this.fee});
+  /// What the store owes for it.
+  final OwnDeliveryCommission? commission;
+
+  const OwnDeliveryChoice({
+    super.key,
+    required this.own,
+    required this.fee,
+    this.commission,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +115,10 @@ class OwnDeliveryChoice extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              t('store_own_delivery_charge_note'),
+              t('store_own_delivery_charge_note').replaceAll(
+                '{rate}',
+                ownDeliveryCommissionText(context, commission),
+              ),
               key: const Key('ownDeliveryChargeNote'),
               style: theme.textTheme.bodySmall,
             ),
@@ -177,15 +207,20 @@ class _Choice extends StatelessWidget {
 /// After «تأكيد الطلب» of a list order the store may still pick
 /// «بوصّلها أنا»: null when it closed the window, else null [fee] for a
 /// driver or its own delivery price.
-Future<({double? fee})?> showOwnDeliveryDialog(BuildContext context) {
+Future<({double? fee})?> showOwnDeliveryDialog(
+  BuildContext context, {
+  OwnDeliveryCommission? commission,
+}) {
   return showDialog<({double? fee})>(
     context: context,
-    builder: (_) => const _OwnDeliveryDialog(),
+    builder: (_) => _OwnDeliveryDialog(commission),
   );
 }
 
 class _OwnDeliveryDialog extends StatefulWidget {
-  const _OwnDeliveryDialog();
+  final OwnDeliveryCommission? commission;
+
+  const _OwnDeliveryDialog(this.commission);
 
   @override
   State<_OwnDeliveryDialog> createState() => _OwnDeliveryDialogState();
@@ -218,7 +253,11 @@ class _OwnDeliveryDialogState extends State<_OwnDeliveryDialog> {
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
-          child: OwnDeliveryChoice(own: _own, fee: _fee),
+          child: OwnDeliveryChoice(
+            own: _own,
+            fee: _fee,
+            commission: widget.commission,
+          ),
         ),
       ),
       actions: [

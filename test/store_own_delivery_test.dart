@@ -120,6 +120,7 @@ StoreOrderItem _order(
   double? goods,
   String? stage,
   double fee = 10,
+  Map<String, dynamic>? commission,
 }) => StoreOrderItem.fromJson({
   'id': id,
   'status': status,
@@ -140,6 +141,7 @@ StoreOrderItem _order(
       'serverNow': '2026-12-25T10:05:00Z',
     },
   if (status == 'pending') 'ownDeliveryAvailable': offered,
+  'ownDeliveryCommission': ?commission,
   if (fulfillment == 'store' && status != 'pending')
     'dropoff': {'lat': 31.91, 'lng': 35.21},
   'customer': {
@@ -384,6 +386,37 @@ void main() {
       await _close(tester);
     });
 
+    testWidgets('the note says the commission this store pays', (tester) async {
+      final service = _StoreOrders({
+        StoreOrderTab.newOrders: [
+          // An older server does not say it.
+          _order('old', offered: true),
+          _order(
+            'two',
+            offered: true,
+            commission: {'type': 'fixed', 'value': 2, 'vatPercent': 16},
+          ),
+          _order(
+            'percent',
+            offered: true,
+            commission: {'type': 'percent', 'value': 10, 'vatPercent': 0},
+          ),
+        ],
+      });
+      await _openOrders(tester, service, StoreOrderTab.newOrders);
+      for (final (id, words) in [
+        ('old', 'زي السائق: 1 ₪ + ضريبة (ببلاش بالشهر المجاني)'),
+        ('two', 'زي السائق: 2 ₪ + ضريبة (ببلاش بالشهر المجاني)'),
+        ('percent', 'زي السائق: 10% من سعر التوصيل (ببلاش بالشهر المجاني)'),
+      ]) {
+        await _tap(tester, find.byKey(Key('storeOrderPrice-$id')));
+        await _tap(tester, find.byKey(const Key('ownDeliveryChoiceMine')));
+        expect(find.textContaining(words), findsOneWidget, reason: id);
+        await _tap(tester, find.text(_ar('cancel')));
+      }
+      await _close(tester);
+    });
+
     testWidgets('a driver stays the plain price', (tester) async {
       final service = _StoreOrders({
         StoreOrderTab.newOrders: [_order('a', offered: true)],
@@ -481,6 +514,61 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('its account: what it paid, and free only in the free month', (
+      tester,
+    ) async {
+      _view(tester, const Size(800, 2400));
+      await tester.pumpWidget(
+        _app(
+          StoreBillingScreen(
+            token: 't',
+            service: _Billing([
+              {
+                'amount': 1.16,
+                'rateType': 'fixed',
+                'rateValue': 1,
+                'vat': 0.16,
+                'free': false,
+              },
+              {
+                'amount': 3,
+                'rateType': 'fixed',
+                'rateValue': 3,
+                'vat': 0,
+                'free': false,
+              },
+              {
+                'amount': 0,
+                'rateType': 'fixed',
+                'rateValue': 0,
+                'vat': 0,
+                'free': false,
+              },
+              {
+                'amount': 0,
+                'rateType': 'fixed',
+                'rateValue': 5,
+                'vat': 0,
+                'free': true,
+              },
+              // An older server does not say which.
+              {'amount': 0},
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final (words, count) in [
+        ('زي السائق: 1 ₪ + ضريبة', 1),
+        ('زي السائق: 3 ₪', 1),
+        ('زي السائق: 0 ₪', 1),
+        (_ar('store_billing_own_delivery_free'), 2),
+        ('ضريبة', 1),
+      ]) {
+        expect(find.textContaining(words), findsNWidgets(count), reason: words);
+      }
+    });
   });
 
   group('the customer', () {
@@ -547,19 +635,28 @@ void main() {
 }
 
 class _Billing extends StoreService {
+  final List<Map<String, dynamic>> lines;
+
+  _Billing([
+    this.lines = const [
+      {'amount': 1.16},
+    ],
+  ]);
+
   @override
   Future<StoreBilling> billing(String token) async => StoreBilling.fromJson({
     'plan': 'subscription',
     'subscriptionAmount': 100,
     'owed': 1.16,
     'entries': [
-      {
-        'id': 'e1',
-        'kind': 'own_delivery',
-        'amount': 1.16,
-        'storeOrderId': '0123456789abcdef',
-        'at': '2026-12-25T10:00:00Z',
-      },
+      for (final (index, line) in lines.indexed)
+        {
+          'id': 'e$index',
+          'kind': 'own_delivery',
+          'storeOrderId': '0123456789abcdef',
+          'at': '2026-12-25T10:00:00Z',
+          ...line,
+        },
     ],
   });
 }

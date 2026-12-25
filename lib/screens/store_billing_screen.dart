@@ -11,11 +11,13 @@ import '../services/money.dart';
 import '../services/money_settings_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_invoice_pdf.dart';
+import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/invoice_company_header.dart';
 import '../widgets/pay_now_text.dart';
 import '../widgets/payment_contact.dart';
+import '../widgets/store_own_delivery_parts.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -364,12 +366,22 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
                   .replaceAll('{rate}', plainNumber(entry.rateValue ?? 0))
                   .replaceAll('{price}', money(entry.goodsPrice)),
       if (entry.kind == 'own_delivery')
-        AppLocalization.get(
-          context,
-          entry.amount == 0
-              ? 'store_billing_own_delivery_free'
-              : 'store_billing_own_delivery_rate',
-        ),
+        entry.free
+            ? AppLocalization.get(context, 'store_billing_own_delivery_free')
+            : AppLocalization.get(
+                context,
+                'store_billing_own_delivery_rate',
+              ).replaceAll(
+                '{rate}',
+                ownDeliveryCommissionText(context, switch (entry.rateValue) {
+                  final double value => OwnDeliveryCommission(
+                    value: value,
+                    percent: entry.rateType == 'percent',
+                    vat: entry.vat,
+                  ),
+                  null => null,
+                }),
+              ),
       if (entry.kind == 'own_delivery' && subscription)
         AppLocalization.get(context, 'store_billing_sale_in_subscription'),
       if (entry.at != null) formatDisplayDateTime(entry.at!),

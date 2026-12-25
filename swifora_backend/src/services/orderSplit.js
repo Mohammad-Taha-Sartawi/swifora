@@ -12,7 +12,7 @@ const { orderMoney } = require('./orderMoney');
 const { closedByStore, isPickup, isStoreDelivery, pickupStage, storeDeliveryFeeOf } = require('./storePickup');
 const DeliveryReturn = require('../models/DeliveryReturn');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
-const { commissionOfOrder } = require('./storeBilling');
+const { commissionOfOrder, isFreeOwnDelivery } = require('./storeBilling');
 
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const NO_COMMISSION = Object.freeze({ amount: 0, vat: 0 });
@@ -43,14 +43,15 @@ function storeCommission({ storeOrder, line, over }) {
 /**
  * What the store owes for delivering the order itself, from its account's
  * [line] ('own_delivery'), and why it is 0; null for any other order. It is
- * written at 0 in the store's free month.
+ * written at 0 in the store's free month, and when the amount itself is 0.
  */
 function ownDeliveryCommission({ storeOrder, line, over }) {
   if (!isStoreDelivery(storeOrder)) return null;
   if (storeOrder.commissionExemptAt) return { ...NO_COMMISSION, reason: 'waived' };
   if (!line) return { ...NO_COMMISSION, reason: storeOrder.moneyPending && !over ? 'pending' : 'none' };
   if (!counts(line) && !over) return { ...NO_COMMISSION, reason: 'waived' };
-  return { amount: round2(line.amount), vat: round2(line.vat), reason: line.amount > 0 ? '' : 'free' };
+  const zero = isFreeOwnDelivery(line) ? 'free' : 'none';
+  return { amount: round2(line.amount), vat: round2(line.vat), reason: line.amount > 0 ? '' : zero };
 }
 
 /**

@@ -20,6 +20,7 @@ import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/new_order_seen_on_touch.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_cart_parts.dart';
 import '../widgets/store_contact_card.dart';
@@ -268,6 +269,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
         prep: prep,
         pickup: order.isPickup,
         ownDelivery: order.ownDeliveryAvailable,
+        ownCommission: order.ownDeliveryCommission,
       ),
     );
     final minutes = prep.value;
@@ -309,7 +311,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     // «بوصّلها أنا», when this order may have it: who delivers it.
     double? fee;
     if (order.ownDeliveryAvailable) {
-      final who = await showOwnDeliveryDialog(context);
+      final who = await showOwnDeliveryDialog(
+        context,
+        commission: order.ownDeliveryCommission,
+      );
       if (who == null || !mounted) return;
       fee = who.fee;
     }
@@ -717,7 +722,13 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NewOrderSeenOnTouch(
+    kind: 'store_order',
+    shown: () => !_drivers && _tabs.index == StoreOrderTab.newOrders.index,
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     trackListItems(null);
     return Scaffold(
       appBar: AppBar(
@@ -1708,11 +1719,13 @@ class _GoodsPriceDialog extends StatefulWidget {
 
   /// «بوصّلها أنا» may be picked for this order.
   final bool ownDelivery;
+  final OwnDeliveryCommission? ownCommission;
 
   const _GoodsPriceDialog({
     required this.prep,
     this.pickup = false,
     this.ownDelivery = false,
+    this.ownCommission,
   });
 
   @override
@@ -1806,7 +1819,11 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
               ),
               if (widget.ownDelivery) ...[
                 const SizedBox(height: AppSpacing.md),
-                OwnDeliveryChoice(own: _own, fee: _fee),
+                OwnDeliveryChoice(
+                  own: _own,
+                  fee: _fee,
+                  commission: widget.ownCommission,
+                ),
               ],
               const SizedBox(height: AppSpacing.md),
               StorePrepPicker(notifier: widget.prep),

@@ -46,7 +46,7 @@ test('the links escape what they show and carry what they open', () => {
   assert.equal(context.quickAccountLink('admin', '1', 'X'), 'X', 'only drivers, customers and stores');
   assert.match(context.quickAccountLink('store', '"><x', 'S'), /data-open-account="store:&quot;&gt;&lt;x"/);
   assert.match(context.quickOrderLink('abcdef0123456789abcdef01'), /data-open-order="abcdef0123456789abcdef01"[^>]*>abcdef01</);
-  assert.match(context.quickStoreOrderLink('abcdef0123456789abcdef01'), /data-open-store-order="abcdef0123456789abcdef01"[^>]*>طلب abcdef01</);
+  assert.match(context.quickStoreOrderLink('abcdef0123456789abcdef01'), /data-open-store-order="abcdef0123456789abcdef01"[^>]*>طلب <bdi dir="ltr" class="qa-order">abcdef01<\/bdi></);
 });
 
 test('closing and stacking are popup-close.js\'s alone (test/admin-popup-close.test.js)', () => {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/provider_stats.dart';
+import '../widgets/new_order_seen_on_touch.dart';
 import '../widgets/store_batch_parts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
@@ -540,7 +541,10 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   String get listScreenTag => 'driver:new_orders';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NewOrderSeenOnTouch(kind: 'order', child: _screen(context));
+
+  Widget _screen(BuildContext context) {
     trackListItems(_orders.length);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
     final scheme = Theme.of(context).colorScheme;

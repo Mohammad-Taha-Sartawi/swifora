@@ -28,7 +28,7 @@ const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE 
 const { storeText, storeLocationFromText, storePlaceProblem, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { canonicalArea, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
-const { normalizePlan, DEFAULT_PLAN } = require('../services/commissionSettings');
+const { DEFAULT_PLAN, getPlanSettings, normalizePlan } = require('../services/commissionSettings');
 const bcrypt = require('bcryptjs');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
@@ -734,10 +734,16 @@ router.put('/pickup', async (req, res) => {
 // «بوصّلها أنا» (the owner, 2026-12-25; services/storePickup.js): the
 // owner's switch. Off until switched on; switching it off only stops new
 // orders priced that way, those already priced go on to their end.
+/** The switch, with what a store owes for each order it delivers itself. */
+async function ownDeliveryView(state) {
+  const { perOrder, vatPercent } = await getPlanSettings();
+  return { ...state, commission: { ...perOrder, vatPercent } };
+}
+
 router.get('/own-delivery', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    return res.json(await storePickup.storeOwnDeliverySettings({ fresh: true }));
+    return res.json(await ownDeliveryView(await storePickup.storeOwnDeliverySettings({ fresh: true })));
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -750,7 +756,7 @@ router.put('/own-delivery', async (req, res) => {
     const state = await storePickup.setStoreOwnDelivery(input.value);
     return res.json({
       success: true,
-      ...state,
+      ...await ownDeliveryView(state),
       message: state.enabled
         ? 'تم تشغيل «بوصّلها أنا»: المتاجر اللي حدّثت تطبيقها بتقدر توصّل طلباتها بنفسها.'
         : 'تم إيقاف «بوصّلها أنا»: الطلبات الجديدة بتروح للسواقين، واللي بالطريق مع المتجر بتكمل.',

@@ -7,7 +7,9 @@ import '../bloc/notification/notification_event.dart';
 import '../bloc/notification/notification_state.dart';
 import '../services/responsive.dart';
 import '../services/app_link_opener.dart';
+import '../services/new_order_sound.dart';
 import '../services/notification_router.dart';
+import '../services/push_notification_service.dart';
 import '../services/localization_service.dart';
 import '../services/theme_service.dart';
 import '../bloc/app/app_bloc.dart';
@@ -305,6 +307,9 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   }
 
   void _openNotification(BuildContext context, dynamic n) {
+    // A new order opened from here too: it stops ringing.
+    final ringKind = PushNotificationService.ringKindOfType(n.type.toString());
+    if (ringKind != null) NewOrderSound.seen(ringKind);
     final page = NotificationRouter.pageFor(
       type: n.type.toString(),
       orderId: n.orderId.toString(),

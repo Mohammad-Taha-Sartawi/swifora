@@ -1501,14 +1501,12 @@ class AppLocalization {
       'en': 'The order timed out',
     },
     'store_order_status_expired_store_body': {
-      'ar':
-          'لم يرد المتجر خلال {time} فأُلغي الطلب. يمكنك الطلب من متجر آخر.',
+      'ar': 'لم يرد المتجر خلال {time} فأُلغي الطلب. يمكنك الطلب من متجر آخر.',
       'en':
           'The store did not answer within {time}, so the order was cancelled. You can order from another store.',
     },
     'store_order_status_expired_customer_body': {
-      'ar':
-          'لم توافق على السعر خلال {time} فأُلغي الطلب. يمكنك الطلب من جديد.',
+      'ar': 'لم توافق على السعر خلال {time} فأُلغي الطلب. يمكنك الطلب من جديد.',
       'en':
           'You did not agree to the price within {time}, so the order was cancelled. You can order again.',
     },
@@ -2098,8 +2096,8 @@ class AppLocalization {
       'en': 'Delivered yourself, order',
     },
     'store_billing_own_delivery_rate': {
-      'ar': 'زي السائق: 1 ₪ + ضريبة',
-      'en': "A driver's: 1 ₪ + VAT",
+      'ar': 'زي السائق: {rate}',
+      'en': "A driver's: {rate}",
     },
     'store_billing_own_delivery_free': {
       'ar': 'ببلاش بالشهر المجاني',
@@ -2684,10 +2682,16 @@ class AppLocalization {
     },
     'store_own_delivery_charge_note': {
       'ar':
-          'الزبون بيشوف سعر البضاعة والتوصيل مع بعض قبل ما يوافق. عمولة سويفورا على التوصيل زي السائق: 1 ₪ + ضريبة (ببلاش بالشهر المجاني).',
+          'الزبون بيشوف سعر البضاعة والتوصيل مع بعض قبل ما يوافق. عمولة سويفورا على التوصيل زي السائق: {rate} (ببلاش بالشهر المجاني).',
       'en':
-          'The customer sees the goods and delivery prices together before agreeing. Swifora\'s commission on the delivery is a driver\'s: 1 ₪ + VAT (free in your free month).',
+          'The customer sees the goods and delivery prices together before agreeing. Swifora\'s commission on the delivery is a driver\'s: {rate} (free in your free month).',
     },
+    // {rate} above: the platform's amount as the server says it.
+    'store_own_delivery_percent': {
+      'ar': '{n}% من سعر التوصيل',
+      'en': '{n}% of the delivery price',
+    },
+    'store_own_delivery_plus_vat': {'ar': ' + ضريبة', 'en': ' + VAT'},
     'store_own_badge': {'ar': 'بوصّلها أنا', 'en': 'I deliver it'},
     'store_own_tab': {'ar': 'بوصّلها أنا', 'en': 'I deliver'},
     'store_own_tab_empty': {

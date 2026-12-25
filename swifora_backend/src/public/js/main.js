@@ -5420,6 +5420,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'driver-changes' || key === 'driver-licences') {
     action = 'selectDriverFromList';
     args = [item.driverId];
+  } else if (key === 'insurance-cases' && item.storeOrderId) {
+    // «بوصّلها أنا»: no delivery to open, only the store's order.
+    return `<button type="button" class="follow-up-open" data-open-store-order="${escapeHtml(item.storeOrderId)}">فتح</button>`;
   } else if (key === 'insurance-cases') {
     action = 'openOrderDetails';
     args = [item.orderId];
@@ -9231,7 +9234,7 @@ function openStoreOrdersPopup(orders) {
   overlay.querySelector('.quick-list-body').innerHTML = orders.length
     ? orders.map((order) => `<div class="money-due-row">
         <span class="money-due-avatar store" aria-hidden="true"><i class="fas fa-store"></i></span>
-        <span class="money-due-who"><strong>${quickStoreOrderLink(order.id, `طلب ${String(order.id).slice(-8)}`)} · ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName, order.createdAt ? formatDisplayDateTime(order.createdAt) : ''].filter(Boolean).join(' · '))}</small></span>
+        <span class="money-due-who"><strong>${quickStoreOrderLink(order.id)} · ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName, order.createdAt ? formatDisplayDateTime(order.createdAt) : ''].filter(Boolean).join(' · '))}</small></span>
         <span class="money-due-amount">${order.goodsPrice != null ? escapeHtml(`${shekels(order.goodsPrice)}`) : ''}</span>
       </div>`).join('')
     : '<p class="follow-up-empty">ما في طلبات عند المتاجر هلأ.</p>';
@@ -12576,6 +12579,9 @@ const STORE_OWN_STAGE_LABELS = {
   no_show: 'الزبون ما استلم',
 };
 
+/** That the store delivers it itself; «وصّلها» only once it did. */
+const storeOwnDeliveryText = (order) => (order.pickupStage === 'handed_over' ? 'المتجر وصّلها بنفسه' : 'توصيل المتجر بنفسه');
+
 /** The state of a store order as a label; a pickup also says that it is one. */
 function storeOrderStatusBadge(order) {
   const status = order.status;
@@ -12583,7 +12589,7 @@ function storeOrderStatusBadge(order) {
     ? (order.pickupStage === 'waiting_customer' ? 'reset-badge' : 'paid-badge')
     : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
   const type = order.fulfillment === 'pickup' ? ' <span class="reset-badge">استلام من المحل</span>'
-    : (order.fulfillment === 'store' ? ' <span class="reset-badge">المتجر وصّلها بنفسه</span>' : '');
+    : (order.fulfillment === 'store' ? ` <span class="reset-badge">${storeOwnDeliveryText(order)}</span>` : '');
   return `<span class="${cls}">${escapeHtml(storeOrderStatusText(order))}</span>${type}`;
 }
 
@@ -13046,6 +13052,7 @@ const STORE_VOID_REASONS = Object.freeze({
   goods_returned: 'رجعت البضاعة للمتجر',
   pickup_no_show: 'الزبون ما إجا يستلم',
   pickup_unconfirmed: 'ما تأكد الاستلام',
+  store_delivery_not_received: 'الزبون ما استلم',
 });
 
 function storeBillingEntryRow(entry) {

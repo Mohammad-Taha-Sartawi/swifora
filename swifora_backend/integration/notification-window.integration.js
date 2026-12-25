@@ -191,3 +191,27 @@ test('a group message stays pinned after it is read; other pinned notices still 
   const count = await auth(request(app).get('/api/notifications/unread-count'));
   assert.equal(count.body.count, 0);
 });
+
+test('a group message stays in the list for its 7 days, however many newer notices come', async () => {
+  const { visibleUnreadCounts } = require('../src/services/notificationWindow');
+  const week = (extra) => at(2 * DAY, { type: 'broadcast', pinned: true, expireAt: new Date(Date.now() + 5 * DAY), ...extra });
+  await Notification.insertMany([
+    week({ title: 'group' }),
+    week({ title: 'read', read: true }),
+    week({ title: 'over', expireAt: new Date(Date.now() - 1000) }),
+    at(2 * DAY, { type: 'commission_due', title: 'notice', pinned: true }),
+    ...Array.from({ length: 35 }, (_, i) => at(i * 60 * 1000, { read: true })),
+  ]);
+  const shown = (await list()).body;
+  assert.equal(shown.length, 32);
+  assert.deepEqual(shown.slice(0, 2).map((n) => n.title).sort(), ['group', 'read']);
+  assert.ok(!shown.some((n) => ['over', 'notice'].includes(n.title)), 'only what the 30 left out and is still pinned for all');
+  // The badge counts what is shown, here and for many at once.
+  assert.equal((await badge()).body.count, 1);
+  assert.equal((await visibleUnreadCounts([user._id])).get(String(user._id)), 1);
+  // Among the 30, it is shown and counted once.
+  await Notification.deleteMany({ $or: [{ type: 'new_offer' }, { title: 'over' }] });
+  assert.equal((await list()).body.length, 3);
+  assert.equal((await badge()).body.count, 2);
+  assert.equal((await visibleUnreadCounts([user._id])).get(String(user._id)), 2);
+});

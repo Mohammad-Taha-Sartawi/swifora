@@ -31,11 +31,14 @@ function storeRequestMark(order) {
   return `<span class="order-chip" data-tone="info">طلب متجر</span> ${quickAccountLink('store', order.customerId?.elsewhere ? '' : order.byStore.storeId, order.byStore.name || 'متجر')}`;
 }
 
+/** The short number of an order, read left to right beside Arabic words. */
+const quickOrderNumber = (id) => `<bdi dir="ltr" class="qa-order">${escapeHtml(String(id ?? '').slice(-8))}</bdi>`;
+
 /** A store order's number that opens it in a popup. */
-function quickStoreOrderLink(id, label) {
+function quickStoreOrderLink(id) {
   const key = String(id ?? '').trim();
   if (!key) return '';
-  return `<button type="button" class="qa-link qa-order" data-open-store-order="${escapeHtml(key)}" title="افتح الطلب">طلب ${escapeHtml(String(label ?? key.slice(-8)))}</button>`;
+  return `<button type="button" class="qa-link" data-open-store-order="${escapeHtml(key)}" title="افتح الطلب">طلب ${quickOrderNumber(key)}</button>`;
 }
 
 /** An order's number that opens its details in a popup. */
@@ -223,7 +226,7 @@ function quickOrderLink(id, label) {
     const statusText = typeof storeOrderStatusBadge === 'function' ? storeOrderStatusBadge(order) : escapeHtml(order.status);
     // «استلام من المحل»: no delivery order; the store takes the money itself.
     const pickup = order.fulfillment === 'pickup' || order.fulfillment === 'store';
-    // «بوصّلها أنا»: the store delivered it itself.
+    // «بوصّلها أنا»: the store delivers it itself.
     const own = order.fulfillment === 'store';
     // «الزبون ما إجا» is not a store cancelling while it prepares: only the reason.
     const cancelled = order.status === 'cancelled' && typeof STORE_ORDER_CANCELLED_BY === 'object'
@@ -244,12 +247,12 @@ function quickOrderLink(id, label) {
     return `
       <h2><i class="fas fa-bag-shopping" aria-hidden="true"></i> طلب من ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</h2>
       <div class="order-message-row"><span data-order-message="customer"></span><span data-order-message="driver"></span><span data-order-message="store"></span></div>
-      <p class="sub">طلب ${escapeHtml(String(order.id).slice(-8))} · ${statusText}</p>
+      <p class="sub">طلب ${quickOrderNumber(order.id)} · ${statusText}</p>
       ${row('الزبون', order.customerPublicId ? quickAccountLink('user', order.customerElsewhere ? '' : order.customerPublicId, order.customerName || 'زبون') : escapeHtml(order.customerName || '—'))}
       ${row('جوال الزبون', order.phone ? `<a href="tel:${escapeHtml(String(order.phone).replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}
       ${row('الطلب', escapeHtml(order.description || ''), true)}
       ${row('العنوان', escapeHtml(order.location || ''))}
-      ${row('طريقة الاستلام', own ? 'المتجر وصّلها بنفسه' : (pickup ? 'استلام من المحل' : ''))}
+      ${row('طريقة الاستلام', own ? storeOwnDeliveryText(order) : (pickup ? 'استلام من المحل' : ''))}
       ${row('سعر توصيل المتجر', own ? money(order.storeDeliveryFee) : '', true)}
       ${row('ثمن البضاعة', money(order.goodsPrice), true)}
       ${row('تأمين الطلب', pickup && Number(order.insuranceFee) > 0 ? money(order.insuranceFee) : '', true)}

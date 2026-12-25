@@ -31,6 +31,7 @@ const storeHandover = require('../services/storeHandover');
 const storeReturns = require('../services/storeReturns');
 const storePickup = require('../services/storePickup');
 const storePickupFlow = require('../services/storePickupFlow');
+const { ownDeliveryRate } = require('../services/storeBilling');
 const deliveryCodes = require('../services/deliveryCode');
 const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport');
 
@@ -65,7 +66,7 @@ async function badPrepMinutes(res) {
 /** A store order as the app shows it, to the customer or to the store. */
 function storeOrderView(storeOrder, {
   store = null, customer = null, order = null, rating, driver, forStore = false, legacyStoreApp = false,
-  ownDeliveryOffered = false,
+  ownDeliveryOffered = false, ownDeliveryCommission = null,
 } = {}) {
   const stage = storeHandover.deliveryStage(storeOrder, order);
   // «استلام من المحل» (services/storePickup.js): no delivery, so no stage.
@@ -144,6 +145,8 @@ function storeOrderView(storeOrder, {
     ownDelivery: own ? storePickup.pickupView(storeOrder) : null,
     // The store may price this new order as «بوصّلها أنا» (store only).
     ...(forStore && storeOrder.status === 'pending' ? { ownDeliveryAvailable: ownDeliveryOffered === true } : {}),
+    // And what it will owe the platform for it: { type, value, vatPercent }.
+    ...(ownDeliveryOffered && ownDeliveryCommission ? { ownDeliveryCommission } : {}),
     createdAt: storeOrder.createdAt,
     pricedAt: storeOrder.pricedAt,
     agreedAt: storeOrder.agreedAt,
@@ -263,9 +266,11 @@ async function withStores(rows) {
 // and its app knows it); each new order then says whether it may.
 async function withCustomers(rows, { legacyStoreApp = false, ownDeliveryOn = null } = {}) {
   let ownOn = ownDeliveryOn;
+  let ownRate = null;
   if (ownOn === null && rows.some((row) => row.status === 'pending')) {
-    const store = await Store.findById(rows[0].storeId).select('ownDeliveryApp').lean();
+    const store = await Store.findById(rows[0].storeId).select('ownDeliveryApp billing').lean();
     ownOn = await storePickup.ownDeliveryAvailableFor(store, { fulfillment: 'delivery', storeDeliveryOk: true });
+    if (ownOn) ownRate = await ownDeliveryRate(store);
   }
   const customers = await User.find({ _id: { $in: [...new Set(rows.map((row) => String(row.customerId)))] } })
     .select('fullName area governorate publicId').lean();
@@ -295,6 +300,7 @@ async function withCustomers(rows, { legacyStoreApp = false, ownDeliveryOn = nul
     legacyStoreApp,
     ownDeliveryOffered: ownOn === true && row.storeDeliveryOk === true
       && (!row.fulfillment || row.fulfillment === 'delivery'),
+    ownDeliveryCommission: ownRate,
     customer: customerMap.get(String(row.customerId)) || {},
     order: row.orderId ? orderMap.get(String(row.orderId)) : null,
     driver: row.orderId ? drivers.get(String(row.orderId)) || null : null,

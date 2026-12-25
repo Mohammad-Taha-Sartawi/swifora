@@ -127,10 +127,11 @@ async function storeChanges() {
 async function insuranceCases() {
   const InsuranceCase = require('../models/InsuranceCase');
   const User = require('../models/User');
+  const { isOwnDeliveryCase } = require('./insurance');
   const filter = { status: 'open' };
   const [count, cases] = await Promise.all([
     InsuranceCase.countDocuments(filter),
-    InsuranceCase.find(filter).sort({ reportedAt: -1 }).limit(ITEMS_PER_GROUP).select('orderId customerId reason reportedAt').lean(),
+    InsuranceCase.find(filter).sort({ reportedAt: -1 }).limit(ITEMS_PER_GROUP).select('orderId storeOrderId customerId reason reportedAt').lean(),
   ]);
   const customers = await User.find({ _id: { $in: cases.map((c) => c.customerId) } }).select('fullName').lean();
   const names = new Map(customers.map((u) => [String(u._id), u.fullName || '']));
@@ -140,6 +141,8 @@ async function insuranceCases() {
     items: cases.map((c) => ({
       id: String(c._id),
       orderId: String(c.orderId),
+      // Only of an order the store delivered itself: it has no delivery.
+      ...(isOwnDeliveryCase(c) ? { storeOrderId: String(c.storeOrderId) } : {}),
       title: `${names.get(String(c.customerId)) || 'زبون'} · طلب #${String(c.orderId).slice(-8)}`,
       detail: reasons[c.reason] || c.reason || '',
       at: c.reportedAt,

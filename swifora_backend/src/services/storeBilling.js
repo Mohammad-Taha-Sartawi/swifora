@@ -40,7 +40,7 @@ const User = require('../models/User');
 const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
-const { PLAN_CYCLE_DAYS, getCommissionConfig, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
+const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, rateOfMonth, vatOf } = require('./commissionSettings');
 const { CLOSED_BY_STORE, isStoreDelivery } = require('./storePickup');
 const { companyView, getCompanyDetails } = require('./companyDetails');
 const { bookStoreInsurance, voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
@@ -196,6 +196,8 @@ function freshCycleFields(store, now, { settled = true } = {}) {
     'billing.clearedEndsAt': settled ? period.clearedEndsAt : null,
     'billing.graceEndsAt': null,
     'billing.lastReminderAt': null,
+    // A new month: on the general amount of now (as takeGeneralRate).
+    'billing.lockedRateUntil': null,
     ...postponementAfterPayment('billing', billingOf(store), settled, now),
   };
 }
@@ -486,6 +488,22 @@ async function bookStoreCommission(storeOrder, { now = new Date(), strict = fals
 }
 
 /**
+ * What [store] owes for an order it delivers itself at [at]: the general
+ * per-order amount, the old one until its month ends when it changed (the
+ * owner, 2026-12-18), as { type, value, vatPercent }.
+ */
+async function ownDeliveryRate(store, at = new Date()) {
+  const { perOrder, vatPercent } = await getPlanSettings();
+  return { ...rateOfMonth(billingOf(store), perOrder, at), vatPercent };
+}
+
+/** What the line of an own delivery in the store's free month says. */
+const FREE_MONTH_NOTE = '(مجاني بالشهر المجاني)';
+
+/** Whether an own-delivery [line] is 0 because of the free month: the amount itself may be 0 too. */
+const isFreeOwnDelivery = (line) => !(line.amount > 0) && String(line.note || '').includes(FREE_MONTH_NOTE);
+
+/**
  * «بوصّلها أنا» (the owner, 2026-12-25): the store delivers the order
  * itself, and owes the platform what a driver would have: the per-order
  * commission of the drivers' settings (1 ₪ by default, or its percent of the
@@ -500,7 +518,7 @@ async function bookOwnDelivery(storeOrder, { now = new Date(), strict = false } 
     if (!store) return null;
     const at = storeOrder.agreedAt || now;
     const free = isFreeAt(store, at);
-    const [config, { vatPercent }] = await Promise.all([getCommissionConfig(), getPlanSettings()]);
+    const { vatPercent, ...config } = await ownDeliveryRate(store, new Date(at));
     const fee = round2(storeOrder.storeDeliveryFee);
     const share = free ? 0 : round2(config.type === 'percent' ? (fee * config.value) / 100 : config.value);
     const vat = share > 0 ? vatOf(share, vatPercent) : 0;
@@ -515,7 +533,7 @@ async function bookOwnDelivery(storeOrder, { now = new Date(), strict = false } 
       rateType: config.type === 'percent' ? 'percent' : 'fixed',
       rateValue: round2(config.value),
       note: free
-        ? `توصيل بنفسك، طلب #${String(storeOrder._id).slice(-8)} (مجاني بالشهر المجاني)`
+        ? `توصيل بنفسك، طلب #${String(storeOrder._id).slice(-8)} ${FREE_MONTH_NOTE}`
         : `توصيل بنفسك، طلب #${String(storeOrder._id).slice(-8)}`,
     });
   } catch (error) {
@@ -749,6 +767,7 @@ function entryView(row, { team = false } = {}) {
     voided: Boolean(row.voidedAt),
     voidReason: row.voidReason || '',
     invoiced: Boolean(row.invoiceId),
+    ...(row.kind === 'own_delivery' ? { free: isFreeOwnDelivery(row) } : {}),
   };
 }
 
@@ -830,6 +849,8 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
     const period = openPeriod(now, days);
     set['billing.cycleEndsAt'] = isCalendar(days) ? period.cycleEndsAt : addDays(store.billing.cycleStartedAt, days);
     set['billing.clearedEndsAt'] = isCalendar(days) ? period.clearedEndsAt : null;
+    // The old amount, kept until the month ends, moves with its end.
+    if (keepsRateToEnd(store.billing)) set['billing.lockedRateUntil'] = set['billing.cycleEndsAt'];
     // A warning for the old end no longer stands; the new end has its own.
     if (store.billing.graceEndsAt && !store.billing.frozenAt
       && String(store.billing.graceEndsAt) === String(store.billing.cycleEndsAt)) {
@@ -844,6 +865,7 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
       'billing.clearedEndsAt': null,
       'billing.graceEndsAt': null,
       'billing.lastReminderAt': null,
+      'billing.lockedRateUntil': null,
       ...clearPostponement('billing'),
     }, unfreezeFields(store));
   }
@@ -924,6 +946,11 @@ async function takeGeneralRate(filter, settings = null) {
     { $set: { 'billing.commissionType': 'fixed', 'billing.commissionValue': value } },
   );
   return moved.modifiedCount || 0;
+}
+
+/** Whether the general amount from before a change is kept until this month's end. */
+function keepsRateToEnd({ lockedRateUntil, cycleEndsAt }) {
+  return Boolean(lockedRateUntil && cycleEndsAt) && new Date(lockedRateUntil).getTime() === new Date(cycleEndsAt).getTime();
 }
 
 function subscriptionPlanFields(settings) {
@@ -1060,9 +1087,9 @@ async function nextInvoiceNumber() {
 // customer paid the store).
 function entryDescription(row, { pickup = false } = {}) {
   if (row.kind === 'own_delivery') {
-    if (!(row.amount > 0)) return `توصيل بنفسك، طلب #${String(row.storeOrderId || '').slice(-8)} (مجاني)`;
+    if (isFreeOwnDelivery(row)) return `توصيل بنفسك، طلب #${String(row.storeOrderId || '').slice(-8)} (مجاني)`;
     const rate = row.rateType === 'percent' ? `${round2(row.rateValue)}% من سعر التوصيل` : `${round2(row.rateValue)} ₪`;
-    return `توصيل بنفسك، طلب #${String(row.storeOrderId || '').slice(-8)} (${rate} + ضريبة، زي السائق)`;
+    return `توصيل بنفسك، طلب #${String(row.storeOrderId || '').slice(-8)} (${rate}${row.vat > 0 ? ' + ضريبة' : ''}، زي السائق)`;
   }
   if (row.kind === 'commission') {
     const rate = row.rateType === 'fixed' ? `${round2(row.rateValue)} ₪ للطلب` : `${round2(row.rateValue)}% من ${round2(row.goodsPrice)} ₪`;
@@ -1751,14 +1778,19 @@ async function alignStoreMonths(now = new Date()) {
     'billing.cycleEndsAt': { $gt: now },
     'billing.graceEndsAt': null,
     'billing.frozenAt': null,
-  }).select('billing.cycleEndsAt').lean();
+  }).select('billing.cycleEndsAt billing.lockedRateUntil').lean();
   let moved = 0;
   for (const store of stores) {
     const { cycleEndsAt } = store.billing;
     if (isMonthStart(cycleEndsAt)) continue;
     const result = await Store.updateOne(
       { _id: store._id, 'billing.cycleEndsAt': cycleEndsAt, 'billing.graceEndsAt': null, 'billing.frozenAt': null },
-      { $set: { 'billing.cycleEndsAt': monthEndFrom(cycleEndsAt) } },
+      {
+        $set: {
+          'billing.cycleEndsAt': monthEndFrom(cycleEndsAt),
+          ...(keepsRateToEnd(store.billing) ? { 'billing.lockedRateUntil': monthEndFrom(cycleEndsAt) } : {}),
+        },
+      },
     );
     moved += result.modifiedCount;
   }
@@ -1888,6 +1920,8 @@ module.exports = {
   commissionOfOrder,
   applyGeneralRateAtMonthEnd,
   sortStoresBeforeRateChange,
+  isFreeOwnDelivery,
+  ownDeliveryRate,
   changeStorePlan,
   approvedStoreBilling,
   storeAppPlan,

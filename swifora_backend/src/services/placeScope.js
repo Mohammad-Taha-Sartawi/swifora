@@ -64,6 +64,10 @@ const ofEitherOrder = async (sets) => ({
     { kind: 'storeOrder', subject: { $in: await sets.storeOrders() } },
   ],
 });
+// «بوصّلها أنا» has no delivery: its case is kept by the store's order.
+const ofOrderOrStoreOrder = async (sets) => ({
+  $or: [{ orderId: { $in: await sets.orders() } }, { orderId: { $in: await sets.storeOrders() } }],
+});
 const nobodys = () => ({ _id: { $in: [] } });
 
 /** A file every account shares, or the team's own: why it has no governorate. */
@@ -125,7 +129,7 @@ const MODEL_PLACES = Object.freeze({
   // The order's.
   DeliveryPhoto: ofOrder,
   DeliveryReturn: ofOrder,
-  InsuranceCase: ofOrder,
+  InsuranceCase: ofOrderOrStoreOrder,
   Offer: ofOrder,
   OrderChatImage: ofOrder,
   OrderChatMessage: ofOrder,

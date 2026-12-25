@@ -19,6 +19,7 @@ const Order = require('../src/models/Order');
 const PendingProvider = require('../src/models/PendingProvider');
 const Report = require('../src/models/Report');
 const StaffRequest = require('../src/models/StaffRequest');
+const Store = require('../src/models/Store');
 const User = require('../src/models/User');
 const { ALL_PERMISSIONS } = require('../src/services/adminPermissions');
 const { isoDay } = require('../src/services/displayTime');
@@ -302,4 +303,45 @@ test('a request he withdraws after he was limited does not name whom it was abou
   const res = await his.post(`/admin/staff-requests/${id}/cancel`).expect(200);
   quiet(res, there);
   assert.equal((await StaffRequest.findById(id).lean()).status, 'cancelled');
+});
+
+test('the insurance case of an order the store delivered itself is of its store’s place, and reading it changes nothing', async () => {
+  const { here, there, his, all } = await crossed();
+  /** «الزبون ما استلم» on an own delivery of [at]'s store, for the customer of Nablus. */
+  const missed = async (at, words) => {
+    const shop = await Store.findById(at.ids.store).lean();
+    const order = await put('StoreOrder', {
+      storeId: shop._id, storeUserId: shop.userId, customerId: here.ids.user, description: words, phone: '0597000999', location: 'عنوان',
+      status: 'cancelled', cancelledBy: 'store', fulfillment: 'store', storeDeliveryFee: 10, goodsPrice: 40, insuranceFee: 1,
+      agreedAt: ago(0.02), readyAt: ago(0.02), noShowAt: ago(0.01), createdAt: ago(0.03),
+    });
+    const fee = await put('InsuranceEntry', {
+      accountId: here.ids.user, role: 'customer', kind: 'fee', source: 'store', amount: 1, state: 'pending', storeOrderId: order._id, acceptedAt: ago(0.02), at: ago(0.02),
+    });
+    const row = await put('InsuranceCase', {
+      customerId: here.ids.user, orderId: order._id, storeOrderId: order._id, storeId: shop._id, storeUserId: shop.userId, reason: 'customer_refused',
+      status: 'open', reportedAt: ago(0.01), order: { description: words },
+    });
+    return { id: String(row._id), orderId: String(order._id), fee: fee._id };
+  };
+  const [near, far] = [await missed(here, 'وصّلها محلنا'), await missed(there, `وصّلها محلهم ${FAR}`)];
+  const ids = (res) => res.body.cases.map((one) => one.id);
+  const list = await his.get('/admin/insurance/cases?status=all').expect(200);
+  quiet(list, there);
+  assert.ok(ids(list).includes(near.id) && !ids(list).includes(far.id));
+  // The card on الرئيسية opens the store's order: there is no delivery.
+  const waiting = (await his.get('/admin/api/attention').expect(200)).body.groups.find((group) => group.key === 'insurance-cases');
+  assert.equal(waiting.items.find((item) => item.id === near.id)?.storeOrderId, near.orderId);
+  assert.ok(waiting.items.every((item) => item.id !== far.id && (item.id === near.id || !item.storeOrderId)));
+  const wallet = await his.get(`/admin/insurance/accounts/${here.ids.user}`).expect(200);
+  assert.ok(ids(wallet).includes(near.id) && !ids(wallet).includes(far.id));
+  const states = async () => (await InsuranceEntry.find({ _id: { $in: [near.fee, far.fee] } }).lean()).map((entry) => entry.state);
+  assert.deepEqual(await states(), ['pending', 'pending'], 'both cases are open, whoever reads');
+  assert.equal(wallet.body.summary.pending, (await all.get(`/admin/insurance/accounts/${here.ids.user}`).expect(200)).body.summary.pending);
+
+  await his.post(`/admin/insurance/cases/${far.id}/decide`, { decision: 'waive' }).expect(404);
+  await his.post(`/admin/insurance/cases/${near.id}/decide`, { decision: 'debt', storeAmount: 5, reason: 'ما استلم' }).expect(200);
+  // The line of that debt has its words: the order is of his place.
+  const after = (await his.get(`/admin/insurance/accounts/${here.ids.user}`).expect(200)).body;
+  assert.equal(after.entries.find((entry) => entry.kind === 'debt' && entry.orderId === near.orderId)?.note, 'ما استلم');
 });

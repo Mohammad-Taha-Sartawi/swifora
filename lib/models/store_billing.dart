@@ -54,6 +54,13 @@ class StoreBillingEntry {
   final String voidReason;
   final bool invoiced;
 
+  /// Of «بوصّلها أنا»: 0 because of the free month (an older server does not
+  /// say why it is 0: that is the only reason it knew).
+  final bool free;
+
+  /// Whether VAT is in [amount]; an older server's own delivery always had it.
+  final bool vat;
+
   const StoreBillingEntry({
     required this.id,
     required this.kind,
@@ -68,6 +75,8 @@ class StoreBillingEntry {
     this.voided = false,
     this.voidReason = '',
     this.invoiced = false,
+    this.free = false,
+    this.vat = true,
   });
 
   factory StoreBillingEntry.fromJson(Map<String, dynamic> json) =>
@@ -85,6 +94,10 @@ class StoreBillingEntry {
         voided: json['voided'] == true,
         voidReason: json['voidReason']?.toString() ?? '',
         invoiced: json['invoiced'] == true,
+        free: json['free'] is bool
+            ? json['free'] == true
+            : _money(json['amount']) == 0,
+        vat: json['vat'] == null || _money(json['vat']) > 0,
       );
 }
 

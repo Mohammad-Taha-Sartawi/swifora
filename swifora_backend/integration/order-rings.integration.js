@@ -309,3 +309,26 @@ test('an order sent out again starts ringing again', async () => {
   assert.equal(await OrderRing.countDocuments({ nextAt: { $ne: null } }), 1);
   assert.equal(await OrderRing.countDocuments({}), 1, 'the same row, not a second one');
 });
+
+test('moved to another town, or given another vehicle: the order is not in his list, so it does not ring', async () => {
+  const customer = await account('customer');
+  const moved = await account('provider', { ringRepeat: true });
+  const wide = await account('provider', { ringRepeat: true });
+  const stays = await account('provider', { ringRepeat: true });
+  assert.equal((await newOrder(customer)).status, 201);
+  await until(async () => (await OrderRing.countDocuments({})) === 3);
+  await User.updateOne({ _id: moved.id }, { $set: { area: 'Beitunia' } });
+  // In another town of the governorate, and he takes all of it: still his.
+  await User.updateOne({ _id: wide.id }, { $set: { area: 'Beitunia', governorateLevel: true } });
+  sent.length = 0;
+  assert.equal(await orderRings.runRingRound(later(16)), 2);
+  assert.deepEqual(sent.flatMap(tokensOf).sort(), [wide.token, stays.token].sort());
+  assert.equal((await OrderRing.findOne({ userId: moved.id }).lean()).endReason, 'gone');
+
+  // A people order for a private car only.
+  await Order.updateMany({}, { $set: { type: 'people', vehicleKind: 'private' } });
+  await User.updateOne({ _id: stays.id }, { $set: { vehicleType: 'motorcycle' } });
+  sent.length = 0;
+  await orderRings.runRingRound(later(31));
+  assert.ok(!sent.flatMap(tokensOf).includes(stays.token));
+});

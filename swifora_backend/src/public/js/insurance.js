@@ -47,12 +47,16 @@ function insurancePost(url, body) {
 }
 
 // ---- One order not received, with what the team needs to review it ----
+/** «بوصّلها أنا»: the store delivered it, so there is no driver and no delivery to open. */
+const isStoreDeliveryCase = (c) => Boolean(c.storeOrderId) && c.orderId === c.storeOrderId;
+
 function insuranceCaseHtml(c, kind) {
   const [stateText, tone] = INSURANCE_CASE_STATES[c.status] || [c.status, ''];
   const o = c.order || {};
+  const own = isStoreDeliveryCase(c);
   const shared = (c.beneficiaries || []).map((b) => `${b.role === 'store' ? 'المتجر' : 'السائق'}: ${insuranceMoney(b.amount)} (وصله ${insuranceMoney(b.paid)})`).join('، ');
   const rows = [
-    ['الطلب', `#${escapeHtml(String(c.orderId).slice(-8))}${o.storeName ? ` · من متجر «${escapeHtml(o.storeName)}»` : ''}`],
+    ['الطلب', `${quickOrderNumber(c.orderId)}${o.storeName ? ` · من متجر «${escapeHtml(o.storeName)}»` : ''}`],
     ['ماذا طلب', escapeHtml(o.description || '—')],
     ['متى طلب', insuranceWhen(o.createdAt)],
     ['متى قُبل السعر', insuranceWhen(o.acceptedAt)],
@@ -65,7 +69,7 @@ function insuranceCaseHtml(c, kind) {
     ].filter(Boolean).join(' · ')],
     ['من أين', escapeHtml(o.pickup || '—')],
     ['إلى أين', escapeHtml(o.dropoff || '—')],
-    ['بلاغ السائق', `${escapeHtml(INSURANCE_REASONS[c.reason] || c.reason)} · ${insuranceWhen(c.reportedAt)}`],
+    [own ? 'بلاغ المتجر' : 'بلاغ السائق', `${escapeHtml(INSURANCE_REASONS[c.reason] || c.reason)} · ${insuranceWhen(c.reportedAt)}`],
     c.goodsKeptByDriver ? ['الأغراض', 'المتجر ما قبل يرجّعها: بقيت مع السائق'] : null,
     c.status !== 'open' && c.status !== 'waived' ? ['المبلغ', `${insuranceMoney(c.total)} · دُفع ${insuranceMoney(c.paid)} · باقي ${insuranceMoney(c.left)}`] : null,
     shared ? ['لمن', escapeHtml(shared)] : null,
@@ -79,10 +83,10 @@ function insuranceCaseHtml(c, kind) {
     : c.status === 'debt' && c.left > 0 && adminCan('insurance.decide') ? insuranceForgiveForm(c) : '';
   return `
     <details class="ins-case" data-case="${escapeHtml(c.id)}" ${c.status === 'open' ? 'open' : ''}>
-      <summary><span class="ins-chip ${tone}">${escapeHtml(stateText)}</span> طلب #${escapeHtml(String(c.orderId).slice(-8))} · ${insuranceWhen(c.reportedAt)}</summary>
+      <summary><span class="ins-chip ${tone}">${escapeHtml(stateText)}</span> طلب ${quickOrderNumber(c.orderId)} · ${insuranceWhen(c.reportedAt)}</summary>
       <dl class="ins-case-rows">${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${v}</dd>`).join('')}</dl>
       <div class="ins-case-links">
-        <button type="button" class="action-btn" data-ins-order="${escapeHtml(c.orderId)}"><i class="fas fa-comments" aria-hidden="true"></i> تفاصيل الطلب والمحادثة</button>
+        <button type="button" class="action-btn" ${own ? 'data-open-store-order' : 'data-ins-order'}="${escapeHtml(c.orderId)}"><i class="fas fa-comments" aria-hidden="true"></i> تفاصيل الطلب والمحادثة</button>
         ${kind !== 'user' && c.customer?.publicId ? `<button type="button" class="action-btn" data-ins-search="${escapeHtml(c.customer.publicId)}"><i class="fas fa-user" aria-hidden="true"></i> ملف الزبون ${escapeHtml(c.customer.name || '')}</button>` : ''}
       </div>
       ${decide}
@@ -92,6 +96,7 @@ function insuranceCaseHtml(c, kind) {
 function insuranceDecideForm(c) {
   const hint = c.goodsKeptByDriver
     ? 'الأغراض بقيت مع السائق: عوّضه ثمن البضاعة والمشوار، ولا شيء للمتجر.'
+    : isStoreDeliveryCase(c) ? 'المتجر وصّل بنفسه والأغراض رجعت معه: عوّضه عن المشوار.'
     : c.storeId ? 'المتجر استرجع الأغراض: لا تعويض له عادةً، والسائق يُعوَّض عن المشوار.' : 'عوّض السائق عن المشوار.';
   return `
     <form class="ins-decide" data-case="${escapeHtml(c.id)}" novalidate>

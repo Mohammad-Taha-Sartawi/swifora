@@ -96,11 +96,12 @@ async function driverOrderStillOpen(ring) {
   const RejectedOrder = require('../models/RejectedOrder');
   const lifecycle = require('./orderLifecycle');
   const { TAKES_ORDERS_FIELDS, offerStands } = require('./driverReach');
+  const { canProviderSeeOrder } = require('./orderVisibility');
   const storeBatch = require('./storeBatch');
   const now = new Date();
   const [order, driver, offered, hidden] = await Promise.all([
-    Order.findById(ring.refId).select('status offerSuspendedUntil governorate area crossGovernorate storeOrderId').lean(),
-    User.findById(ring.userId).select(`${TAKES_ORDERS_FIELDS} blockedUntil`).lean(),
+    Order.findById(ring.refId).select('status offerSuspendedUntil governorate area crossGovernorate targetProviderIds sentWider demoKitId type vehicleKind storeOrderId').lean(),
+    User.findById(ring.userId).select(`${TAKES_ORDERS_FIELDS} blockedUntil governorateLevel vehicleType demoKitId`).lean(),
     // As GET /api/provider/pending-orders hides an order (excludedOrderIds).
     Offer.exists({
       orderId: ring.refId,
@@ -116,6 +117,8 @@ async function driverOrderStillOpen(ring) {
   // Frozen, switched off, a licence that ran out, or no longer allowed to
   // work outside: the rules his own list reads (services/driverReach.js).
   if (!offerStands(driver, order)) return false;
+  // His town or his vehicle was changed: the order left his list.
+  if (!canProviderSeeOrder(driver, order)) return false;
   if (offered || hidden) return false;
   const busy = driver.blockedUntil && new Date(driver.blockedUntil) > now;
   return busy && !await storeBatch.joinableBatch(driver._id, order) ? 'busy' : true;

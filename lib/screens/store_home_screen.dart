@@ -501,11 +501,11 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     final visible = VisibleListScreen.tag;
     if (visible == 'store:orders') return;
     final onHome = ModalRoute.of(context)?.isCurrent ?? true;
-    Future<void> open() async {
+    Future<void> open({bool tapped = false}) async {
       if (!mounted || _openingLive) return;
       _openingLive = true;
       try {
-        await _openOrders(tab);
+        await _openOrders(tab, tapped: tapped);
       } finally {
         _openingLive = false;
       }
@@ -526,7 +526,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       context,
       text,
       actionLabel: AppLocalization.get(context, 'live_open_action'),
-      onAction: () => unawaited(open()),
+      onAction: () => unawaited(open(tapped: true)),
     );
   }
 
@@ -575,9 +575,13 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
-  Future<void> _openOrders(StoreOrderTab tab) async {
+  /// [tapped]: the store asked for them. A list that opens by itself has not
+  /// been seen yet: it rings until the store touches it (NewOrderSeenOnTouch).
+  Future<void> _openOrders(StoreOrderTab tab, {bool tapped = true}) async {
     // Its new orders opened: they stop ringing, here and from the server.
-    if (tab == StoreOrderTab.newOrders) NewOrderSound.seen('store_order');
+    if (tapped && tab == StoreOrderTab.newOrders) {
+      NewOrderSound.seen('store_order');
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(

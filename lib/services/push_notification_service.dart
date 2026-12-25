@@ -115,12 +115,15 @@ class PushNotificationService {
   static const shownWhileConnected = {'new_rating'};
 
   /// 'order' / 'store_order' for a new order's push, else null.
-  static String? _ringKindOf(Map<String, dynamic> data) {
-    final type = data['type']?.toString();
-    if (type == newOrderPushType) return 'order';
-    if (type == storeNewOrderPushType) return 'store_order';
-    return null;
-  }
+  static String? _ringKindOf(Map<String, dynamic> data) =>
+      ringKindOfType(data['type']?.toString());
+
+  /// The same for a notification's [type].
+  static String? ringKindOfType(String? type) => switch (type) {
+    newOrderPushType => 'order',
+    storeNewOrderPushType => 'store_order',
+    _ => null,
+  };
 
   @visibleForTesting
   void handleForeground(ForegroundPush push) {

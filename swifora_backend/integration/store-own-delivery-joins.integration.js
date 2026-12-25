@@ -346,3 +346,126 @@ test('the store numbers: the sales report, the counts and why they did not go th
   const stores = (await owner.get('/admin/stores').expect(200)).body.stores;
   assert.deepEqual(stores.find((row) => row.id === String(shop.storeId)).orders, { total: 4, active: 0, ready: 2, pickupWaiting: 1, ownDelivery: 2, ownWaiting: 1 });
 });
+
+test('a new platform amount in the middle of the month: the store finishes it on the old one, on its delivery too', async () => {
+  const owner = await h.dashboard();
+  const customer = await h.account('customer');
+  const month = { enabled: true, cycleDays: 30, cycleStartedAt: new Date(Date.now() - HOUR), cycleEndsAt: new Date(Date.now() + 9 * 24 * HOUR) };
+  const perOrder = await shopWithApp({ plan: 'commission', commissionType: 'fixed', commissionValue: 1, ownRate: false, ...month });
+  const subscription = await shopWithApp({ plan: 'subscription', subscriptionAmount: 90, ...month });
+  const notCollected = await shopWithApp({ plan: 'none' });
+  const save = (value) => owner.put('/admin/api/commission-settings', { type: 'fixed', value }).expect(200);
+  const own = async (shop) => {
+    const { own_delivery: line, commission } = await linesOf(await agreed(shop, customer));
+    return [line.amount, line.rateValue, commission?.amount];
+  };
+  await save(3);
+  assert.deepEqual(await own(perOrder), [1.16, 1, 1.16]);
+  assert.deepEqual(await own(subscription), [1.16, 1, undefined]);
+  assert.deepEqual(await own(notCollected), [3.48, 3, undefined], 'no month of collection: at once');
+  // Changed again in the same month: still what it began with.
+  await save(5);
+  assert.deepEqual(await own(perOrder), [1.16, 1, 1.16]);
+  // The app says the amount this store will pay, before it picks.
+  await placed(perOrder, customer);
+  const shown = async (shop) => (await shop.get('/api/store-orders/store?tab=new&pickup=1&ownDelivery=1').expect(200)).body.orders.find((order) => order.status === 'pending');
+  assert.deepEqual((await shown(perOrder)).ownDeliveryCommission, { type: 'fixed', value: 1, vatPercent: 16 });
+  await placed(notCollected, customer);
+  assert.deepEqual((await shown(notCollected)).ownDeliveryCommission, { type: 'fixed', value: 5, vatPercent: 16 });
+
+  // The month is over: the new amount.
+  const past = new Date(Date.now() - 1000);
+  await Store.updateMany({ _id: { $in: [perOrder.storeId, subscription.storeId] } }, { $set: { 'billing.cycleEndsAt': past, 'billing.lockedRateUntil': past } });
+  assert.deepEqual((await own(perOrder)).slice(0, 2), [5.8, 5]);
+  assert.deepEqual((await own(subscription)).slice(0, 2), [5.8, 5]);
+});
+
+test('the amount kept follows the month: its end moved, collection off, and a new month', async () => {
+  const end = new Date(Date.now() + 9 * 24 * HOUR);
+  const shop = await shopWithApp({
+    plan: 'commission', commissionType: 'fixed', commissionValue: 1, ownRate: false, enabled: true, cycleDays: 10,
+    cycleStartedAt: new Date(Date.now() - 24 * HOUR), cycleEndsAt: end, lockedRateType: 'fixed', lockedRateValue: 1, lockedRateUntil: end,
+  });
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { value: 3 } });
+  const rate = async () => (await storeBilling.ownDeliveryRate(await Store.findById(shop.storeId).lean())).value;
+  const configure = (extra) => storeBilling.configureStoreBilling(shop.storeId, { plan: 'commission', commissionType: 'fixed', commissionValue: 1, enabled: true, ...extra });
+  assert.equal(await rate(), 1);
+  const { billing } = await configure({ cycleDays: 20 });
+  assert.equal(billing.lockedRateUntil.getTime(), billing.cycleEndsAt.getTime());
+  await configure({ enabled: false });
+  assert.equal(await rate(), 3, 'not collected any more: at once');
+});
+
+test('a commission of 0 is not called the free month', async () => {
+  const owner = await h.dashboard();
+  const customer = await h.account('customer');
+  await owner.put('/admin/api/commission-settings', { type: 'fixed', value: 0 }).expect(200);
+  const shop = await shopWithApp();
+  const { money } = await fileOf(owner, await agreed(shop, customer));
+  assert.deepEqual([money.commission.goods, money.commission.ownDelivery, money.store.ownReason], [5.8, 0, 'none']);
+  const line = async () => (await shop.get('/api/stores/me/billing').expect(200)).body.billing.entries.find((entry) => entry.kind === 'own_delivery');
+  assert.equal((await line()).free, false);
+  await owner.put('/admin/api/commission-settings', { type: 'fixed', value: 1 }).expect(200);
+  // A percent (an old setting) of a delivery the store gives for nothing is 0 too.
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { type: 'percent', value: 10 } });
+  const giver = await shopWithApp();
+  const id = await placed(giver, customer);
+  await giver.put(`/api/store-orders/store/${id}/price`, { goodsPrice: 40, ownDelivery: true, storeDeliveryFee: 0 }).expect(200);
+  await customer.put(`/api/store-orders/${id}/agree`, { seenPrice: 40 }).expect(200);
+  assert.equal((await fileOf(owner, id)).money.store.ownReason, 'none');
+  const other = await shopWithApp();
+  await Store.updateOne({ _id: other.storeId }, { $set: { freeUntil: new Date(Date.now() + 9 * 24 * HOUR) } });
+  assert.equal((await fileOf(owner, await agreed(other, customer))).money.store.ownReason, 'free');
+  assert.equal((await other.get('/api/stores/me/billing').expect(200)).body.billing.entries.find((entry) => entry.kind === 'own_delivery').free, true);
+});
+
+test('the switch says the commission as it is set', async () => {
+  const owner = await h.dashboard();
+  await owner.put('/admin/api/commission-settings', { type: 'fixed', value: 2, vatPercent: 16 }).expect(200);
+  const commission = { type: 'fixed', value: 2, vatPercent: 16 };
+  assert.deepEqual((await owner.get('/admin/stores/own-delivery').expect(200)).body.commission, commission);
+  assert.deepEqual((await owner.put('/admin/stores/own-delivery', { enabled: false }).expect(200)).body.commission, commission);
+});
+
+test('«رجّع الطلب» with an insurance debt: what the customer’s money still covers stays paid, both ways round', async () => {
+  const owner = await h.dashboard();
+  const [shop, customer] = [await shopWithApp(), await h.account('customer')];
+  const missed = await agreed(shop, customer);
+  await goOut(shop, missed);
+  await step(shop, missed, 'no-show');
+  const open = await InsuranceCase.findOne({ orderId: missed }).lean();
+  await insurance.decideCase({ caseId: open._id, decision: 'debt', storeAmount: 4.5, reason: 'ما استلم الطلب', admin: { name: 'فريق' } });
+  const state = async () => {
+    const { status, total, paid } = await InsuranceCase.findById(open._id).lean();
+    const wallet = await insurance.walletOf(customer.id);
+    const got = (await InsuranceEntry.find({ role: 'store', kind: 'compensation' }).lean()).reduce((sum, entry) => sum + cents(entry.amount), 0);
+    assert.equal(got, cents(paid), 'the store got what the case says');
+    assert.equal(cents(wallet.debt), cents(total) - cents(paid), 'he owes what the case has left');
+    return [status, paid, wallet.credit, wallet.debt];
+  };
+  const deliver = async (extra) => {
+    const id = await agreed(shop, customer, extra);
+    await goOut(shop, id);
+    await step(shop, id, 'picked-up');
+    return id;
+  };
+  // Two orders on their way; the second carries the whole debt, so 1 ₪ is left over.
+  const first = await deliver();
+  assert.deepEqual(await state(), ['debt', 1, 0, 3.5]);
+  const second = await deliver({ debtCharge: 4.5 });
+  assert.deepEqual(await state(), ['paid', 4.5, 2, 0]);
+  const owed = await balance(shop);
+
+  await undo(first);
+  assert.deepEqual(await state(), ['paid', 4.5, 1, 0], 'his credit still covers it');
+  assert.equal(await balance(shop), owed, 'the store is not charged it back');
+  // The one that paid the rest is taken back too: now it is owed.
+  await undo(second);
+  assert.deepEqual(await state(), ['debt', 0, 0, 4.5]);
+  assert.equal(await balance(shop), owed + 450 - 450, 'the debt it took in cash goes with the order');
+  // Both arrive after all.
+  await step(shop, first, 'picked-up');
+  await step(shop, second, 'picked-up');
+  assert.deepEqual(await state(), ['paid', 4.5, 2, 0]);
+  await agrees(owner, shop, 'delivered again');
+});

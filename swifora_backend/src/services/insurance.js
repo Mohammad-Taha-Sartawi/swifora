@@ -27,7 +27,7 @@ const Store = require('../models/Store');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
-const { NOT_HIS, hisHere } = require('./placeScope');
+const { NOT_HIS, hisHere, wholePlatform } = require('./placeScope');
 const { executeTransaction } = require('./transaction');
 const { isStoreDelivery, openPickupFilter } = require('./storePickup');
 
@@ -179,6 +179,26 @@ function debtBlocksDeletionMessage(debt) {
 // ---- Paying those harmed ----------------------------------------------------
 
 /**
+ * [pay] agorot split by [parts] (agorot), nobody above their own part; what
+ * rounding leaves goes to those who still have room, in order.
+ */
+function splitInShares(parts, pay) {
+  const total = parts.reduce((sum, part) => sum + part, 0);
+  let given = 0;
+  const shares = parts.map((part) => {
+    const share = Math.min(part, Math.floor((pay * part) / total));
+    given += share;
+    return share;
+  });
+  for (let i = 0; i < parts.length && given < pay; i += 1) {
+    const extra = Math.min(parts[i] - shares[i], pay - given);
+    shares[i] += extra;
+    given += extra;
+  }
+  return shares;
+}
+
+/**
  * [amount] of the customer's money goes to those their debts harmed, split by
  * what each is still owed (the owner: «بينقسم عليهم»), each share taken off
  * what they owe the platform. Returns what was paid.
@@ -196,21 +216,8 @@ async function payDebts(customerId, amount, { session = null, now = new Date(), 
   const pay = Math.min(cents(amount), owedTotal);
   if (!(pay > 0)) return 0;
 
-  // Shares by what each is owed, in agorot; what rounding leaves goes to
-  // those who still have room, in order.
-  let given = 0;
-  const shares = rows.map((row) => {
-    const share = Math.min(row.owed, Math.floor((pay * row.owed) / owedTotal));
-    given += share;
-    return share;
-  });
-  for (let i = 0; i < rows.length && given < pay; i += 1) {
-    const room = rows[i].owed - shares[i];
-    const extra = Math.min(room, pay - given);
-    shares[i] += extra;
-    given += extra;
-  }
-
+  // Shares by what each is owed.
+  const shares = splitInShares(rows.map((row) => row.owed), pay);
   const touched = new Set();
   for (let i = 0; i < rows.length; i += 1) {
     if (!(shares[i] > 0)) continue;
@@ -555,9 +562,13 @@ async function voidStoreOrderFee(storeOrderId, { session = null, now = new Date(
 /**
  * Fees of orders that will not be delivered under that acceptance any more
  * are voided (a cancelled order, a return, an acceptance revoked), unless a
- * case is still open on the order. Run before a wallet is shown.
+ * case is still open on the order. Run before a wallet is shown, and over the
+ * whole platform whoever opened it: a case left out because it is of another
+ * governorate would drop a fee that still waits for its decision.
  */
-async function reconcilePending(customerId, { now = new Date() } = {}) {
+const reconcilePending = (customerId, { now = new Date() } = {}) => wholePlatform(() => dropDeadFees(customerId, now));
+
+async function dropDeadFees(customerId, now) {
   const pending = await InsuranceEntry.find({ accountId: customerId, role: 'customer', kind: 'fee', state: 'pending' }).lean();
   if (pending.length === 0) return;
   const orderIds = pending.filter((e) => e.orderId).map((e) => e.orderId);
@@ -1001,16 +1012,26 @@ function entryView(entry) {
   };
 }
 
+/** Whether [c] is about an order the store delivered itself (openCaseFromStoreDelivery). */
+const isOwnDeliveryCase = (c) => Boolean(c.storeOrderId) && String(c.orderId) === String(c.storeOrderId);
+
+/**
+ * Which of [ids] are orders he may see (services/placeScope.js). What came
+ * from a store's own delivery names the store's order as its order
+ * (openCaseFromStoreDelivery), so both kinds are asked.
+ */
+async function hisOrders(ids) {
+  const [order, storeOrder] = await Promise.all([hisHere('order', ids), hisHere('storeOrder', ids)]);
+  return (id) => order(id) || storeOrder(id);
+}
+
 /**
  * The lines of a wallet. For a staff member of some governorates one of
  * another governorate's order keeps its money only (services/placeScope.js).
  */
 async function entriesView(entries) {
-  const [hisOrder, hisStoreOrder] = await Promise.all([
-    hisHere('order', entries.map((entry) => entry.orderId)),
-    hisHere('storeOrder', entries.map((entry) => entry.storeOrderId)),
-  ]);
-  const isHis = (entry) => (!entry.orderId && !entry.storeOrderId) || hisOrder(entry.orderId) || hisStoreOrder(entry.storeOrderId);
+  const his = await hisOrders(entries.flatMap((entry) => [entry.orderId, entry.storeOrderId]));
+  const isHis = (entry) => (!entry.orderId && !entry.storeOrderId) || his(entry.orderId) || his(entry.storeOrderId);
   return entries.map((entry) => (isHis(entry)
     ? entryView(entry)
     : { ...entryView(entry), orderId: null, storeOrderId: null, caseId: null, note: NOT_HIS.order }));
@@ -1028,7 +1049,7 @@ async function walletOf(customerId) {
     debtLeftForNewOrders(customerId),
   ]);
   const pending = round2(entries.filter((e) => e.kind === 'fee' && e.state === 'pending').reduce((sum, e) => sum + e.amount, 0));
-  const hisOrder = await hisHere('order', debts.map((d) => d.orderId));
+  const his = await hisOrders(debts.map((d) => d.orderId));
   return {
     enabled: settings.enabled,
     // What is added on this customer's own prices.
@@ -1043,7 +1064,7 @@ async function walletOf(customerId) {
     toPay: settings.enabled ? toPay : 0,
     minPayment: round2(Math.min(MIN_INSTALLMENT, toPay)),
     entries: await entriesView(entries),
-    debts: debts.filter((d) => d.left > 0 && hisOrder(d.orderId)),
+    debts: debts.filter((d) => d.left > 0 && his(d.orderId)),
   };
 }
 
@@ -1331,12 +1352,14 @@ module.exports = {
   refundCustomer,
   reportGoodsKept,
   goodsKeptByDriver,
+  isOwnDeliveryCase,
   resetInsuranceCacheForTesting,
   setInsuranceSettings,
   settingsInput,
   settleCompletedOrder,
   settlePickedUpStoreOrder,
   settledBalance,
+  splitInShares,
   closeCaseOfCompleted,
   voidFeesOfOrder,
   voidStoreInsurance,

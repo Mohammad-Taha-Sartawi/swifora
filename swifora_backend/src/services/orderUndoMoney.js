@@ -6,9 +6,11 @@ const InsuranceCase = require('../models/InsuranceCase');
 const InsuranceEntry = require('../models/InsuranceEntry');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
 const User = require('../models/User');
+const { customerDebt, splitInShares } = require('./insurance');
 const { OrderActionError } = require('./orderEvents');
 
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+const cents = (value) => Math.round((Number(value) || 0) * 100);
 const shortId = (id) => String(id).slice(-8);
 const total = (rows) => round2(rows.reduce((sum, row) => sum + row.amount, 0));
 
@@ -27,7 +29,8 @@ function feesOf({ order, storeOrder }) {
  * The customer's insurance money that was settled with the order at [at] is
  * taken back, as if the order had not been completed: his fees wait again,
  * the driver or the store no longer owes what he took for the platform, and
- * what was passed on to those harmed by an earlier debt returns to it.
+ * what was passed on to those harmed by an earlier debt returns to it, as far
+ * as the credit he still has does not cover it.
  */
 async function reverseSettlement({ order = null, storeOrder = null, at, session, now }) {
   if (!at) return;
@@ -41,6 +44,7 @@ async function reverseSettlement({ order = null, storeOrder = null, at, session,
   }).session(session);
   if (later) throw moneyMoved();
 
+  const credited = await InsuranceEntry.find({ ...feesOf({ order, storeOrder }), state: 'settled', settledAt: at }).session(session).lean();
   await InsuranceEntry.updateMany(
     { ...feesOf({ order, storeOrder }), state: { $in: ['settled', 'voided'] }, settledAt: at },
     { $set: { state: 'pending', settledAt: null } },
@@ -59,7 +63,8 @@ async function reverseSettlement({ order = null, storeOrder = null, at, session,
       await User.updateOne({ _id: accountId }, { $inc: { insuranceDue: -amount } }, { session });
     }
   }
-  await takeBackCompensations({ customerId, orderId: doc._id, at, note, session, now });
+  const gone = total([...credited, ...taken.filter((line) => line.kind === 'debt_payment')]);
+  await takeBackCompensations({ customerId, orderId: doc._id, at, gone, note, session, now });
 }
 
 const moneyMoved = () => new OrderActionError(
@@ -68,36 +73,63 @@ const moneyMoved = () => new OrderActionError(
   'انسجّل على تأمين الزبون قرار جديد بعد ما اكتمل الطلب، فما بينفع نرجّعه بدون ما يخرب حسابه. عدّل الحساب باليد من صفحة التأمين.',
 );
 
-/** What insurance.payDebts gave with this order goes back to the debt. */
-async function takeBackCompensations({ customerId, orderId, at, note, session, now }) {
-  const cases = await InsuranceCase.find({ customerId, status: { $in: ['debt', 'paid', 'forgiven'] } }).session(session);
+/**
+ * What insurance.payDebts gave to those he harmed goes back to the debt: of
+ * the [gone] he lost with the order, what his credit from other orders does
+ * not cover. First what was given with this order, then the latest before it
+ * (when his credit covered an order that was undone earlier).
+ */
+async function takeBackCompensations({ customerId, orderId, at, gone, note, session, now }) {
+  const cases = await InsuranceCase.find({ customerId, status: { $in: ['debt', 'paid'] } }).session(session);
+  const left = cases.reduce((sum, row) => sum + cents(row.total) - cents(row.paid), 0);
+  let back = Math.min(cents(gone), cents(await customerDebt(customerId, { session })) - left);
+  if (!(back > 0)) return;
+
   const byId = new Map(cases.map((row) => [String(row._id), row]));
   const given = await InsuranceEntry.find({
-    kind: 'compensation', caseId: { $in: [...byId.keys()] }, at, note: { $regex: `دُفع مع الطلب #${shortId(orderId)}\\)$` },
-  }).session(session).lean();
+    kind: 'compensation', caseId: { $in: [...byId.keys()] }, amount: { $gt: 0 },
+  }).sort({ at: -1 }).session(session).lean();
+  const withOrder = (line) => line.at.getTime() === new Date(at).getTime() && line.note.endsWith(`دُفع مع الطلب #${shortId(orderId)})`);
+  // Each payment of his was split between those he harmed: so is its return.
+  const payments = new Map([['order', []]]);
   for (const line of given) {
-    const insuranceCase = byId.get(String(line.caseId));
-    if (insuranceCase.status === 'forgiven') throw moneyMoved();
-    const beneficiary = insuranceCase.beneficiaries
-      .find((row) => row.role === line.role && String(row.accountId) === String(line.accountId));
-    if (!beneficiary) throw moneyMoved();
-    beneficiary.paid = round2(beneficiary.paid - line.amount);
-    insuranceCase.paid = round2(insuranceCase.paid - line.amount);
-    insuranceCase.status = 'debt';
-    if (line.role === 'provider') {
-      await User.updateOne({ _id: line.accountId }, { $inc: { insuranceDue: line.amount } }, { session });
-    } else {
-      await StoreBillingEntry.create([{
-        storeId: beneficiary.storeId, kind: 'adjustment', amount: line.amount, at: now, note,
-      }], { session });
+    const key = withOrder(line) ? 'order' : line.at.getTime();
+    payments.set(key, [...(payments.get(key) || []), line]);
+  }
+  for (const lines of payments.values()) {
+    if (!(back > 0)) break;
+    const rows = lines.map((line) => {
+      const insuranceCase = byId.get(String(line.caseId));
+      const beneficiary = insuranceCase.beneficiaries
+        .find((row) => row.role === line.role && String(row.accountId) === String(line.accountId));
+      return { line, insuranceCase, beneficiary, room: Math.min(cents(line.amount), cents(beneficiary?.paid)) };
+    }).filter((row) => row.room > 0);
+    const shares = splitInShares(rows.map((row) => row.room), Math.min(back, rows.reduce((sum, row) => sum + row.room, 0)));
+    for (const [index, row] of rows.entries()) {
+      if (!(shares[index] > 0)) continue;
+      await takeBack({ ...row, amount: shares[index] / 100, note, session, now });
+      back -= shares[index];
     }
-    await InsuranceEntry.create([{
-      accountId: line.accountId, role: line.role, kind: 'compensation', amount: -line.amount, caseId: line.caseId, orderId: line.orderId, note, at: now, settledAt: now,
+  }
+  if (back > 0) throw moneyMoved();
+  for (const insuranceCase of cases.filter((row) => row.isModified())) await insuranceCase.save({ session });
+}
+
+/** [amount] of what [line] gave is owed to that driver or store again. */
+async function takeBack({ line, insuranceCase, beneficiary, amount, note, session, now }) {
+  beneficiary.paid = round2(beneficiary.paid - amount);
+  insuranceCase.paid = round2(insuranceCase.paid - amount);
+  insuranceCase.status = 'debt';
+  if (line.role === 'provider') {
+    await User.updateOne({ _id: line.accountId }, { $inc: { insuranceDue: amount } }, { session });
+  } else {
+    await StoreBillingEntry.create([{
+      storeId: beneficiary.storeId, kind: 'adjustment', amount, at: now, note,
     }], { session });
   }
-  for (const insuranceCase of new Set(given.map((line) => byId.get(String(line.caseId))))) {
-    await insuranceCase.save({ session });
-  }
+  await InsuranceEntry.create([{
+    accountId: line.accountId, role: line.role, kind: 'compensation', amount: -amount, caseId: line.caseId, orderId: line.orderId, note, at: now, settledAt: now,
+  }], { session });
 }
 
 /**

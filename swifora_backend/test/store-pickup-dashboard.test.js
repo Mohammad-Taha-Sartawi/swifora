@@ -110,6 +110,7 @@ function ordersPage(answer, { fulfillment = 'all', status = 'all' } = {}) {
     listPagerHtml: () => '',
     quickAccountLink: (_kind, _id, label) => label,
     quickStoreOrderLink: (id) => `طلب ${String(id).slice(-8)}`,
+    quickOrderNumber: (id) => String(id).slice(-8),
     quickOrderLink: (id) => `توصيل ${String(id).slice(-8)}`,
     timeCell: (value) => `<td>${value}</td>`,
     formatDisplayDate: (value) => `[d ${value}]`,

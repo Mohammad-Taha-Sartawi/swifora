@@ -1,4 +1,5 @@
 const CommissionSetting = require('../models/CommissionSetting');
+const Store = require('../models/Store');
 const User = require('../models/User');
 
 const DEFAULT_COMMISSION = Object.freeze({
@@ -134,16 +135,12 @@ function ownRateOf(account) {
 }
 
 /**
- * The per-order amount for [account] (a driver) now: his own when the owner
- * gave him one, the one kept for the rest of the month it was in when the
- * general amount changed, or the general one [general].
+ * The per-order amount kept for the rest of the month [billing] was in when
+ * the general one changed, or the general one [general].
  */
-function driverCommissionConfig(account, general, now = new Date()) {
-  const own = ownRateOf(account);
-  if (own !== null) return { type: 'fixed', value: own };
-  const billing = account?.commissionBilling || {};
-  const value = Number(billing.lockedRateValue);
-  if (billing.lockedRateUntil && new Date(billing.lockedRateUntil) > now
+function rateOfMonth(billing, general, now = new Date()) {
+  const value = Number(billing?.lockedRateValue);
+  if (billing?.lockedRateUntil && new Date(billing.lockedRateUntil) > now
     && billing.lockedRateValue !== null && Number.isFinite(value)) {
     return normalizeCommissionConfig({ type: billing.lockedRateType, value });
   }
@@ -151,34 +148,57 @@ function driverCommissionConfig(account, general, now = new Date()) {
 }
 
 /**
- * Before the general per-order amount changes from [previous]: every
- * driver in a month of collection keeps [previous] until that month ends
- * (one already keeping an older one keeps that).
+ * The per-order amount for [account] (a driver) now: his own when the owner
+ * gave him one, the one kept for the rest of the month it was in when the
+ * general amount changed, or the general one [general].
  */
-async function keepDriversRateUntilMonthEnd(previous, now = new Date()) {
+function driverCommissionConfig(account, general, now = new Date()) {
+  const own = ownRateOf(account);
+  if (own !== null) return { type: 'fixed', value: own };
+  return rateOfMonth(account?.commissionBilling, general, now);
+}
+
+/**
+ * Before the general per-order amount changes from [previous]: every
+ * account of [filter] in a month of collection (its fields under [path])
+ * keeps [previous] until that month ends (one already keeping an older one
+ * keeps that).
+ */
+async function keepRateUntilMonthEnd(Model, path, filter, previous, now) {
   const config = normalizeCommissionConfig(previous);
-  const moved = await User.updateMany(
+  const moved = await Model.updateMany(
     {
-      role: 'provider',
-      commissionPlan: { $ne: 'subscription' },
-      'commissionBilling.enabled': true,
-      'commissionBilling.cycleEndsAt': { $gt: now },
+      ...filter,
+      [`${path}.enabled`]: true,
+      [`${path}.cycleEndsAt`]: { $gt: now },
       $or: [
-        { 'commissionBilling.lockedRateUntil': null },
-        { 'commissionBilling.lockedRateUntil': { $lte: now } },
+        { [`${path}.lockedRateUntil`]: null },
+        { [`${path}.lockedRateUntil`]: { $lte: now } },
       ],
     },
     [{
       $set: {
-        'commissionBilling.lockedRateType': { $literal: config.type },
-        'commissionBilling.lockedRateValue': { $literal: config.value },
-        'commissionBilling.lockedRateUntil': '$commissionBilling.cycleEndsAt',
+        [`${path}.lockedRateType`]: { $literal: config.type },
+        [`${path}.lockedRateValue`]: { $literal: config.value },
+        [`${path}.lockedRateUntil`]: `$${path}.cycleEndsAt`,
       },
     }],
     { updatePipeline: true },
   );
   return moved.modifiedCount || 0;
 }
+
+/** Every driver in a month of collection. */
+const keepDriversRateUntilMonthEnd = (previous, now = new Date()) => keepRateUntilMonthEnd(
+  User, 'commissionBilling', { role: 'provider', commissionPlan: { $ne: 'subscription' } }, previous, now,
+);
+
+/**
+ * Every store in one, whatever its plan: the general amount is what it owes
+ * for «بوصّلها أنا» (storeBilling.ownDeliveryRate). The commission on its
+ * goods is kept on the store itself (storeBilling.takeGeneralRate).
+ */
+const keepStoresRateUntilMonthEnd = (previous, now = new Date()) => keepRateUntilMonthEnd(Store, 'billing', {}, previous, now);
 
 function calculateCommission(price, config = DEFAULT_COMMISSION) {
   const normalized = normalizeCommissionConfig(config);
@@ -210,4 +230,6 @@ module.exports = {
   driverCommissionConfig,
   ownRateOf,
   keepDriversRateUntilMonthEnd,
+  keepStoresRateUntilMonthEnd,
+  rateOfMonth,
 };

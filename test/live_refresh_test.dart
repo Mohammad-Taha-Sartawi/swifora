@@ -11,6 +11,7 @@ import 'package:swifora/screens/home_screen.dart';
 import 'package:swifora/screens/order_detail_screen.dart';
 import 'package:swifora/screens/order_offers_screen.dart';
 import 'package:swifora/screens/order_price_change_screen.dart';
+import 'package:swifora/screens/pending_orders_screen.dart';
 import 'package:swifora/screens/provider_active_orders_screen.dart';
 import 'package:swifora/screens/provider_home_screen.dart';
 import 'package:swifora/screens/notifications_screen.dart';
@@ -20,6 +21,7 @@ import 'package:swifora/screens/store_billing_screen.dart';
 import 'package:swifora/screens/store_home_screen.dart';
 import 'package:swifora/screens/store_order_screen.dart';
 import 'package:swifora/screens/store_orders_screen.dart';
+import 'package:swifora/services/new_order_sound.dart';
 import 'package:swifora/services/poll_gate.dart';
 import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/services/store_order_service.dart';
@@ -681,6 +683,145 @@ void main() {
       expect(find.text('Hello'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+  });
+
+  // The owner, 2026-12-24: a new order rings every 15 seconds until it is
+  // opened. A list that opens by itself did not open it: a touch on it does.
+  group('a new order rings until it is opened', () {
+    final devicePlayer = NewOrderSound.player;
+    late int played;
+    late List<String> seen;
+    setUp(() {
+      played = 0;
+      seen = [];
+      NewOrderSound.player = () async => played++;
+      NewOrderSound.seenReporter = seen.add;
+    });
+    tearDown(() {
+      NewOrderSound.stopRepeating();
+      NewOrderSound.player = devicePlayer;
+      NewOrderSound.seenReporter = null;
+    });
+
+    void storeOrderArrives() {
+      SocketService.instance.debugReceiveLiveEvent('store_order_new');
+      SocketService.instance.debugReceiveNotificationNew({
+        'type': 'store_new_order',
+        'orderId': 'o1',
+        'title': 'New order',
+      });
+    }
+
+    testWidgets('the store\'s list opened by itself goes on ringing', (
+      tester,
+    ) async {
+      final orders = _Orders();
+      await open(
+        tester,
+        StoreHomeScreen(
+          user: UserModel(
+            id: '9',
+            fullName: 'Owner',
+            email: 'o@example.test',
+            phone: '0599123456',
+            role: 'store',
+            area: 'Al-Bireh',
+            publicId: 'STO-9',
+          ),
+          token: 't',
+          service: _Stores(),
+          orderService: orders,
+          live: false,
+        ),
+      );
+      orders.orders = [_storeOrder('o1')];
+      storeOrderArrives();
+      await settle(tester);
+      await settle(tester);
+      expect(find.byKey(const Key('storeOrder-o1')), findsOneWidget);
+      expect(played, 1);
+      expect(seen, isEmpty);
+      await tester.pump(NewOrderSound.repeatEvery);
+      expect(played, 2);
+
+      // The store touches the order: seen, here and at the server.
+      await tester.tap(find.text('Order o1').first);
+      await settle(tester);
+      expect(seen, ['store_order']);
+      await tester.pump(NewOrderSound.repeatEvery * 2);
+      expect(played, 2);
+      await close(tester);
+    });
+
+    testWidgets('its list already open: a touch there silences it', (
+      tester,
+    ) async {
+      final orders = _Orders()..orders = [_storeOrder('o1')];
+      await open(
+        tester,
+        StoreOrdersScreen(token: 't', service: orders, storeService: _Stores()),
+      );
+      // Nothing rings: a touch reports nothing.
+      await tester.tap(find.text('Order o1').first);
+      expect(seen, isEmpty);
+      NewOrderSound.playAndRepeat();
+      // On another tab the order is not on the screen.
+      await tester.tap(find.byType(Tab).at(2));
+      await settle(tester);
+      expect(NewOrderSound.isRepeating, isFalse);
+      expect(seen, ['store_order']);
+      NewOrderSound.playAndRepeat();
+      await tester.tapAt(tester.getCenter(find.byType(TabBarView)));
+      expect(NewOrderSound.isRepeating, isTrue);
+      expect(seen, ['store_order']);
+      NewOrderSound.stopRepeating();
+      await close(tester);
+    });
+
+    testWidgets('the driver\'s list on the screen: a touch silences it', (
+      tester,
+    ) async {
+      harness.api.pendingOrders = const [];
+      await open(
+        tester,
+        const PendingOrdersScreen(orders: [], token: 'test-token'),
+      );
+      NewOrderSound.playAndRepeat();
+      await tester.pump(NewOrderSound.repeatEvery);
+      expect(played, 2);
+      await tester.tapAt(tester.getCenter(find.byType(Scaffold).first));
+      expect(NewOrderSound.isRepeating, isFalse);
+      expect(seen, ['order']);
+      await close(tester);
+    });
+
+    testWidgets('opened from the list of notifications', (tester) async {
+      Map<String, dynamic> notice(String id, String type) => {
+        '_id': id,
+        'type': type,
+        'title': 'Notice $id',
+        'body': '',
+        'orderId': 'o1',
+        'read': false,
+        'createdAt': '2026-12-23T08:00:00.000Z',
+      };
+      harness.api.notifications = [
+        notice('n1', 'store_new_order'),
+        notice('n2', 'other'),
+      ];
+      await open(tester, const NotificationsScreen(token: 't'));
+      NewOrderSound.playAndRepeat();
+      await tester.tap(find.text('Notice n2'));
+      await settle(tester);
+      expect(seen, isEmpty);
+      await tester.tapAt(const Offset(5, 5));
+      await settle(tester);
+      await tester.tap(find.text('Notice n1'));
+      await tester.pump();
+      expect(seen, ['store_order']);
+      expect(NewOrderSound.isRepeating, isFalse);
       await close(tester);
     });
   });

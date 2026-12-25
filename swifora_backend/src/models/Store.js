@@ -62,6 +62,11 @@ const storeSchema = new mongoose.Schema({
     // (false). Unset: a store from before 2026-12-18, sorted when the
     // general amount first changes (storeBilling.sortStoresBeforeRateChange).
     ownRate: { type: Boolean },
+    // As a driver's (models/User.js): the general per-order amount from
+    // before it changed, until this month ends, for «بوصّلها أنا».
+    lockedRateType: { type: String, default: null },
+    lockedRateValue: { type: Number, default: null },
+    lockedRateUntil: { type: Date, default: null },
     enabled: { type: Boolean, default: false },
     cycleDays: { type: Number, default: 30 },
     cycleStartedAt: { type: Date, default: null },

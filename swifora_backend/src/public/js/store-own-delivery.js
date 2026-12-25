@@ -18,7 +18,7 @@
   const status = document.getElementById('storeOwnDeliveryStatus');
   const note = document.getElementById('storeOwnDeliveryMessage');
 
-  let current = null; // { enabled }
+  let current = null; // { enabled, commission: { type, value, vatPercent } }
   let saving = false;
   // An answer that was asked for before a newer one (or a save) is dropped.
   let asked = 0;
@@ -31,6 +31,14 @@
 
   function locked() {
     return toggle.classList.contains('perm-locked');
+  }
+
+  /** What the store owes for each order it delivers itself, as the money settings have it now. */
+  function commissionText() {
+    const { type, value, vatPercent } = current?.commission || {};
+    if (!Number.isFinite(value)) return '';
+    if (value === 0) return ` (هلأ ${shekels(0)})`;
+    return ` (${type === 'percent' ? `${value}% من سعر توصيله` : shekels(value)}${vatPercent > 0 ? ' + ضريبة' : ''})`;
   }
 
   /** On or off on the switch; null while it is unknown. */
@@ -47,13 +55,13 @@
       status.classList.add('error');
     } else {
       status.textContent = enabled
-        ? 'مفعّل: المتاجر اللي حدّثت تطبيقها بتقدر توصّل الطلب بنفسها، وعليها عمولة التوصيل زي السائق (1 ₪ + ضريبة).'
+        ? `مفعّل: المتاجر اللي حدّثت تطبيقها بتقدر توصّل الطلب بنفسها، وعليها عمولة التوصيل زي السائق${commissionText()}.`
         : 'متوقف: كل طلبات التوصيل بتروح لسواقين سويفورا.';
     }
   }
 
   function apply(data) {
-    current = { enabled: data.enabled === true };
+    current = { enabled: data.enabled === true, commission: data.commission };
     showState(current.enabled);
   }
 
@@ -86,7 +94,7 @@
     if (enabled && !current.enabled) {
       const sure = await adminDialog({
         kind: 'confirm',
-        message: 'المتاجر اللي حدّثت تطبيقها بتقدر تختار «بوصّلها أنا» وتوصّل الطلب بنفسها، والزبون لازم يكون محدّث كمان. بتنحسب على المتجر عمولة توصيل زي السائق (1 ₪ + ضريبة)، إلا بالشهر المجاني. هل تريد التشغيل؟',
+        message: `المتاجر اللي حدّثت تطبيقها بتقدر تختار «بوصّلها أنا» وتوصّل الطلب بنفسها، والزبون لازم يكون محدّث كمان. بتنحسب على المتجر عمولة توصيل زي السائق${commissionText()}، إلا بالشهر المجاني. هل تريد التشغيل؟`,
       });
       if (!sure) return;
     }

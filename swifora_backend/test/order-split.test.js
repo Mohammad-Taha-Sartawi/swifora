@@ -219,9 +219,13 @@ test('its own delivery with no commission on the goods, in the free month, let o
   const subscription = orderSplit({ storeOrder: ownShop(), ownLine: line() });
   addsUp(subscription);
   assert.match(read(subscription).join('|'), /0 ₪ على البضاعة \+ 1\.16 ₪ على توصيل المتجر[\s\S]*ما في عمولة على البضاعة/);
-  const free = orderSplit({ storeOrder: ownShop(), ownLine: line({ amount: 0, vat: 0 }) });
+  const free = orderSplit({ storeOrder: ownShop(), ownLine: line({ amount: 0, vat: 0, note: 'توصيل بنفسك، طلب #1 (مجاني بالشهر المجاني)' }) });
   addsUp(free);
   assert.match(read(free).join('|'), /الصافي للمتجر 60 ₪ 50 ₪ بضاعة \+ 10 ₪ توصيل، كاملين[\s\S]*شهره المجاني/);
+  // The amount itself is 0: not a free month it never had.
+  const nothing = read(orderSplit({ storeOrder: ownShop(), ownLine: line({ amount: 0, vat: 0, rateValue: 0 }) })).join('|');
+  assert.match(nothing, /ما في عمولة على توصيل المتجر لهالطلب/);
+  assert.doesNotMatch(nothing, /شهره المجاني/);
   const off = read(orderSplit({ storeOrder: ownShop({ commissionExemptAt: new Date() }), line: line(), ownLine: line() })).join('|');
   assert.equal(off.match(/انشالت/g).length, 1, 'said once for the two');
   const gone = line({ voidedAt: new Date() });

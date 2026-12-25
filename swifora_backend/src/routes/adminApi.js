@@ -26,6 +26,7 @@ const {
   getPlanSettings,
   setPlanSettings,
   keepDriversRateUntilMonthEnd,
+  keepStoresRateUntilMonthEnd,
 } = require('../services/commissionSettings');
 const { getCompanyDetails, setCompanyDetails } = require('../services/companyDetails');
 const { dashboardStats } = require('../services/dashboardStats');
@@ -295,8 +296,10 @@ router.put('/commission-settings', async (req, res) => {
     // ends (services/storeBilling.js); those from before are sorted first.
     if (previous.type !== type || previous.value !== value) {
       await require('../services/storeBilling').sortStoresBeforeRateChange(previous);
-      // Drivers too: the old amount until their month ends.
+      // Drivers too, and what a store owes for «بوصّلها أنا»: the old
+      // amount until their month ends.
       await keepDriversRateUntilMonthEnd(previous);
+      await keepStoresRateUntilMonthEnd(previous);
     }
     const setting = await CommissionSetting.findOneAndUpdate(
       { key: 'platform' },

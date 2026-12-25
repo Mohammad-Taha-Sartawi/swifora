@@ -14,14 +14,16 @@ test('customer and driver notification feeds include all notification types', ()
   const windowRule = source('src/services/notificationWindow.js');
 
   // List and badge go through the 30-day / 30-item window, which filters
-  // by user and age only: every notification type is included.
+  // by user and age only: every notification type is included. The one
+  // thing named by type is what stays besides them, a pinned group message.
   assert.match(notifications, /visibleNotifications\(req\.userId\)/);
   assert.match(notifications, /visibleUnreadCount\(req\.userId\)/);
   assert.match(
     windowRule,
-    /Notification\.find\(\{\s*userId,\s*createdAt: \{ \$gte: notificationCutoff\(now\) \},\s*\}\)/s,
+    /const recent = \{ userId, createdAt: \{ \$gte: notificationCutoff\(now\) \} \};/,
   );
-  assert.doesNotMatch(windowRule, /type:/);
+  assert.match(windowRule, /Notification\.find\(recent\)\.sort\(newestFirst\)\.limit\(NOTIFICATION_LIST_LIMIT\)/);
+  assert.deepEqual(windowRule.match(/type: .*/g), ["type: 'broadcast', pinned: true, expireAt: { $gt: now } });"]);
   assert.doesNotMatch(
     notifications,
     /type: 'broadcast',\s*read: false/,
