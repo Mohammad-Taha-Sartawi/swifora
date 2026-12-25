@@ -725,7 +725,8 @@ function logOnFinish(req, res, {
       ...actorFields(req.adminUser),
       ...requestFields(req),
       at: startedAt,
-      ...(repeatKey ? { repeatKey } : {}),
+      // Another period of the same file is another line.
+      ...(repeatKey ? { repeatKey: story?.details.length ? `${repeatKey}|${JSON.stringify(details)}` : repeatKey } : {}),
       action: rule?.action || 'عملية غير معروفة',
       permission: typeof permission === 'string' ? permission : '',
       target: kind

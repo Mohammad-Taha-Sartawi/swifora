@@ -158,6 +158,17 @@ const EXACT = {
   }),
   // The server's answer says from what to what, or until when.
   'تغيير رقم وطريقة الدفع': asAnswered,
+  'تسجيل مصروف أو سحب أو زيادة': asAnswered,
+  'تعديل مصروف أو سحب أو زيادة': asAnswered,
+  'إلغاء مصروف أو سحب أو زيادة': asAnswered,
+  'إرجاع مصروف أو سحب أو زيادة': asAnswered,
+  'تغيير حصص الشركاء': asAnswered,
+  'تعديل مصروف كل شهر': asAnswered,
+  'وقف مصروف كل شهر': asAnswered,
+  'تسكير شهر بحساب المصاري': asAnswered,
+  'فتح شهر مسكّر بحساب المصاري': asAnswered,
+  'تنزيل حساب المصاري إكسل': withPeriod,
+  'طباعة حساب المصاري': withPeriod,
   'تغيير أقل سعر توصيل وأزرار الأسعار': asAnswered,
   'تغيير الأيام المجانية للجداد': asAnswered,
   'تغيير عدد مرات الرفض قبل التجميد': asAnswered,
@@ -336,6 +347,12 @@ function forStore(verb, icon) {
       icon,
     };
   };
+}
+
+/** The file or the print of a period of «حساب المصاري»: which one. */
+function withPeriod(entry) {
+  const period = detailOf(entry, 'period')?.value;
+  return period ? { what: `${entry.action} — ${period}`, icon: 'file-arrow-down' } : null;
 }
 
 /** The line as the server answered it: «تأجّل تجميد السائق أحمد لحد …». */

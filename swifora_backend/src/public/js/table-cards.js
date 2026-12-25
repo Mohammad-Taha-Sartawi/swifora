@@ -35,7 +35,8 @@
   let waiting = false;
   function labelAll() {
     waiting = false;
-    document.querySelectorAll('.main-content table, .modal-box table').forEach(label);
+    // .ma-table folds in its own way (css/money-account.css).
+    document.querySelectorAll('.main-content table:not(.ma-table), .modal-box table:not(.ma-table)').forEach(label);
   }
   new MutationObserver((changes) => {
     if (waiting || !changes.some((change) => change.addedNodes.length > 0)) return;

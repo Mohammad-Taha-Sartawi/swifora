@@ -89,6 +89,12 @@ const accountActivitySchema = new mongoose.Schema({
 accountActivitySchema.index({ providerId: 1, at: 1 });
 accountActivitySchema.index({ customerId: 1, at: 1 });
 accountActivitySchema.index({ orderId: 1, at: 1 });
+// A driver's due typed by hand: read for all the drivers at once
+// (services/moneyLedgerReader.js).
+accountActivitySchema.index(
+  { type: 1, at: 1 },
+  { partialFilterExpression: { type: 'commission_adjusted' } },
+);
 
 module.exports = mongoose.model('AccountActivity', accountActivitySchema);
 module.exports.ACTIVITY_TYPES = ACTIVITY_TYPES;

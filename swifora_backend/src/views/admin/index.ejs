@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <link rel="stylesheet" href="/css/style.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/css/store-items.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/money-account.css?v=<%= assetVersion %>">
   <% if (!locals.adminAccount || locals.adminAccount.isOwner) { %><link rel="stylesheet" href="/css/staff-controls.css?v=<%= assetVersion %>"><% } %>
   <script src="/js/theme.js?v=<%= assetVersion %>"></script>
 </head>
@@ -203,6 +204,10 @@
     ] });
     subjects.push({ id: 'server', door: 'more', group: 'المنصة', icon: 'fa-server', name: 'السيرفر', desc: 'المساحة والذاكرة والمعالج', tabs: [
       { page: 'server-health', name: 'السيرفر', about: 'كم مستعمل من مساحة السيرفر وذاكرته ومعالجه، وشو أكثر إشي ماخذ مساحة.' },
+    ] });
+    // All the platform's money and the partners' shares, first of its door: js/money-account.js.
+    subjects.splice(subjects.findIndex(function (subject) { return subject.door === 'money'; }), 0, { id: 'money-account', door: 'money', icon: 'fa-scale-balanced', name: 'حساب المصاري', desc: 'كل اللي وصلنا، وحصتك وحصة شريكك', tabs: [
+      { page: 'money-account', name: 'حساب المصاري', about: 'كل مصاري المنصة بمكان واحد: شو وصلنا، وشو تأمينات لأصحابها، وشو الصافي إلكم. وبتسجّل هون المصاريف والسحوبات والزيادات.' },
     ] });
     subjects.push({ id: 'backup', door: 'more', group: 'المنصة', icon: 'fa-database', name: 'النسخ الاحتياطي', desc: 'آخر نسخة نجحت ومتى', tabs: [
       { page: 'backup-status', name: 'النسخ الاحتياطي', badge: 'backupBadge', badgeTitle: 'النسخة الاحتياطية بدها انتباهك', about: 'كل ليلة السيرفر بيعمل نسخة عن كل بيانات المنصة. هون بتشوف إذا آخر نسخة نجحت، ومتى، وقديش حجمها.' },
@@ -1495,6 +1500,9 @@
         </ul>
       </section>
     </div>
+    <div id="page-money-account" class="page-section">
+<%- include('partials/money-account') %>
+    </div>
     <!-- The owner's money settings (js/money-settings.js, routes/adminMoneySettings.js; 2026-12-24) -->
     <div id="page-payment-contact" class="page-section">
       <div class="settings-card">
@@ -2181,6 +2189,7 @@
   <% if (isOwner) { %><script src="/js/problems.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/legal-versions.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/money-settings.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/money-account.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/text-settings.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/ready-texts-page.js?v=<%= assetVersion %>"></script><% } %>
 </body>

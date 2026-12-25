@@ -158,6 +158,11 @@ const ROUTE_PLACES = Object.freeze({
     'payment-contact', 'offer-pricing', 'free-days', 'payment-code-hours', 'refusal-limit', 'store-times', 'support-hours',
     'support-names', 'contact-links', 'order-times', 'late-orders', 'cannot-deliver-limit', 'ad-display',
   ].flatMap((name) => ['GET', 'PUT'].map((method) => [`${method} /admin/money-settings/${name}`, refused(OWNERS)]))),
+  // «حساب المصاري»: the platform's own money.
+  ...Object.fromEntries([
+    'GET ', 'POST /entries', 'PUT /entries/:id', 'POST /entries/:id/cancel', 'POST /entries/:id/restore', 'PUT /share',
+    'PUT /rules/:id', 'POST /rules/:id/stop', 'POST /months/:month/close', 'POST /months/:month/open', 'GET /export.xlsx', 'GET /print',
+  ].map((route) => [route.replace(' ', ' /admin/money-account'), refused(OWNERS)])),
   'GET /admin/texts/notices': refused(OWNERS),
   'PUT /admin/texts/notices/:key': refused(OWNERS),
   'GET /admin/texts/emails': refused(OWNERS),

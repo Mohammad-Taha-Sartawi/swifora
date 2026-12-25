@@ -986,8 +986,10 @@ router.put('/:id/profile', async (req, res) => {
       }).lean();
       const { unpaid } = splitCommission(commissionOrders, driver);
       if (Math.round(targetDue * 100) !== Math.round(unpaid * 100)) {
-        dueChange = { from: unpaid, to: Math.max(0, targetDue) };
         commissionAdjustment = adjustmentForDue(commissionOrders, driver, targetDue);
+        // [by]: the change itself; [from] is shown as 0 when he had credit.
+        const by = Math.round((commissionAdjustment - (Number(driver.commissionAdjustment) || 0)) * 100) / 100;
+        dueChange = { from: unpaid, to: Math.max(0, targetDue), by };
       }
     }
 

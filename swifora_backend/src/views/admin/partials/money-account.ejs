@@ -1,0 +1,18 @@
+    <!-- «حساب المصاري» (js/money-account.js, routes/adminMoneyAccount.js; the owner only, 2026-12-24) -->
+      <div class="money-account" id="moneyAccount">
+        <div class="ma-periods" role="group" aria-label="الفترة">
+          <button type="button" data-ma-period="today" aria-pressed="false">اليوم</button>
+          <button type="button" data-ma-period="month" aria-pressed="false">هالشهر</button>
+          <button type="button" data-ma-period="lastMonth" aria-pressed="false">الشهر الماضي</button>
+          <button type="button" data-ma-period="all" aria-pressed="false">من البداية</button>
+          <button type="button" data-ma-period="days" aria-pressed="false">من يوم ليوم</button>
+          <select id="moneyAccountMonth" aria-label="شهر معيّن"><option value="">شهر معيّن</option></select>
+        </div>
+        <form class="ma-days" id="moneyAccountDays" data-no-save hidden novalidate>
+          <label>من يوم <input name="from" type="text" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="13/12/2026"></label>
+          <label>لـ يوم <input name="to" type="text" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="24/12/2026"></label>
+          <button type="submit" class="action-btn info">اعرض</button>
+        </form>
+        <p class="ma-message" id="moneyAccountMessage" role="status" aria-live="polite"></p>
+        <div id="moneyAccountBody"></div>
+      </div>

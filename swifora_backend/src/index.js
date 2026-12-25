@@ -127,6 +127,7 @@ const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
 const adminPlaceRoutes = require('./routes/adminPlaces');
 const adminMoneySettingsRoutes = require('./routes/adminMoneySettings');
+const adminMoneyAccountRoutes = require('./routes/adminMoneyAccount');
 const adminServerHealthRoutes = require('./routes/adminServerHealth');
 const adminProblemsRoutes = require('./routes/adminProblems');
 const adminLegalVersionsRoutes = require('./routes/adminLegalVersions');
@@ -472,6 +473,8 @@ function startOfferCleanup() {
     ['driver papers', () => require('./services/papersDue').runPapersRound({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
+    // «مصاريف كل شهر»: each month's entry on its day (services/moneyRules.js).
+    ['monthly expenses', () => require('./services/moneyRules').writeDueEntries()],
     // The owner's places: read again, and what was being saved while a name changed.
     ['place changes', () => refreshPlaces({ io })],
   ]);
@@ -942,6 +945,8 @@ app.use('/admin/code-deadline', requireAdminSession, adminCsrfProtection, requir
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 // The owner's money settings (services/ownerSettings.js).
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
+// «حساب المصاري»: the owner's page (services/moneyAccount.js).
+app.use('/admin/money-account', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneyAccountRoutes);
 // The owner's texts: the automatic notices (services/noticeTexts.js) and the
 // emails (services/emailTexts.js).
 app.use('/admin/texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminTexts'));

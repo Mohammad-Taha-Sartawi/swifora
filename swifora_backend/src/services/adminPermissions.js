@@ -330,6 +330,19 @@ const ROUTE_RULES = Object.freeze([
   // The last day of the old driver apps (services/codeDeadlineSettings.js).
   R('GET', '/admin/code-deadline', 'owner', 'عرض موعد رمز الاستلام'),
   R('PUT', '/admin/code-deadline', 'owner', 'تغيير موعد رمز الاستلام'),
+  // «حساب المصاري» (routes/adminMoneyAccount.js).
+  R('GET', '/admin/money-account', 'owner', 'عرض حساب المصاري'),
+  R('POST', '/admin/money-account/entries', 'owner', 'تسجيل مصروف أو سحب أو زيادة'),
+  R('PUT', '/admin/money-account/entries/:id', 'owner', 'تعديل مصروف أو سحب أو زيادة'),
+  R('POST', '/admin/money-account/entries/:id/cancel', 'owner', 'إلغاء مصروف أو سحب أو زيادة'),
+  R('POST', '/admin/money-account/entries/:id/restore', 'owner', 'إرجاع مصروف أو سحب أو زيادة'),
+  R('PUT', '/admin/money-account/share', 'owner', 'تغيير حصص الشركاء'),
+  R('PUT', '/admin/money-account/rules/:id', 'owner', 'تعديل مصروف كل شهر'),
+  R('POST', '/admin/money-account/rules/:id/stop', 'owner', 'وقف مصروف كل شهر'),
+  R('POST', '/admin/money-account/months/:month/close', 'owner', 'تسكير شهر بحساب المصاري'),
+  R('POST', '/admin/money-account/months/:month/open', 'owner', 'فتح شهر مسكّر بحساب المصاري'),
+  R('GET', '/admin/money-account/export.xlsx', 'owner', 'تنزيل حساب المصاري إكسل', { log: true }),
+  R('GET', '/admin/money-account/print', 'owner', 'طباعة حساب المصاري', { log: true }),
   // The owner's money settings (routes/adminMoneySettings.js).
   R('GET', '/admin/money-settings/payment-contact', 'owner', 'عرض رقم وطريقة الدفع'),
   R('PUT', '/admin/money-settings/payment-contact', 'owner', 'تغيير رقم وطريقة الدفع'),
