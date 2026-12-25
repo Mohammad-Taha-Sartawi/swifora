@@ -40,6 +40,9 @@ class RegisterEvent extends AuthEvent {
   /// A driver's commission plan: per_order or subscription.
   final String commissionPlan;
 
+  /// The code of the rep who brought him, or ''.
+  final String repCode;
+
   /// A driver's vehicle and its papers, and how much of them went out.
   final VehiclePapers? papers;
   final void Function(double)? onProgress;
@@ -54,6 +57,7 @@ class RegisterEvent extends AuthEvent {
     required this.governorate,
     this.privacyPolicy = true,
     this.commissionPlan = '',
+    this.repCode = '',
     this.papers,
     this.onProgress,
   });
@@ -72,6 +76,7 @@ class RegisterEvent extends AuthEvent {
     governorate,
     privacyPolicy,
     commissionPlan,
+    repCode,
   ];
 }
 

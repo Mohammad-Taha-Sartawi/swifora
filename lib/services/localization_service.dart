@@ -3337,6 +3337,67 @@ class AppLocalization {
       'en':
           'The pictures of your papers were not kept, as we got many requests. Once you are accepted, send them from "My papers".',
     },
+    // The optional rep's code in a driver's or a store's sign-up.
+    'rep_code_title': {
+      'ar': 'معك كود مندوب؟ (اختياري)',
+      'en': 'Have a rep code? (optional)',
+    },
+    'rep_code_name': {'ar': 'كود المندوب', 'en': 'Rep code'},
+    'rep_code_hint': {
+      'ar': 'اكتب الكود أو الصقه',
+      'en': 'Type or paste the code',
+    },
+    'rep_code_paste': {'ar': 'الصق الكود', 'en': 'Paste the code'},
+    'rep_code_clear': {'ar': 'امسح الكود', 'en': 'Clear the code'},
+    'rep_code_checking': {
+      'ar': 'بنتأكد من الكود...',
+      'en': 'Checking the code…',
+    },
+    'rep_code_right': {
+      'ar': 'تمام، الكود صحيح لمحافظة %s',
+      'en': 'Good, this code works for %s',
+    },
+    'rep_code_needs_place': {
+      'ar': 'اختار محافظتك عشان نتأكد من الكود.',
+      'en': 'Choose your governorate so we can check the code.',
+    },
+    'rep_code_short': {
+      'ar': 'الكود ناقص، لازم يكون 16 حرف ورقم. كمّله، أو امسحه وكمّل بدونه.',
+      'en':
+          'The code is not complete: it has 16 letters and digits. Finish it, or clear it and go on without it.',
+    },
+    'rep_code_unknown': {
+      'ar':
+          'ما قدرنا نتأكد من الكود هلأ. كمّل عادي، وبنتأكد منه لما تبعت التسجيل.',
+      'en':
+          "We couldn't check the code now. Go on, and we will check it when you send the sign-up.",
+    },
+    'rep_code_off': {
+      'ar': 'أكواد المندوبين مش شغّالة هلأ. كمّل التسجيل عادي.',
+      'en': 'Rep codes are not working right now. Go on with the sign-up.',
+    },
+    'rep_code_none': {
+      'ar': 'ما معك كود؟ اتركها فاضية وكمّل عادي.',
+      'en': 'No code? Leave it empty and go on.',
+    },
+    'rep_code_nothing_copied': {
+      'ar': 'ما لقينا كود منسوخ. انسخ الكود من رسالة المندوب، وارجع الصقه هون.',
+      'en':
+          "No copied code was found. Copy it from the rep's message, then paste it here.",
+    },
+    // A driver's or a store's governorate: only the team changes it.
+    'my_place_title': {'ar': 'موقعي', 'en': 'My place'},
+    'governorate_fixed': {
+      'ar': 'المحافظة ثابتة. إذا نقلت لمحافظة ثانية، احكي معنا وبنغيّرها إلك.',
+      'en':
+          'The governorate is fixed. If you moved to another one, talk to us and we will change it for you.',
+    },
+    'talk_to_support': {'ar': 'احكي مع الدعم', 'en': 'Talk to support'},
+    'my_town_save': {'ar': 'احفظ القرية', 'en': 'Save the town'},
+    'my_town_saved': {
+      'ar': 'انحفظت. الطلبات الجديدة بتمشي على مكانك الجديد.',
+      'en': 'Saved. New orders will use your new place.',
+    },
     'signup_step_vehicle': {'ar': 'مركبتك', 'en': 'Your vehicle'},
     'signup_step_papers': {'ar': 'وثائقك', 'en': 'Your papers'},
     'work_hours_row_hint': {

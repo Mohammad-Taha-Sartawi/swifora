@@ -20,6 +20,7 @@ import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/papers_draft.dart';
 import '../services/push_notification_service.dart';
+import '../services/rep_code.dart';
 import '../services/email_verification_service.dart';
 import '../services/important_notice.dart';
 import '../services/store_service.dart';
@@ -40,6 +41,7 @@ import 'role_home.dart';
 import 'store_register_screen.dart';
 import '../widgets/commission_plan_picker.dart';
 import '../widgets/missing_fields.dart';
+import '../widgets/rep_code_field.dart';
 import '../widgets/vehicle_papers_form.dart';
 import 'forgot_password_screen.dart';
 import 'google_complete_profile_screen.dart';
@@ -82,6 +84,10 @@ class _LoginScreenState extends State<LoginScreen> {
     scope: PapersDraft.signup,
     camera: widget.camera,
   )..also = _typed;
+
+  /// The code of the rep who brought a new driver, kept as his papers are.
+  final RepCodeDraft _repCode = RepCodeDraft();
+  final _repCodeKey = GlobalKey();
 
   /// How much of them went out, while they are being sent.
   final ValueNotifier<double?> _papersSent = ValueNotifier(null);
@@ -153,7 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _nextSignupStep() {
     final invalid = _formKey.currentState!.validateGranularly();
     if (invalid.isNotEmpty) {
-      showMissingFields(context, invalid);
+      showMissingFields(context, invalid, names: RepCodeField.names(context));
       return;
     }
     FocusScope.of(context).unfocus();
@@ -165,6 +171,15 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _signupStep -= 1);
     _scrollToTop();
+  }
+
+  /// The code is wrong and he is past its step: back to it.
+  void _backToRepCode() {
+    setState(() => _signupStep = _signupSteps.indexOf('info'));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _repCodeKey.currentContext;
+      if (at != null) Scrollable.ensureVisible(at, alignment: 0.5);
+    });
   }
 
   GovernorateOption? get _currentGovernorate {
@@ -203,7 +218,13 @@ class _LoginScreenState extends State<LoginScreen> {
     'governorate': _selectedGovernorate,
     'area': _selectedArea,
     'plan': _commissionPlan,
+    'repCode': _repCode.toSend,
   };
+
+  /// The governorate as the sign-up sends it; the name alone until the list
+  /// has come.
+  String get _governorateToSend =>
+      _currentGovernorate?.areaValue ?? _selectedGovernorate ?? '';
 
   /// Android closed the app while a new driver was photographing a paper:
   /// back to that step, with what he had typed and the picture.
@@ -211,8 +232,13 @@ class _LoginScreenState extends State<LoginScreen> {
     final note = await _papers.restore();
     final typed = note?['also'];
     if (!mounted || typed is! Map) return;
-    if ((note?['taking']?.toString() ?? '').isEmpty) return;
     String? text(String key) => typed[key] as String?;
+    _repCode
+      ..placeIs(text('governorate') ?? '')
+      ..write(text('repCode') ?? '');
+    if ((note?['taking']?.toString() ?? '').isEmpty) return;
+    // Behind Google or Apple only the code and the papers come back.
+    if (!typed.containsKey('name')) return;
     setState(() {
       _nameController.text = text('name') ?? '';
       _phoneController.text = text('phone') ?? '';
@@ -389,6 +415,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     _papers.dispose();
+    _repCode.dispose();
     _papersSent.dispose();
     super.dispose();
   }
@@ -879,6 +906,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       if (_governorates.isEmpty &&
                           (_areasLoading || _areasFailed))
                         _areasStatus(context),
+                      if (_selectedRole == 'provider') ...[
+                        const SizedBox(height: AppSpacing.md),
+                        RepCodeField(
+                          key: _repCodeKey,
+                          draft: _repCode,
+                          governorate: _governorateToSend,
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.lg),
                     ],
                     if (!_isLogin && _signupStepName == 'vehicle')
@@ -1046,6 +1081,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             (state is AuthSuccess ||
                                 state is AuthPendingApproval)) {
                           unawaited(_papers.clear());
+                          _repCode.clear();
                         }
                         if (state is AuthSuccess) {
                           if (state.user.mustChangePassword) {
@@ -1092,6 +1128,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             );
                             setState(() => _signupStep = step);
                             _scrollToTop();
+                          }
+                          if (!_isLogin && RepCodeDraft.isRefusal(state.code)) {
+                            _repCode.refuse(state.code!);
+                            _backToRepCode();
                           }
                           AppFeedback.error(
                             context,
@@ -1459,12 +1499,13 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!mounted) return;
     } else if (result.needsProfile) {
-      // His details are typed there, not here.
-      _papers.also = null;
+      // His details are typed there, not here; the code is the same one.
+      _papers.also = () => {'repCode': _repCode.toSend};
       session = await Navigator.of(context).push<Map<String, dynamic>>(
         MaterialPageRoute(
           builder: (_) => GoogleCompleteProfileScreen(
             papers: _papers,
+            repCode: _repCode,
             role: role,
             registrationToken: result.registrationToken!,
             fullName: result.fullName,
@@ -1475,8 +1516,13 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!mounted) return;
       _papers.also = _typed;
-      if (session == null) return;
+      if (session == null) {
+        // His governorate there may have been another one.
+        _repCode.placeIs(_governorateToSend);
+        return;
+      }
       unawaited(_papers.clear());
+      _repCode.clear();
     }
     // The same path as the email sign-in: home, or "under review".
     context.read<AuthBloc>().add(AuthResponseReceivedEvent(session!));
@@ -1913,6 +1959,13 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
+      // Its answer came after he had gone on.
+      if (_selectedRole == 'provider' && _repCode.holdsUp) {
+        _backToRepCode();
+        AppFeedback.error(context, RepCodeField.problem(context, _repCode)!);
+        return;
+      }
+
       _showTermsOfService();
     }
   }
@@ -2000,6 +2053,7 @@ class _LoginScreenState extends State<LoginScreen> {
         area: _selectedArea ?? '',
         governorate: _currentGovernorate?.areaValue ?? '',
         commissionPlan: driver ? (_commissionPlan ?? '') : '',
+        repCode: driver ? _repCode.toSend : '',
       ),
     );
   }

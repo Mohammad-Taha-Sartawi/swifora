@@ -11,6 +11,7 @@ import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/governorate_locked.dart';
 import '../widgets/store_change_parts.dart';
 import '../widgets/ui/app_password_toggle.dart';
 import 'commission_plan_screen.dart';
@@ -231,8 +232,10 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
       String labelKey,
       String value, {
       bool ltr = false,
+      Widget? trailing,
     }) => ListTile(
       leading: Icon(icon),
+      trailing: trailing,
       title: Text(t(labelKey)),
       subtitle: Text(
         value.isEmpty ? '—' : value,
@@ -272,7 +275,15 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
                       store.phone,
                       ltr: true,
                     ),
-                    detail(Icons.place_outlined, 'store_place', place),
+                    detail(
+                      Icons.place_outlined,
+                      'store_place',
+                      place,
+                      trailing: Icon(
+                        Icons.lock_rounded,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
                   ],
                   detail(
                     Icons.email_outlined,
@@ -296,6 +307,11 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
               loading: _changeLoading || _changeSending,
               onAsk: _askForChange,
             ),
+            // Below the request, which keeps its place on the first screen.
+            if (store != null) ...[
+              const SizedBox(height: AppSpacing.lg),
+              GovernorateLockedNote(token: widget.token),
+            ],
             const SizedBox(height: AppSpacing.lg),
             // The commission plan: per order with VAT, or monthly.
             Card(

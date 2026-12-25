@@ -87,6 +87,7 @@ abstract interface class AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    String repCode = '',
     VehiclePapers? papers,
     void Function(double)? onProgress,
   });
@@ -143,6 +144,7 @@ class AuthService implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    String repCode = '',
     VehiclePapers? papers,
     void Function(double)? onProgress,
   }) async {
@@ -166,6 +168,7 @@ class AuthService implements AuthGateway {
         ...fields,
         // The commission plan a driver picks (per_order or subscription).
         if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
+        if (repCode.isNotEmpty) 'repCode': repCode,
         ...push,
       };
       final response = await _dio.post(

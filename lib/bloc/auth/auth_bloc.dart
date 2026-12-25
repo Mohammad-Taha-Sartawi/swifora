@@ -172,6 +172,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         governorate: event.governorate,
         privacyPolicy: event.privacyPolicy,
         commissionPlan: event.commissionPlan,
+        repCode: event.repCode,
         papers: event.papers,
         onProgress: event.onProgress,
       );

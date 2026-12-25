@@ -6,6 +6,7 @@ import '../services/google_auth_api.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/papers_draft.dart';
+import '../services/rep_code.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../services/vehicle_papers.dart';
@@ -13,6 +14,7 @@ import '../widgets/brand/signup_steps.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/commission_plan_picker.dart';
 import '../widgets/missing_fields.dart';
+import '../widgets/rep_code_field.dart';
 import '../widgets/vehicle_papers_form.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
@@ -37,6 +39,9 @@ class GoogleCompleteProfileScreen extends StatefulWidget {
   /// they are still there when he has to press Google again.
   final PapersDraft papers;
 
+  /// The code of the rep who brought him, the sign-in screen's own too.
+  final RepCodeDraft repCode;
+
   const GoogleCompleteProfileScreen({
     super.key,
     required this.role,
@@ -44,6 +49,7 @@ class GoogleCompleteProfileScreen extends StatefulWidget {
     required this.fullName,
     required this.email,
     required this.papers,
+    required this.repCode,
     this.api,
   });
 
@@ -95,6 +101,18 @@ class _GoogleCompleteProfileScreenState
     });
   }
 
+  final _repCodeKey = GlobalKey();
+
+  /// The code is wrong and he is past its step: back to it.
+  void _backToRepCode(String message) {
+    _goTo(0);
+    AppFeedback.error(context, message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _repCodeKey.currentContext;
+      if (at != null) Scrollable.ensureVisible(at, alignment: 0.5);
+    });
+  }
+
   GovernorateOption? get _currentGovernorate {
     for (final option in _governorates) {
       if (option.name == _governorate) return option;
@@ -141,7 +159,13 @@ class _GoogleCompleteProfileScreenState
     if (_submitting) return;
     // Says which fields are missing, and goes to the first.
     final invalid = _formKey.currentState!.validateGranularly();
-    if (showMissingFields(context, invalid)) return;
+    if (showMissingFields(
+      context,
+      invalid,
+      names: RepCodeField.names(context),
+    )) {
+      return;
+    }
     if (_isDriver && _commissionPlan == null) {
       AppFeedback.error(
         context,
@@ -151,6 +175,12 @@ class _GoogleCompleteProfileScreenState
     }
     if (!_onLastStep) {
       _goTo(_step + 1);
+      return;
+    }
+
+    // Its answer came after he had gone on.
+    if (_isDriver && widget.repCode.holdsUp) {
+      _backToRepCode(RepCodeField.problem(context, widget.repCode)!);
       return;
     }
 
@@ -170,6 +200,7 @@ class _GoogleCompleteProfileScreenState
         governorate: _governorate ?? '',
         area: _area ?? '',
         commissionPlan: _isDriver ? (_commissionPlan ?? '') : '',
+        repCode: _isDriver ? widget.repCode.toSend : '',
         papers: _isDriver
             ? widget.papers.papersIn(VehicleChoice.standard)
             : null,
@@ -181,6 +212,11 @@ class _GoogleCompleteProfileScreenState
       Navigator.of(context).pop(result);
     } on AuthRequestException catch (error) {
       if (!mounted) return;
+      if (RepCodeDraft.isRefusal(error.code)) {
+        widget.repCode.refuse(error.code!);
+        _backToRepCode(error.message);
+        return;
+      }
       AppFeedback.error(context, error.message);
       if (error.papersPart.isNotEmpty) {
         widget.papers.setProblem(error.message, part: error.papersPart);
@@ -376,6 +412,12 @@ class _GoogleCompleteProfileScreenState
                         validator: (value) => value == null ? required : null,
                       ),
                       if (_isDriver) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        RepCodeField(
+                          key: _repCodeKey,
+                          draft: widget.repCode,
+                          governorate: _governorate,
+                        ),
                         const SizedBox(height: AppSpacing.lg),
                         CommissionPlanPicker(
                           value: _commissionPlan,

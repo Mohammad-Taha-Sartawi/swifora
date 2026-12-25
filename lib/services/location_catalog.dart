@@ -78,6 +78,16 @@ abstract final class LocationCatalog {
     'North Gaza': 'شمال غزة',
   };
 
+  /// The English name of a governorate the server names in Arabic; unchanged
+  /// when unknown.
+  static String englishName(String governorate) {
+    for (final MapEntry(key: english, value: arabic)
+        in legacyAreaValues.entries) {
+      if (arabic == governorate) return english.replaceFirst(' (Quds)', '');
+    }
+    return governorate;
+  }
+
   static final Map<String, String> _legacyAreaValuesTrimmed = {
     for (final entry in legacyAreaValues.entries) entry.key.trim(): entry.value,
   };

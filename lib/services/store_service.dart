@@ -452,6 +452,9 @@ class StoreRegistration {
   /// The commission plan picked: per_order or subscription.
   final String commissionPlan;
 
+  /// A rep's code, or empty (services/rep_code.dart).
+  final String repCode;
+
   const StoreRegistration({
     required this.ownerName,
     required this.email,
@@ -466,6 +469,7 @@ class StoreRegistration {
     required this.lat,
     required this.lng,
     this.commissionPlan = '',
+    this.repCode = '',
   });
 }
 
@@ -623,6 +627,7 @@ class StoreService {
       'privacyPolicy': 'true',
       if (store.commissionPlan.isNotEmpty)
         'commissionPlan': store.commissionPlan,
+      if (store.repCode.isNotEmpty) 'repCode': store.repCode,
       for (final entry in push.entries) entry.key: entry.value.toString(),
     });
     try {

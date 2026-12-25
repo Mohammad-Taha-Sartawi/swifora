@@ -39,6 +39,7 @@ class _WidgetTestAuthGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    String repCode = '',
     VehiclePapers? papers,
     void Function(double)? onProgress,
   }) {
