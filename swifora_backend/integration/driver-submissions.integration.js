@@ -326,7 +326,9 @@ test('a refused change of a whole file asks him for nothing: it says his file st
     vehicleType: 'private_car', providerDocuments: [{ kind: 'driver_license', storageKey: 'team', contentType: 'image/jpeg', size: 1, sha256: 'a'.repeat(64) }],
   });
   await submit(driver, { vehicleType: 'ebike' }, IDENTITY).expect(201);
-  await refuse(owner, driver, await waitingId(driver), 'الاسم مش نفسه.').expect(200);
+  const answer = await refuse(owner, driver, await waitingId(driver), 'الاسم مش نفسه.').expect(200);
+  assert.match(answer.body.message, /وملفه ضلّ زي ما كان/);
+  assert.doesNotMatch(answer.body.message, /يبعت من جديد/);
   let note = (await h.notesTo(driver)).at(-1);
   assert.deepEqual([note.title, note.pinned, note.read], ['ما انقبل تغيير وثائقك', false, false]);
   assert.match(note.body, /^السبب: الاسم مش نفسه\. ملفك ضلّ زي ما كان.*الطلبات بتضل توصلك مثل قبل/);

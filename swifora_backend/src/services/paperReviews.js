@@ -298,7 +298,7 @@ function reasonFrom(value) {
  * After the owner's day he owes again from this moment, so the new orders stop
  * with it, also when the day was set while he waited: this is how he hears of
  * it. One whose file is whole anyway is asked for nothing: only the change he
- * wanted is refused. Returns { name, sent, stopped }.
+ * wanted is refused. Returns { name, sent, reason, owes, stopped }.
  */
 async function refuseSubmission({ io = null, id, submission, reason: given, admin = null, now = new Date() }) {
   const reason = reasonFrom(given);
@@ -343,7 +343,7 @@ async function refuseSubmission({ io = null, id, submission, reason: given, admi
   }
   // A paper the team put in his file meanwhile.
   await settleDue({ io, id, now });
-  return { name: driver.fullName, sent, reason, stopped: stops };
+  return { name: driver.fullName, sent, reason, owes, stopped: stops };
 }
 
 /** For the home page, the menu's number and the bell: { count, items }. */

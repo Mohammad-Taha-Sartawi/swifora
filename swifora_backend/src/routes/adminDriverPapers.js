@@ -151,7 +151,7 @@ router.post('/reviews/:id/accept', answer(async (req) => {
 
 router.post('/reviews/:id/refuse', answer(async (req) => {
   mustSeeThem(req);
-  const { name, sent, reason, stopped } = await refuseSubmission({
+  const { name, sent, reason, owes, stopped } = await refuseSubmission({
     io: req.app.get('io'), id: req.params.id, submission: req.body?.submission, reason: req.body?.reason, admin: req.adminUser,
   });
   req.activityStory = {
@@ -161,6 +161,8 @@ router.post('/reviews/:id/refuse', answer(async (req) => {
       { key: 'reason', label: 'السبب', value: reason },
     ],
   };
+  // His file is whole without it: nothing is asked of him.
+  if (!owes) return { stopped, message: `انرفض التغيير، ووصل السبب لـ${name}. وملفه ضلّ زي ما كان.` };
   return { stopped, message: `انرفضت، ووصل السبب لـ${name} حتى يبعت من جديد.${stopped ? ' موعده خالص، فوقفت عنه الطلبات الجديدة لحد ما يبعت.' : ''}` };
 }));
 
