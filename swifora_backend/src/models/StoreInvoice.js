@@ -29,6 +29,8 @@ const invoiceOrderSchema = new mongoose.Schema({
   commission: { type: Number, default: 0 },
   vat: { type: Number, default: 0 },
   insurance: { type: Number, default: 0 },
+  // «بوصّلها أنا»: what the store owed for delivering it itself (with VAT).
+  ownDelivery: { type: Number, default: 0 },
 }, { _id: false });
 
 const storeInvoiceSchema = new mongoose.Schema({

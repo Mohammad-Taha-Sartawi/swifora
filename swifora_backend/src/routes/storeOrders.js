@@ -22,6 +22,7 @@ const { consentRefusal, storesWaiting } = require('../services/legalConsent');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
 const { customerMinutesOf, prepMinutesOf, storeMinutesOf, storeOrderTimes } = require('../services/storeOrderTimes');
+const orderRings = require('../services/orderRings');
 const storeCart = require('../services/storeCart');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
@@ -64,10 +65,13 @@ async function badPrepMinutes(res) {
 /** A store order as the app shows it, to the customer or to the store. */
 function storeOrderView(storeOrder, {
   store = null, customer = null, order = null, rating, driver, forStore = false, legacyStoreApp = false,
+  ownDeliveryOffered = false,
 } = {}) {
   const stage = storeHandover.deliveryStage(storeOrder, order);
   // «استلام من المحل» (services/storePickup.js): no delivery, so no stage.
   const pickup = storePickup.isPickup(storeOrder);
+  // «بوصّلها أنا»: the store delivers it itself; no driver either.
+  const own = storePickup.isStoreDelivery(storeOrder);
   const customerPhone = forStore ? storePickup.customerPhoneForStore(storeOrder) : '';
   // A store app from before pickups reads only [delivery]: without one it
   // would show a handed-over order as "sent to the drivers".
@@ -104,6 +108,10 @@ function storeOrderView(storeOrder, {
       ...(forStore && storeOrder.status === 'pending' ? { discountOptions: storeCart.discountOptions(storeOrder.listTotal) } : {}),
     } : {}),
     location: storeOrder.location,
+    // The store's own delivery: where to take it, once the customer agreed.
+    ...(forStore && own && storeOrder.agreedAt && storeOrder.dropoff ? {
+      dropoff: { lat: storeOrder.dropoff.lat, lng: storeOrder.dropoff.lng },
+    } : {}),
     // «عدّل الطلب» (2026-12-20): the customer changed it before an answer.
     customerEditedAt: storeOrder.customerEditedAt || null,
     goodsPrice: storeOrder.goodsPrice ?? null,
@@ -127,9 +135,15 @@ function storeOrderView(storeOrder, {
     orderId: storeOrder.orderId ? String(storeOrder.orderId) : null,
     // The delivery order's status once the store pressed ready.
     orderStatus: order?.status || null,
-    fulfillment: pickup ? 'pickup' : 'delivery',
+    fulfillment: pickup ? 'pickup' : (own ? 'store' : 'delivery'),
     // «استلام من المحل»: where it stands; null for a delivery.
     pickup: pickup ? storePickup.pickupView(storeOrder) : null,
+    // «بوصّلها أنا» (the owner, 2026-12-25): the store's own delivery price
+    // and where it stands (stage waiting_customer = on its way); null else.
+    storeDeliveryFee: own ? Number(storeOrder.storeDeliveryFee) || 0 : null,
+    ownDelivery: own ? storePickup.pickupView(storeOrder) : null,
+    // The store may price this new order as «بوصّلها أنا» (store only).
+    ...(forStore && storeOrder.status === 'pending' ? { ownDeliveryAvailable: ownDeliveryOffered === true } : {}),
     createdAt: storeOrder.createdAt,
     pricedAt: storeOrder.pricedAt,
     agreedAt: storeOrder.agreedAt,
@@ -245,7 +259,14 @@ async function withStores(rows) {
 }
 
 // [legacyStoreApp]: the store's app did not say it knows «استلام من المحل».
-async function withCustomers(rows, { legacyStoreApp = false } = {}) {
+// [ownDeliveryOn]: the store may be offered «بوصّلها أنا» (the switch is on
+// and its app knows it); each new order then says whether it may.
+async function withCustomers(rows, { legacyStoreApp = false, ownDeliveryOn = null } = {}) {
+  let ownOn = ownDeliveryOn;
+  if (ownOn === null && rows.some((row) => row.status === 'pending')) {
+    const store = await Store.findById(rows[0].storeId).select('ownDeliveryApp').lean();
+    ownOn = await storePickup.ownDeliveryAvailableFor(store, { fulfillment: 'delivery', storeDeliveryOk: true });
+  }
   const customers = await User.find({ _id: { $in: [...new Set(rows.map((row) => String(row.customerId)))] } })
     .select('fullName area governorate publicId').lean();
   const customerMap = new Map(customers.map((customer) => [String(customer._id), customer]));
@@ -272,6 +293,8 @@ async function withCustomers(rows, { legacyStoreApp = false } = {}) {
   return rows.map((row) => storeOrderView(row, {
     forStore: true,
     legacyStoreApp,
+    ownDeliveryOffered: ownOn === true && row.storeDeliveryOk === true
+      && (!row.fulfillment || row.fulfillment === 'delivery'),
     customer: customerMap.get(String(row.customerId)) || {},
     order: row.orderId ? orderMap.get(String(row.orderId)) : null,
     driver: row.orderId ? drivers.get(String(row.orderId)) || null : null,
@@ -285,22 +308,27 @@ async function withCustomers(rows, { legacyStoreApp = false } = {}) {
 // The store's orders. ?tab=new (waiting for its price, or for the
 // customer to agree), preparing, with_driver (ready, not picked up yet, or
 // goods coming back), pickup (ready «استلام من المحل», waiting for the
-// customer), or past (the rest: the latest 30). ?pickup=1: the app knows
-// pickup orders (services/storePickup.js, noteStoreApp).
+// customer), own_delivery («بوصّلها أنا», on its way with the store), or
+// past (the rest: the latest 30). ?pickup=1: the app knows pickup orders,
+// ?ownDelivery=1 the store's own delivery (services/storePickup.js,
+// noteStoreApp).
 router.get('/store', requireRole('store'), async (req, res) => {
   try {
     const tab = typeof req.query.tab === 'string' ? req.query.tab : 'new';
     const withDriver = storeHandover.withDriverFilter();
-    const pickupOpen = storePickup.openPickupFilter();
+    const pickupOpen = storePickup.openPickupFilter('pickup');
+    const ownOpen = storePickup.openPickupFilter('store');
     const filter = {
       new: { status: { $in: ['pending', 'priced'] } },
       preparing: { status: 'preparing' },
       with_driver: withDriver,
       pickup: pickupOpen,
-      past: { status: { $in: ['ready', 'refused', 'cancelled', 'expired'] }, $nor: [withDriver, pickupOpen] },
+      own_delivery: ownOpen,
+      past: { status: { $in: ['ready', 'refused', 'cancelled', 'expired'] }, $nor: [withDriver, pickupOpen, ownOpen] },
     }[tab];
     if (!filter) return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_TAB' });
     await storePickup.noteStoreApp(req);
+    await storePickup.noteStoreApp(req, { capable: req.query.ownDelivery === '1', field: 'ownDeliveryApp' });
     const legacyStoreApp = req.query.pickup !== '1';
     await storeHandover.syncDeliveryStages(req.userId);
     const query = StoreOrder.find({ storeUserId: req.userId, ...filter })
@@ -312,13 +340,14 @@ router.get('/store', requireRole('store'), async (req, res) => {
     // goods prices, without those cancelled or brought back (the owner,
     // 2026-12-08: the store sees its day at a glance).
     const today = reportPeriod('today');
-    const [counts, withDriverCount, pickupCount, todayRows, month] = await Promise.all([
+    const [counts, withDriverCount, pickupCount, ownCount, todayRows, month] = await Promise.all([
       StoreOrder.aggregate([
         { $match: { storeUserId, status: { $in: ['pending', 'priced', 'preparing'] } } },
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ]),
       StoreOrder.countDocuments({ storeUserId, ...withDriver }),
       StoreOrder.countDocuments({ storeUserId, ...pickupOpen }),
+      StoreOrder.countDocuments({ storeUserId, ...ownOpen }),
       StoreOrder.aggregate([
         { $match: {
           storeUserId,
@@ -339,6 +368,7 @@ router.get('/store', requireRole('store'), async (req, res) => {
         preparing: count('preparing'),
         withDriver: withDriverCount,
         pickup: pickupCount,
+        ownDelivery: ownCount,
         todayOrders: todayRows[0]?.n || 0,
         todaySales: Math.round((todayRows[0]?.sales || 0) * 100) / 100,
         monthOrders: month.monthOrders,
@@ -372,6 +402,39 @@ router.get('/store/sales', requireRole('store'), async (req, res) => {
   }
 });
 
+/**
+ * «بوصّلها أنا» sent with a price ({ ownDelivery: true, storeDeliveryFee }):
+ * the fee when the store may deliver this order itself, null when it was
+ * not asked for, or undefined once it answered why not.
+ */
+async function ownDeliveryOf(req, res) {
+  if (req.body?.ownDelivery !== true) return null;
+  const fee = storePickup.storeDeliveryFeeInput(req.body?.storeDeliveryFee);
+  if (fee.error) {
+    res.status(400).json({ error: fee.error, code: 'INVALID_STORE_DELIVERY_FEE' });
+    return undefined;
+  }
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    res.status(404).json(NOT_FOUND);
+    return undefined;
+  }
+  const storeOrder = await StoreOrder.findOne({ _id: req.params.id, storeUserId: req.userId })
+    .select('storeId fulfillment storeDeliveryOk').lean();
+  if (!storeOrder) {
+    res.status(404).json(NOT_FOUND);
+    return undefined;
+  }
+  const store = await Store.findById(storeOrder.storeId).select('ownDeliveryApp').lean();
+  if (!await storePickup.ownDeliveryAvailableFor(store, storeOrder)) {
+    res.status(409).json({
+      error: 'ما بتقدر توصّل هالطلب بنفسك: اختار «سائق سويفورا».',
+      code: 'OWN_DELIVERY_UNAVAILABLE',
+    });
+    return undefined;
+  }
+  return fee.value;
+}
+
 router.put('/store/:id/price', requireRole('store'), async (req, res) => {
   try {
     const goodsPrice = storeOrders.goodsPriceOf(req.body?.goodsPrice);
@@ -383,12 +446,15 @@ router.put('/store/:id/price', requireRole('store'), async (req, res) => {
     }
     const prepMinutes = await prepMinutesOf(req.body?.prepMinutes);
     if (prepMinutes === undefined) return badPrepMinutes(res);
+    const own = await ownDeliveryOf(req, res);
+    if (own === undefined) return undefined;
     const updated = await storeOrders.priceStoreOrder({
       io: req.app.get('io'),
       storeUserId: req.userId,
       storeOrderId: req.params.id,
       goodsPrice,
       prepMinutes,
+      storeDeliveryFee: own,
     });
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });
@@ -455,6 +521,8 @@ router.put('/store/:id/confirm', requireRole('store'), async (req, res) => {
     const seenTotal = req.body?.seenTotal == null ? null : storeOrders.goodsPriceOf(req.body.seenTotal);
     const prepMinutes = await prepMinutesOf(req.body?.prepMinutes);
     if (prepMinutes === undefined) return badPrepMinutes(res);
+    const own = await ownDeliveryOf(req, res);
+    if (own === undefined) return undefined;
     const updated = await storeCart.confirmCartOrder({
       io: req.app.get('io'),
       storeUserId: req.userId,
@@ -462,6 +530,7 @@ router.put('/store/:id/confirm', requireRole('store'), async (req, res) => {
       goodsPrice,
       seenTotal,
       prepMinutes,
+      storeDeliveryFee: own,
     });
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });
@@ -531,18 +600,28 @@ router.put('/store/:id/price-change', requireRole('store'), async (req, res) => 
 // The app that knows «استلام من المحل» sends { pickup: true }; one from
 // before it sends nothing, and cannot make a pickup ready: it would say
 // "sent to the drivers" (services/storePickup.js).
+// The same for «بوصّلها أنا» with { ownDelivery: true }.
 router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
   try {
     const pickupApp = req.body?.pickup === true;
+    const ownDeliveryApp = req.body?.ownDelivery === true;
     // A «جاهز» from a build that does not send the flag: an old app is in
     // use on this phone. For any order, before anything else.
     if (!pickupApp) await storePickup.noteStoreApp(req, { capable: false });
+    if (!ownDeliveryApp) await storePickup.noteStoreApp(req, { capable: false, field: 'ownDeliveryApp' });
     const result = await storeOrders.markStoreOrderReady({
       io: req.app.get('io'),
       storeUserId: req.userId,
       storeOrderId: req.params.id,
       pickupApp,
+      ownDeliveryApp,
     });
+    if (result?.ownDeliveryAppRequired) {
+      return res.status(409).json({
+        error: 'هذا الطلب «بوصّلها أنا»: إنت بتوصّله بنفسك. حدّث التطبيق لآخر نسخة لتكمله.',
+        code: 'OWN_DELIVERY_APP_UPDATE_REQUIRED',
+      });
+    }
     if (result?.priceChangePending) {
       return res.status(409).json({
         error: `الزبون لم يرد بعد على السعر الجديد. انتظر موافقته أو رفضه (${result.atMost} على الأكثر).`,
@@ -565,8 +644,9 @@ router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
   }
 });
 
-// «تم التسليم» on a ready «استلام من المحل»: the customer took the order
-// and paid the store. No code from the customer; final.
+// «تم التسليم» on a ready «استلام من المحل» (or on the store's own
+// delivery): the customer took the order and paid the store. No code from
+// the customer; final.
 router.put('/store/:id/picked-up', requireRole('store'), async (req, res) => {
   try {
     const updated = await storePickupFlow.handOverPickup({
@@ -583,6 +663,8 @@ router.put('/store/:id/picked-up', requireRole('store'), async (req, res) => {
 
 // «الزبون ما إجا» on a ready «استلام من المحل», from an hour after it was
 // ready (the server's clock): the order is cancelled, nothing is charged.
+// «الزبون ما استلم» on the store's own delivery: at once, and the team
+// decides about the customer's insurance (services/storePickupFlow.js).
 router.put('/store/:id/no-show', requireRole('store'), async (req, res) => {
   try {
     const updated = await storePickupFlow.pickupNoShow({
@@ -666,6 +748,8 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       return invalid('طريقة استلام الطلب غير صحيحة.', 'INVALID_FULFILLMENT');
     }
     const pickup = rawFulfillment === 'pickup';
+    // The customer's app can show a store's own delivery («بوصّلها أنا»).
+    const storeDeliveryOk = !pickup && req.body?.storeDeliveryOk === true;
 
     // From the store's list (owner 2026-12-15): [items] instead of free text.
     const isCart = Array.isArray(req.body?.items);
@@ -855,6 +939,7 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
         } : {}),
         phone,
         fulfillment: pickup ? 'pickup' : 'delivery',
+        ...(storeDeliveryOk ? { storeDeliveryOk: true } : {}),
         location,
         dropoff: pickup ? null : (dropoff || null),
         clientRequestId,
@@ -869,15 +954,21 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
 
     const io = req.app.get('io');
     storeOrders.emitChanged(io, created, { isNew: true });
+    const notice = pickup
+      ? (cart ? 'store_new_order_list_pickup' : 'store_new_order_pickup')
+      : (cart ? 'store_new_order_list' : 'store_new_order');
+    const parts = { المبلغ: cart ? storeOrders.priceText(cart.total) : '', الطلبية: created.description };
     storeOrders.notify(io, {
       userId: store.userId,
       storeOrder: created,
       type: 'store_new_order',
-      notice: pickup
-        ? (cart ? 'store_new_order_list_pickup' : 'store_new_order_pickup')
-        : (cart ? 'store_new_order_list' : 'store_new_order'),
-      parts: { المبلغ: cart ? storeOrders.priceText(cart.total) : '', الطلبية: created.description },
+      notice,
+      parts,
     });
+    // Again every 15 seconds until the store opens it (services/orderRings.js).
+    orderRings.startNoticeRings({
+      kind: 'store_order', refId: created._id, userIds: [store.userId], notice, parts,
+    }).catch((err) => console.error('Store order rings failed to start:', String(err?.message || err).split('\n')[0]));
     return res.status(201).json({ order: (await withStores([created.toObject()]))[0] });
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -895,7 +986,7 @@ router.get('/', requireRole('customer'), async (req, res) => {
     const active = { pending: 0, priced: 1, preparing: 2 };
     rows.sort((a, b) => {
       const rank = (row) => (row.status in active
-        || (row.status === 'ready' && storePickup.isPickup(row) && !row.deliveryClosedAt) ? 0 : 1);
+        || (row.status === 'ready' && storePickup.closedByStore(row) && !row.deliveryClosedAt) ? 0 : 1);
       return rank(a) - rank(b) || b.createdAt - a.createdAt;
     });
     return res.json({ orders: await withStores(rows) });

@@ -273,6 +273,7 @@ class _FakeOrders extends StoreOrderService {
     double goodsPrice, {
     double? seenTotal,
     int? prepMinutes,
+    double? storeDeliveryFee,
   }) async {
     calls.add('confirm $id $goodsPrice $seenTotal');
     lastPrep = prepMinutes;

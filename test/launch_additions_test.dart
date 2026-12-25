@@ -746,15 +746,17 @@ void main() {
       expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
     });
 
-    testWidgets('rings: the title and the seconds left; «افتح الطلب» opens '
-        'and stops it', (tester) async {
+    testWidgets('rings: the title and the seconds to the next ring; '
+        '«افتح الطلب» opens and stops it', (tester) async {
       final opened = await pumpCard(tester);
       NewOrderSound.playAndRepeat();
       await tester.pump();
       expect(find.text('طلب جديد قريب منك'), findsOneWidget);
-      expect(find.text('30 ث'), findsOneWidget);
+      expect(find.text('15 ث'), findsOneWidget);
       await tester.pump(const Duration(seconds: 10));
-      expect(find.text('20 ث'), findsOneWidget);
+      expect(find.text('5 ث'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('15 ث'), findsOneWidget, reason: 'it rang: 15 again');
       await tester.tap(find.byKey(const Key('newOrderRingOpen')));
       await tester.pump();
       expect(opened, ['open']);
@@ -774,12 +776,13 @@ void main() {
       expect(played, 1);
     });
 
-    testWidgets('after 30 seconds it goes by itself', (tester) async {
+    testWidgets('it stays until opened (the owner, 2026-12-24)', (tester) async {
       await pumpCard(tester);
       NewOrderSound.playAndRepeat();
       await tester.pump();
-      await tester.pump(const Duration(seconds: 36));
-      expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
+      await tester.pump(const Duration(minutes: 3));
+      expect(find.byKey(const Key('newOrderRingCard')), findsOneWidget);
+      NewOrderSound.stopRepeating();
     });
   });
 

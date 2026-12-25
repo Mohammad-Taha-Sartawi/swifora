@@ -290,3 +290,14 @@ test('what is typed for an entry is checked', () => {
   refused('expense', { payVia: 'gold' });
   refused('expense', { note: 'س'.repeat(301) });
 });
+
+test('a store that delivers itself: its commission is commission, taken off and charged again in its own words', () => {
+  const id = 'aaaaaaaaaaaaaaaa12345678';
+  const rows = [
+    { kind: 'own_delivery', storeOrderId: id, at: new Date(day(1)), amount: 1.16, vat: 0.16, note: 'توصيل بنفسك' },
+    { kind: 'adjustment', at: new Date(day(2)), amount: -1.16, vat: -0.16, note: 'إرجاع توصيل بنفسك، طلب #12345678 لم يتم (دُفع سابقاً)' },
+    { kind: 'adjustment', at: new Date(day(3)), amount: 1.16, vat: 0.16, note: 'توصيل بنفسك، طلب #12345678: رجع الطلب بعد إلغائه' },
+  ];
+  const charged = (count) => sums(playAccount(storeEvents(rows.slice(0, count)), { due: [116, 0, 116][count - 1] }).movements, 'charged');
+  assert.deepEqual([charged(1), charged(2), charged(3)], [{ commission: [100, 16] }, {}, { commission: [100, 16] }]);
+});

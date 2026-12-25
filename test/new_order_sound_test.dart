@@ -77,30 +77,42 @@ void main() {
     expect(calls, ['playNewOrder', 'playNotice']);
   });
 
-  group('it rings again until it is opened (the owner, 2026-12-18)', () {
+  group('it rings again until it is opened (the owner, 2026-12-24)', () {
     Future<void> wait(WidgetTester tester, int seconds) =>
         tester.pump(Duration(seconds: seconds));
 
-    testWidgets('every 5 seconds, for 30 seconds', (tester) async {
+    testWidgets('every 15 seconds, with no end of its own', (tester) async {
       await tester.pumpWidget(const SizedBox());
       NewOrderSound.playAndRepeat();
       await tester.pump();
       expect(played, 1);
       expect(NewOrderSound.ringingSince.value, isNotNull);
-      await wait(tester, 5);
-      expect(played, 2);
-      await wait(tester, 4);
-      expect(played, 2, reason: 'not before 5 seconds');
+      await wait(tester, 14);
+      expect(played, 1, reason: 'not before 15 seconds');
       await wait(tester, 1);
-      expect(played, 3);
-      await wait(tester, 20);
-      expect(played, 7, reason: 'the last ring at 30 seconds');
-      await wait(tester, 5);
-      expect(played, 7);
-      expect(NewOrderSound.isRepeating, isFalse);
-      expect(NewOrderSound.ringingSince.value, isNull);
+      expect(played, 2);
+      await wait(tester, 15 * 20);
+      expect(played, 22, reason: 'still ringing after 5 minutes');
+      expect(NewOrderSound.isRepeating, isTrue);
+      NewOrderSound.stopRepeating();
       await wait(tester, 60);
-      expect(played, 7);
+      expect(played, 22);
+      expect(NewOrderSound.ringingSince.value, isNull);
+    });
+
+    testWidgets('opened or silenced, it stops and tells the server', (
+      tester,
+    ) async {
+      final reported = <String>[];
+      NewOrderSound.seenReporter = reported.add;
+      addTearDown(() => NewOrderSound.seenReporter = null);
+      await tester.pumpWidget(const SizedBox());
+      NewOrderSound.playAndRepeat();
+      NewOrderSound.seen('order');
+      expect(NewOrderSound.isRepeating, isFalse);
+      expect(reported, ['order']);
+      await wait(tester, 60);
+      expect(played, 1);
     });
 
     testWidgets('a touch elsewhere does not stop it', (tester) async {
@@ -108,11 +120,11 @@ void main() {
         const MaterialApp(home: Scaffold(body: Text('طلبات جديدة'))),
       );
       NewOrderSound.playAndRepeat();
-      await wait(tester, 5);
+      await wait(tester, 15);
       expect(played, 2);
       await tester.tapAt(const Offset(10, 10));
       expect(NewOrderSound.isRepeating, isTrue);
-      await wait(tester, 5);
+      await wait(tester, 15);
       expect(played, 3);
       NewOrderSound.stopRepeating();
     });
@@ -129,19 +141,52 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     });
 
-    testWidgets('a newer order rings again and restarts the 30 seconds', (
+    testWidgets('a newer order rings at once and counts 15 seconds anew', (
       tester,
     ) async {
       await tester.pumpWidget(const SizedBox());
       NewOrderSound.playAndRepeat();
-      await wait(tester, 25);
-      expect(played, 6);
+      await wait(tester, 10);
+      expect(played, 1);
       NewOrderSound.playAndRepeat();
-      expect(played, 7, reason: 'the new order rings at once');
-      await wait(tester, 30);
-      expect(played, 13, reason: 'one timer only, counted again');
-      await wait(tester, 5);
+      expect(played, 2, reason: 'the new order rings at once');
+      await wait(tester, 14);
+      expect(played, 2, reason: 'one timer only, counted again');
+      await wait(tester, 1);
+      expect(played, 3);
+      NewOrderSound.stopRepeating();
+    });
+
+    test('the server ringing again is not shown twice in the open app', () async {
+      final received = <ForegroundPush>[];
+      final sub = service.onForeground.listen(received.add);
+      final repeat = ForegroundPush(
+        title: 'طلب جديد',
+        body: 'نابلس',
+        data: {'type': newOrderPushType, 'orderId': 'o1', 'ringRepeat': '1'},
+      );
+      NewOrderSound.playAndRepeat();
+      service.handleForeground(repeat);
+      await Future<void>.delayed(Duration.zero);
+      expect(played, 1, reason: 'the app already rings by itself');
+      NewOrderSound.stopRepeating();
+      service.handleForeground(repeat);
+      await Future<void>.delayed(Duration.zero);
+      expect(played, 2, reason: 'back in the app, it rings again');
+      expect(NewOrderSound.isRepeating, isTrue);
+      expect(received, isEmpty, reason: 'never a second notice');
+      await sub.cancel();
+    });
+
+    test('a tapped new order is opened: it stops ringing', () {
+      final reported = <String>[];
+      NewOrderSound.seenReporter = reported.add;
+      addTearDown(() => NewOrderSound.seenReporter = null);
+      NewOrderSound.playAndRepeat();
+      service.handleOpened({'type': storeNewOrderPushType, 'orderId': 's1'});
       expect(NewOrderSound.isRepeating, isFalse);
+      expect(reported, ['store_order']);
+      service.takePendingOpen();
     });
   });
 

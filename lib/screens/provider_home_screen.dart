@@ -617,7 +617,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
       if (!mounted) return;
       // A message from the dashboard: refresh the list and show it as a
-      // pop-up (it stays pinned in the notifications for 72 hours). It does
+      // pop-up (it stays pinned in the notifications for 7 days). It does
       // not touch the support-chat unread counter.
       context.read<NotificationBloc>().add(
         LoadNotifications(token: widget.token),
@@ -1306,6 +1306,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   /// are some): load them and open them on this same tap.
   Future<void> _openPendingOrders() async {
     if (_loadingList != null) return;
+    // The new orders opened: they stop ringing, here and from the server.
+    NewOrderSound.seen('order');
     final state = context.read<ProviderBloc>().state;
     var orders = state is ProviderStatsLoaded ? state.pendingOrders : null;
     if (orders == null || orders.isEmpty) {

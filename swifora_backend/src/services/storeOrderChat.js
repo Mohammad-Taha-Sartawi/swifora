@@ -44,7 +44,7 @@ async function conversationFor(storeOrderId, userId, role) {
   return {
     order,
     open: STORE_CHAT_OPEN_STATUSES.includes(order.status)
-      || (order.status === 'ready' && order.fulfillment === 'pickup' && !order.deliveryClosedAt),
+      || (order.status === 'ready' && ['pickup', 'store'].includes(order.fulfillment) && !order.deliveryClosedAt),
     otherId: role === 'customer' ? order.storeUserId : order.customerId,
     filter: { storeOrderId: order._id },
   };
@@ -66,8 +66,9 @@ async function listMessages({ storeOrderId, userId, role, now = new Date() }) {
     open,
     role,
     status: order.status,
-    // «استلام من المحل»: the chat's own notes differ (no driver, open until handed over).
-    fulfillment: order.fulfillment === 'pickup' ? 'pickup' : 'delivery',
+    // «استلام من المحل»: the chat's own notes differ (no driver, open until
+    // handed over); so does the store's own delivery («بوصّلها أنا»).
+    fulfillment: ['pickup', 'store'].includes(order.fulfillment) ? order.fulfillment : 'delivery',
     messages: messages.reverse().map(publicMessage),
   };
 }

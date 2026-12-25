@@ -135,7 +135,7 @@ async function ordersPage(archive, page) {
         status: order.status,
         refusedBy: order.refusedBy || null,
         // «استلام من المحل» (services/storePickup.js), and where it stands.
-        fulfillment: isPickup(order) ? 'pickup' : 'delivery',
+        fulfillment: isPickup(order) ? 'pickup' : (order.fulfillment === 'store' ? 'store' : 'delivery'),
         pickupStage: pickupStage(order),
         type: 'store',
         price: Number(order.goodsPrice) || 0,

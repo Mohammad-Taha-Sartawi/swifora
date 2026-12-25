@@ -373,7 +373,8 @@ function driverEvents({ orders = [], resets = [], charges = [], insurance = [], 
 // Adjustment lines the code writes (storeBilling.js, insurance.js,
 // orderUndoMoney.js, commissionExemptions.js): told by their own words.
 const LINE_WORDS = Object.freeze([
-  [/^(?:إرجاع|فرق) عمولة طلب|^عمولة طلب #/, ROWS.commission],
+  // «توصيل بنفسك»: the commission on the store's own delivery.
+  [/^(?:إرجاع|فرق) عمولة طلب|^عمولة طلب #|^(?:إرجاع )?توصيل بنفسك، طلب #/, ROWS.commission],
   [/^إرجاع (?:دين )?تأمين طلب|^تأمين طلب #|^دين تأمين على الزبون قبضه المتجر/, ROWS.insurance],
 ]);
 const PAID_ABOVE = 'رصيد للمتجر: دفع برمز التأكيد أكثر مما بقي عليه';
@@ -406,6 +407,8 @@ function storeEvents(lines, { insuranceOf = () => null, exemptions = new Set() }
     const ref = row.storeOrderId ? String(row.storeOrderId).slice(-8) : (row.note || '').match(ORDER_NUMBER)?.[1] || '';
     if (row.kind === 'payment') { events.push({ type: 'payment', at, amount: -cents }); return; }
     if (row.kind === 'commission' || row.kind === 'subscription') { line(row, row.kind, ref); return; }
+    // «بوصّلها أنا»: what a driver would have been charged for the delivery.
+    if (row.kind === 'own_delivery') { line(row, ROWS.commission, ref); return; }
     if (row.kind === 'insurance' || row.kind === 'insurance_debt') { line(row, ROWS.insurance, ref); return; }
 
     if (exemptions.has(String(row._id))) { line(row, ROWS.commission, ref); return; }

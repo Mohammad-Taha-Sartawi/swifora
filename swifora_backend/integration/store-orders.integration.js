@@ -268,7 +268,7 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
   const incoming = await api(storeToken).get('/store?tab=new').expect(200);
   assert.equal(incoming.body.orders.length, 1);
   assert.deepEqual(incoming.body.counts, {
-    pending: 1, priced: 0, preparing: 0, withDriver: 0, pickup: 0, todayOrders: 0, todaySales: 0, monthOrders: 0, monthSales: 0,
+    pending: 1, priced: 0, preparing: 0, withDriver: 0, pickup: 0, ownDelivery: 0, todayOrders: 0, todaySales: 0, monthOrders: 0, monthSales: 0,
   });
   // The store sees the customer's first name and place, not their phone.
   assert.deepEqual(incoming.body.orders[0].customer, { name: 'سامي', area: 'Al-Bireh', governorate: RAMALLAH, publicId: buyer.publicId });

@@ -14,7 +14,7 @@ const User = require('../models/User');
 const storeOrders = require('./storeOrders');
 const { prepMinutesOf, storeOrderTimes } = require('./storeOrderTimes');
 const { CartError, confirmCartOrder } = require('./storeCart');
-const { isPickup } = require('./storePickup');
+const { isPickup, isStoreDelivery } = require('./storePickup');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { OrderActionError, saveOrderEvent } = require('./orderEvents');
@@ -55,7 +55,13 @@ async function stepsNow(storeOrder) {
       : { accept: 'price', text: storeOrder.description, refuse: true, prepMinutes: prepChoices };
   }
   if (storeOrder?.status === 'preparing') {
-    return { ready: true, pickup: isPickup(storeOrder), waitingPrice: Boolean(storeOrders.pendingPriceChange(storeOrder)) };
+    return {
+      ready: true,
+      pickup: isPickup(storeOrder),
+      // «بوصّلها أنا»: it goes out with the store, not to the drivers.
+      ownDelivery: isStoreDelivery(storeOrder),
+      waitingPrice: Boolean(storeOrders.pendingPriceChange(storeOrder)),
+    };
   }
   return null;
 }
@@ -146,7 +152,10 @@ async function refuseForStore({ io, storeOrderId, reason, actor }) {
   });
 }
 
-/** «جاهز»: the drivers' search starts, or the customer of a pickup is told to come. */
+/**
+ * «جاهز»: the drivers' search starts, the customer of a pickup is told to
+ * come, or the store goes out with it itself («بوصّلها أنا»).
+ */
 async function readyForStore({ io, storeOrderId, actor }) {
   const { storeUserId, storeId, ...current } = await orderToDo(storeOrderId);
   await assertStoreCanWork(storeUserId);
@@ -158,13 +167,21 @@ async function readyForStore({ io, storeOrderId, actor }) {
       throw new OrderActionError(409, 'PICKUP_APP_UPDATE_REQUIRED', 'الطلب «استلام من المحل»، وتطبيق المتجر قديم وما بيقدر يسكّر هيك طلب بعد ما يستلمه الزبون. خلّي المتجر يحدّث التطبيق أول.');
     }
   }
-  const result = await storeOrders.markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp: true });
+  if (isStoreDelivery(current)) {
+    // The same for its own delivery: only the store closes it.
+    const store = await Store.findById(storeId).select('ownDeliveryApp.capableAt').lean();
+    if (!store?.ownDeliveryApp?.capableAt) {
+      throw new OrderActionError(409, 'OWN_DELIVERY_APP_UPDATE_REQUIRED', 'المتجر بيوصّل هالطلب بنفسه، وتطبيقه قديم وما بيقدر يسكّره بعد ما يوصّله. خلّي المتجر يحدّث التطبيق أول.');
+    }
+  }
+  const result = await storeOrders.markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp: true, ownDeliveryApp: true });
   if (result?.priceChangePending) {
     throw new OrderActionError(409, 'PRICE_CHANGE_PENDING', `الزبون لسا ما جاوب على السعر الجديد. استنى جوابه (${result.atMost} على الأكثر).`);
   }
   if (!result) throw new OrderActionError(409, 'ORDER_MOVED_ON', MOVED_ON);
   const updated = result.storeOrder;
   const pickup = isPickup(updated);
+  const ownDelivery = isStoreDelivery(updated);
   await recordStep({
     io,
     updated,
@@ -172,11 +189,11 @@ async function readyForStore({ io, storeOrderId, actor }) {
     type: 'store_ready',
     at: updated.readyAt,
     told: {
-      notice: pickup ? 'store_ready_by_team_pickup' : 'store_ready_by_team',
+      notice: (pickup && 'store_ready_by_team_pickup') || (ownDelivery && 'store_ready_by_team_own') || 'store_ready_by_team',
       parts: { الطلبية: what(updated) },
     },
   });
-  return { updated, pickup };
+  return { updated, pickup, ownDelivery };
 }
 
 module.exports = { acceptForStore, readyForStore, refuseForStore, storeSteps };

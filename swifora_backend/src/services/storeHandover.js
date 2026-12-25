@@ -65,8 +65,9 @@ function newHandoverCode() {
  */
 function deliveryStage(storeOrder, order) {
   if (!storeOrder || storeOrder.status !== 'ready') return null;
-  // «استلام من المحل»: no delivery, so no stage (services/storePickup.js).
-  if (storeOrder.fulfillment === 'pickup') return null;
+  // «استلام من المحل» or the store's own delivery: no delivery by a driver,
+  // so no stage (services/storePickup.js).
+  if (storeOrder.fulfillment === 'pickup' || storeOrder.fulfillment === 'store') return null;
   if (storeOrder.returnedAt) return 'returned';
   // The store refused the goods back (services/storeReturns.js).
   if (storeOrder.returnRefusedAt) return 'kept_by_driver';
@@ -88,7 +89,7 @@ function deliveryStage(storeOrder, order) {
 function withDriverFilter() {
   return {
     status: 'ready',
-    fulfillment: { $ne: 'pickup' },
+    fulfillment: { $nin: ['pickup', 'store'] },
     $or: [
       { pickedUpAt: null, deliveryClosedAt: null },
       { returnStartedAt: { $ne: null }, returnedAt: null, returnRefusedAt: null, deliveredAt: null },

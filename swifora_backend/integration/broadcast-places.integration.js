@@ -278,7 +278,7 @@ test('messages from before, old ones, another group\'s and one account\'s are no
 
   const { archiveId } = (await send('users').expect(200)).body;
   await pull(archiveId, 'drivers').expect(404);
-  await BroadcastMessage.updateOne({ _id: archiveId }, { $set: { sentAt: new Date(Date.now() - 73 * 60 * 60 * 1000) } });
+  await BroadcastMessage.updateOne({ _id: archiveId }, { $set: { sentAt: new Date(Date.now() - (7 * 24 + 1) * 60 * 60 * 1000) } });
   assert.equal((await pull(archiveId).expect(409)).body.code, 'TOO_OLD');
 
   const alone = await request(app).post(`/admin/broadcast/users/to/${user._id}`).send(MESSAGE).expect(200);

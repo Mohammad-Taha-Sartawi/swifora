@@ -16,7 +16,12 @@ const mongoose = require('mongoose');
 //   insurance_debt + a part of a customer's insurance debt the store took in
 //                  cash with a pickup order («استلام من المحل»): it owes it
 //                  to the platform.
-const KINDS = Object.freeze(['commission', 'subscription', 'adjustment', 'payment', 'insurance', 'insurance_debt']);
+//   own_delivery + «بوصّلها أنا» (the owner, 2026-12-25): the store delivered
+//                  one order itself, and owes the platform what a driver
+//                  would have (the per-order commission and its VAT), for
+//                  every plan; 0 in the store's free month. Booked and
+//                  voided with the commission.
+const KINDS = Object.freeze(['commission', 'subscription', 'adjustment', 'payment', 'insurance', 'insurance_debt', 'own_delivery']);
 const PAYMENT_METHODS = Object.freeze(['manual_admin', 'store_code', 'store_code_partial']);
 
 const storeBillingEntrySchema = new mongoose.Schema({
@@ -74,6 +79,11 @@ storeBillingEntrySchema.index(
 storeBillingEntrySchema.index(
   { kind: 1, storeOrderId: 1 },
   { unique: true, partialFilterExpression: { kind: 'insurance_debt' } },
+);
+// One own-delivery line per order. Keys of their own, as above.
+storeBillingEntrySchema.index(
+  { storeOrderId: 1, kind: 1, storeId: 1 },
+  { unique: true, partialFilterExpression: { kind: 'own_delivery' } },
 );
 storeBillingEntrySchema.index(
   { storeId: 1, periodFrom: 1 },

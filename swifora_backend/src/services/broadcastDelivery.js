@@ -21,8 +21,9 @@ const Notification = require('../models/Notification');
 const { sendPushToUsers } = require('./pushNotifications');
 const { visibleUnreadCounts } = require('./notificationWindow');
 
-// Broadcast messages stay pinned in the apps' notifications for 72 hours.
-const BROADCAST_PIN_MS = 72 * 60 * 60 * 1000;
+// Broadcast messages stay pinned in the apps' notifications for 7 days, read
+// or not (the owner, 2026-12-25).
+const BROADCAST_PIN_MS = 7 * 24 * 60 * 60 * 1000;
 const GROUP_SIZE = 500;
 
 const currentState = (id) => BroadcastMessage.findById(id).select('title body image link buttonLabel textVersion withdrawnAt').lean();
@@ -32,7 +33,7 @@ const isGone = (state) => !state || Boolean(state.withdrawnAt);
 const contentOf = ({ title, body, image = '', link = '', buttonLabel = '' }) => ({ title, body, image, link, buttonLabel });
 
 /**
- * Puts the message in each account's notifications (pinned 72 hours), tells
+ * Puts the message in each account's notifications (pinned 7 days), tells
  * the open apps (the same broadcast window as always) and pushes it to the
  * phones. [message]: the archive entry. [beat]: called between the groups; it
  * throws to stop here (services/broadcastSchedule.js). False when the message
@@ -89,7 +90,7 @@ async function writeCopies(group, message, state) {
     broadcastId: message._id,
     broadcastVersion: state.textVersion,
     pinned: true,
-    // Pinned in the notifications list for 72 hours.
+    // Pinned in the notifications list for 7 days.
     expireAt: new Date(Date.now() + BROADCAST_PIN_MS),
   })), { ordered: false }));
   await BroadcastRecipient.updateMany({ _id: { $in: lines.map((line) => line._id) } }, { $set: { copied: true } });
@@ -162,7 +163,7 @@ function writeText(message) {
 /**
  * Whether the text of [message] can still be changed or taken back: a group
  * message whose copies know it (sent since 2026-12-24) and are still in the
- * apps (72 hours).
+ * apps (7 days).
  */
 function canChange(message, now = new Date()) {
   return message.recipientId === null

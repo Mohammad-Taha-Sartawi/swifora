@@ -52,6 +52,7 @@ const PAGES = Object.freeze({
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
   places: ['القرى والمدن', ['areas.view']],
   'store-pickup': ['استلام من المحل', ['stores.view']],
+  'store-own-delivery': ['بوصّلها أنا', ['stores.view']],
   'commission-amount': ['مبلغ العمولة', ['settings.view', 'commissions.settings']],
   subscription: ['الاشتراك الشهري', ['settings.view', 'commissions.settings']],
   'company-details': ['بيانات الفواتير', ['settings.view', 'settings.company']],

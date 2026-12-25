@@ -574,6 +574,7 @@ const pages = {
   'old-apps': document.getElementById('page-old-apps'),
   more: document.getElementById('page-more'),
   'store-pickup': document.getElementById('page-store-pickup'),
+  'store-own-delivery': document.getElementById('page-store-own-delivery'),
   'commission-amount': document.getElementById('page-commission-amount'),
   subscription: document.getElementById('page-subscription'),
   'company-details': document.getElementById('page-company-details'),
@@ -901,6 +902,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   areas: ['areas.view'],
   places: ['areas.view'],
   'store-pickup': ['stores.view'],
+  'store-own-delivery': ['stores.view'],
   'commission-amount': ['settings.view', 'commissions.settings'],
   subscription: ['settings.view', 'commissions.settings'],
   'company-details': ['settings.view', 'settings.company'],
@@ -7856,7 +7858,7 @@ async function sendBroadcast(target) {
     const text = `«${title}»\n${body}${broadcastExtrasText(extras, target)}`;
     if (!await adminConfirm(extras.sendAt
       ? `بتنبعت هالرسالة لحالها ${broadcastMomentText(extras.sendAt)} إلى: ${groupName} (هلأ ${howMany}، والعدد بينحسب وقتها).\n\n${text}\n\nبتقدر تعدّلها أو تلغيها لحد وقتها. أحفظها؟`
-      : `بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n${text}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
+      : `بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n${text}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 7 أيام، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
 
     const res = await adminFetch(...await broadcastCall(target, { title, body, audience, ...place }, extras));
     const data = await res.json();
@@ -11877,7 +11879,9 @@ function renderStoreFile(store) {
   const id = store.id;
   const orders = store.orders || {};
   // Of its ready orders, «استلام من المحل» never went to a driver.
-  const sentToDrivers = (orders.ready || 0) - (orders.pickup || 0);
+  // Nor did those the store delivers itself («بوصّلها أنا»).
+  const sentToDrivers = (orders.ready || 0) - (orders.pickup || 0) - (orders.ownDelivery || 0);
+  const ownWaiting = Number(orders.ownWaiting) || 0;
   // A pickup waiting for its customer is still at the store (and keeps the
   // store from being deleted, as the orders it has not finished do).
   const pickupWaiting = Number(orders.pickupWaiting) || 0;
@@ -11928,9 +11932,11 @@ function renderStoreFile(store) {
         fields: accountFields([
           ['كل الطلبات', escapeHtml(orders.total || 0)],
           ['عند المتجر الآن', escapeHtml(atStore)],
-          pickupWaiting > 0 ? ['منها استلام من المحل بانتظار الزبون', escapeHtml(pickupWaiting)] : null,
+          pickupWaiting > ownWaiting ? ['منها استلام من المحل بانتظار الزبون', escapeHtml(pickupWaiting - ownWaiting)] : null,
+          ownWaiting > 0 ? ['منها طالع المتجر يوصّلها بنفسه', escapeHtml(ownWaiting)] : null,
           ['أُرسلت للسائقين', escapeHtml(sentToDrivers)],
           orders.pickup > 0 ? ['استلام من المحل', escapeHtml(orders.pickup)] : null,
+          orders.ownDelivery > 0 ? ['بيوصّلها المتجر بنفسه', escapeHtml(orders.ownDelivery)] : null,
           ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
           // What its «مبيعاتي» shows for this month (without delivery).
           ['طلبات هالشهر', escapeHtml(store.salesMonth?.orders ?? 0)],
@@ -12558,8 +12564,17 @@ const STORE_PICKUP_STAGE_LABELS = Object.freeze({
 /** The words of a store order's state; a pickup has its own once ready. */
 function storeOrderStatusText(order) {
   if (order.status === 'refused' && order.refusedBy === 'admin') return 'رفضها الفريق بدل المتجر';
+  // «بوصّلها أنا»: the store's own delivery has its own words.
+  if (order.fulfillment === 'store' && STORE_OWN_STAGE_LABELS[order.pickupStage]) return STORE_OWN_STAGE_LABELS[order.pickupStage];
   return STORE_PICKUP_STAGE_LABELS[order.pickupStage] || STORE_ORDER_STATUS_LABELS[order.status] || order.status;
 }
+
+/** Where the store's own delivery stands («بوصّلها أنا», 2026-12-25). */
+const STORE_OWN_STAGE_LABELS = {
+  waiting_customer: 'المتجر بالطريق للزبون',
+  handed_over: 'المتجر وصّلها',
+  no_show: 'الزبون ما استلم',
+};
 
 /** The state of a store order as a label; a pickup also says that it is one. */
 function storeOrderStatusBadge(order) {
@@ -12567,24 +12582,28 @@ function storeOrderStatusBadge(order) {
   const cls = status === 'ready'
     ? (order.pickupStage === 'waiting_customer' ? 'reset-badge' : 'paid-badge')
     : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
-  const type = order.fulfillment === 'pickup' ? ' <span class="reset-badge">استلام من المحل</span>' : '';
+  const type = order.fulfillment === 'pickup' ? ' <span class="reset-badge">استلام من المحل</span>'
+    : (order.fulfillment === 'store' ? ' <span class="reset-badge">المتجر وصّلها بنفسه</span>' : '');
   return `<span class="${cls}">${escapeHtml(storeOrderStatusText(order))}</span>${type}`;
 }
 
 /**
  * A store's order counts in the stores list. Of its ready orders, the
- * «استلام من المحل» ones never went to a driver: counted apart. Those of
- * them still waiting for their customer are at the store, as the orders it
- * has not finished are.
+ * «استلام من المحل» ones and those the store delivers itself never went to a
+ * driver: counted apart. Those of them not closed yet are at the store, as
+ * the orders it has not finished are.
  */
 function storeOrderCountsHtml(orders) {
   const counts = orders || {};
   if (!counts.total) return '<small>لا توجد طلبات</small>';
   const waiting = Number(counts.pickupWaiting) || 0;
-  const pickup = counts.pickup > 0
-    ? ` · استلام من المحل: ${escapeHtml(counts.pickup)}${waiting > 0 ? ` (بانتظار الزبون: ${escapeHtml(waiting)})` : ''}`
-    : '';
-  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml((Number(counts.active) || 0) + waiting)} · أُرسلت للسائقين: ${escapeHtml((counts.ready || 0) - (counts.pickup || 0))}${pickup}</small>`;
+  const ownWaiting = Number(counts.ownWaiting) || 0;
+  const apart = (label, count, open, words) => (count > 0
+    ? ` · ${label}: ${escapeHtml(count)}${open > 0 ? ` (${words}: ${escapeHtml(open)})` : ''}`
+    : '');
+  const pickup = apart('استلام من المحل', counts.pickup, waiting - ownWaiting, 'بانتظار الزبون')
+    + apart('بيوصّلها المتجر بنفسه', counts.ownDelivery, ownWaiting, 'بالطريق');
+  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml((Number(counts.active) || 0) + waiting)} · أُرسلت للسائقين: ${escapeHtml((counts.ready || 0) - (counts.pickup || 0) - (counts.ownDelivery || 0))}${pickup}</small>`;
 }
 
 function storeOrderPrice(value) {
@@ -12619,13 +12638,16 @@ async function loadStoreOrders(page) {
       // Of the ready ones, «استلام من المحل» never went to a driver: those
       // waiting for their customer and those he took are counted apart.
       const pickupCounts = data.pickupCounts || {};
-      const pickupReady = (Number(pickupCounts.waiting) || 0) + (Number(pickupCounts.handedOver) || 0);
+      const ownCounts = data.ownDeliveryCounts || {};
+      const pickupReady = [pickupCounts, ownCounts].reduce((sum, part) => sum + (Number(part.waiting) || 0) + (Number(part.handedOver) || 0), 0);
       const summary = Object.keys(STORE_ORDER_STATUS_LABELS)
         // Refused by the store, or by the team for it: one number for both.
         .map((key) => `${key === 'refused' ? 'مرفوضة' : STORE_ORDER_STATUS_LABELS[key]}: ${key === 'ready' ? Math.max(0, (counts.ready || 0) - pickupReady) : counts[key] || 0}`)
         .join(' · ')
         + ` · استلام من المحل بانتظار الزبون: ${pickupCounts.waiting || 0}`
-        + (pickupCounts.handedOver > 0 ? ` · ${STORE_PICKUP_STAGE_LABELS.handed_over}: ${pickupCounts.handedOver}` : '');
+        + (pickupCounts.handedOver > 0 ? ` · ${STORE_PICKUP_STAGE_LABELS.handed_over}: ${pickupCounts.handedOver}` : '')
+        + (ownCounts.waiting > 0 ? ` · ${STORE_OWN_STAGE_LABELS.waiting_customer}: ${ownCounts.waiting}` : '')
+        + (ownCounts.handedOver > 0 ? ` · ${STORE_OWN_STAGE_LABELS.handed_over}: ${ownCounts.handedOver}` : '');
       countsBox.innerHTML = storeOrdersStore
         ? `<strong>طلبات متجر ${escapeHtml(storeOrdersStore.name)} فقط</strong> ${accountActionButton('showAllStoreOrders', [], 'عرض كل المتاجر', 'list')}<br>${escapeHtml(summary)}`
         : escapeHtml(summary);
@@ -12637,18 +12659,20 @@ async function loadStoreOrders(page) {
       return;
     }
     const rows = orders.map((order) => {
-      const isPickup = order.fulfillment === 'pickup';
+      // «بوصّلها أنا» closes like a pickup: the store collects at the door.
+      const isPickup = order.fulfillment === 'pickup' || order.fulfillment === 'store';
       // «استلام من المحل» has no delivery order: what the store takes from
       // the customer at the counter (the goods and the debt apart, as on the
       // store's card), and when it was ready and closed.
       const pickup = isPickup
         ? (order.goodsPrice != null ? `<br><small>ثمن البضاعة: ${storeOrderPrice(order.goodsPrice)}</small>` : '')
+          + (order.fulfillment === 'store' ? `<br><small>توصيل المتجر: ${storeOrderPrice(order.storeDeliveryFee || 0)}</small>` : '')
           + (Number(order.insuranceFee) > 0 ? `<br><small>تأمين الطلب: ${storeOrderPrice(order.insuranceFee)}</small>` : '')
           + (Number(order.debtCharge) > 0 ? `<br><small>دين تأمين على الزبون: ${storeOrderPrice(order.debtCharge)}</small>` : '')
           + (order.collectTotal != null ? `<br><small>يقبض المتجر من الزبون: ${storeOrderPrice(order.collectTotal)}</small>` : '')
           + (order.readyAt ? `<br><small>جهزت: ${escapeHtml(formatDisplayDateTime(order.readyAt))}</small>` : '')
           + (order.handedOverAt ? `<br><small>سُلّمت: ${escapeHtml(formatDisplayDateTime(order.handedOverAt))}</small>` : '')
-          + (order.noShowAt ? `<br><small>الزبون ما إجا: ${escapeHtml(formatDisplayDateTime(order.noShowAt))}</small>` : '')
+          + (order.noShowAt ? `<br><small>${order.fulfillment === 'store' ? 'الزبون ما استلم' : 'الزبون ما إجا'}: ${escapeHtml(formatDisplayDateTime(order.noShowAt))}</small>` : '')
         : '';
       const delivery = isPickup ? pickup : (order.orderId
         ? `<br><small>التوصيل: ${escapeHtml(DELIVERY_ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus || '—')}</small>`
@@ -12716,6 +12740,7 @@ const STORE_BILLING_KIND_LABELS = Object.freeze({
   adjustment: 'تعديل من الإدارة',
   insurance: 'تأمين طلب',
   insurance_debt: 'دين تأمين على زبون (قبضه المتجر للمنصة)',
+  own_delivery: 'عمولة توصيل المتجر بنفسه',
   payment: 'دفعة',
 });
 const STORE_BILLING_METHOD_LABELS = Object.freeze({

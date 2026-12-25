@@ -222,7 +222,9 @@ function quickOrderLink(id, label) {
     const money = (value) => (value === null || value === undefined ? '—' : `${shekels(value)}`);
     const statusText = typeof storeOrderStatusBadge === 'function' ? storeOrderStatusBadge(order) : escapeHtml(order.status);
     // «استلام من المحل»: no delivery order; the store takes the money itself.
-    const pickup = order.fulfillment === 'pickup';
+    const pickup = order.fulfillment === 'pickup' || order.fulfillment === 'store';
+    // «بوصّلها أنا»: the store delivered it itself.
+    const own = order.fulfillment === 'store';
     // «الزبون ما إجا» is not a store cancelling while it prepares: only the reason.
     const cancelled = order.status === 'cancelled' && typeof STORE_ORDER_CANCELLED_BY === 'object'
       ? (order.pickupStage === 'no_show'
@@ -247,7 +249,8 @@ function quickOrderLink(id, label) {
       ${row('جوال الزبون', order.phone ? `<a href="tel:${escapeHtml(String(order.phone).replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}
       ${row('الطلب', escapeHtml(order.description || ''), true)}
       ${row('العنوان', escapeHtml(order.location || ''))}
-      ${row('طريقة الاستلام', pickup ? 'استلام من المحل' : '')}
+      ${row('طريقة الاستلام', own ? 'المتجر وصّلها بنفسه' : (pickup ? 'استلام من المحل' : ''))}
+      ${row('سعر توصيل المتجر', own ? money(order.storeDeliveryFee) : '', true)}
       ${row('ثمن البضاعة', money(order.goodsPrice), true)}
       ${row('تأمين الطلب', pickup && Number(order.insuranceFee) > 0 ? money(order.insuranceFee) : '', true)}
       ${row('دين تأمين على الزبون', pickup && Number(order.debtCharge) > 0 ? money(order.debtCharge) : '', true)}
@@ -257,7 +260,7 @@ function quickOrderLink(id, label) {
       ${row('الإلغاء', cancelled)}
       ${row('طلب التوصيل', order.orderId ? `${order.deliveryElsewhere ? `<bdi dir="ltr">${escapeHtml(String(order.orderId).slice(-8))}</bdi>` : quickOrderLink(order.orderId)} · ${escapeHtml(label(typeof DELIVERY_ORDER_STATUS_LABELS === 'object' ? DELIVERY_ORDER_STATUS_LABELS : null, order.orderStatus))}` : '')}
       ${row('التسليم', order.deliveryStage ? escapeHtml(label(typeof STORE_DELIVERY_STAGE_LABELS === 'object' ? STORE_DELIVERY_STAGE_LABELS : null, order.deliveryStage)) : '')}
-      ${row('مرحلة الاستلام', pickup && order.pickupStage ? escapeHtml(label(typeof STORE_PICKUP_STAGE_LABELS !== 'undefined' ? STORE_PICKUP_STAGE_LABELS : null, order.pickupStage)) : '')}
+      ${row('مرحلة الاستلام', pickup && !own && order.pickupStage ? escapeHtml(label(typeof STORE_PICKUP_STAGE_LABELS !== 'undefined' ? STORE_PICKUP_STAGE_LABELS : null, order.pickupStage)) : '')}
       ${row('وقت الطلب', order.createdAt && typeof formatDisplayDateTime === 'function' ? escapeHtml(formatDisplayDateTime(order.createdAt)) : '')}
       ${buttons.length ? `<div class="quick-actions">${buttons.join('')}</div>` : ''}`;
   }

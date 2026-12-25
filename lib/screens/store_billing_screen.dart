@@ -306,7 +306,12 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
           Card(
             child: Column(
               children: [
-                for (final entry in billing.entries) _entryTile(context, entry),
+                for (final entry in billing.entries)
+                  _entryTile(
+                    context,
+                    entry,
+                    subscription: billing.plan == 'subscription',
+                  ),
               ],
             ),
           ),
@@ -314,7 +319,14 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
     );
   }
 
-  Widget _entryTile(BuildContext context, StoreBillingEntry entry) {
+  /// [subscription]: the store is on the monthly plan, so a line of its
+  /// own delivery says the sale's commission is in the subscription (the
+  /// owner, 2026-12-25: shown as 0 so the store understands).
+  Widget _entryTile(
+    BuildContext context,
+    StoreBillingEntry entry, {
+    bool subscription = false,
+  }) {
     final theme = Theme.of(context);
     String money(double? value) => moneyText(value ?? 0);
     // The end of the order's number, as the lines of one order are named.
@@ -330,6 +342,9 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
         '${AppLocalization.get(context, 'store_billing_kind_insurance')} #$orderTail',
       'insurance_debt' =>
         '${AppLocalization.get(context, 'store_billing_kind_insurance_debt')} #$orderTail',
+      // «بوصّلها أنا»: a driver's commission on the store's own delivery.
+      'own_delivery' =>
+        '${AppLocalization.get(context, 'store_billing_kind_own_delivery')} #$orderTail',
       'subscription' => AppLocalization.get(
         context,
         'store_billing_kind_subscription',
@@ -348,6 +363,15 @@ class _StoreBillingScreenState extends State<StoreBillingScreen>
             : AppLocalization.get(context, 'store_billing_rate_percent')
                   .replaceAll('{rate}', plainNumber(entry.rateValue ?? 0))
                   .replaceAll('{price}', money(entry.goodsPrice)),
+      if (entry.kind == 'own_delivery')
+        AppLocalization.get(
+          context,
+          entry.amount == 0
+              ? 'store_billing_own_delivery_free'
+              : 'store_billing_own_delivery_rate',
+        ),
+      if (entry.kind == 'own_delivery' && subscription)
+        AppLocalization.get(context, 'store_billing_sale_in_subscription'),
       if (entry.at != null) formatDisplayDateTime(entry.at!),
       if (entry.voided)
         AppLocalization.get(context, switch (entry.voidReason) {

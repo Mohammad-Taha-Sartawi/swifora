@@ -1,5 +1,5 @@
 // Broadcast messages pop up in the apps: they stay pinned in the
-// notifications for 72 hours, and confirming the pop-up records
+// notifications for 7 days (read or not), and confirming the pop-up records
 // acknowledgedAt without deleting the message.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,10 +9,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 
-test('broadcast messages are pinned for 72 hours', () => {
+test('broadcast messages are pinned for 7 days', () => {
   // The route, and what puts the message on the phones (2026-12-24).
   const route = read('src/routes/adminBroadcast.js') + read('src/services/broadcastDelivery.js');
-  assert.match(route, /const BROADCAST_PIN_MS = 72 \* 60 \* 60 \* 1000;/);
+  assert.match(route, /const BROADCAST_PIN_MS = 7 \* 24 \* 60 \* 60 \* 1000;/);
   assert.match(route, /pinned: true,[\s\S]*expireAt: new Date\(Date\.now\(\) \+ BROADCAST_PIN_MS\)/);
   // The reply carries the moment as data; the dashboard formats it.
   assert.match(route, /sentAt: new Date\(\)\.toISOString\(\)/);

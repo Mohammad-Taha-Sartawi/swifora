@@ -2093,6 +2093,22 @@ class AppLocalization {
     'store_billing_kind_payment': {'ar': 'دفعة', 'en': 'Payment'},
     // The order insurance, and a customer's insurance debt the store collected
     // at a pickup («استلام من المحل»): followed by the order's number.
+    'store_billing_kind_own_delivery': {
+      'ar': 'توصيل بنفسك، طلب',
+      'en': 'Delivered yourself, order',
+    },
+    'store_billing_own_delivery_rate': {
+      'ar': 'زي السائق: 1 ₪ + ضريبة',
+      'en': "A driver's: 1 ₪ + VAT",
+    },
+    'store_billing_own_delivery_free': {
+      'ar': 'ببلاش بالشهر المجاني',
+      'en': 'Free in your free month',
+    },
+    'store_billing_sale_in_subscription': {
+      'ar': 'عمولة البيع: 0 ₪ (مشمولة بالاشتراك)',
+      'en': 'Sale commission: 0 ₪ (in your subscription)',
+    },
     'store_billing_kind_insurance': {
       'ar': 'تأمين طلب',
       'en': 'Order insurance',
@@ -2640,6 +2656,183 @@ class AppLocalization {
     'store_order_cancel_preparing_required': {
       'ar': 'اكتب السبب للزبون.',
       'en': 'Write the reason for the customer.',
+    },
+    // «بوصّلها أنا» (the owner, 2026-12-25): the store delivers an order
+    // itself, for its own delivery price; the platform charges it a
+    // driver's commission on it (1 ₪ + VAT, nothing in its free month).
+    'store_own_delivery_who': {
+      'ar': 'مين بيوصّل الطلب؟',
+      'en': 'Who delivers the order?',
+    },
+    'store_own_delivery_driver': {
+      'ar': 'سائق سويفورا',
+      'en': 'A Swifora driver',
+    },
+    'store_own_delivery_driver_hint': {
+      'ar': 'الزبون بيختار سائق بعد ما يجهز الطلب',
+      'en': 'The customer picks a driver once it is ready',
+    },
+    'store_own_delivery_mine': {'ar': 'بوصّلها أنا', 'en': 'I deliver it'},
+    'store_own_delivery_mine_hint': {
+      'ar': 'إنت بتوصّلها للزبون بسعر التوصيل اللي بتكتبه',
+      'en': 'You take it to the customer for the delivery price you write',
+    },
+    'store_own_delivery_fee': {'ar': 'سعر التوصيل', 'en': 'Delivery price'},
+    'store_own_delivery_fee_invalid': {
+      'ar': 'اكتب سعر توصيل صحيح: 0 أو أكثر.',
+      'en': 'Write a valid delivery price: 0 or more.',
+    },
+    'store_own_delivery_charge_note': {
+      'ar':
+          'الزبون بيشوف سعر البضاعة والتوصيل مع بعض قبل ما يوافق. عمولة سويفورا على التوصيل زي السائق: 1 ₪ + ضريبة (ببلاش بالشهر المجاني).',
+      'en':
+          'The customer sees the goods and delivery prices together before agreeing. Swifora\'s commission on the delivery is a driver\'s: 1 ₪ + VAT (free in your free month).',
+    },
+    'store_own_badge': {'ar': 'بوصّلها أنا', 'en': 'I deliver it'},
+    'store_own_tab': {'ar': 'بوصّلها أنا', 'en': 'I deliver'},
+    'store_own_tab_empty': {
+      'ar':
+          'ما في طلبات طالع توصّلها. هون بتظهر الطلبات اللي اخترت توصّلها بنفسك بعد ما تضغط «طالع أوصّلها».',
+      'en':
+          'No orders on their way with you. Orders you chose to deliver yourself show here once you press «On my way».',
+    },
+    'store_own_address_title': {
+      'ar': 'عنوان الزبون',
+      'en': "The customer's address",
+    },
+    'store_own_contact_customer': {
+      'ar': 'الزبون اللي بتوصّله',
+      'en': 'The customer you deliver to',
+    },
+    'store_own_collect_fee': {
+      'ar': 'سعر التوصيل: {amount} ₪ (إلك)',
+      'en': 'Delivery price: {amount} ₪ (yours)',
+    },
+    'store_own_ready_button': {'ar': 'طالع أوصّلها', 'en': 'On my way'},
+    'store_own_ready_title': {
+      'ar': 'طالع توصّل الطلب؟',
+      'en': 'Leaving to deliver the order?',
+    },
+    'store_own_ready_body': {
+      'ar':
+          'منبلّغ الزبون إنك بالطريق. بتقبض منه {amount} ₪ عند الباب، وبعدها بتضغط «تم التسليم».',
+      'en':
+          'We tell the customer you are on your way. You collect {amount} ₪ at the door, then press «Delivered».',
+    },
+    'store_own_ready_done': {
+      'ar': 'انبلّغ الزبون إنك بالطريق.',
+      'en': 'The customer was told you are on your way.',
+    },
+    'store_own_stage_on_way': {
+      'ar': 'بالطريق معك للزبون',
+      'en': 'On its way with you',
+    },
+    'store_own_stage_done': {
+      'ar': 'وصّلته للزبون',
+      'en': 'Delivered to the customer',
+    },
+    'store_own_stage_no_show': {
+      'ar': 'الزبون ما استلم',
+      'en': 'The customer did not take it',
+    },
+    'store_own_done_title': {
+      'ar': 'وصّلت الطلب؟',
+      'en': 'Did you deliver the order?',
+    },
+    'store_own_done_body': {
+      'ar': 'تأكد إنك قبضت {amount} ₪ من الزبون. ما في رجعة بعد التأكيد.',
+      'en':
+          'Make sure you collected {amount} ₪ from the customer. This cannot be undone.',
+    },
+    'store_own_done_body_debt': {
+      'ar':
+          'تأكد إنك قبضت {amount} ₪ من الزبون، منها {debt} ₪ دين تأمين بينحسب عليك للمنصة. ما في رجعة بعد التأكيد.',
+      'en':
+          'Make sure you collected {amount} ₪ from the customer; {debt} ₪ of it is an insurance debt booked on you for the platform. This cannot be undone.',
+    },
+    'store_own_no_show_button': {
+      'ar': 'الزبون ما استلم',
+      'en': 'Customer did not take it',
+    },
+    'store_own_no_show_title': {
+      'ar': 'الزبون ما استلم الطلب؟',
+      'en': 'The customer did not take the order?',
+    },
+    'store_own_no_show_body': {
+      'ar':
+          'بينلغى الطلب وبينبلّغ الزبون، وما بتنحسب عليك عمولته. فريق سويفورا بيراجع الحالة وتأمين الزبون بيروح إلك زي مع السائق. ما في رجعة.',
+      'en':
+          'The order is cancelled and the customer is told; its commission is not charged to you. The Swifora team reviews it and the customer\'s insurance goes to you, as with a driver. This cannot be undone.',
+    },
+    'store_own_no_show_toast': {
+      'ar': 'انلغى الطلب، والفريق بيراجع التأمين.',
+      'en': 'The order was cancelled; the team reviews the insurance.',
+    },
+    'store_own_pay_title': {
+      'ar': 'المتجر جايبلك الطلب، بتدفعله عند الباب',
+      'en': 'The store is bringing it; pay it at the door',
+    },
+    'store_own_fee_label': {
+      'ar': 'التوصيل من المتجر',
+      'en': 'Delivery by the store',
+    },
+    'store_own_price_title': {
+      'ar': 'السعر مع التوصيل (المتجر بيوصّلها بنفسه)',
+      'en': 'Price with delivery (the store delivers it)',
+    },
+    'store_own_breakdown': {
+      'ar': 'بضاعة {goods} ₪ + توصيل من المتجر {fee} ₪ + تأمين {insurance} ₪',
+      'en':
+          'Goods {goods} ₪ + delivery by the store {fee} ₪ + insurance {insurance} ₪',
+    },
+    'store_own_status_priced_body': {
+      'ar':
+          'المتجر كتب السعر، وهو اللي رح يوصّل الطلب بنفسه. شوف المجموع مع التوصيل تحت ووافق إذا مناسب.',
+      'en':
+          'The store wrote its price and will deliver the order itself. See the total with delivery below and agree if it suits you.',
+    },
+    'store_own_status_preparing_body': {
+      'ar': 'المتجر بيجهّز طلبك، وهو اللي رح يوصّله إلك بدون سائق.',
+      'en':
+          'The store is preparing your order and will bring it itself, no driver.',
+    },
+    'store_own_status_on_way': {
+      'ar': 'طلبك طلع للتوصيل',
+      'en': 'Your order is on its way',
+    },
+    'store_own_status_on_way_body': {
+      'ar': 'المتجر بالطريق إلك. ادفعله المجموع عند الباب.',
+      'en': 'The store is on its way to you. Pay it the total at the door.',
+    },
+    'store_own_status_done': {
+      'ar': 'وصلك طلبك',
+      'en': 'Your order was delivered',
+    },
+    'store_own_status_done_body': {
+      'ar': 'المتجر سلّمك الطلب. صحتين!',
+      'en': 'The store handed you the order. Enjoy!',
+    },
+    'store_own_status_no_show': {
+      'ar': 'انلغى الطلب: ما استلمته',
+      'en': 'Cancelled: you did not take it',
+    },
+    'store_own_status_no_show_body': {
+      'ar':
+          'المتجر وصل وقال إنك ما استلمت الطلب. فريق سويفورا بيراجع الحالة، وإذا في إشي تواصل مع الدعم.',
+      'en':
+          'The store came and said you did not take the order. The Swifora team reviews it; contact support if something is wrong.',
+    },
+    'store_own_agree_warning': {
+      'ar':
+          'انتبه: الطلبية بتتجهّز خصيصاً إلك والمتجر بيوصّلها بنفسه. بعد الموافقة ما بتقدر تلغيها، ورفض استلامها عند الباب بيروح فيه تأمينك للمتجر.',
+      'en':
+          'Note: the order is made for you and the store delivers it itself. Once you agree you can\'t cancel it, and refusing it at the door gives your insurance to the store.',
+    },
+    'store_own_agree_body': {
+      'ar':
+          'المتجر بيبلّش يجهّز طلبيتك فوراً وبيوصّلها إلك بنفسه، فما بتقدر تلغيها بعد الموافقة. بتدفع المجموع مع التوصيل عند الباب.',
+      'en':
+          'The store starts making your order at once and brings it itself, so you can\'t cancel after agreeing. You pay the total with delivery at the door.',
     },
     // «استلام من المحل» (2026-12-22): the store's side: its tab, the money it
     // collects, «تم التسليم» and «الزبون ما إجا» (from an hour after ready).

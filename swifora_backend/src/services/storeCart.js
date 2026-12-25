@@ -208,7 +208,13 @@ function discountOptions(total) {
  * insurance are booked; above it (the store added to the order) the customer
  * agrees first. Returns the order, or null when it is not a new cart order.
  */
-async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, seenTotal = null, prepMinutes = null }) {
+//
+// [storeDeliveryFee] (a number): «بوصّلها أنا» (the owner, 2026-12-25), the
+// store delivers it itself for that price (the caller checked it may). The
+// customer never saw that price: then they agree first, whatever the total.
+async function confirmCartOrder({
+  io, storeUserId, storeOrderId, goodsPrice, seenTotal = null, prepMinutes = null, storeDeliveryFee = null,
+}) {
   await storeOrders.expireStoreOrders({ io, match: { _id: storeOrderId } });
   const current = await StoreOrder.findOne({ _id: storeOrderId, storeUserId, status: 'pending', kind: 'cart' }).lean();
   if (!current) return null;
@@ -220,12 +226,20 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
   }
   const now = new Date();
   const { fee: insuranceFee } = await feeFor(current);
-  const straight = goodsPrice <= current.customerTotal;
+  const own = storeDeliveryFee != null;
+  const straight = !own && goodsPrice <= current.customerTotal;
   const { customerMinutes } = await storeOrderTimes();
   const updated = await StoreOrder.findOneAndUpdate(
-    { _id: current._id, storeUserId, status: 'pending', listTotal: current.listTotal },
+    {
+      _id: current._id,
+      storeUserId,
+      status: 'pending',
+      listTotal: current.listTotal,
+      ...(own ? { fulfillment: { $in: ['delivery', null] }, storeDeliveryOk: true } : {}),
+    },
     {
       $set: {
+        ...(own ? { fulfillment: 'store', storeDeliveryFee } : {}),
         status: straight ? 'preparing' : 'priced',
         goodsPrice,
         discount: money(current.listTotal - goodsPrice),
@@ -247,6 +261,7 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
   const parts = {
     المتجر: storeName,
     السعر: price,
+    التوصيل: own ? storeOrders.priceText(storeDeliveryFee) : '',
     تأمين: insuranceFee > 0 ? `وتأمين ${storeOrders.priceText(insuranceFee)} ₪` : '',
     الخصم: updated.discount > 0 ? `(خصم ${storeOrders.priceText(updated.discount)} ₪ من المتجر)` : '',
     موعد_الجاهزية: prepMinutes ? `، جاهز تقريباً خلال ${prepMinutes} دقيقة` : '',
@@ -262,7 +277,7 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_priced',
-    notice: 'store_cart_priced',
+    notice: own ? 'store_cart_priced_own' : 'store_cart_priced',
     parts,
   });
   return updated;

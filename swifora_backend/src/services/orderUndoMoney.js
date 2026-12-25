@@ -139,12 +139,24 @@ async function restoreFees({ order, storeOrder, session }) {
   if (storeOrder) await InsuranceEntry.updateMany({ ...feesOf({ storeOrder }), state: 'voided' }, back, { session });
 }
 
-const LINE_NAMES = Object.freeze({ commission: 'عمولة', insurance: 'تأمين' });
+/** «ما استلم» of a store's own delivery was taken back: its case, if nothing was decided on it, is over. */
+function closeCaseOfUndone({ storeOrderId, session, now }) {
+  return InsuranceCase.updateOne(
+    { orderId: storeOrderId, status: 'open' },
+    { $set: { status: 'waived', decisionReason: 'رجع الطلب من فريق سويفورا', decidedAt: now, decidedBy: { adminId: null, name: '' } } },
+    { session },
+  );
+}
+
+// The words of each line's credit (storeBilling.voidStoreCommission and
+// voidOwnDelivery, insurance.voidStoreInsurance).
+const LINE_NAMES = Object.freeze({ commission: 'عمولة طلب', insurance: 'تأمين طلب', own_delivery: 'توصيل بنفسك، طلب' });
 
 /**
- * The store owes its commission and insurance on the order again: a line
- * taken off is put back, one paid and then given back as a credit
- * (storeBilling.voidStoreCommission) is charged again.
+ * The store owes its commission and insurance on the order again, and the
+ * commission on delivering it itself: a line taken off is put back, one paid
+ * and then given back as a credit (storeBilling.voidStoreCommission) is
+ * charged again.
  */
 async function restoreStoreLines({ storeOrder, session, now }) {
   for (const [kind, name] of Object.entries(LINE_NAMES)) {
@@ -160,7 +172,7 @@ async function restoreStoreLines({ storeOrder, session, now }) {
     ).lean();
     if (!line) continue;
     const credit = await StoreBillingEntry.findOne({
-      storeId: line.storeId, kind: 'adjustment', at: line.creditedAt, note: { $regex: `^إرجاع ${name} طلب #${shortId(storeOrder._id)} ` },
+      storeId: line.storeId, kind: 'adjustment', at: line.creditedAt, note: { $regex: `^إرجاع ${name} #${shortId(storeOrder._id)} ` },
     }).session(session).lean();
     if (!credit) continue;
     await StoreBillingEntry.create([{
@@ -170,9 +182,9 @@ async function restoreStoreLines({ storeOrder, session, now }) {
       vat: -(credit.vat || 0),
       vatPercent: credit.vatPercent || 0,
       at: now,
-      note: `${name} طلب #${shortId(storeOrder._id)}: رجع الطلب بعد إلغائه`,
+      note: `${name} #${shortId(storeOrder._id)}: رجع الطلب بعد إلغائه`,
     }], { session });
   }
 }
 
-module.exports = { dropPickupDebtLine, reopenCase, restoreFees, restoreStoreLines, reverseSettlement };
+module.exports = { closeCaseOfUndone, dropPickupDebtLine, reopenCase, restoreFees, restoreStoreLines, reverseSettlement };

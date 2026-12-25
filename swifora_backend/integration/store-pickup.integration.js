@@ -1011,8 +1011,11 @@ const VIEW_KEYS = Object.freeze([
 ]);
 const CUSTOMER_VIEW_KEYS = Object.freeze([...VIEW_KEYS, 'canRate', 'myRating', 'phone', 'store']);
 const STORE_VIEW_KEYS = Object.freeze([...VIEW_KEYS, 'customer', 'driver']);
+// With «بوصّلها أنا» (2026-12-25): the store's own delivery price and stage.
 // The last two since 2026-12-24: how long each side has to answer.
-const NEW_VIEW_KEYS = Object.freeze(['fulfillment', 'pickup', 'storeAnswerMinutes', 'customerAnswerMinutes']);
+const NEW_VIEW_KEYS = Object.freeze([
+  'fulfillment', 'pickup', 'storeDeliveryFee', 'ownDelivery', 'storeAnswerMinutes', 'customerAnswerMinutes',
+]);
 
 test('what the apps are sent: a pickup has its stage and what to collect; a delivery has the fields it always had', async () => {
   const { shop, buyer, id, view } = await readyPickup({ debt: 10, pay: 4 });
@@ -1130,7 +1133,7 @@ test("the store's tabs: a waiting pickup is in «استلام من المحل» 
   assert.deepEqual(await ids('preparing'), []);
   const counts = (await tabOf(shop, 'new')).counts;
   assert.deepEqual(counts, {
-    pending: 0, priced: 0, preparing: 0, withDriver: 1, pickup: 1, todayOrders: 2, todaySales: 50, monthOrders: 2, monthSales: 50,
+    pending: 0, priced: 0, preparing: 0, withDriver: 1, pickup: 1, ownDelivery: 0, todayOrders: 2, todaySales: 50, monthOrders: 2, monthSales: 50,
   });
   assert.equal((await shopApp(shop).get('/store?tab=nope&pickup=1')).status, 400);
 
@@ -2470,7 +2473,7 @@ test("the store's file says which app it runs, and the team clears its old phone
   const fileOf = async (who = owner) => (await who.get(`/admin/stores/${shop.store._id}`).expect(200)).body;
 
   // Never opened with the updated app.
-  assert.deepEqual((await fileOf()).store.pickupApp, { ready: false, capableAt: null, oldPhones: 0, lastOldAt: null });
+  assert.deepEqual((await fileOf()).store.pickupApp, { ready: false, capableAt: null, oldPhones: 0, lastOldAt: null, ownDeliveryReady: false, ownDeliveryOldPhones: 0 });
   await capableStore(shop.token, 1);
   let app_ = (await fileOf()).store.pickupApp;
   assert.deepEqual([app_.ready, app_.oldPhones, app_.lastOldAt], [true, 0, null]);
@@ -2481,7 +2484,7 @@ test("the store's file says which app it runs, and the team clears its old phone
   await api(shop.token, deviceHeader(2)).get('/store?tab=new').expect(200);
   const file = await fileOf(viewer);
   app_ = file.store.pickupApp;
-  assert.deepEqual(Object.keys(app_).sort(), ['capableAt', 'lastOldAt', 'oldPhones', 'ready']);
+  assert.deepEqual(Object.keys(app_).sort(), ['capableAt', 'lastOldAt', 'oldPhones', 'ownDeliveryOldPhones', 'ownDeliveryReady', 'ready']);
   assert.deepEqual([app_.ready, app_.capableAt, app_.oldPhones], [false, capableAt, 1]);
   assert.ok(app_.lastOldAt);
   // No phone's hash leaves the server.
@@ -2504,12 +2507,14 @@ test("the store's file says which app it runs, and the team clears its old phone
   const toldStore = await notificationsOf(shop.user);
   const cleared = await editor.delete(`/admin/stores/${shop.store._id}/pickup-app/old-phones`).expect(200);
   assert.equal(cleared.body.success, true);
-  assert.equal(cleared.body.clearedPhones, 1);
+  // Phone 1 runs a pickup app that never said it knows «بوصّلها أنا»
+  // (no ownDelivery=1): it is an old phone for that one, so two in all.
+  assert.equal(cleared.body.clearedPhones, 2);
   assert.equal(JSON.stringify(cleared.body).includes(entry.device), false);
   assert.equal(cleared.body.message, 'تم مسح الجوالات القديمة لهذا المتجر. إن كان أحدها ما زال يُستعمل بنسخة قديمة فسيعود للقائمة عند أول استعمال.');
   assert.deepEqual(await oldPhonesOf(shop), []);
   assert.equal(new Date(await capableAtOf(shop)).toISOString(), capableAt);
-  assert.deepEqual((await fileOf()).store.pickupApp, { ready: true, capableAt, oldPhones: 0, lastOldAt: null });
+  assert.deepEqual((await fileOf()).store.pickupApp, { ready: true, capableAt, oldPhones: 0, lastOldAt: null, ownDeliveryReady: false, ownDeliveryOldPhones: 0 });
   // The switch itself was not touched, and nobody was notified.
   assert.equal((await storePickup.storePickupSettings({ fresh: true })).enabled, true);
   await settle();
@@ -2522,11 +2527,11 @@ test("the store's file says which app it runs, and the team clears its old phone
   // The line says how many were cleared, and holds no phone's hash: which
   // phones a store runs is not copied out of the store's record.
   assert.deepEqual(line.changes, []);
-  assert.deepEqual(line.details.map((detail) => [detail.key, detail.label, detail.value]), [['clearedPhones', 'عدد الجوالات الممسوحة', '1']]);
+  assert.deepEqual(line.details.map((detail) => [detail.key, detail.label, detail.value]), [['clearedPhones', 'عدد الجوالات الممسوحة', '2']]);
   assert.equal(JSON.stringify(line).includes(entry.device), false, 'no hash in the staff log');
   assert.equal(JSON.stringify(line).includes('legacyDevices'), false);
   const shown = presentActivity(line);
-  assert.deepEqual(shown.details, [{ label: 'عدد الجوالات الممسوحة', value: '1' }]);
+  assert.deepEqual(shown.details, [{ label: 'عدد الجوالات الممسوحة', value: '2' }]);
   assert.equal(JSON.stringify(shown).includes(entry.device.slice(0, 16)), false);
   // Nor does any other line of the log (the refused try, the reads).
   const all = await StaffActivity.find({}).lean();
@@ -2656,7 +2661,7 @@ test("the store's file says whether the feature itself is switched on, apart fro
   assert.equal((await file()).pickupEnabled, false);
   assert.equal(await pickupOffered(shop), false);
   // The app's own figures keep their shape (no phone's hash, no switch inside).
-  assert.deepEqual(Object.keys((await file()).pickupApp).sort(), ['capableAt', 'lastOldAt', 'oldPhones', 'ready']);
+  assert.deepEqual(Object.keys((await file()).pickupApp).sort(), ['capableAt', 'lastOldAt', 'oldPhones', 'ownDeliveryOldPhones', 'ownDeliveryReady', 'ready']);
 });
 
 // ------------------------------------------------------------------

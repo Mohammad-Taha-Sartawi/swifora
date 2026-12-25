@@ -155,9 +155,45 @@ customerStoreOrderStep(
   String cancelledBy = '',
   bool pickup = false,
   StorePickupStage? pickupStage,
+  bool ownDelivery = false,
 }) {
   String t(String key) => AppLocalization.get(context, key);
   return switch (status) {
+    // «بوصّلها أنا»: the store brings it itself, no driver.
+    StoreOrderStatus.priced when ownDelivery => (
+      title: t('store_order_status_priced'),
+      body: t('store_own_status_priced_body'),
+      icon: Icons.sell_outlined,
+      tone: AppTone.warning,
+    ),
+    StoreOrderStatus.preparing when ownDelivery => (
+      title: t('store_order_status_preparing'),
+      body: t('store_own_status_preparing_body'),
+      icon: Icons.soup_kitchen_outlined,
+      tone: AppTone.primary,
+    ),
+    StoreOrderStatus.ready
+        when ownDelivery && pickupStage == StorePickupStage.handedOver =>
+      (
+        title: t('store_own_status_done'),
+        body: t('store_own_status_done_body'),
+        icon: Icons.check_circle_outline,
+        tone: AppTone.success,
+      ),
+    StoreOrderStatus.ready when ownDelivery => (
+      title: t('store_own_status_on_way'),
+      body: t('store_own_status_on_way_body'),
+      icon: Icons.two_wheeler_rounded,
+      tone: AppTone.success,
+    ),
+    StoreOrderStatus.cancelled
+        when ownDelivery && pickupStage == StorePickupStage.noShow =>
+      (
+        title: t('store_own_status_no_show'),
+        body: t('store_own_status_no_show_body'),
+        icon: Icons.cancel_outlined,
+        tone: AppTone.neutral,
+      ),
     StoreOrderStatus.preparing when pickup => (
       title: t('store_order_status_preparing'),
       body: t('store_pickup_status_preparing_body'),
@@ -885,6 +921,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
       cancelledBy: order.cancelledBy,
       pickup: order.isPickup,
       pickupStage: order.pickupStage,
+      ownDelivery: order.isStoreDelivery,
     );
     final tone = appToneStyle(context, step.tone);
     String t(String key) => AppLocalization.get(context, key);
@@ -1034,17 +1071,44 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
           Card(
             child: ListTile(
               key: const Key('storeOrderPrice'),
-              leading: const Icon(Icons.payments_outlined),
-              title: Text(t('store_order_goods_price')),
+              leading: Icon(
+                order.isStoreDelivery
+                    ? Icons.two_wheeler_rounded
+                    : Icons.payments_outlined,
+              ),
+              title: Text(
+                t(
+                  order.isStoreDelivery
+                      ? 'store_own_price_title'
+                      : 'store_order_goods_price',
+                ),
+              ),
               subtitle:
                   order.previousGoodsPrice == null &&
                       order.insuranceFee <= 0 &&
-                      order.discount <= 0
+                      order.discount <= 0 &&
+                      !order.isStoreDelivery
                   ? null
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (order.insuranceFee > 0)
+                        // «بوصّلها أنا»: goods, the store's delivery price
+                        // and the insurance, one line.
+                        if (order.isStoreDelivery)
+                          Text(
+                            t('store_own_breakdown')
+                                .replaceAll('{goods}', moneyNumber(price))
+                                .replaceAll(
+                                  '{fee}',
+                                  moneyNumber(order.storeDeliveryFee ?? 0),
+                                )
+                                .replaceAll(
+                                  '{insurance}',
+                                  moneyNumber(order.insuranceFee),
+                                ),
+                            key: const Key('storeOrderOwnBreakdown'),
+                          )
+                        else if (order.insuranceFee > 0)
                           Text(
                             t('insurance_goods_breakdown')
                                 .replaceFirst('%s', moneyNumber(price))
@@ -1079,7 +1143,10 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                     ),
               // Prices in gold, large (approved «واضح وكبير», 2026-12-15).
               trailing: Text(
-                moneyText(price + order.insuranceFee),
+                moneyText(
+                  price + order.insuranceFee + (order.storeDeliveryFee ?? 0),
+                ),
+                key: const Key('storeOrderPriceTotal'),
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: appToneStyle(context, AppTone.warning).foreground,
                 ),
@@ -1100,7 +1167,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               title: Text(t('insurance_order_debt_title')),
               subtitle: Text(
                 t(
-                  order.isPickup
+                  order.closedByStore
                       ? 'store_pickup_debt_note'
                       : 'insurance_order_debt_note',
                 ),
@@ -1183,7 +1250,9 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
           // A pickup that is not collected is no violation: its own words.
           _NoCancelAfterAgreeNote(
             text: t(
-              order.isPickup
+              order.isStoreDelivery
+                  ? 'store_own_agree_warning'
+                  : order.isPickup
                   ? 'store_pickup_agree_warning'
                   : 'store_order_agree_warning',
             ),
@@ -1204,7 +1273,9 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                       title: t('store_order_agree_title'),
                       // A pickup has no door and no driver: its own words.
                       message: t(
-                        order.isPickup
+                        order.isStoreDelivery
+                            ? 'store_own_agree_body'
+                            : order.isPickup
                             ? 'store_pickup_agree_body'
                             : 'store_order_agree_body',
                       ),
@@ -1260,7 +1331,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
         ] else if (order.canRate &&
             // A pickup is rated only once the store handed it over (the
             // server says the same).
-            (!order.isPickup ||
+            (!order.closedByStore ||
                 order.pickupStage == StorePickupStage.handedOver)) ...[
           FeatureOn(
             AppFeature.ratings,
@@ -1542,6 +1613,7 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
                             cancelledBy: order.cancelledBy,
                             pickup: order.isPickup,
                             pickupStage: order.pickupStage,
+                            ownDelivery: order.isStoreDelivery,
                           );
                           return Card(
                             child: ListTile(

@@ -16,8 +16,10 @@ const commissionExemptionSchema = new mongoose.Schema({
   vat: { type: Number, default: 0 },
   // It was paid already: the driver got it back as a credit.
   credited: { type: Boolean, default: false },
-  // The store's credit line, and the commission line it answers.
+  // The store's credit line, and what it answers: the commission line, and
+  // the one of an order the store delivered itself («بوصّلها أنا»).
   entryId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  ownEntryId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
   creditId: { type: mongoose.Schema.Types.ObjectId, default: null },
   // When the commission was booked: the reports' period it left.
   bookedAt: { type: Date, required: true },

@@ -33,9 +33,11 @@
 //              bookedAt, VAT 0) except one waived with "تصفير" (charged
 //              after the driver's last payment and before the reset).
 //   store      its commission lines booked in the month (StoreBillingEntry
-//              commission, at in the month, not voided and not given back
-//              because the order was not sold after all), plus its
-//              subscription months charged in the month (VAT 0).
+//              commission, and own_delivery: what it owes for an order it
+//              delivered itself, whatever its plan; at in the month, not
+//              voided and not given back because the order was not sold
+//              after all), plus its subscription months charged in the
+//              month (VAT 0).
 // ضريبة القيمة المضافة  the VAT inside إجمالي العمولة: the orders'
 //              commissionVat, the lines' vat (as on the invoices).
 // العمولة قبل الضريبة  إجمالي العمولة − ضريبة القيمة المضافة.
@@ -273,7 +275,7 @@ async function storeRows(period) {
     StoreBillingEntry.aggregate([
       {
         $match: {
-          kind: { $in: ['commission', 'subscription'] },
+          kind: { $in: ['commission', 'own_delivery', 'subscription'] },
           at: { $gte: period.from, $lt: period.to },
           voidedAt: null,
           creditedAt: null,
@@ -302,10 +304,11 @@ async function storeRows(period) {
   lineGroups.forEach((group) => {
     const entry = entryOf(group._id.storeId);
     entry.total += Number(group.total) || 0;
-    entry.vat += group._id.kind === 'commission' ? Number(group.vat) || 0 : 0;
+    entry.vat += group._id.kind === 'subscription' ? 0 : Number(group.vat) || 0;
     entry.paid += Number(group.paid) || 0;
+    // Its own deliveries are charged on every plan, so they say nothing of it.
     if (group._id.kind === 'commission') entry.perOrder = true;
-    else entry.subscription = true;
+    else if (group._id.kind === 'subscription') entry.subscription = true;
   });
   orderGroups.forEach((group) => {
     entryOf(group._id).orders = group.orders;

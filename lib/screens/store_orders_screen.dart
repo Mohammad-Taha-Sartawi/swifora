@@ -24,6 +24,7 @@ import '../widgets/price_change.dart';
 import '../widgets/store_cart_parts.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/store_batch_parts.dart';
+import '../widgets/store_own_delivery_parts.dart';
 import '../widgets/store_pickup_parts.dart';
 import '../widgets/store_prep_time.dart';
 import '../widgets/store_report.dart';
@@ -261,18 +262,28 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
 
   Future<void> _price(StoreOrderItem order) async {
     final prep = StorePrepChoice(_prepMinutes, choices: _times.prepChoices);
-    final price = await showDialog<double>(
+    final answer = await showDialog<_PriceAnswer>(
       context: context,
-      builder: (_) => _GoodsPriceDialog(prep: prep, pickup: order.isPickup),
+      builder: (_) => _GoodsPriceDialog(
+        prep: prep,
+        pickup: order.isPickup,
+        ownDelivery: order.ownDeliveryAvailable,
+      ),
     );
     final minutes = prep.value;
     prep.dispose();
-    if (price == null || !mounted) return;
+    if (answer == null || !mounted) return;
     _prepMinutes = minutes;
     unawaited(StorePrepPreference.save(minutes, choices: _times.prepChoices));
     await _run(
       order,
-      () => _service.price(widget.token, order.id, price, prepMinutes: minutes),
+      () => _service.price(
+        widget.token,
+        order.id,
+        answer.price,
+        prepMinutes: minutes,
+        storeDeliveryFee: answer.fee,
+      ),
     );
   }
 
@@ -295,6 +306,13 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     final minutes = prep.value;
     prep.dispose();
     if (price == null || !mounted) return;
+    // «بوصّلها أنا», when this order may have it: who delivers it.
+    double? fee;
+    if (order.ownDeliveryAvailable) {
+      final who = await showOwnDeliveryDialog(context);
+      if (who == null || !mounted) return;
+      fee = who.fee;
+    }
     _prepMinutes = minutes;
     unawaited(StorePrepPreference.save(minutes, choices: _times.prepChoices));
     await _run(
@@ -305,6 +323,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
         price,
         seenTotal: total,
         prepMinutes: minutes,
+        storeDeliveryFee: fee,
       ),
       done: AppLocalization.get(context, 'store_cart_confirmed'),
     );
@@ -415,6 +434,24 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   Future<void> _ready(StoreOrderItem order) async {
     final pickup = order.isPickup;
     String t(String key) => AppLocalization.get(context, key);
+    if (order.isStoreDelivery) {
+      // «طالع أوصّلها»: the customer is told the store is on its way.
+      final going = await showAppConfirmDialog(
+        context,
+        title: t('store_own_ready_title'),
+        message: t(
+          'store_own_ready_body',
+        ).replaceAll('{amount}', moneyNumber(order.pickupTotal)),
+        confirmLabel: t('store_own_ready_button'),
+      );
+      if (!going || !mounted) return;
+      await _run(
+        order,
+        () => _service.ready(widget.token, order.id),
+        done: t('store_own_ready_done'),
+      );
+      return;
+    }
     final confirmed = await showAppConfirmDialog(
       context,
       title: t(pickup ? 'store_pickup_ready_title' : 'store_order_ready_title'),
@@ -437,14 +474,17 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   Future<void> _pickedUp(StoreOrderItem order) async {
     String t(String key) => AppLocalization.get(context, key);
     final amount = moneyNumber(order.pickupTotal);
+    final own = order.isStoreDelivery;
     final confirmed = await showAppConfirmDialog(
       context,
-      title: t('store_pickup_done_title'),
+      title: t(own ? 'store_own_done_title' : 'store_pickup_done_title'),
       message: order.debtCharge > 0
-          ? t('store_pickup_done_body_debt')
+          ? t(own ? 'store_own_done_body_debt' : 'store_pickup_done_body_debt')
                 .replaceAll('{amount}', amount)
                 .replaceAll('{debt}', moneyNumber(order.debtCharge))
-          : t('store_pickup_done_body').replaceAll('{amount}', amount),
+          : t(
+              own ? 'store_own_done_body' : 'store_pickup_done_body',
+            ).replaceAll('{amount}', amount),
       confirmLabel: t('store_pickup_done_button'),
     );
     if (!confirmed || !mounted) return;
@@ -460,18 +500,21 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   /// shown when it says it is too early.
   Future<void> _noShow(StoreOrderItem order) async {
     String t(String key) => AppLocalization.get(context, key);
+    final own = order.isStoreDelivery;
     final confirmed = await showAppConfirmDialog(
       context,
-      title: t('store_pickup_no_show_title'),
-      message: t('store_pickup_no_show_body'),
-      confirmLabel: t('store_pickup_no_show_button'),
+      title: t(own ? 'store_own_no_show_title' : 'store_pickup_no_show_title'),
+      message: t(own ? 'store_own_no_show_body' : 'store_pickup_no_show_body'),
+      confirmLabel: t(
+        own ? 'store_own_no_show_button' : 'store_pickup_no_show_button',
+      ),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
     await _run(
       order,
       () => _service.noShow(widget.token, order.id),
-      done: t('store_pickup_no_show_toast'),
+      done: t(own ? 'store_own_no_show_toast' : 'store_pickup_no_show_toast'),
     );
   }
 
@@ -558,6 +601,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       StoreOrderTab.preparing => 'store_orders_tab_preparing',
       StoreOrderTab.withDriver => 'store_orders_tab_with_driver',
       StoreOrderTab.pickup => 'store_pickup_tab',
+      StoreOrderTab.ownDelivery => 'store_own_tab',
       StoreOrderTab.past => 'store_orders_tab_past',
     });
     final count = switch (tab) {
@@ -565,6 +609,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       StoreOrderTab.preparing => newCount?.preparing ?? 0,
       StoreOrderTab.withDriver => newCount?.withDriver ?? 0,
       StoreOrderTab.pickup => newCount?.pickup ?? 0,
+      StoreOrderTab.ownDelivery => newCount?.ownDelivery ?? 0,
       StoreOrderTab.past => 0,
     };
     return count > 0 ? '$label ($count)' : label;
@@ -893,6 +938,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                       StoreOrderTab.withDriver =>
                         'store_orders_empty_with_driver',
                       StoreOrderTab.pickup => 'store_pickup_tab_empty',
+                      StoreOrderTab.ownDelivery => 'store_own_tab_empty',
                       StoreOrderTab.past => 'store_orders_empty_past',
                     }),
                     icon: Icons.receipt_long_outlined,
@@ -980,7 +1026,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
           // «استلام من المحل» has no delivery: waiting for the customer, or
           // handed to them.
           StoreOrderStatus.ready =>
-            order.isPickup
+            order.closedByStore
                 ? storePickupStep(context, order)
                 : storeDeliveryStep(
                     context,
@@ -995,7 +1041,9 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
           StoreOrderStatus.cancelled => (
             label: t(
               order.pickupStage == StorePickupStage.noShow
-                  ? 'store_pickup_stage_no_show'
+                  ? (order.isStoreDelivery
+                        ? 'store_own_stage_no_show'
+                        : 'store_pickup_stage_no_show')
                   : switch (order.cancelledBy) {
                       'store' => 'store_order_past_cancelled_store',
                       'admin' => 'store_order_past_cancelled_admin',
@@ -1070,6 +1118,19 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
+            // «بوصّلها أنا»: the store takes it itself, from its price on.
+            if (order.isStoreDelivery) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StoreOrderStepBadge(
+                  key: Key('storeOrderOwnBadge-${order.id}'),
+                  label: t('store_own_badge'),
+                  icon: Icons.two_wheeler_rounded,
+                  tone: AppTone.info,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             if (order.customerEditedAt != null &&
                 order.status == StoreOrderStatus.pending) ...[
               Row(
@@ -1116,7 +1177,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               // insurance debt itself, each on its own line, and the total.
               // Not on one that ended with no sale (cancelled, «الزبون ما
               // إجا», unanswered): nothing was collected, nothing is owed.
-              if (order.isPickup) ...[
+              if (order.closedByStore) ...[
                 if (!order.pickupUnsold) ...[
                   const SizedBox(height: AppSpacing.xs),
                   StorePickupCollectLines(order: order),
@@ -1189,15 +1250,29 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             ],
             // A pickup has no driver to call the customer: the store does
             // (the owner, 2026-12-23), from the agreed price until it closes.
-            if (order.isPickup && order.customerPhone.isNotEmpty) ...[
+            if (order.closedByStore && order.customerPhone.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.md),
               StoreContactCard(
                 key: Key('storeOrderCustomer-${order.id}'),
                 icon: Icons.person_outline,
-                title: t('store_pickup_contact_customer'),
+                title: t(
+                  order.isStoreDelivery
+                      ? 'store_own_contact_customer'
+                      : 'store_pickup_contact_customer',
+                ),
                 name: order.customerName,
                 phone: order.customerPhone,
                 callLabel: t('store_pickup_call_customer'),
+              ),
+            ],
+            // Its own delivery, until it closes: where to take it.
+            if (order.isStoreDelivery &&
+                (order.status == StoreOrderStatus.preparing ||
+                    order.waitingForCustomer)) ...[
+              const SizedBox(height: AppSpacing.sm),
+              StoreOwnDeliveryAddress(
+                key: Key('storeOrderOwnAddress-${order.id}'),
+                order: order,
               ),
             ],
             if (order.driverName.isNotEmpty ||
@@ -1405,6 +1480,9 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 allowedAt: order.noShowAllowedAt,
                 serverAhead: _serverAhead,
                 onPressed: busy ? null : () => _noShow(order),
+                labelKey: order.isStoreDelivery
+                    ? 'store_own_no_show_button'
+                    : 'store_pickup_no_show_button',
               ),
             ],
             if (order.status == StoreOrderStatus.preparing) ...[
@@ -1425,7 +1503,9 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                         icon: const Icon(Icons.task_alt),
                         label: Text(
                           t(
-                            order.isPickup
+                            order.isStoreDelivery
+                                ? 'store_own_ready_button'
+                                : order.isPickup
                                 ? 'store_pickup_ready_button'
                                 : 'store_order_ready_button',
                           ),
@@ -1534,15 +1614,18 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   StoreOrderItem order,
 ) {
   String t(String key) => AppLocalization.get(context, key);
+  final own = order.isStoreDelivery;
   return order.pickupStage == StorePickupStage.handedOver
       ? (
-          label: t('store_pickup_stage_done'),
+          label: t(own ? 'store_own_stage_done' : 'store_pickup_stage_done'),
           icon: Icons.check_circle_outline,
           tone: AppTone.success,
         )
       : (
-          label: t('store_pickup_stage_waiting'),
-          icon: Icons.hourglass_top_outlined,
+          label: t(
+            own ? 'store_own_stage_on_way' : 'store_pickup_stage_waiting',
+          ),
+          icon: own ? Icons.two_wheeler_rounded : Icons.hourglass_top_outlined,
           tone: AppTone.warning,
         );
 }
@@ -1611,6 +1694,10 @@ class StoreHandoverCodeBox extends StatelessWidget {
   }
 }
 
+/// What the store sent from the price window: the goods price, and its own
+/// delivery price when it picked «بوصّلها أنا» (null: a driver).
+typedef _PriceAnswer = ({double price, double? fee});
+
 /// The goods price the store writes when it accepts an order.
 class _GoodsPriceDialog extends StatefulWidget {
   /// «وقت التحضير» (the owner, 2026-12-18): the choice stays in it.
@@ -1619,7 +1706,14 @@ class _GoodsPriceDialog extends StatefulWidget {
   /// «استلام من المحل»: the customer pays the store, not a driver.
   final bool pickup;
 
-  const _GoodsPriceDialog({required this.prep, this.pickup = false});
+  /// «بوصّلها أنا» may be picked for this order.
+  final bool ownDelivery;
+
+  const _GoodsPriceDialog({
+    required this.prep,
+    this.pickup = false,
+    this.ownDelivery = false,
+  });
 
   @override
   State<_GoodsPriceDialog> createState() => _GoodsPriceDialogState();
@@ -1628,10 +1722,14 @@ class _GoodsPriceDialog extends StatefulWidget {
 class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
   final _formKey = GlobalKey<FormState>();
   final _price = TextEditingController();
+  final _own = ValueNotifier(false);
+  final _fee = TextEditingController();
 
   @override
   void dispose() {
     _price.dispose();
+    _own.dispose();
+    _fee.dispose();
     super.dispose();
   }
 
@@ -1655,7 +1753,13 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
 
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    Navigator.pop(context, parse(_price.text));
+    final price = parse(_price.text);
+    if (price == null) return;
+    final own = widget.ownDelivery && _own.value;
+    Navigator.pop<_PriceAnswer>(context, (
+      price: price,
+      fee: own ? parseStoreDeliveryFee(_fee.text) : null,
+    ));
   }
 
   @override
@@ -1663,45 +1767,51 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
     String t(String key) => AppLocalization.get(context, key);
     return AlertDialog(
       title: Text(t('store_order_price_title')),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextFormField(
-              key: const Key('storeOrderPriceField'),
-              controller: _price,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                key: const Key('storeOrderPriceField'),
+                controller: _price,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩.,٫]')),
+                ],
+                decoration: InputDecoration(
+                  hintText: t('store_order_price_hint'),
+                  suffixText: '₪',
+                  errorMaxLines: 2,
+                ),
+                validator: (value) => parse(value ?? '') == null
+                    ? t('store_order_price_invalid')
+                    : null,
+                onFieldSubmitted: (_) => _submit(),
               ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩.,٫]')),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                t(
+                  widget.pickup
+                      ? 'store_pickup_price_note'
+                      : 'store_order_price_note',
+                ),
+                key: const Key('storeOrderPriceNote'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (widget.ownDelivery) ...[
+                const SizedBox(height: AppSpacing.md),
+                OwnDeliveryChoice(own: _own, fee: _fee),
               ],
-              decoration: InputDecoration(
-                hintText: t('store_order_price_hint'),
-                suffixText: '₪',
-                errorMaxLines: 2,
-              ),
-              validator: (value) => parse(value ?? '') == null
-                  ? t('store_order_price_invalid')
-                  : null,
-              onFieldSubmitted: (_) => _submit(),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              t(
-                widget.pickup
-                    ? 'store_pickup_price_note'
-                    : 'store_order_price_note',
-              ),
-              key: const Key('storeOrderPriceNote'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            StorePrepPicker(notifier: widget.prep),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              StorePrepPicker(notifier: widget.prep),
+            ],
+          ),
         ),
       ),
       actions: [

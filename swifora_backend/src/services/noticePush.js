@@ -12,10 +12,15 @@ async function payloadOf(notice, parts, data) {
   return silent ? null : { title, body, data };
 }
 
-/** [notice] to the phones of [userIds]. */
-async function pushNotice(userIds, { notice, parts = {}, data = {} }) {
+/**
+ * [notice] to the phones of [userIds]; what was sent ({ title, body }), or
+ * null when the owner switched it off. [collapseKey]: a later push with the
+ * same one takes its place on the phone (services/orderRings.js).
+ */
+async function pushNotice(userIds, { notice, parts = {}, data = {}, collapseKey = null }) {
   const payload = await payloadOf(notice, parts, data);
-  if (payload) await sendPushToUsers(userIds, payload);
+  if (payload) await sendPushToUsers(userIds, { ...payload, ...(collapseKey ? { collapseKey } : {}) });
+  return payload;
 }
 
 /** [notice] to phones known by their token alone (a sign-up without an account). */

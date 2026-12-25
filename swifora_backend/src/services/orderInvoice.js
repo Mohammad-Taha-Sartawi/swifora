@@ -6,7 +6,7 @@
 // null, and the window shows their text as before.
 const { amountText } = require('./storeCart');
 const { orderMoney } = require('./orderMoney');
-const { isPickup, pickupView } = require('./storePickup');
+const { closedByStore, isPickup, isStoreDelivery, pickupView, storeDeliveryFeeOf } = require('./storePickup');
 
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -32,12 +32,12 @@ function lineOut(line) {
 
 /** What is paid on top of the goods, and the end total (null: not known yet). */
 function chargesOf(storeOrder, order, seesMoney) {
-  if (isPickup(storeOrder)) {
-    // The customer pays it all to the store.
+  if (closedByStore(storeOrder)) {
+    // The customer pays it all to the store, its own delivery too.
     return {
       insurance: round2(storeOrder.insuranceFee),
       oldDebt: round2(storeOrder.debtCharge),
-      delivery: null,
+      delivery: isStoreDelivery(storeOrder) ? storeDeliveryFeeOf(storeOrder) : null,
       total: pickupView(storeOrder).collectTotal,
     };
   }
@@ -75,6 +75,8 @@ function orderInvoice({ storeOrder, order = null, seesMoney = false }) {
     priceChange: goods === null ? 0 : round2(goods - (itemsTotal - storeDiscount)),
     goods,
     pickup: isPickup(storeOrder),
+    // «استلام من المحل», or «بوصّلها أنا»: no driver takes the money.
+    paysStore: closedByStore(storeOrder),
     // Nobody pays it any more.
     over: ['refused', 'cancelled', 'expired'].includes(storeOrder.status),
     charges: chargesOf(storeOrder, order, seesMoney),

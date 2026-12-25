@@ -43,12 +43,14 @@ const examples = (parts) => Object.fromEntries(parts.map((name) => [name, PARTS[
 
 test('the phones are rung, and the lines of the app written, in these files only', () => {
   const users = (pattern) => files.filter(({ text }) => pattern.test(text)).map(({ file }) => file).sort();
-  // Words a person of the team writes, a notice of the list, and the push itself.
+  // Words a person of the team writes, a notice of the list (rung again in the
+  // words it was sent with: orderRings), and the push itself.
   assert.deepEqual(users(/\bsendPushTo(User|Users|Tokens)\b/), [
     'routes/adminAppUpdate.js',
     'services/broadcastDelivery.js',
     'services/mobileNotifications.js',
     'services/noticePush.js',
+    'services/orderRings.js',
     'services/pushNotifications.js',
   ]);
   // Nothing is shown by this one.

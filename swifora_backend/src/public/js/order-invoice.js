@@ -28,14 +28,14 @@ function orderInvoiceHtml(invoice) {
       added('التأمين', charges.insurance),
       added('دين قديم على الزبون', charges.oldDebt),
       charges.delivery === null ? '' : row('التوصيل', shekels(charges.delivery)),
-      row(invoice.pickup ? 'الزبون بيدفع للمتجر' : 'المجموع على الزبون', shekels(charges.total), true),
+      row(invoice.paysStore ? 'الزبون بيدفع للمتجر' : 'المجموع على الزبون', shekels(charges.total), true),
     );
   }
   const notes = [
     invoice.note && `ملاحظة الزبون: ${invoice.note}`,
     invoice.goods === null && !invoice.over && 'المتجر لسا ما أكّد السعر.',
     // A delivery's money part says it itself.
-    invoice.pickup && invoice.over && invoice.goods !== null && 'الطلب ملغي: هاي الأرقام اللي كانت رح تنحسب.',
+    invoice.paysStore && invoice.over && invoice.goods !== null && 'الطلب ملغي: هاي الأرقام اللي كانت رح تنحسب.',
   ].filter(Boolean);
   return `<div class="order-section-title">فاتورة الطلبية</div>
     <div class="order-money-side order-invoice">

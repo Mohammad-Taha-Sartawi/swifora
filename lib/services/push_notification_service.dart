@@ -96,6 +96,9 @@ class PushNotificationService {
       AppUpdateService.instance.requestCheck();
       return;
     }
+    // A new order tapped: it is opened, so it stops ringing.
+    final ringKind = _ringKindOf(data);
+    if (ringKind != null) NewOrderSound.seen(ringKind);
     if (_openedController.hasListener) {
       _openedController.add(data);
     } else {
@@ -111,8 +114,24 @@ class PushNotificationService {
   /// connection is up (a new rating); without it the push is shown.
   static const shownWhileConnected = {'new_rating'};
 
+  /// 'order' / 'store_order' for a new order's push, else null.
+  static String? _ringKindOf(Map<String, dynamic> data) {
+    final type = data['type']?.toString();
+    if (type == newOrderPushType) return 'order';
+    if (type == storeNewOrderPushType) return 'store_order';
+    return null;
+  }
+
   @visibleForTesting
   void handleForeground(ForegroundPush push) {
+    // The server ringing a new order again (services/orderRings.js): the
+    // open app rings by itself, so nothing while it does; else it starts
+    // ringing again here (back from the background), not shown twice.
+    if (push.data['ringRepeat']?.toString() == '1' &&
+        _ringKindOf(push.data) != null) {
+      if (!NewOrderSound.isRepeating) NewOrderSound.playAndRepeat();
+      return;
+    }
     // A silent location request: send it, show nothing.
     if (push.data['type']?.toString() == locationRefreshPushType) {
       final token = _authToken;
@@ -190,6 +209,7 @@ class PushNotificationService {
     if (_started) return;
     _started = true;
     _authToken = authToken;
+    NewOrderSound.seenReporter = (kind) => unawaited(reportOrdersSeen(kind));
 
     if (!await FirebaseBootstrap.initialize()) {
       return;
@@ -278,11 +298,25 @@ class PushNotificationService {
           'soundSet': 2,
           // It can show the window of the new terms (LegalConsentGate).
           'legalWindow': true,
+          // It says when a new order is opened ([reportOrdersSeen]), so the
+          // server may ring it again until then (services/orderRings.js).
+          'ringRepeat': true,
         },
       );
     } catch (_) {
       // Registration retries on the next token refresh or app start.
     }
+  }
+
+  /// The new orders of [kind] ('order' / 'store_order') were opened or
+  /// silenced: the server stops ringing them again. A failure only means it
+  /// rings again; the next opening tells it.
+  Future<void> reportOrdersSeen(String kind) async {
+    final auth = _authToken;
+    if (auth == null) return;
+    try {
+      await _client(auth).post('/users/order-rings/seen', data: {'kind': kind});
+    } catch (_) {}
   }
 
   /// Stops delivery to this device for the signed-in account. Call it before
@@ -300,6 +334,7 @@ class PushNotificationService {
     _started = false;
     _authToken = null;
     _deviceToken = null;
+    NewOrderSound.seenReporter = null;
 
     if (auth == null) return;
 

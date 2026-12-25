@@ -191,7 +191,7 @@ async function changeable(req, res) {
   const message = await sentMessage(req.params);
   if (!message) return refuse(res, 404, 'الرسالة مش موجودة. حدّث الصفحة.', 'NOT_FOUND');
   if (!message.withdrawnAt && !canChange(message)) {
-    return refuse(res, 409, 'هالرسالة راحت من التطبيقات لحالها (بتضل 72 ساعة)، أو انبعتت قبل ما ينزل هالزر، فما بتتغيّر.', 'TOO_OLD');
+    return refuse(res, 409, 'هالرسالة راحت من التطبيقات لحالها (بتضل 7 أيام)، أو انبعتت قبل ما ينزل هالزر، فما بتتغيّر.', 'TOO_OLD');
   }
   return message;
 }

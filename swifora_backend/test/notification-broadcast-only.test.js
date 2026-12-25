@@ -48,8 +48,8 @@ test('resending an order broadcasts it to drivers again', () => {
   assert.match(announcement, /emit\('new_order'/);
   assert.match(announcement, /`governorate:\$\{governorate\}`/);
   // Its words come from the notices' one list (services/noticeRegistry.js).
-  assert.match(announcement, /await pushNotice\(\s*eligibleDrivers/);
-  assert.match(source('src/services/noticePush.js'), /sendPushToUsers\(userIds, payload\)/);
+  assert.match(announcement, /const driverIds = eligibleDrivers\.map\(\(driver\) => driver\._id\);\s*const sent = await pushNotice\(\s*driverIds/);
+  assert.match(source('src/services/noticePush.js'), /sendPushToUsers\(userIds, \{ \.\.\.payload/);
 });
 
 test('order, offer and report activity creates persisted notifications', () => {

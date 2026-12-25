@@ -578,6 +578,7 @@ router.get('/', async (req, res) => {
             ready: counts.ready || 0,
             ...(counts.pickup > 0 ? { pickup: counts.pickup } : {}),
             ...(counts.pickupWaiting > 0 ? { pickupWaiting: counts.pickupWaiting } : {}),
+            ...ownDeliveryCounts(counts),
           },
         };
       }),
@@ -614,12 +615,30 @@ async function storeOrderCounts(storeIds) {
         pickup: {
           $sum: { $cond: [{ $and: [{ $eq: ['$status', 'ready'] }, { $eq: ['$fulfillment', 'pickup'] }] }, 1, 0] },
         },
+        // «بوصّلها أنا»: the ready ones the store takes itself, and those
+        // of them on their way now.
+        ownDelivery: {
+          $sum: { $cond: [{ $and: [{ $eq: ['$status', 'ready'] }, { $eq: ['$fulfillment', 'store'] }] }, 1, 0] },
+        },
+        ownWaiting: {
+          $sum: {
+            $cond: [{
+              $and: [
+                { $eq: ['$status', 'ready'] },
+                { $eq: ['$fulfillment', 'store'] },
+                { $eq: [{ $ifNull: ['$deliveryClosedAt', null] }, null] },
+              ],
+            }, 1, 0],
+          },
+        },
+        // With [pickup]'s waiting ones, the store's own deliveries on their
+        // way («بوصّلها أنا»): the store still has them.
         pickupWaiting: {
           $sum: {
             $cond: [{
               $and: [
                 { $eq: ['$status', 'ready'] },
-                { $eq: ['$fulfillment', 'pickup'] },
+                { $in: ['$fulfillment', ['pickup', 'store']] },
                 // A field that is missing is not `null` to $eq.
                 { $eq: [{ $ifNull: ['$deliveryClosedAt', null] }, null] },
               ],
@@ -630,6 +649,14 @@ async function storeOrderCounts(storeIds) {
     },
   ]);
   return new Map(rows.map((row) => [String(row._id), row]));
+}
+
+/** «بوصّلها أنا» among a store's counts, when it has any: no driver took them. */
+function ownDeliveryCounts(counts) {
+  return {
+    ...(counts.ownDelivery > 0 ? { ownDelivery: counts.ownDelivery } : {}),
+    ...(counts.ownWaiting > 0 ? { ownWaiting: counts.ownWaiting } : {}),
+  };
 }
 
 // ---- What the stores owe the platform (services/storeBilling.js) -------
@@ -704,6 +731,35 @@ router.put('/pickup', async (req, res) => {
   }
 });
 
+// «بوصّلها أنا» (the owner, 2026-12-25; services/storePickup.js): the
+// owner's switch. Off until switched on; switching it off only stops new
+// orders priced that way, those already priced go on to their end.
+router.get('/own-delivery', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return res.json(await storePickup.storeOwnDeliverySettings({ fresh: true }));
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.put('/own-delivery', async (req, res) => {
+  try {
+    const input = storePickup.storeOwnDeliveryInput(req.body);
+    if (input.error) return fail(res, 400, input.error);
+    const state = await storePickup.setStoreOwnDelivery(input.value);
+    return res.json({
+      success: true,
+      ...state,
+      message: state.enabled
+        ? 'تم تشغيل «بوصّلها أنا»: المتاجر اللي حدّثت تطبيقها بتقدر توصّل طلباتها بنفسها.'
+        : 'تم إيقاف «بوصّلها أنا»: الطلبات الجديدة بتروح للسواقين، واللي بالطريق مع المتجر بتكمل.',
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 // The orders customers made from stores, newest first: ?status= one of
 // StoreOrder.STATUSES or "active" (still with the store, a ready pickup
 // waiting for its customer too), ?fulfillment= delivery or pickup
@@ -720,7 +776,9 @@ router.get('/orders', async (req, res) => {
     // Orders from before the field are deliveries.
     const fulfillment = typeof req.query.fulfillment === 'string' ? req.query.fulfillment : 'all';
     if (fulfillment === 'pickup') match.fulfillment = 'pickup';
-    else if (fulfillment === 'delivery') match.fulfillment = { $ne: 'pickup' };
+    // «بوصّلها أنا»: the store delivered it itself.
+    else if (fulfillment === 'store') match.fulfillment = 'store';
+    else if (fulfillment === 'delivery') match.fulfillment = { $nin: ['pickup', 'store'] };
     else if (fulfillment !== 'all') return fail(res, 400, 'طريقة استلام غير صحيحة');
     const storeId = typeof req.query.storeId === 'string' ? req.query.storeId : '';
     if (storeId) {
@@ -740,15 +798,17 @@ router.get('/orders', async (req, res) => {
 
     // The figures follow the store only, never the other filters.
     const ofStore = match.storeId ? { storeId: match.storeId } : {};
-    const [rows, total, counts, pickupWaiting, pickupHandedOver] = await Promise.all([
+    const [rows, total, counts, pickupWaiting, pickupHandedOver, ownWaiting, ownDone] = await Promise.all([
       StoreOrder.find(match).sort({ createdAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
       StoreOrder.countDocuments(match),
       StoreOrder.aggregate([
         ...(match.storeId ? [{ $match: { storeId: match.storeId } }] : []),
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ]),
-      StoreOrder.countDocuments({ ...ofStore, ...storePickup.openPickupFilter() }),
+      StoreOrder.countDocuments({ ...ofStore, ...storePickup.openPickupFilter('pickup') }),
       StoreOrder.countDocuments({ ...ofStore, status: 'ready', fulfillment: 'pickup', handedOverAt: { $ne: null } }),
+      StoreOrder.countDocuments({ ...ofStore, ...storePickup.openPickupFilter('store') }),
+      StoreOrder.countDocuments({ ...ofStore, status: 'ready', fulfillment: 'store', handedOverAt: { $ne: null } }),
     ]);
     const [stores, customers, orders, chats] = await Promise.all([
       Store.find({ _id: { $in: rows.map((row) => row.storeId) } }).select('name').lean(),
@@ -772,13 +832,15 @@ router.get('/orders', async (req, res) => {
       orders: rows.map((row) => {
         const customer = customerById.get(String(row.customerId)) || {};
         const deliveryOrder = row.orderId ? orderById.get(String(row.orderId)) : null;
-        // «استلام من المحل»: where it stands, and what the store collects.
-        const pickup = storePickup.isPickup(row) ? storePickup.pickupView(row) : null;
+        // «استلام من المحل», or the store's own delivery: where it stands,
+        // and what the store collects.
+        const pickup = storePickup.closedByStore(row) ? storePickup.pickupView(row) : null;
         const pickupStage = pickup?.stage || null;
         return {
           id: String(row._id),
           status: row.status,
-          fulfillment: pickup ? 'pickup' : 'delivery',
+          fulfillment: storePickup.isStoreDelivery(row) ? 'store' : (pickup ? 'pickup' : 'delivery'),
+          storeDeliveryFee: storePickup.isStoreDelivery(row) ? Number(row.storeDeliveryFee) || 0 : null,
           pickupStage,
           handedOverAt: row.handedOverAt || null,
           noShowAt: row.noShowAt || null,
@@ -792,7 +854,7 @@ router.get('/orders', async (req, res) => {
           adminCancellable: ACTIVE_STORE_ORDER.includes(row.status) || pickupStage === 'waiting_customer',
           // The store pressed «جاهز» on this pickup from an old app and was
           // refused: it stays here until the store updates, or it is cancelled.
-          oldAppBlockedAt: row.status === 'preparing' && pickup ? row.pickupOldAppAlertAt || null : null,
+          oldAppBlockedAt: row.status === 'preparing' && storePickup.isPickup(row) ? row.pickupOldAppAlertAt || null : null,
           storeId: String(row.storeId),
           // A deleted store's past orders stay, under this name.
           storeName: storeById.get(String(row.storeId))?.name || 'متجر محذوف',
@@ -835,6 +897,8 @@ router.get('/orders', async (req, res) => {
       }),
       counts: Object.fromEntries(counts.map((row) => [row._id, row.n])),
       pickupCounts: { waiting: pickupWaiting, handedOver: pickupHandedOver },
+      // «بوصّلها أنا»: with the store on their way, and brought by it.
+      ownDeliveryCounts: { waiting: ownWaiting, handedOver: ownDone },
       ...pageInfo(total, paging),
     });
   } catch (err) {
@@ -1326,7 +1390,7 @@ router.get('/:id', async (req, res) => {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const { store, owner } = found;
-    const [names, counts, sections, lastOrder, ratings, changeRequest, favoriteCount, salesMonth, pickupSwitch] = await Promise.all([
+    const [names, counts, sections, lastOrder, ratings, changeRequest, favoriteCount, salesMonth, pickupSwitch, ownSwitch] = await Promise.all([
       sectionNames([store.sectionId]),
       storeOrderCounts([store._id]),
       StoreSection.find().sort(SECTION_ORDER).select('name').lean(),
@@ -1339,6 +1403,7 @@ router.get('/:id', async (req, res) => {
       storeCart.salesFigures(owner._id, reportPeriod('month')),
       // The owner's switch of «استلام من المحل», as it is now.
       storePickup.storePickupSettings({ fresh: true }),
+      storePickup.storeOwnDeliverySettings({ fresh: true }),
     ]);
     const unreached = await openWithoutPhone([store], [owner]);
     const orders = counts.get(String(store._id)) || {};
@@ -1362,6 +1427,8 @@ router.get('/:id', async (req, res) => {
         // Whether the feature itself is switched on (for every store): with
         // it off no customer is offered a pickup, whatever the store's app.
         pickupEnabled: pickupSwitch.enabled === true,
+        // «بوصّلها أنا»'s switch, as it is now.
+        ownDeliveryEnabled: ownSwitch.enabled === true,
         // The working hours the store set in its app (null until then):
         // shown read-only in its file.
         hours: publicHours(store.hours),
@@ -1400,6 +1467,7 @@ router.get('/:id', async (req, res) => {
           // those of them still waiting for their customer.
           ...(orders.pickup > 0 ? { pickup: orders.pickup } : {}),
           ...(orders.pickupWaiting > 0 ? { pickupWaiting: orders.pickupWaiting } : {}),
+          ...ownDeliveryCounts(orders),
           last: lastOrder?.createdAt || null,
         },
         // The customers' ratings: average, stars, the latest 20 with comments.

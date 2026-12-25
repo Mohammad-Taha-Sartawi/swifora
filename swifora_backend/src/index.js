@@ -141,6 +141,8 @@ const { offered: readyTextsOffered } = require('./services/readyTexts');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
 const { startBroadcastSchedule, stopBroadcastSchedule } = require('./services/broadcastSchedule');
+const { startOrderRings, stopOrderRings } = require('./services/orderRings');
+const OrderRing = require('./models/OrderRing');
 const { startServerHealthChecks, stopServerHealthChecks } = require('./services/serverHealth');
 const {
   startDeletedAccountsPurge,
@@ -405,6 +407,7 @@ async function ensureMongoIndexes() {
     require('./models/LegalVersion').createIndexes(),
     require('./models/LegalAcceptance').createIndexes(),
     require('./models/LegalAppSeen').createIndexes(),
+    OrderRing.createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -555,6 +558,8 @@ async function connectMongo() {
     isConnected: () => mongoose.connection.readyState === 1,
     getIo: () => app.get('io') || null,
   });
+  // A new order rings again every 15 seconds until it is opened.
+  startOrderRings({ isConnected: () => mongoose.connection.readyState === 1 });
   // Drivers about to drop out after 24 hours without the app: warned.
   startSeenReminders({
     isConnected: () => mongoose.connection.readyState === 1,
@@ -1075,6 +1080,7 @@ const shutdown = createGracefulShutdown({
     { name: 'work hours', stop: stopWorkHoursSweep },
     { name: 'scheduled messages', stop: stopBroadcastSchedule },
     { name: 'legal notices', stop: stopLegalNotices },
+    { name: 'order rings', stop: stopOrderRings },
     { name: 'server health', stop: stopServerHealthChecks },
     // What was counted in the last seconds (services/serverProblems.js).
     { name: 'server problems', stop: () => require('./services/serverProblems').flushProblems() },

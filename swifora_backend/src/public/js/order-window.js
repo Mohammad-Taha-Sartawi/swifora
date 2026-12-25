@@ -624,9 +624,10 @@
   }
 
   async function readyForStore(file) {
-    if (!await adminConfirm(file.storeSteps.pickup
-      ? 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح ينحكى للزبون ييجي يستلمها من المحل.'
-      : 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح تنبعت هلأ للسائقين.')) return;
+    const { pickup, ownDelivery } = file.storeSteps;
+    if (!await adminConfirm((pickup && 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح ينحكى للزبون ييجي يستلمها من المحل.')
+      || (ownDelivery && 'المتجر أكّدلك إنه الطلبية جاهزة وطالع يوصّلها بنفسه؟ رح ينحكى للزبون إنها بالطريق.')
+      || 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح تنبعت هلأ للسائقين.')) return;
     const res = await send(`${pathOf(file.kind, file.id)}/ready`, 'POST', {});
     done(file.kind, file.id, refusal(res, 'ما قدرنا نكمّل. حاول مرة ثانية.'));
   }

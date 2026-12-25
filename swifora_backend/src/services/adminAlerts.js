@@ -36,7 +36,7 @@ const KINDS = Object.freeze({
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   // «استلام من المحل» (services/storePickupFlow.js): a ready order nobody
   // closed for 24 hours, and one stuck at a store on an old app.
-  'store-pickup-unconfirmed': { title: 'طلب استلام من المحل لم يُؤكَّد', body: 'مرّت 24 ساعة على طلب جاهز للاستلام بدون «تم التسليم» أو «الزبون ما إجا»، فأُغلق بدون احتساب. تأكد من المتجر.', page: 'store-orders' },
+  'store-pickup-unconfirmed': { title: 'طلب المتجر ما أكّد تسليمه', body: 'مرّت 24 ساعة على طلب استلام من المحل، أو طلب بيوصّله المتجر بنفسه، بدون ما يسكّره المتجر، فأُغلق بدون احتساب. تأكد من المتجر.', page: 'store-orders' },
   'store-pickup-old-app': { title: 'طلب استلام عالق عند متجر على نسخة قديمة', body: 'ضغط متجر «جاهز» على طلب استلام من المحل من تطبيق قديم فرُفض. اطلب منه تحديث التطبيق، أو ألغِ الطلب من طلبات المتاجر.', page: 'store-orders' },
   // Finished without the customer's code (services/deliveryCompletion.js).
   'delivery-unconfirmed': { title: 'تسليم بدون رمز والزبون ما أكّد', body: 'سلّم سائق طلباً بدون رمز الاستلام ولم يؤكد الزبون بالوقت المحدد. الطلب لا يكتمل لحاله: تواصل مع الزبون ثم أكمله من «طوّلت».', page: 'orders' },

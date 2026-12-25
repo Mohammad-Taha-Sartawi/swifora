@@ -10,6 +10,7 @@ const { HANDOVER_LOCK_MS } = require('./storeHandover');
 const { CUSTOMER_CANCEL_REASONS } = require('./orderLifecycle');
 const { formatTime } = require('./displayTime');
 const { EDIT_LABELS } = require('./orderEdit');
+const { isPickup, isStoreDelivery, storeDeliveryFeeOf } = require('./storePickup');
 
 const RETURN_REASONS = Object.freeze({
   customer_unreachable: 'الزبون لا يرد',
@@ -100,12 +101,16 @@ function storeOrderMoments(storeOrder, { customer = '', store = '', sentWiderByI
   const moments = [];
   const add = (at, text, kind = 'order', type = undefined) => { if (at) moments.push({ at, text, kind, type }); };
   const from = CANCELLED_BY[storeOrder.cancelledBy];
+  // «بوصّلها أنا»: the store takes it to the customer, with no driver.
+  const own = isStoreDelivery(storeOrder);
   add(storeOrder.createdAt, `${withName('بعت الزبون', customer)} الطلب ${store ? `لمتجر ${store}` : 'للمتجر'}`);
   add(storeOrder.customerEditedAt, 'عدّل الزبون الطلبية قبل جواب المتجر');
   add(storeOrder.editedAt, 'عدّل المتجر الأصناف');
-  if (storeOrder.pricedAt) add(storeOrder.pricedAt, `سعّر المتجر الطلبية${storeOrder.goodsPrice != null ? ` (السعر هلأ ${shekels(storeOrder.goodsPrice)})` : ''}`, 'order', 'store_accepted');
+  if (storeOrder.pricedAt) add(storeOrder.pricedAt, `سعّر المتجر الطلبية${storeOrder.goodsPrice != null ? ` (السعر هلأ ${shekels(storeOrder.goodsPrice)})` : ''}${own ? `، وبيوصّلها بنفسه بـ${shekels(storeDeliveryFeeOf(storeOrder))}` : ''}`, 'order', 'store_accepted');
   add(storeOrder.agreedAt, 'صار الاتفاق على السعر وبلّش المتجر يجهّز');
-  add(storeOrder.readyAt, storeOrder.fulfillment === 'pickup' ? 'الطلبية جاهزة ليستلمها الزبون من المحل' : 'جهّز المتجر الطلبية وانبعتت للسائقين', 'order', 'store_ready');
+  add(storeOrder.readyAt, (isPickup(storeOrder) && 'الطلبية جاهزة ليستلمها الزبون من المحل')
+    || (own && 'جهّز المتجر الطلبية وطلع يوصّلها بنفسه')
+    || 'جهّز المتجر الطلبية وانبعتت للسائقين', 'order', 'store_ready');
   if (sentWiderByItself) add(storeOrder.noDriverAlertAt, 'ما وصل عرض من سائق، فانبعتت لحالها لكل سائقين المحافظة');
   if (storeOrder.handoverLockedUntil) {
     add(
@@ -115,8 +120,8 @@ function storeOrderMoments(storeOrder, { customer = '', store = '', sentWiderByI
     );
   }
   if (!storeOrder.orderId) add(storeOrder.pickedUpAt, 'انسلّمت الطلبية');
-  add(storeOrder.handedOverAt, 'استلم الزبون طلبيته من المحل');
-  add(storeOrder.noShowAt, 'سجّل المتجر إنه الزبون ما إجا', 'problem');
+  add(storeOrder.handedOverAt, own ? 'وصّل المتجر الطلبية للزبون' : 'استلم الزبون طلبيته من المحل');
+  add(storeOrder.noShowAt, own ? 'سجّل المتجر إنه الزبون ما استلم الطلبية' : 'سجّل المتجر إنه الزبون ما إجا', 'problem');
   add(storeOrder.returnStartedAt, 'السائق راجع بالبضاعة للمتجر', 'problem');
   add(storeOrder.returnedAt, 'رجعت البضاعة للمتجر');
   add(storeOrder.returnRefusedAt, 'رفض المتجر يرجّع البضاعة، وضلت مع السائق', 'problem');
@@ -139,6 +144,8 @@ const codeName = (event) => require('./orderCodes').CODES[event.code]?.name || '
 const UNDONE_TO = Object.freeze({
   pending: 'ينتظر سائق', accepted: 'مقبول', fulfilling: 'بالطريق', priced: 'ينتظر جواب الزبون على السعر', preparing: 'قيد التحضير', ready: 'جاهز للاستلام',
 });
+// «بوصّلها أنا»: ready is on its way with the store.
+const undoneTo = (to, ownDelivery) => (ownDelivery && to === 'ready' ? 'بالطريق مع المتجر' : UNDONE_TO[to] || '');
 
 const LOGGED = Object.freeze([
   'order_received', 'order_resent', 'order_expired', 'offer_sent', 'offer_withdrawn', 'offer_expired',
@@ -187,9 +194,9 @@ function changeText({ field, from, to }) {
 /**
  * What the team did on it (models/OrderEvent.js). [withValues]: an edit with
  * what each field was and became, which may be a number or an address; without
- * them, the names of the fields alone.
+ * them, the names of the fields alone. [ownDelivery]: the store delivers it.
  */
-function eventMoment(event, nameOf, { withValues = true } = {}) {
+function eventMoment(event, nameOf, { withValues = true, ownDelivery = false } = {}) {
   const who = event.adminName ? `فريق سويفورا (${event.adminName})` : 'فريق سويفورا';
   const driver = withName('السائق', nameOf(event.providerId));
   const reason = event.reason ? ` (السبب: ${event.reason})` : '';
@@ -206,7 +213,7 @@ function eventMoment(event, nameOf, { withValues = true } = {}) {
     code_unlocked: () => `انقفل ${codeName(event)} من كثر المحاولات الغلط، وفتحه ${who}`,
     code_renewed: () => `بعت ${who} ${codeName(event)} جديد، والقديم ما عاد يزبط`,
     message_removed: () => `حذف ${who} رسالة من محادثة الطلب${reason}`,
-    undone: () => `تراجع ${who} عن ${event.undone === 'completed' ? 'اكتمال' : 'إلغاء'} الطلب${event.undoneTo ? `، ورجع ${UNDONE_TO[event.undoneTo] || ''}${event.providerId ? ` مع ${driver}` : ''}` : ''}${reason}`,
+    undone: () => `تراجع ${who} عن ${event.undone === 'completed' ? 'اكتمال' : 'إلغاء'} الطلب${event.undoneTo ? `، ورجع ${undoneTo(event.undoneTo, ownDelivery)}${event.providerId ? ` مع ${driver}` : ''}` : ''}${reason}`,
   }[event.type];
   return { at: event.at, text: text(), kind: 'team', type: event.type };
 }
@@ -293,7 +300,7 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     ...(order ? extraMoments(order) : []),
     ...(order ? await returnMoments(order._id, nameOf) : []),
     ...loggedMoments(logged, nameOf, makerOf(order)),
-    ...events.flatMap((event) => [...endedMoments(event, makerOf(order)), eventMoment(event, nameOf)]),
+    ...events.flatMap((event) => [...endedMoments(event, makerOf(order)), eventMoment(event, nameOf, { ownDelivery: isStoreDelivery(storeOrder) })]),
     ...editsElsewhere.map((event) => eventMoment(event, nameOf, { withValues: false })),
     ...priceMoments(priceChanges),
     ...reports.map((report) => ({

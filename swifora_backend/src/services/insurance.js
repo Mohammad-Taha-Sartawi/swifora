@@ -29,7 +29,7 @@ const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
 const { NOT_HIS, hisHere } = require('./placeScope');
 const { executeTransaction } = require('./transaction');
-const { openPickupFilter } = require('./storePickup');
+const { isStoreDelivery, openPickupFilter } = require('./storePickup');
 
 const KEY = 'insurance';
 const DEFAULT_FEE = 1;
@@ -523,7 +523,7 @@ async function settlePickedUpStoreOrder(storeOrder, { session = null, now = new 
       // Kept: the unique index needs it. No goodsPrice: it is not a sale line
       // (the app and the invoice print a line's goodsPrice when it has one).
       storeOrderId: storeOrder._id,
-      note: `دين تأمين على الزبون قبضه المتجر مع طلب الاستلام #${shortId(storeOrder._id)}`,
+      note: `دين تأمين على الزبون قبضه المتجر مع ${isStoreDelivery(storeOrder) ? 'الطلب اللي وصّله بنفسه' : 'طلب الاستلام'} #${shortId(storeOrder._id)}`,
     }], { session });
     await InsuranceEntry.create([{
       accountId: storeOrder.customerId,
@@ -531,7 +531,7 @@ async function settlePickedUpStoreOrder(storeOrder, { session = null, now = new 
       kind: 'debt_payment',
       amount: charge,
       storeOrderId: storeOrder._id,
-      note: `دفعة من دين التأمين مع طلب المتجر #${shortId(storeOrder._id)} (استلام من المحل)`,
+      note: `دفعة من دين التأمين مع طلب المتجر #${shortId(storeOrder._id)} (${isStoreDelivery(storeOrder) ? 'وصّله المتجر بنفسه' : 'استلام من المحل'})`,
       at: now,
       settledAt: now,
     }], { session });
@@ -723,6 +723,72 @@ async function openCaseFromReturn({ order, deliveryReturn, now = new Date() }) {
     ).lean();
   } catch (error) {
     console.error('Insurance case failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * «الزبون ما استلم» on the store's own delivery (the owner, 2026-12-25: as
+ * with a driver): a case for the team, the store being the one harmed. A
+ * store delivery has no delivery order, so the case is keyed by the store
+ * order (its [orderId] is the store order's id: unique, and no Order has
+ * it). The customer's held fee waits for the decision. Never throws; null
+ * while the insurance is off, and for an order left out of it.
+ */
+async function openCaseFromStoreDelivery({ storeOrder, now = new Date() }) {
+  try {
+    if (!storeOrder?.customerId) return null;
+    if (!(await insuranceSettings()).enabled) return null;
+    // Left out of the insurance when it was priced: nothing to pay from.
+    if (!(Number(storeOrder.insuranceFee) > 0)
+      && (await feeFor({ customerId: storeOrder.customerId, storeUserId: storeOrder.storeUserId })).exempt) return null;
+    const insuranceCase = await InsuranceCase.findOneAndUpdate(
+      { orderId: storeOrder._id },
+      {
+        $setOnInsert: {
+          customerId: storeOrder.customerId,
+          orderId: storeOrder._id,
+          storeOrderId: storeOrder._id,
+          deliveryReturnId: null,
+          providerId: null,
+          storeId: storeOrder.storeId || null,
+          storeUserId: storeOrder.storeUserId || null,
+          reason: 'customer_refused',
+          status: 'open',
+          reportedAt: now,
+          createdAt: now,
+          order: {
+            type: 'product',
+            description: String(storeOrder.description || '').slice(0, 2000),
+            storeName: '',
+            createdAt: storeOrder.createdAt || null,
+            acceptedAt: storeOrder.agreedAt || null,
+            // The store's own delivery price, as a driver's would be.
+            price: round2(storeOrder.storeDeliveryFee),
+            insuranceFee: 0,
+            debtCharge: round2(storeOrder.debtCharge),
+            goodsPrice: storeOrder.goodsPrice ?? null,
+            storeInsuranceFee: round2(storeOrder.insuranceFee),
+            pickup: '',
+            dropoff: placeText(storeOrder.location),
+          },
+        },
+      },
+      { upsert: true, returnDocument: 'after' },
+    ).lean();
+    if (insuranceCase.status !== 'waived') return insuranceCase;
+    // An earlier «ما استلم» the team took back (orderUndo.js): this is a new one.
+    return await InsuranceCase.findOneAndUpdate(
+      { _id: insuranceCase._id, status: 'waived' },
+      {
+        $set: {
+          status: 'open', reportedAt: now, decisionReason: '', decidedAt: null, decidedBy: { adminId: null, name: '' },
+        },
+      },
+      { returnDocument: 'after' },
+    ).lean();
+  } catch (error) {
+    console.error('Store delivery insurance case failed:', error.message);
     return null;
   }
 }
@@ -1234,6 +1300,7 @@ async function walletsOverview() {
 }
 
 module.exports = {
+  openCaseFromStoreDelivery,
   insuranceDueAddedSince,
   CUSTOMER_FAULT_REASONS,
   DEFAULT_FEE,

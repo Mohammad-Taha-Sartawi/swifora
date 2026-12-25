@@ -183,7 +183,7 @@ test('a price the customer has not answered yet, and a pickup on an old store ap
   const staff = await harness.dashboard(PERMISSIONS);
   const id = await textOrder(all);
   await StoreOrder.updateOne({ _id: id }, { $set: { status: 'preparing', goodsPrice: 30, agreedAt: new Date(), pendingGoodsPrice: 50, pendingPriceAt: new Date() } });
-  assert.deepEqual((await fileOf(staff, id)).storeSteps, { ready: true, pickup: false, waitingPrice: true });
+  assert.deepEqual((await fileOf(staff, id)).storeSteps, { ready: true, pickup: false, ownDelivery: false, waitingPrice: true });
   assert.equal((await act(staff, id, 'ready').expect(409)).body.code, 'PRICE_CHANGE_PENDING');
 
   await StoreOrder.updateOne({ _id: id }, { $set: { pendingGoodsPrice: null, pendingPriceAt: null, fulfillment: 'pickup' } });

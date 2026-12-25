@@ -48,13 +48,13 @@ router.post('/:id/refuse', answer(async (req, res) => {
 }));
 
 router.post('/:id/ready', answer(async (req, res) => {
-  const { updated, pickup } = await readyForStore({ io: req.app.get('io'), storeOrderId: req.params.id, actor: actorOf(req) });
+  const { updated, pickup, ownDelivery } = await readyForStore({ io: req.app.get('io'), storeOrderId: req.params.id, actor: actorOf(req) });
   await logStep(req, updated.storeId);
   res.json({
     success: true,
-    message: pickup
-      ? 'صار الطلب جاهز، وانحكى للزبون ييجي يستلمه من المحل.'
-      : 'صار الطلب جاهز، وانبعت للسائقين.',
+    message: (pickup && 'صار الطلب جاهز، وانحكى للزبون ييجي يستلمه من المحل.')
+      || (ownDelivery && 'صار الطلب جاهز، وانحكى للزبون إنه المتجر بالطريق إله.')
+      || 'صار الطلب جاهز، وانبعت للسائقين.',
   });
 }));
 

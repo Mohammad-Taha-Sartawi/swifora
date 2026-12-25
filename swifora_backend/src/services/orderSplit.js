@@ -1,13 +1,15 @@
 // Where the money of one order goes, for the dashboard's order window (the
 // owner, 2026-12-24): what the customer pays, the insurance and the
 // commission that are the platform's, and what the driver and the store keep.
-// For a delivery, a store's order with its delivery, and «استلام من المحل».
+// For a delivery, a store's order with its delivery, «استلام من المحل», and
+// an order the store delivered itself («بوصّلها أنا»: its delivery price is
+// the store's, and it owes the platform what a driver would have).
 // Every figure is one the order or the store's account holds: nothing is
 // worked out again from today's settings.
 //   the customer's total = the insurance + the commission + an earlier debt
 //                          + the driver's net + the store's net
 const { orderMoney } = require('./orderMoney');
-const { isPickup, pickupStage } = require('./storePickup');
+const { closedByStore, isPickup, isStoreDelivery, pickupStage, storeDeliveryFeeOf } = require('./storePickup');
 const DeliveryReturn = require('../models/DeliveryReturn');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
 const { commissionOfOrder } = require('./storeBilling');
@@ -39,13 +41,27 @@ function storeCommission({ storeOrder, line, over }) {
 }
 
 /**
- * [order]: the delivery, [storeOrder]: the store's order, either may be
- * null. [line], [insuranceLine]: the store's commission and insurance lines
- * for it. [answered]: the driver gave it back and the customer then said it
- * arrived (deliveryReturns.answerReturn): no insurance or debt moved with the
- * driver. [byTeam]: the team set the price. Null while no price is agreed.
+ * What the store owes for delivering the order itself, from its account's
+ * [line] ('own_delivery'), and why it is 0; null for any other order. It is
+ * written at 0 in the store's free month.
  */
-function orderSplit({ order = null, storeOrder = null, line = null, insuranceLine = null, answered = false, byTeam = false }) {
+function ownDeliveryCommission({ storeOrder, line, over }) {
+  if (!isStoreDelivery(storeOrder)) return null;
+  if (storeOrder.commissionExemptAt) return { ...NO_COMMISSION, reason: 'waived' };
+  if (!line) return { ...NO_COMMISSION, reason: storeOrder.moneyPending && !over ? 'pending' : 'none' };
+  if (!counts(line) && !over) return { ...NO_COMMISSION, reason: 'waived' };
+  return { amount: round2(line.amount), vat: round2(line.vat), reason: line.amount > 0 ? '' : 'free' };
+}
+
+/**
+ * [order]: the delivery, [storeOrder]: the store's order, either may be
+ * null. [line], [insuranceLine], [ownLine]: the store's commission,
+ * insurance and own-delivery lines for it. [answered]: the driver gave it
+ * back and the customer then said it arrived (deliveryReturns.answerReturn):
+ * no insurance or debt moved with the driver. [byTeam]: the team set the
+ * price. Null while no price is agreed.
+ */
+function orderSplit({ order = null, storeOrder = null, line = null, insuranceLine = null, ownLine = null, answered = false, byTeam = false }) {
   const money = orderMoney(order);
   const agreed = storeOrder && storeOrder.goodsPrice != null && Boolean(storeOrder.agreedAt || storeOrder.orderId);
   if (!money && !agreed) return null;
@@ -63,13 +79,17 @@ function orderSplit({ order = null, storeOrder = null, line = null, insuranceLin
   const driverInsurance = money && !answered ? money.insurance : 0;
 
   const store = agreed ? storeCommission({ storeOrder, line, over }) : null;
-  const fromStore = store ? round2(store.amount) : 0;
+  const own = agreed ? ownDeliveryCommission({ storeOrder, line: ownLine, over }) : null;
+  const ownPrice = own ? storeDeliveryFeeOf(storeOrder) : 0;
+  const delivery = money ? money.delivery : (own ? ownPrice : null);
+  const fromStore = round2((store ? store.amount : 0) + (own ? own.amount : 0));
   const fromDriver = money ? money.commission : 0;
-  const vat = round2((money ? money.vat : 0) + (store ? store.vat : 0));
+  const vat = round2((money ? money.vat : 0) + (store ? store.vat : 0) + (own ? own.vat : 0));
   const commission = round2(fromDriver + fromStore);
 
   return {
     pickup,
+    ownDelivery: Boolean(own),
     over,
     done: order ? order.status === 'completed' : pickupStage(storeOrder) === 'handed_over',
     answered,
@@ -77,21 +97,21 @@ function orderSplit({ order = null, storeOrder = null, line = null, insuranceLin
     // «حساب عرض» (services/demoKits.js): nothing of it is counted.
     demo: Boolean(order?.demoKitId),
     // The store agreed and no driver has the order: the delivery is not in it.
-    waitingDriver: !money && !pickup && !over,
+    waitingDriver: !money && !closedByStore(storeOrder) && !over,
     // The store's own account of the order is not kept (an old order, say).
     storeUnknown: !agreed && goods > 0,
     // It ended without a sale and still counts on the store's account: the
     // goods stayed with the driver, say.
     storeStillOwes: {
-      commission: over && Boolean(store) && store.amount > 0 && counts(line),
+      commission: over && Boolean(store) && ((store.amount > 0 && counts(line)) || (Boolean(own) && own.amount > 0 && counts(ownLine))),
       insurance: over && counts(insuranceLine) && insuranceLine.amount > 0,
     },
     customer: {
-      delivery: money ? money.delivery : null,
+      delivery,
       goods,
       insurance: round2(driverInsurance + storeInsurance),
       oldDebt,
-      total: round2((money ? money.delivery : 0) + goods + driverInsurance + storeInsurance + oldDebt),
+      total: round2((delivery || 0) + goods + driverInsurance + storeInsurance + oldDebt),
     },
     insurance: {
       total: round2(driverInsurance + storeInsurance),
@@ -105,6 +125,8 @@ function orderSplit({ order = null, storeOrder = null, line = null, insuranceLin
       beforeVat: round2(commission - vat),
       driver: fromDriver,
       store: fromStore,
+      // The store's two parts: on the goods, and for delivering it itself.
+      ...(own ? { goods: store.amount, ownDelivery: own.amount } : {}),
     },
     driver: money && {
       price: money.delivery,
@@ -116,8 +138,10 @@ function orderSplit({ order = null, storeOrder = null, line = null, insuranceLin
     },
     store: store && {
       goods,
-      net: round2(goods - fromStore),
+      net: round2(goods + ownPrice - fromStore),
       reason: store.reason,
+      // Its own delivery: the price it keeps, and why it owes nothing for it.
+      ...(own ? { delivery: ownPrice, ownReason: own.reason } : {}),
       share: round2(storeInsurance + fromStore),
     },
   };
@@ -139,15 +163,16 @@ function pricedByTeam({ order, events, priceChanges }) {
 /** The same, with what it needs read. */
 async function splitOfOrder({ order, storeOrder, events = [], priceChanges = [] }) {
   const lineOf = (kind) => (storeOrder ? StoreBillingEntry.findOne({ storeOrderId: storeOrder._id, kind }).lean() : null);
-  const [line, insuranceLine, answered] = await Promise.all([
+  const [line, insuranceLine, ownLine, answered] = await Promise.all([
     lineOf('commission'),
     lineOf('insurance'),
+    isStoreDelivery(storeOrder) ? lineOf('own_delivery') : null,
     order?.status === 'completed'
       ? DeliveryReturn.exists({ orderId: order._id, customerAnswer: 'received', answeredAt: order.completedAt })
       : null,
   ]);
   return orderSplit({
-    order, storeOrder, line, insuranceLine, answered: Boolean(answered), byTeam: pricedByTeam({ order, events, priceChanges }),
+    order, storeOrder, line, insuranceLine, ownLine, answered: Boolean(answered), byTeam: pricedByTeam({ order, events, priceChanges }),
   });
 }
 

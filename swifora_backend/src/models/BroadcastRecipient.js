@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 // One account a group message was sent to (services/broadcastDelivery.js).
 // Its _id is also the _id of the copy in that account's notifications, so
 // no one can get the same message twice, whatever stopped or ran twice; and
-// it stays after the copy is gone (72 hours), to say who read the message.
+// it stays after the copy is gone (7 days), to say who read the message.
 const broadcastRecipientSchema = new mongoose.Schema({
   broadcastId: { type: mongoose.Schema.Types.ObjectId, required: true },
   userId: { type: mongoose.Schema.Types.ObjectId, required: true },

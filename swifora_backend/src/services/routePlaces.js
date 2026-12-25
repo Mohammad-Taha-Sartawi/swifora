@@ -302,6 +302,8 @@ const ROUTE_PLACES = Object.freeze({
   'GET /admin/stores/orders': rows({ names: ['User', 'Order'], whole: ['User'] }),
   'GET /admin/stores/pickup': same('شغّال أو لأ'),
   'PUT /admin/stores/pickup': refused(SETTING),
+  'GET /admin/stores/own-delivery': same('شغّال أو لأ'),
+  'PUT /admin/stores/own-delivery': refused(SETTING),
   'GET /admin/stores/billing': rows(),
   'GET /admin/stores/:id/billing': store,
   'PUT /admin/stores/free-month': refused('لكل المتاجر'),

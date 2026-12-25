@@ -27,9 +27,14 @@ const NOT_COMPLETED = Object.freeze({
   afterReady: 'انلغت بعد ما صارت جاهزة',
   returned: 'رجعت للمتجر',
   noShow: 'الزبون ما إجا ياخذها',
+  notReceived: 'وصّلها المتجر بنفسه والزبون ما استلمها',
   pickupUnconfirmed: 'استلام من المحل، والمتجر ما أكّد التسليم',
+  ownUnconfirmed: 'بيوصّلها المتجر بنفسه، وما أكّد التسليم',
   undelivered: 'ما لقت سائق يوصّلها',
 });
+
+// «بوصّلها أنا»: the store delivers it itself.
+const OWN_DELIVERY = Object.freeze({ $eq: ['$fulfillment', 'store'] });
 
 const NOT_COMPLETED_WHY = Object.freeze({
   $switch: {
@@ -40,7 +45,9 @@ const NOT_COMPLETED_WHY = Object.freeze({
       { case: { $eq: ['$status', 'expired'] }, then: 'storeSilent' },
       // Both close the order as cancelled, by the store or by the team
       // (services/storePickupFlow.js closePickupUnsold): asked first.
+      { case: { $and: [{ $gt: ['$noShowAt', null] }, OWN_DELIVERY] }, then: 'notReceived' },
       { case: { $gt: ['$noShowAt', null] }, then: 'noShow' },
+      { case: { $and: [{ $eq: ['$cancelReason', PICKUP_AUTO_CLOSE_REASON] }, OWN_DELIVERY] }, then: 'ownUnconfirmed' },
       { case: { $eq: ['$cancelReason', PICKUP_AUTO_CLOSE_REASON] }, then: 'pickupUnconfirmed' },
       {
         case: { $eq: ['$status', 'cancelled'] },
@@ -77,6 +84,7 @@ function soldTotals(match) {
         // the store was paid for.
         done: { $sum: { $cond: [{ $or: [{ $gt: ['$deliveredAt', null] }, { $gt: ['$returnRefusedAt', null] }] }, 1, 0] } },
         pickup: { $sum: { $cond: [{ $eq: ['$fulfillment', 'pickup'] }, 1, 0] } },
+        ownDelivery: { $sum: { $cond: [OWN_DELIVERY, 1, 0] } },
       },
     },
   ]);
@@ -133,7 +141,7 @@ async function storeSalesReport({ range, storeUserId = null, withMoney }) {
     storeUserId ? [] : topStores(sold, withMoney),
     notCompleted({ ...whose, createdAt: within, ...STORE_ORDER_NOT_COMPLETED }),
   ]);
-  const totals = totalRows[0] || { orders: 0, done: 0, pickup: 0, sales: 0, discounts: 0 };
+  const totals = totalRows[0] || { orders: 0, done: 0, pickup: 0, ownDelivery: 0, sales: 0, discounts: 0 };
   const storeIds = [...itemRows.map((row) => row.storeId), ...storeRows.map((row) => row._id)];
   const stores = await Store.find({ _id: { $in: storeIds } }).select('name').lean();
   const nameOf = new Map(stores.map((store) => [String(store._id), store.name]));
@@ -146,6 +154,7 @@ async function storeSalesReport({ range, storeUserId = null, withMoney }) {
     done: totals.done,
     onTheWay: totals.orders - totals.done,
     pickup: totals.pickup,
+    ownDelivery: totals.ownDelivery,
     notCompleted: missedRows.reduce((total, row) => total + row.count, 0),
     notCompletedWhy: Object.entries(NOT_COMPLETED)
       .filter(([key]) => missed.has(key))

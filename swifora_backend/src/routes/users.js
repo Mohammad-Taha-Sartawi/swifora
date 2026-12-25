@@ -1,5 +1,7 @@
 const { sendInternalServerError } = require('../security/errorResponse');
 const express = require('express');
+const mongoose = require('mongoose');
+const orderRings = require('../services/orderRings');
 const { personName, PERSON_NAME_MESSAGE, boundedTrimmedString } = require('../security/requestInput');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -106,6 +108,7 @@ const router = express.Router();
 const STORE_ROUTES = new Set([
   'POST /push-token',
   'DELETE /push-token',
+  'POST /order-rings/seen',
   'PUT /password',
   'PUT /app-tour',
   'GET /deletion-request',
@@ -152,6 +155,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
           appBuild,
           soundSet: req.body?.soundSet === 2 ? 2 : 1,
           legalWindow: req.body?.legalWindow === true,
+          ringRepeat: req.body?.ringRepeat === true,
           device: pushDeviceOf(req),
           updatedAt: new Date(),
         },
@@ -162,6 +166,22 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
     await phoneRegistered(req.authUser, token, before);
 
     res.json({ success: true });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The driver or store opened its new orders (or silenced them): they stop
+// ringing again (services/orderRings.js). [kind] 'order' / 'store_order'
+// and [orderId] narrow it; without them every ring of this account stops.
+router.post('/order-rings/seen', async (req, res) => {
+  try {
+    const kind = ['order', 'store_order'].includes(req.body?.kind) ? req.body.kind : null;
+    const orderId = typeof req.body?.orderId === 'string' && mongoose.isValidObjectId(req.body.orderId)
+      ? req.body.orderId
+      : null;
+    const stopped = await orderRings.markSeen(req.userId, { kind, refId: orderId });
+    res.json({ success: true, stopped });
   } catch (err) {
     sendInternalServerError(res, err);
   }

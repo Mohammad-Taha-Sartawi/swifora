@@ -170,7 +170,11 @@ function playAll(rows) {
 function vatPercents(rows) {
   const percents = { commission: new Set(), subscription: new Set() };
   rows.orders.forEach((order) => { if (order.commissionVat > 0) percents.commission.add(order.commissionVatPercent); });
-  rows.lines.forEach((line) => { if (line.vat > 0 && percents[line.kind]) percents[line.kind].add(line.vatPercent); });
+  rows.lines.forEach((line) => {
+    // A store's own delivery is commission too (moneyLedger.js storeEvents).
+    const kind = line.kind === 'own_delivery' ? 'commission' : line.kind;
+    if (line.vat > 0 && percents[kind]) percents[kind].add(line.vatPercent);
+  });
   return Object.fromEntries(Object.entries(percents).map(([kind, set]) => [kind, [...set].filter(Boolean).sort((a, b) => a - b)]));
 }
 

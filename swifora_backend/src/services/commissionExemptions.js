@@ -1,6 +1,7 @@
 // «اعفِ الطلب من العمولة» (the owner, 2026-12-24): the platform gives up its
 // commission on one delivered order, the driver's on a delivery order or the
-// store's on a store order.
+// store's on a store order (with what it owes for delivering it itself,
+// «بوصّلها أنا»: one exemption for the two).
 //
 // The driver's moves back into what he earned, as «تصفير» does
 // (routes/adminCommissions.js), so no report counts it as income. Paid
@@ -23,6 +24,7 @@ const storeBilling = require('./storeBilling');
 const { commissionStateFilter, snapshot } = require('./commissionActions');
 const { isCommissionDue } = require('./commissionLedger');
 const { SOLD_STORE_ORDER } = require('./storeOrderSales');
+const { closedByStore } = require('./storePickup');
 const { OrderActionError, requiredReason } = require('./orderEvents');
 const { recordActivity } = require('./accountActivity');
 const { executeTransaction } = require('./transaction');
@@ -137,42 +139,50 @@ async function undoDriver(exemption, close) {
 async function storeCase(id) {
   const storeOrder = await StoreOrder.findById(id).lean();
   if (!storeOrder) return null;
-  const [entry, delivered] = await Promise.all([
-    StoreBillingEntry.findOne({ storeOrderId: storeOrder._id, kind: 'commission', voidedAt: null, creditedAt: null }).lean(),
-    isDelivered(storeOrder),
-  ]);
-  const { amount, vat } = entry ? storeBilling.commissionOfOrder(entry, storeOrder.goodsPrice) : { amount: 0, vat: 0 };
+  const lineOf = (kind) => StoreBillingEntry
+    .findOne({ storeOrderId: storeOrder._id, kind, amount: { $gt: 0 }, voidedAt: null, creditedAt: null }).lean();
+  const [entry, ownEntry, delivered] = await Promise.all([lineOf('commission'), lineOf('own_delivery'), isDelivered(storeOrder)]);
+  const goods = entry ? storeBilling.commissionOfOrder(entry, storeOrder.goodsPrice) : { amount: 0, vat: 0 };
+  const amount = round2(goods.amount + (ownEntry?.amount || 0));
+  const vat = round2(goods.vat + (ownEntry?.vat || 0));
+  const lines = [entry, ownEntry].filter(Boolean);
   const blocked = (!delivered && 'الإعفاء للطلب اللي وصل للزبون بس.') || (!(amount > 0) && NOTHING) || '';
-  return { storeOrder, entry, blocked, amount, vat, paid: Boolean(entry?.invoiceId) };
+  return {
+    storeOrder, entry, ownEntry, lines, storeId: lines[0]?.storeId, blocked, amount, vat, paid: lines.length > 0 && lines.every((line) => line.invoiceId),
+  };
 }
 
-/** In the customer's hands: by a driver, or taken from the store. */
+/** In the customer's hands: by a driver, taken from the store, or brought by it. */
 async function isDelivered(storeOrder) {
   if (!await StoreOrder.exists({ _id: storeOrder._id, ...SOLD_STORE_ORDER })) return false;
-  if (storeOrder.fulfillment === 'pickup') return Boolean(storeOrder.deliveredAt);
+  if (closedByStore(storeOrder)) return Boolean(storeOrder.deliveredAt);
   return Boolean(storeOrder.orderId) && Boolean(await Order.exists({ _id: storeOrder.orderId, status: 'completed' }));
 }
 
-async function exemptStore({ storeOrder, entry, amount, vat, paid }, base) {
+async function exemptStore({ storeOrder, entry, ownEntry, lines, storeId, amount, vat, paid }, base) {
   return inTransaction(async (session) => {
-    const taken = await StoreBillingEntry.updateOne(
-      { _id: entry._id, voidedAt: null, creditedAt: null, amount: entry.amount },
-      { $set: { creditedAt: base.at } },
-      { session },
-    );
+    let taken = 0;
+    for (const line of lines) {
+      const { modifiedCount } = await StoreBillingEntry.updateOne(
+        { _id: line._id, voidedAt: null, creditedAt: null, amount: line.amount },
+        { $set: { creditedAt: base.at } },
+        { session },
+      );
+      taken += modifiedCount;
+    }
     // As it was read: delivered, and not put back since (orderUndo.js).
     const marked = await StoreOrder.updateOne(
       { _id: storeOrder._id, waitsFrom: storeOrder.waitsFrom || null },
       { $set: { commissionExemptAt: base.at } },
       { session },
     );
-    if (taken.modifiedCount !== 1 || marked.modifiedCount !== 1) throw refuse('ORDER_CHANGED', CHANGED);
+    if (taken !== lines.length || marked.modifiedCount !== 1) throw refuse('ORDER_CHANGED', CHANGED);
     const [credit] = await StoreBillingEntry.create([{
-      storeId: entry.storeId,
+      storeId,
       kind: 'adjustment',
       amount: -amount,
       vat: -vat,
-      vatPercent: entry.vatPercent || 0,
+      vatPercent: lines[0].vatPercent || 0,
       at: base.at,
       note: `إعفاء طلب #${String(storeOrder._id).slice(-8)} من العمولة`,
       adminId: base.adminId,
@@ -180,13 +190,14 @@ async function exemptStore({ storeOrder, entry, amount, vat, paid }, base) {
     const [saved] = await CommissionExemption.create([{
       ...base,
       side: 'store',
-      storeId: entry.storeId,
+      storeId,
       amount,
       vat,
       credited: paid,
-      entryId: entry._id,
+      entryId: entry?._id || null,
+      ...(ownEntry ? { ownEntryId: ownEntry._id } : {}),
       creditId: credit._id,
-      bookedAt: entry.at,
+      bookedAt: lines[0].at,
     }], { session });
     return saved.toObject();
   });
@@ -201,12 +212,13 @@ async function undoStore(exemption, close) {
       { $set: { voidedAt: new Date(), voidReason: 'exemption_undone' } },
       { session },
     );
-    const line = await StoreBillingEntry.updateOne(
-      { _id: exemption.entryId, creditedAt: exemption.at },
+    const entryIds = [exemption.entryId, exemption.ownEntryId].filter(Boolean);
+    const lines = await StoreBillingEntry.updateMany(
+      { _id: { $in: entryIds }, creditedAt: exemption.at },
       { $set: { creditedAt: null } },
       { session },
     );
-    if (credit.modifiedCount !== 1 || line.modifiedCount !== 1) throw refuse('ORDER_CHANGED', CHANGED);
+    if (credit.modifiedCount !== 1 || lines.modifiedCount !== entryIds.length) throw refuse('ORDER_CHANGED', CHANGED);
     await StoreOrder.updateOne({ _id: exemption.subject }, { $unset: { commissionExemptAt: 1 } }, { session });
     return close(session);
   });
@@ -252,7 +264,7 @@ async function exemptOrder({ io = null, kind, id, reason, admin = {}, now = new 
   const why = requiredReason(reason, 'سبب الإعفاء');
   const first = await caseOf(side, id);
   if (!first) throw refuse('ORDER_NOT_FOUND', 'الطلب غير موجود', 404);
-  const exemption = await inStoreTurn(first.entry?.storeId, now, async () => {
+  const exemption = await inStoreTurn(first.storeId, now, async () => {
     const found = side === 'store' ? await storeCase(id) : first;
     if (await CommissionExemption.exists({ side, subject: id, active: true })) throw refuse('ALREADY_EXEMPT', ALREADY);
     if (found.blocked) throw refuse('NOT_EXEMPTIBLE', found.blocked);

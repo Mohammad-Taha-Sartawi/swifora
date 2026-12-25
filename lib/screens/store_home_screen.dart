@@ -576,6 +576,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   }
 
   Future<void> _openOrders(StoreOrderTab tab) async {
+    // Its new orders opened: they stop ringing, here and from the server.
+    if (tab == StoreOrderTab.newOrders) NewOrderSound.seen('store_order');
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -804,6 +806,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           // A new order rings (the owner, 2026-12-18): above the store.
           NewOrderRingCard(
             titleKey: 'new_order_ring_store',
+            ringKind: 'store_order',
             onOpen: () => _openOrders(StoreOrderTab.newOrders),
           ),
           const SizedBox(height: AppSpacing.md),

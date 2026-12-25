@@ -109,6 +109,7 @@ const MODEL_PLACES = Object.freeze({
   Notification: ofAccount('userId'),
   PaymentCode: ofAccount('driverId'),
   PushToken: ofAccount('userId'),
+  OrderRing: ofAccount('userId'),
   Rating: ofAccount('providerId'),
   SupportVoice: ofAccount('userId'),
   WebDeletionLink: ofAccount('userId'),

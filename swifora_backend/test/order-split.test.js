@@ -196,3 +196,41 @@ test('a demo order counts nothing; an old debt is what the delivery says', () =>
   const waiting = orderSplit({ order: { status: 'pending', debtCharge: 0 }, storeOrder: shop({ debtCharge: 5, orderId: 'o' }), line: line() });
   assert.equal(waiting.customer.oldDebt, 0);
 });
+
+// ---- «بوصّلها أنا»: the store delivers it itself ----
+
+const ownShop = (extra) => shop({ fulfillment: 'store', storeDeliveryFee: 10, ...extra });
+
+test('an order the store delivers itself: it takes both prices, and owes both commissions', () => {
+  const split = orderSplit({ storeOrder: ownShop({ handedOverAt: new Date(), debtCharge: 2 }), line: line({ amount: 5.8, vat: 0.8, rateValue: 5 }), ownLine: line() });
+  addsUp(split);
+  assert.deepEqual([split.done, split.waitingDriver, split.pickup, split.driver], [true, false, false, null]);
+  assert.deepEqual(read(split), [
+    'الزبون بيدفع للمتجر 63 ₪ 50 ₪ بضاعة + 10 ₪ توصيل + 1 ₪ تأمين + 2 ₪ دين قديم',
+    'تأمين إلنا 1 ₪ انحسب للزبون من دينه القديم أول',
+    'عمولة إلنا 6.96 ₪ 5.8 ₪ على البضاعة + 1.16 ₪ على توصيل المتجر. 6 ₪ عمولة + 0.96 ₪ ضريبة',
+    'دين قديم على الزبون 2 ₪ بينقبض مع الطلب وبيتسدد من دينه، مش من حصتنا',
+    'الصافي للمتجر 53.04 ₪ 50 ₪ بضاعة + 10 ₪ توصيل ناقص عمولته',
+    'حصتنا من الطلب 7.96 ₪: من المتجر 7.96 ₪',
+  ]);
+});
+
+test('its own delivery with no commission on the goods, in the free month, let off, and not received', () => {
+  const subscription = orderSplit({ storeOrder: ownShop(), ownLine: line() });
+  addsUp(subscription);
+  assert.match(read(subscription).join('|'), /0 ₪ على البضاعة \+ 1\.16 ₪ على توصيل المتجر[\s\S]*ما في عمولة على البضاعة/);
+  const free = orderSplit({ storeOrder: ownShop(), ownLine: line({ amount: 0, vat: 0 }) });
+  addsUp(free);
+  assert.match(read(free).join('|'), /الصافي للمتجر 60 ₪ 50 ₪ بضاعة \+ 10 ₪ توصيل، كاملين[\s\S]*شهره المجاني/);
+  const off = read(orderSplit({ storeOrder: ownShop({ commissionExemptAt: new Date() }), line: line(), ownLine: line() })).join('|');
+  assert.equal(off.match(/انشالت/g).length, 1, 'said once for the two');
+  const gone = line({ voidedAt: new Date() });
+  const over = orderSplit({ storeOrder: ownShop({ status: 'cancelled', noShowAt: new Date() }), line: gone, ownLine: gone });
+  addsUp(over);
+  assert.deepEqual([over.over, over.commission.total, over.storeStillOwes.commission], [true, 2.32, false]);
+  assert.match(read(over).join('|'), /الطلب ما تم: هاي الأرقام اللي كانت رح تنحسب/);
+  // Its line stayed on the account (the void failed, say): it is told.
+  assert.equal(orderSplit({ storeOrder: ownShop({ status: 'cancelled' }), line: gone, ownLine: line() }).storeStillOwes.commission, true);
+  // A driver's order or a pickup has none of it.
+  assert.equal(orderSplit({ storeOrder: shop({ fulfillment: 'pickup' }), line: line() }).commission.ownDelivery, undefined);
+});

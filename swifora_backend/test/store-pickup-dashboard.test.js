@@ -148,7 +148,7 @@ test('the pages: the switch in its own window, the second filter, the script aft
 
   // The filters: the state, then delivery or pickup.
   const toolbar = orders.slice(orders.indexOf('class="feedback-toolbar"'), orders.indexOf('id="storeOrdersCounts"'));
-  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<\/select>/);
+  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<option value="store">المتجر وصّلها بنفسه فقط<\/option>\s*<\/select>/);
   assert.ok(toolbar.indexOf('id="storeOrderStatusFilter"') < toolbar.indexOf('id="storeOrderFulfillmentFilter"'));
   assert.match(toolbar, /<option value="ready">جاهزة \(أُرسلت للسائقين أو بانتظار الزبون\)<\/option>/);
 
@@ -880,4 +880,16 @@ test('switched on, the pickup switch has the colours of a feature that is on; th
   assert.match(view, /<section id="storePickupPanel" class="maintenance-panel"/);
   assert.ok(rules.some((rule) => rule.selector === '.maintenance-panel'), 'the shared box keeps its layout');
   assert.equal(rules.some((rule) => /storePickup/i.test(rule.selector)), false);
+});
+
+test('«بوصّلها أنا»: apart from the drivers’ and from «استلام من المحل», in the counts and the page', async () => {
+  const page = ordersPage({
+    orders: [], counts: { ready: 6 }, pickupCounts: { waiting: 1, handedOver: 0 }, ownDeliveryCounts: { waiting: 1, handedOver: 2 },
+  });
+  await page.run('loadStoreOrders(1)');
+  const counts = page.els.storeOrdersCounts.innerHTML;
+  assert.match(counts, /جاهزة وأُرسلت للسائقين: 2 · /);
+  assert.match(counts, / · استلام من المحل بانتظار الزبون: 1 · المتجر بالطريق للزبون: 1 · المتجر وصّلها: 2$/);
+  assert.equal(page.run('storeOrderCountsHtml({ total: 9, active: 1, ready: 6, pickup: 2, pickupWaiting: 2, ownDelivery: 3, ownWaiting: 1 })'),
+    '9 طلب<br><small>عند المتجر: 3 · أُرسلت للسائقين: 1 · استلام من المحل: 2 (بانتظار الزبون: 1) · بيوصّلها المتجر بنفسه: 3 (بالطريق: 1)</small>');
 });

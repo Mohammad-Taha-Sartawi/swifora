@@ -206,7 +206,7 @@ class _BroadcastDialogState extends State<_BroadcastDialog> {
 /// Shows unconfirmed broadcast messages one after another on a home screen:
 /// when the screen opens (messages sent while the app was closed) and when a
 /// new one arrives live. Confirming stops the pop-up; the message stays
-/// pinned in the notifications list until it expires (72 hours).
+/// pinned in the notifications list until it expires (7 days).
 mixin BroadcastPopupHost<T extends StatefulWidget> on State<T> {
   final NotificationService _broadcastService = NotificationService();
   final Set<String> _confirmedBroadcasts = <String>{};

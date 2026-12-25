@@ -279,6 +279,32 @@ test('who read it: «تم» or opened from the list; who is left by name; an acc
   await owner.get(`/admin/broadcast/drivers/messages/${archiveId}/unread`).expect(404);
 });
 
+test('pinned 7 days: read it stays, is counted once as read, and is still changed and taken back on day 6', async () => {
+  const owner = await dashboard();
+  const [reader, cleaner] = [await account('customer'), await account('customer')];
+  const { archiveId } = (await owner.post('/admin/broadcast/users', TEXT).expect(200)).body;
+  const [copy] = await copies(reader);
+  assert.ok(Math.abs(copy.expireAt - Date.now() - 7 * 24 * HOUR) < 60 * 1000);
+  await reader.put(`/api/notifications/${copy._id}/read`).expect(200);
+  await reader.put(`/api/notifications/${copy._id}/read`).expect(200);
+  await cleaner.put('/api/notifications/read-all').expect(200);
+  for (const person of [reader, cleaner]) {
+    assert.deepEqual((await person.get('/api/notifications').expect(200)).body.map((row) => [row.title, row.pinned, row.read]), [[TEXT.title, true, true]]);
+    assert.equal((await person.get('/api/notifications/unread-count').expect(200)).body.count, 0);
+  }
+  const row = async () => (await owner.get('/admin/broadcast/archive/users').expect(200)).body.messages[0];
+  assert.deepEqual((await row()).reads, { state: 'counted', read: 1, total: 2 });
+
+  // Six days on it is still in the apps: so it can still be put right.
+  await BroadcastMessage.updateOne({ _id: archiveId }, { $set: { sentAt: new Date(Date.now() - 6 * 24 * HOUR) } });
+  const { version, canChange } = await row();
+  assert.equal(canChange, true);
+  await owner.put(`/admin/broadcast/users/messages/${archiveId}`, { title: TEXT.title, body: 'نص مصحّح', seen: version }).expect(200);
+  assert.deepEqual((await copies(reader)).map((mine) => [mine.body, mine.read, mine.pinned]), [['نص مصحّح', true, true]]);
+  await owner.post(`/admin/broadcast/users/messages/${archiveId}/withdraw`).expect(200);
+  assert.deepEqual([await copies(reader), await copies(cleaner)], [[], []], 'pinned or not, it goes');
+});
+
 test('a message from before the counting says only what is known', async () => {
   const owner = await dashboard();
   const customer = await account('customer');

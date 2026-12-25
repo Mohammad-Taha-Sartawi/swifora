@@ -16,7 +16,7 @@ function orderMoneyHtml(file) {
 
   const boxes = [];
   if (store || money.storeUnknown) {
-    boxes.push({ ...box('customer', money.pickup ? 'الزبون بيدفع للمتجر' : `${payer} بيدفع`, customer.total,
+    boxes.push({ ...box('customer', money.pickup || money.ownDelivery ? 'الزبون بيدفع للمتجر' : `${payer} بيدفع`, customer.total,
       sum([customer.goods, 'بضاعة'], [customer.delivery, 'توصيل'], [customer.insurance, 'تأمين'], [customer.oldDebt, 'دين قديم'])), wide: true });
   } else {
     const more = [customer.insurance > 0 && 'التأمين', customer.oldDebt > 0 && 'الدين القديم'].filter(Boolean).join(' و');
@@ -34,11 +34,17 @@ function orderMoneyHtml(file) {
     : (insurance.exempt ? 'الطلب معفي من التأمين' : 'ما في تأمين على الطلب')));
 
   const vat = commission.vat > 0 ? `${shekels(commission.beforeVat)} عمولة + ${shekels(commission.vat)} ضريبة` : '';
-  const sides = driver && store && commission.total > 0 ? sum([commission.store, 'من المتجر'], [commission.driver, 'من السائق']) : '';
+  let sides = driver && store && commission.total > 0 ? sum([commission.store, 'من المتجر'], [commission.driver, 'من السائق']) : '';
+  // «بوصّلها أنا»: the store owes both, and both are said, 0 too.
+  if (money.ownDelivery) sides = `${shekels(commission.goods)} على البضاعة + ${shekels(commission.ownDelivery)} على توصيل المتجر`;
   boxes.push(box('commission', 'عمولة إلنا', commission.total, commission.total > 0 ? [sides, vat].filter(Boolean).join('. ') : 'ما في عمولة على الطلب'));
 
   if (customer.oldDebt > 0) boxes.push(box('debt', `دين قديم على ${payer}`, customer.oldDebt, 'بينقبض مع الطلب وبيتسدد من دينه، مش من حصتنا'));
-  if (store) boxes.push(box('net', 'الصافي للمتجر', store.net, commission.store > 0 ? `${shekels(store.goods)} ناقص عمولته` : 'ثمن البضاعة كامل'));
+  if (store) {
+    const all = money.ownDelivery ? `${shekels(store.goods)} بضاعة + ${shekels(store.delivery)} توصيل` : shekels(store.goods);
+    const whole = money.ownDelivery ? `${all}، كاملين` : 'ثمن البضاعة كامل';
+    boxes.push(box('net', 'الصافي للمتجر', store.net, commission.store > 0 ? `${all} ناقص عمولته` : whole));
+  }
   if (driver) boxes.push(box('net', 'الصافي للسائق', driver.net, commission.driver > 0 ? `${shekels(driver.price)} ناقص عمولته` : 'سعر التوصيل كامل'));
 
   // Two in a row: one left alone at the end takes the whole row.
@@ -62,6 +68,13 @@ function orderMoneyHtml(file) {
     none: 'ما في عمولة على المتجر لهالطلب (فترة مجانية أو اشتراك شهري).',
     pending: 'عمولة المتجر لسا ما انسجّلت، وبتبين لحالها بعد شوي.',
   };
+  // Its two commissions stop together when the order is exempted.
+  const OWN_WHY = {
+    free: 'المتجر بشهره المجاني، فما عليه عمولة على التوصيل.',
+    none: 'ما في عمولة على توصيل المتجر لهالطلب.',
+    waived: store && store.reason !== 'waived' && 'انشالت عمولة توصيل هالطلب عن المتجر.',
+  };
+  if (money.ownDelivery) STORE_WHY.none = 'ما في عمولة على البضاعة (فترة مجانية أو اشتراك شهري).';
   const still = [money.storeStillOwes.commission && 'العمولة', money.storeStillOwes.insurance && 'التأمين'].filter(Boolean).join(' و');
   const notes = [
     money.demo && 'هاد طلب حساب عرض: مصاريه للتجربة وما بتنحسب.',
@@ -71,6 +84,7 @@ function orderMoneyHtml(file) {
     money.waitingDriver && 'لسا ما في سائق، فسعر التوصيل مش محسوب.',
     driver && DRIVER_WHY[driver.reason],
     store && STORE_WHY[store.reason],
+    store && OWN_WHY[store.ownReason],
     money.storeUnknown && 'حساب المتجر على هالطلب مش محفوظ، فعمولته وصافيه مش مبيّنين.',
   ].filter(Boolean);
   return `<div class="order-section-title">الفلوس</div><div class="order-window-block">

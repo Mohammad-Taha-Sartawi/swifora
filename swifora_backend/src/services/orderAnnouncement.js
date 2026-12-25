@@ -12,6 +12,7 @@ const { stoppedDriverIds } = require('./driverStops');
 const { reachableDriversFilter } = require('./driverReach');
 const { excludedDriverFilter } = require('./vehicleMatch');
 const { heldOutside } = require('./outsideRule');
+const orderRings = require('./orderRings');
 
 function maskedPhone(phone) {
   const value = String(phone || '');
@@ -205,8 +206,9 @@ async function pushToDrivers(value, eligibleDrivers) {
     providerId: driver._id,
   })));
 
-  await pushNotice(
-    eligibleDrivers.map((driver) => driver._id),
+  const driverIds = eligibleDrivers.map((driver) => driver._id);
+  const sent = await pushNotice(
+    driverIds,
     {
       notice: value.byStore?.name ? 'new_order_from_store' : 'new_order',
       parts: {
@@ -214,12 +216,19 @@ async function pushToDrivers(value, eligibleDrivers) {
         الطلبية: value.description || 'طلب جديد',
         المكان: await arabicAreaName(value.area, { governorate: governorateKey(value) }) ?? '',
       },
+      collapseKey: orderRings.collapseKey('order', value._id),
       data: {
         type: 'new_order',
         orderId: value._id.toString(),
       },
     },
   );
+  // A notice that did not ring does not ring again either.
+  if (!sent) return;
+  // Again every 15 seconds until each driver opens it, in the same words
+  // (services/orderRings.js).
+  await orderRings.startRings({ kind: 'order', refId: value._id, userIds: driverIds, title: sent.title, body: sent.body })
+    .catch((err) => console.error('Order rings failed to start:', String(err?.message || err).split('\n')[0]));
 }
 
 /** [order] to [drivers] ({ _id }) alone: live in the app and by push. */

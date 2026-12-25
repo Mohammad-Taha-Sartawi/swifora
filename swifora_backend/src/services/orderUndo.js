@@ -1,7 +1,8 @@
 // «رجّع الطلب»: an order cancelled or completed by mistake is put back as it
 // was just before, itself and its money, within a day of its end (the
 // owner, 2026-12-24). A delivery order with the store's order behind it, or
-// a store's order that has no delivery (not ready yet, or «استلام من المحل»).
+// a store's order that has no delivery (not ready yet, «استلام من المحل», or
+// one the store delivers itself, «بوصّلها أنا»).
 //
 //  * A completion: the order goes back to its driver. Its commission stays
 //    (booked when the price was accepted, not at the delivery); the
@@ -42,7 +43,8 @@ const { emitStoreDeliveryChanged } = require('./storeContacts');
 const { teamResendProblem } = require('./storeDirectOrders');
 const { newHandoverCode } = require('./storeHandover');
 const { emitChanged, openStoreOrderOf } = require('./storeOrders');
-const { isPickup } = require('./storePickup');
+const { closedByStore: storeCloses, isStoreDelivery } = require('./storePickup');
+const { startNoticeRings } = require('./orderRings');
 const { executeTransaction } = require('./transaction');
 
 const UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -59,7 +61,7 @@ function endOf({ order = null, storeOrder = null }) {
     return order.status === 'cancelled' ? { undone: 'cancelled', at: order.cancelledAt } : null;
   }
   if (storeOrder?.status === 'cancelled') return { undone: 'cancelled', at: storeOrder.cancelledAt };
-  return isPickup(storeOrder) && storeOrder.handedOverAt ? { undone: 'completed', at: storeOrder.handedOverAt } : null;
+  return storeCloses(storeOrder) && storeOrder.handedOverAt ? { undone: 'completed', at: storeOrder.handedOverAt } : null;
 }
 
 /** For the order's window: which order an undo is about, while it is possible at all. */
@@ -168,8 +170,7 @@ async function deliveryPlan(found, { undone }, { session, now, adminUser }) {
     return { to: before, keeps: true, notes: [`بيرجع الطلب مع نفس السائق ${driverName}، وعمولته بتضل محسوبة مرة وحدة.`, ...await besideIt(found, { session })] };
   }
 
-  const decided = await InsuranceCase.exists({ orderId: order._id, status: { $in: ['debt', 'paid', 'forgiven'] } }).session(session);
-  if (decided) refuse('DEBT_DECIDED', 'انحط على الزبون دين تأمين بسبب هالطلب، فما بينفع يرجع كأنه ما انلغى.');
+  await assertNoDebtDecided(order, session);
   const closedByStore = order.cancelledBy === 'store';
   if (storeOrder?.returnedAt && !closedByStore) refuse('GOODS_RETURNED', 'المتجر استلم البضاعة المرتجعة بعد الإلغاء، فما بينفع يرجع الطلب.');
   if (!order.providerId) {
@@ -204,9 +205,23 @@ async function deliveryPlan(found, { undone }, { session, now, adminUser }) {
   };
 }
 
-function storePlan({ storeOrder }, { undone }) {
-  if (undone === 'completed') return { to: 'ready', notes: ['بيرجع الطلب جاهز وبينتظر الزبون يستلمه من المحل.'] };
-  if (storeOrder.readyAt) return { to: 'ready', notes: ['بيرجع الطلب جاهز وبينتظر الزبون يستلمه من المحل، وبترجع عمولته على المتجر.'] };
+/** Whether a debt was put on the customer because of the order [subject]. */
+async function assertNoDebtDecided(subject, session) {
+  const decided = await InsuranceCase.exists({ orderId: subject._id, status: { $in: ['debt', 'paid', 'forgiven'] } }).session(session);
+  if (decided) refuse('DEBT_DECIDED', 'انحط على الزبون دين تأمين بسبب هالطلب، فما بينفع يرجع كأنه ما انلغى.');
+}
+
+async function storePlan({ storeOrder }, { undone }, { session }) {
+  const own = isStoreDelivery(storeOrder);
+  const back = own ? 'بيرجع الطلب مع المتجر ليوصّله للزبون بنفسه' : 'بيرجع الطلب جاهز وبينتظر الزبون يستلمه من المحل';
+  if (undone === 'completed') return { to: 'ready', notes: [`${back}.`] };
+  if (own && storeOrder.noShowAt) {
+    await assertNoDebtDecided(storeOrder, session);
+    if (await InsuranceCase.exists({ orderId: storeOrder._id, status: 'open' }).session(session)) {
+      return { to: 'ready', notes: [`${back}، وبترجع عمولته على المتجر.`, 'بيتسكّر بلاغ التأمين اللي انفتح على الزبون بدون ما ينحسب عليه إشي.'] };
+    }
+  }
+  if (storeOrder.readyAt) return { to: 'ready', notes: [`${back}، وبترجع عمولته على المتجر.`] };
   if (storeOrder.agreedAt) return { to: 'preparing', notes: ['بيرجع الطلب للمتجر ليكمّل تحضيره، وبترجع عمولته على المتجر.'] };
   if (storeOrder.pricedAt) return { to: 'priced', notes: ['بيرجع الطلب ينتظر موافقة الزبون على السعر، وبتبدا مدة الانتظار من جديد.'] };
   return { to: 'pending', notes: ['بيرجع الطلب ينتظر جواب المتجر، وبتبدا مدة الانتظار من جديد.'] };
@@ -221,7 +236,7 @@ async function planOf({ kind, id, session = null, now = new Date(), adminUser = 
   await assertNotExempt(found, session);
   const plan = kind === 'order'
     ? await deliveryPlan(found, end, { session, now, adminUser })
-    : storePlan(found, end);
+    : await storePlan(found, end, { session });
   // A store stopped from ordering drivers: its own order is not sent out again.
   const blocked = found.order && plan.to === 'pending' ? await teamResendProblem(found.order) : null;
   if (blocked) refuse('STORE_DIRECT_ORDERS_BLOCKED', blocked);
@@ -387,6 +402,7 @@ async function restoreMoney(plan, { session, now }) {
   // The driver's price has its fee only while he has the order: a new
   // acceptance books its own (insurance.recordAcceptedFee).
   await money.restoreFees({ order: keeps ? order : null, storeOrder, session });
+  if (!order && storeOrder.noShowAt) await money.closeCaseOfUndone({ storeOrderId: storeOrder._id, session, now });
   if (storeOrder?.agreedAt) await money.restoreStoreLines({ storeOrder, session, now });
 }
 
@@ -396,6 +412,11 @@ const WAITS_TEXT = Object.freeze({
 const STORE_WAITS_TEXT = Object.freeze({
   pending: 'ورجع ينتظر جواب المتجر.', priced: 'ورجع ينتظر موافقة الزبون على السعر.', preparing: 'ورجع قيد التحضير.', ready: 'ورجع جاهز للاستلام من المحل.',
 });
+/** Where the order waits now, in words. */
+function waitsText({ order, storeOrder, to }) {
+  if (order) return WAITS_TEXT[to];
+  return to === 'ready' && isStoreDelivery(storeOrder) ? 'ورجع بالطريق مع المتجر.' : STORE_WAITS_TEXT[to];
+}
 
 /**
  * Undoes it. [key]: the plan on the staff member's screen (undoPlan);
@@ -447,7 +468,7 @@ async function undoOrder({ io = null, kind, id, key, reason, actor, adminUser = 
   });
   await afterUndo({ io, plan, actor, now });
   const what = plan.undone === 'completed' ? 'انشال الاكتمال' : 'انشال الإلغاء';
-  return `${what}، ${(plan.order ? WAITS_TEXT : STORE_WAITS_TEXT)[plan.to]}`;
+  return `${what}، ${waitsText(plan)}`;
 }
 
 /** Everyone on it is told once, and open screens read it again. */
@@ -458,7 +479,7 @@ async function afterUndo({ io, plan, actor, now }) {
   const parts = {
     وصف_الطلب: text ? `«${text}»` : '',
     شو_صار: undone === 'completed' ? 'كان مسجّل إنه اكتمل بالغلط' : 'انلغى بالغلط',
-    وين_صار: (order ? WAITS_TEXT : STORE_WAITS_TEXT)[to],
+    وين_صار: waitsText(plan),
   };
   const newDelivery = keeps && to === 'fulfilling' && order.deliveryCodeRequired === true;
   const goodsBack = keeps && undone === 'cancelled' && isReturning(storeOrder, plan.closedByStore);
@@ -517,9 +538,15 @@ async function afterUndo({ io, plan, actor, now }) {
     notices.push(tell(order.providerId, 'acceptance_revoked', 'order_undone_taken'));
   }
   if (storeOrder) {
-    notices.push(tell(storeOrder.storeUserId, order ? 'store_driver_accepted' : 'store_order_agreed', 'store_order_undone', {
-      البضاعة: goodsBack ? 'السائق راجعلك بالبضاعة، وإلك رمز استرجاع جديد.' : '',
-    }));
+    const goods = { البضاعة: goodsBack ? 'السائق راجعلك بالبضاعة، وإلك رمز استرجاع جديد.' : '' };
+    notices.push(tell(storeOrder.storeUserId, order ? 'store_driver_accepted' : 'store_order_agreed', 'store_order_undone', goods));
+    // It waits for the store's answer again, as a new order does: so it rings
+    // again until it is opened (services/orderRings.js).
+    if (!order && to === 'pending') {
+      notices.push(startNoticeRings({
+        kind: 'store_order', refId: storeOrder._id, userIds: [storeOrder.storeUserId], notice: 'store_order_undone', parts: { ...parts, ...goods },
+      }).catch((error) => console.error('Store order rings failed to start:', error.message)));
+    }
   }
   await Promise.all(notices);
   if (order && to === 'pending') {

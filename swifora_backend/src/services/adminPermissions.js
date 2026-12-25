@@ -188,6 +188,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.catalog', 'مراجعة صور المتاجر (الأصناف والشعار والغلاف) وإخفاء صنف مخالف'],
       ['stores.cancelOrder', 'إلغاء طلب زبون ما زال لدى المتجر'],
       ['stores.pickup', 'تشغيل أو إيقاف «استلام من المحل» لطلبات المتاجر'],
+      ['stores.ownDelivery', 'تشغيل أو إيقاف «بوصّلها أنا» (المتجر بيوصّل بنفسه)'],
     ],
   },
   {
@@ -536,6 +537,8 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/pickup', 'stores.view', 'عرض إعداد الاستلام من المحل'),
   R('GET', '/admin/stores/section-kinds', 'stores.view', 'عرض أنواع أقسام المتاجر'),
   R('PUT', '/admin/stores/pickup', 'stores.pickup', 'تشغيل أو إيقاف الاستلام من المحل'),
+  R('GET', '/admin/stores/own-delivery', 'stores.view', 'عرض إعداد توصيل المتجر بنفسه'),
+  R('PUT', '/admin/stores/own-delivery', 'stores.ownDelivery', 'تشغيل أو إيقاف توصيل المتجر بنفسه'),
   R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
   // The free month waives the platform's money: like the money actions, a

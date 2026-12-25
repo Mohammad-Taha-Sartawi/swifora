@@ -206,6 +206,7 @@ class _FakeOrders extends StoreOrderService {
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
       StoreOrderTab.withDriver => false,
       StoreOrderTab.pickup => false,
+      StoreOrderTab.ownDelivery => false,
       StoreOrderTab.past => !o.isActive,
     };
     int count(StoreOrderStatus s) => all.where((o) => o.status == s).length;
@@ -226,6 +227,7 @@ class _FakeOrders extends StoreOrderService {
     String id,
     double goodsPrice, {
     int? prepMinutes,
+    double? storeDeliveryFee,
   }) async {
     calls.add('price $id $goodsPrice');
     lastPrep = prepMinutes;
@@ -838,13 +840,14 @@ void main() {
 
         service._orders['a'] = _order('a', StoreOrderStatus.pending);
         SocketService.instance.debugReceiveLiveEvent('store_order_new');
-        // It rings again (the owner, 2026-12-18), with the gold card.
+        // It rings again every 15 seconds (the owner, 2026-12-24), with the
+        // gold card.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         expect(played, 1);
         expect(find.byKey(const Key('newOrderRingCard')), findsOneWidget);
         expect(find.text('طلب جديد لمتجرك'), findsOneWidget);
-        await tester.pump(const Duration(seconds: 5));
+        await tester.pump(const Duration(seconds: 15));
         expect(played, 2);
         await tester.tap(find.byKey(const Key('newOrderRingSilence')));
         await tester.pumpAndSettle();

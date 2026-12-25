@@ -102,6 +102,8 @@ const IGNORED_FIELDS = new Set([
   // store's own requests, and it holds the phones' keyed hashes, which stay
   // in the store's record only.
   'pickupApp',
+  // The same for «بوصّلها أنا» (2026-12-25).
+  'ownDeliveryApp',
 ]);
 
 const FIELD_LABELS = {

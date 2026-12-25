@@ -31,6 +31,13 @@ const pushTokenSchema = new mongoose.Schema({
   },
   // The app on it can show the window of the new terms (services/legalConsent.js).
   legalWindow: { type: Boolean, default: false },
+  // The app tells the server when a new order is opened, so a new order
+  // may ring again until then (services/orderRings.js, 2026-12-24); false
+  // for older apps, which ring once.
+  ringRepeat: {
+    type: Boolean,
+    default: false,
+  },
   // The phone it belongs to (services/pushDevices.js), hashed; empty for
   // an app that does not send it.
   device: {
