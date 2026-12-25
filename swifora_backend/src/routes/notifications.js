@@ -30,8 +30,9 @@ router.put('/:id/read', async (req, res) => {
       userId: req.userId,
     });
     if (!notif) return res.status(404).json({ error: 'Not found' });
-    // Pinned notifications disappear immediately when read
-    if (notif.pinned) {
+    // Pinned notices disappear when read; a group message (broadcast) stays
+    // pinned until it expires, read or not (the owner, 2026-12-25).
+    if (notif.pinned && notif.type !== 'broadcast') {
       await Notification.findByIdAndDelete(req.params.id);
     } else {
       notif.read = true;
@@ -64,8 +65,9 @@ router.put('/:id/ack', async (req, res) => {
 
 router.put('/read-all', async (req, res) => {
   try {
-    // Pinned notifications get deleted; regular ones marked read
-    await Notification.deleteMany({ userId: req.userId, pinned: true });
+    // Pinned notices get deleted, except group messages (they stay pinned
+    // until they expire); the rest are marked read.
+    await Notification.deleteMany({ userId: req.userId, pinned: true, type: { $ne: 'broadcast' } });
     await Notification.updateMany({ userId: req.userId, read: false }, { read: true });
     res.json({ message: 'All marked as read' });
   } catch (err) {

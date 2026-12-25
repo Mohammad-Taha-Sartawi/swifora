@@ -325,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen>
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
       if (!mounted) return;
       // A message from the dashboard: refresh the list and show it as a
-      // pop-up (it stays pinned in the notifications for 72 hours). It does
+      // pop-up (it stays pinned in the notifications for 7 days). It does
       // not touch the support-chat unread counter.
       context.read<NotificationBloc>().add(
         LoadNotifications(token: widget.token),

@@ -9,8 +9,9 @@ const { sendPushToUsers } = require('../services/pushNotifications');
 const { visibleUnreadCounts } = require('../services/notificationWindow');
 const { pageRequest, pageInfo } = require('../services/listPage');
 
-// Broadcast messages stay pinned in the apps' notifications for 72 hours.
-const BROADCAST_PIN_MS = 72 * 60 * 60 * 1000;
+// Broadcast messages stay pinned in the apps' notifications for 7 days,
+// read or not (the owner, 2026-12-25).
+const BROADCAST_PIN_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Who a broadcast reaches, by the dashboard's target (stores: audit 2026-12-10).
 const BROADCAST_AUDIENCES = Object.freeze({
@@ -58,7 +59,7 @@ function readMessage(reqBody) {
 }
 
 /**
- * Puts the message in each account's notifications (pinned 72 hours), tells
+ * Puts the message in each account's notifications (pinned 7 days), tells
  * the open apps (the same broadcast window as always) and pushes it to the
  * phones.
  */
@@ -69,7 +70,7 @@ async function deliver(req, users, title, body) {
     title,
     body,
     pinned: true,
-    // Pinned in the notifications list for 72 hours.
+    // Pinned in the notifications list for 7 days.
     expireAt: new Date(Date.now() + BROADCAST_PIN_MS),
   }));
 

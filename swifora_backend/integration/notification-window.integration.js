@@ -162,3 +162,32 @@ test('every notification is deleted from the database 30 days after it is create
   assert.ok(ttl, 'TTL index on expireAt');
   assert.equal(ttl.expireAfterSeconds, 0);
 });
+
+test('a group message stays pinned after it is read; other pinned notices still go', async () => {
+  await Notification.deleteMany({});
+  const later = new Date(Date.now() + 7 * DAY);
+  const message = await Notification.create({ userId: user._id, type: 'broadcast', title: 'group', body: 'b', pinned: true, expireAt: later });
+  const notice = await Notification.create({ userId: user._id, type: 'commission_due', title: 'notice', body: 'b', pinned: true });
+  const auth = (req) => req.set('Authorization', `Bearer ${token}`);
+
+  // Read one by one: the message stays, pinned and read; the notice goes.
+  assert.equal((await auth(request(app).put(`/api/notifications/${message._id}/read`))).status, 200);
+  let kept = await Notification.findById(message._id).lean();
+  assert.ok(kept, 'the group message is still there');
+  assert.equal(kept.read, true);
+  assert.equal(kept.pinned, true);
+  assert.equal(new Date(kept.expireAt).getTime(), later.getTime());
+
+  // «Mark all read»: the message still stays, the pinned notice is deleted.
+  assert.equal((await auth(request(app).put('/api/notifications/read-all'))).status, 200);
+  kept = await Notification.findById(message._id).lean();
+  assert.ok(kept, 'still there after mark all read');
+  assert.equal(await Notification.countDocuments({ _id: notice._id }), 0);
+
+  // The list still shows it on top; the badge does not count it.
+  const list = await auth(request(app).get('/api/notifications'));
+  assert.equal(list.body[0].title, 'group');
+  assert.equal(list.body[0].pinned, true);
+  const count = await auth(request(app).get('/api/notifications/unread-count'));
+  assert.equal(count.body.count, 0);
+});
