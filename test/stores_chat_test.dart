@@ -50,6 +50,7 @@ class _FakeOrders extends StoreOrderService {
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
       StoreOrderTab.withDriver => false,
       StoreOrderTab.pickup => false,
+      StoreOrderTab.ownDelivery => false,
       StoreOrderTab.past => !o.isActive,
     };
     return StoreOrderList(

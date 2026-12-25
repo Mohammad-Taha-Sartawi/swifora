@@ -115,11 +115,11 @@ test('which store app can take a pickup: a capable app was seen and no phone sti
 
 test("the store's file: how many old phones still count and the latest one, never a phone's hash", () => {
   const view = (pickupApp) => storePickup.storeAppView(store(pickupApp), NOW);
-  assert.deepEqual(view(undefined), { ready: false, capableAt: null, oldPhones: 0, lastOldAt: null });
-  assert.deepEqual(storePickup.storeAppView(null, NOW), { ready: false, capableAt: null, oldPhones: 0, lastOldAt: null });
+  assert.deepEqual(view(undefined), { ready: false, capableAt: null, oldPhones: 0, lastOldAt: null, ownDeliveryReady: false, ownDeliveryOldPhones: 0 });
+  assert.deepEqual(storePickup.storeAppView(null, NOW), { ready: false, capableAt: null, oldPhones: 0, lastOldAt: null, ownDeliveryReady: false, ownDeliveryOldPhones: 0 });
 
   const capableAt = ago(2 * HOUR);
-  assert.deepEqual(view({ capableAt, legacyDevices: [] }), { ready: true, capableAt, oldPhones: 0, lastOldAt: null });
+  assert.deepEqual(view({ capableAt, legacyDevices: [] }), { ready: true, capableAt, oldPhones: 0, lastOldAt: null, ownDeliveryReady: false, ownDeliveryOldPhones: 0 });
 
   const latest = ago(HOUR);
   const app = {
@@ -132,14 +132,14 @@ test("the store's file: how many old phones still count and the latest one, neve
     ],
   };
   const shown = view(app);
-  assert.deepEqual(shown, { ready: false, capableAt, oldPhones: 2, lastOldAt: latest });
+  assert.deepEqual(shown, { ready: false, capableAt, oldPhones: 2, lastOldAt: latest, ownDeliveryReady: false, ownDeliveryOldPhones: 0 });
   assert.doesNotMatch(JSON.stringify(shown), /hash-of-phone/);
-  assert.deepEqual(Object.keys(shown).sort(), ['capableAt', 'lastOldAt', 'oldPhones', 'ready']);
+  assert.deepEqual(Object.keys(shown).sort(), ['capableAt', 'lastOldAt', 'oldPhones', 'ownDeliveryOldPhones', 'ownDeliveryReady', 'ready']);
 
   // Only abandoned phones: ready, and nothing to clear.
   assert.deepEqual(
     view({ capableAt, legacyDevices: [phone('x', ago(31 * DAY))] }),
-    { ready: true, capableAt, oldPhones: 0, lastOldAt: null },
+    { ready: true, capableAt, oldPhones: 0, lastOldAt: null, ownDeliveryReady: false, ownDeliveryOldPhones: 0 },
   );
 });
 
@@ -236,7 +236,9 @@ test('the customer\'s number is for the store of a pickup only, from the agreed 
 });
 
 test('an open pickup, as a filter: ready, a pickup, not closed; a fresh object each time', () => {
-  assert.deepEqual(storePickup.openPickupFilter(), { status: 'ready', fulfillment: 'pickup', deliveryClosedAt: null });
+  // With the store's own delivery («بوصّلها أنا»): the store closes it too.
+  assert.deepEqual(storePickup.openPickupFilter(), { status: 'ready', fulfillment: { $in: ['pickup', 'store'] }, deliveryClosedAt: null });
+  assert.deepEqual(storePickup.openPickupFilter('pickup'), { status: 'ready', fulfillment: 'pickup', deliveryClosedAt: null });
   assert.notEqual(storePickup.openPickupFilter(), storePickup.openPickupFilter());
   const mine = storePickup.openPickupFilter();
   mine.status = 'cancelled';
@@ -321,7 +323,8 @@ test('a pickup never has a delivery stage; a delivery keeps every stage it had',
 
 test('«مع السائق» never holds a pickup, and still holds an order from before the field', () => {
   const filter = withDriverFilter();
-  assert.deepEqual(filter.fulfillment, { $ne: 'pickup' });
+  // Nor the store's own delivery (no driver either).
+  assert.deepEqual(filter.fulfillment, { $nin: ['pickup', 'store'] });
   // The rest of the filter is what it was.
   assert.equal(filter.status, 'ready');
   assert.deepEqual(filter.$or, [
@@ -351,7 +354,7 @@ test('the models: a store order is a delivery unless said, and the new fields st
   for (const field of ['handedOverAt', 'noShowAt', 'pickupReminderAt', 'pickupOldAppAlertAt']) {
     assert.equal(order[field], null, field);
   }
-  assert.deepEqual(StoreOrder.schema.path('fulfillment').enumValues, ['delivery', 'pickup']);
+  assert.deepEqual(StoreOrder.schema.path('fulfillment').enumValues, ['delivery', 'pickup', 'store']);
   // No new status: a pickup uses the ones there are.
   assert.deepEqual([...StoreOrder.STATUSES].sort(), ['cancelled', 'expired', 'pending', 'preparing', 'priced', 'ready', 'refused']);
   // The address stays required: a pickup stores its constant text there.

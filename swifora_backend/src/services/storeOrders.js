@@ -24,7 +24,7 @@ const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
 const { bookAgreedOrder, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
 const { currentFee } = require('./insurance');
-const { isPickup } = require('./storePickup');
+const { closedByStore, isPickup, isStoreDelivery } = require('./storePickup');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -255,28 +255,51 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
   return ended;
 }
 
-/** The store presses "accept" and writes the goods price. */
-async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice, prepMinutes = null }) {
+/**
+ * The store presses "accept" and writes the goods price. [storeDeliveryFee]
+ * (a number): «بوصّلها أنا» (the owner, 2026-12-25), the store delivers it
+ * itself for that price; the caller checked it may (storePickup.js,
+ * ownDeliveryAvailableFor). Only a delivery becomes one.
+ */
+async function priceStoreOrder({
+  io, storeUserId, storeOrderId, goodsPrice, prepMinutes = null, storeDeliveryFee = null,
+}) {
   // Too late (the sweep has not run yet): it ends now, and the price is not taken.
   await expireStoreOrders({ io, match: { _id: storeOrderId } });
   // The insurance on top of it (services/insurance.js), fixed now.
   const insuranceFee = await currentFee();
+  const own = storeDeliveryFee != null;
   const updated = await StoreOrder.findOneAndUpdate(
-    { _id: storeOrderId, storeUserId, status: 'pending' },
-    { $set: { status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date(), prepMinutes } },
+    {
+      _id: storeOrderId,
+      storeUserId,
+      status: 'pending',
+      ...(own ? { fulfillment: { $in: ['delivery', null] }, storeDeliveryOk: true } : {}),
+    },
+    {
+      $set: {
+        status: 'priced',
+        goodsPrice,
+        insuranceFee,
+        pricedAt: new Date(),
+        prepMinutes,
+        ...(own ? { fulfillment: 'store', storeDeliveryFee } : {}),
+      },
+    },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
   const store = await Store.findById(updated.storeId).select('name').lean();
   emitChanged(io, updated);
+  const parts = [`ثمن البضاعة ${priceText(goodsPrice)} ₪`];
+  if (own) parts.push(`توصيل من المتجر ${priceText(storeDeliveryFee)} ₪`);
+  if (insuranceFee > 0) parts.push(`تأمين ${priceText(insuranceFee)} ₪`);
   notify(io, {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_priced',
-    title: `${store?.name || 'المتجر'} حدّد السعر`,
-    body: insuranceFee > 0
-      ? `ثمن البضاعة ${priceText(goodsPrice)} ₪ وتأمين ${priceText(insuranceFee)} ₪. وافق على السعر ليبدأ المتجر بالتحضير.`
-      : `ثمن البضاعة ${priceText(goodsPrice)} ₪. وافق على السعر ليبدأ المتجر بالتحضير.`,
+    title: own ? `${store?.name || 'المتجر'} حدّد السعر وبيوصّلها بنفسه` : `${store?.name || 'المتجر'} حدّد السعر`,
+    body: `${parts.join(' و')}. وافق على السعر ليبدأ المتجر بالتحضير.`,
   });
   return updated;
 }
@@ -491,8 +514,9 @@ async function openStoreOrderOf(customerId, storeId, { io = null } = {}) {
     ],
   }).select('_id status orderId fulfillment').sort({ createdAt: -1 }).lean();
   for (const row of rows) {
-    // A pickup has no delivery order: ready and not closed is open.
-    if (row.status !== 'ready' || isPickup(row)) return row;
+    // A pickup or the store's own delivery has no delivery order: ready
+    // and not closed is open.
+    if (row.status !== 'ready' || closedByStore(row)) return row;
     const order = row.orderId ? await Order.findById(row.orderId).select('status').lean() : null;
     if (order && !['completed', 'cancelled', 'expired'].includes(order.status)) return row;
   }
@@ -656,6 +680,16 @@ function pickupReadyBody(storeOrder, storeName) {
   return `طلبك من ${storeName} جاهز. استلمه من المحل وادفع للمتجر ${priceText(total)} ₪ (ثمن البضاعة ${priceText(goods)} ₪${fee > 0 ? ` + تأمين ${priceText(fee)} ₪` : ''}${debt > 0 ? ` + دين تأمين سابق ${priceText(debt)} ₪` : ''}).`.slice(0, 300);
 }
 
+/** What the customer of the store's own delivery is told when it leaves. */
+function storeDeliveryReadyBody(storeOrder, storeName) {
+  const goods = Number(storeOrder.goodsPrice) || 0;
+  const delivery = Number(storeOrder.storeDeliveryFee) > 0 ? Number(storeOrder.storeDeliveryFee) : 0;
+  const fee = Number(storeOrder.insuranceFee) > 0 ? Number(storeOrder.insuranceFee) : 0;
+  const debt = Number(storeOrder.debtCharge) > 0 ? Number(storeOrder.debtCharge) : 0;
+  const total = Math.round((goods + delivery + fee + debt) * 100) / 100;
+  return `${storeName} طالع يوصّلك طلبك. جهّز ${priceText(total)} ₪ تدفعها للمتجر لما يوصلك.`.slice(0, 300);
+}
+
 /**
  * The store presses "جاهز للتسليم": its part is over. In one transaction
  * the store order becomes ready and the delivery order is made; then the
@@ -666,22 +700,24 @@ function pickupReadyBody(storeOrder, storeName) {
  * the store's app knows pickups; one that does not is answered
  * { pickupAppRequired: true } and nothing changes.
  */
-async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = false }) {
+async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = false, ownDeliveryApp = false }) {
   const current = await StoreOrder.findOne({ _id: storeOrderId, storeUserId, status: 'preparing' }).lean();
   if (!current) return null;
   // The delivery order carries the price: not while the customer has not
   // answered the store's new one.
   if (pendingPriceChange(current)) return { priceChangePending: true };
-  if (isPickup(current)) {
-    // An app from before «استلام من المحل» would say "sent to the drivers".
-    if (!pickupApp) return { pickupAppRequired: true };
+  if (closedByStore(current)) {
+    // An app from before «استلام من المحل» (or «بوصّلها أنا») would say
+    // "sent to the drivers".
+    if (isPickup(current) && !pickupApp) return { pickupAppRequired: true };
+    if (isStoreDelivery(current) && !ownDeliveryApp) return { ownDeliveryAppRequired: true };
     const readyAt = new Date();
     const updated = await StoreOrder.findOneAndUpdate(
       {
         _id: current._id,
         storeUserId,
         status: 'preparing',
-        fulfillment: 'pickup',
+        fulfillment: current.fulfillment,
         goodsPrice: current.goodsPrice,
         ...noPendingPriceChange(readyAt),
       },
@@ -704,7 +740,13 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = 
     emitChanged(io, updated);
     const pickupStore = await Store.findById(updated.storeId).select('name').lean().catch(() => null);
     // Never 'store_order_ready': the apps open the delivery offers for it.
-    notify(io, {
+    notify(io, isStoreDelivery(updated) ? {
+      userId: updated.customerId,
+      storeOrder: updated,
+      type: 'store_delivery_on_way',
+      title: 'طلبك طلع للتوصيل',
+      body: storeDeliveryReadyBody(updated, pickupStore?.name || 'المتجر'),
+    } : {
       userId: updated.customerId,
       storeOrder: updated,
       type: 'store_pickup_ready',

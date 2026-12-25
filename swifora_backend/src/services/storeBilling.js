@@ -40,7 +40,8 @@ const User = require('../models/User');
 const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
-const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
+const { PLAN_CYCLE_DAYS, getCommissionConfig, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
+const { CLOSED_BY_STORE, isStoreDelivery } = require('./storePickup');
 const { companyView, getCompanyDetails } = require('./companyDetails');
 const { bookStoreInsurance, voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
 const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
@@ -476,8 +477,50 @@ async function bookStoreCommission(storeOrder, { now = new Date(), strict = fals
 }
 
 /**
+ * «بوصّلها أنا» (the owner, 2026-12-25): the store delivers the order
+ * itself, and owes the platform what a driver would have: the per-order
+ * commission of the drivers' settings (1 ₪ by default, or its percent of the
+ * store's delivery price) with VAT on top, whatever the store's plan. In the
+ * store's free month the line is still written, at 0, so the store sees it
+ * was free. Once per order; nothing for any other order.
+ */
+async function bookOwnDelivery(storeOrder, { now = new Date(), strict = false } = {}) {
+  if (!isStoreDelivery(storeOrder)) return null;
+  try {
+    const store = await Store.findById(storeOrder.storeId).lean();
+    if (!store) return null;
+    const at = storeOrder.agreedAt || now;
+    const free = isFreeAt(store, at);
+    const [config, { vatPercent }] = await Promise.all([getCommissionConfig(), getPlanSettings()]);
+    const fee = round2(storeOrder.storeDeliveryFee);
+    const share = free ? 0 : round2(config.type === 'percent' ? (fee * config.value) / 100 : config.value);
+    const vat = share > 0 ? vatOf(share, vatPercent) : 0;
+    return await StoreBillingEntry.create({
+      storeId: store._id,
+      kind: 'own_delivery',
+      amount: round2(share + vat),
+      vat,
+      vatPercent: vat > 0 ? vatPercent : 0,
+      at,
+      storeOrderId: storeOrder._id,
+      rateType: config.type === 'percent' ? 'percent' : 'fixed',
+      rateValue: round2(config.value),
+      note: free
+        ? `توصيل بنفسك، طلب #${String(storeOrder._id).slice(-8)} (مجاني بالشهر المجاني)`
+        : `توصيل بنفسك، طلب #${String(storeOrder._id).slice(-8)}`,
+    });
+  } catch (error) {
+    if (error?.code === 11000) return null;
+    console.error('Store own delivery booking failed:', error.message);
+    if (strict) throw error;
+    return null;
+  }
+}
+
+/**
  * The money of an order the customer just agreed to: the commission and the
- * insurance on it, each once. The order is marked [moneyPending] when it is
+ * insurance on it, each once (and «بوصّلها أنا»'s line on the store's own
+ * delivery). The order is marked [moneyPending] when it is
  * agreed; if this does not get to the end, services/storeMoneyRepair.js
  * does it again. Never throws; true once it is all booked.
  */
@@ -485,6 +528,7 @@ async function bookAgreedOrder(storeOrder, { now = new Date() } = {}) {
   try {
     await bookStoreCommission(storeOrder, { now, strict: true });
     await bookStoreInsurance(storeOrder, { now, strict: true });
+    await bookOwnDelivery(storeOrder, { now, strict: true });
     await StoreOrder.updateOne({ _id: storeOrder._id }, { $unset: { moneyPending: 1 } });
     return true;
   } catch (error) {
@@ -520,8 +564,10 @@ async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = 
     await goodsKeptByDriver(storeOrderId)
     || await StoreOrder.exists({ _id: storeOrderId, returnRefusedAt: { $ne: null } })
   )) return;
-  // The insurance on its goods goes with it (services/insurance.js).
+  // The insurance on its goods goes with it (services/insurance.js), and
+  // the store's own delivery line (it did not deliver it).
   await voidStoreInsurance(storeOrderId, reason, { now });
+  await voidOwnDelivery(storeOrderId, reason, { now });
   try {
     const voided = await StoreBillingEntry.updateOne(
       { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: null },
@@ -557,18 +603,51 @@ async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = 
 }
 
 /**
- * Which of [storeOrderIds] still have a commission or an insurance line the
- * store owes: not voided, and not given back after an invoice. Two queries,
- * each on one kind, so each uses that kind's partial index.
+ * The store's own delivery line of an order that was not delivered: voided,
+ * or given back once as a credit line when an invoice already settled it.
+ * Never throws.
+ */
+async function voidOwnDelivery(storeOrderId, reason, { now = new Date() } = {}) {
+  try {
+    const voided = await StoreBillingEntry.updateOne(
+      { storeOrderId, kind: 'own_delivery', voidedAt: null, invoiceId: null },
+      { $set: { voidedAt: now, voidReason: reason } },
+    );
+    if (voided.modifiedCount > 0) return;
+    const entry = await StoreBillingEntry.findOneAndUpdate(
+      { storeOrderId, kind: 'own_delivery', voidedAt: null, invoiceId: { $ne: null }, creditedAt: null },
+      { $set: { creditedAt: now, voidReason: reason } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!entry || !(entry.amount > 0)) return;
+    await StoreBillingEntry.create({
+      storeId: entry.storeId,
+      kind: 'adjustment',
+      amount: -round2(entry.amount),
+      vat: -round2(entry.vat),
+      vatPercent: entry.vatPercent || 0,
+      at: now,
+      note: `إرجاع توصيل بنفسك، طلب #${String(storeOrderId).slice(-8)} لم يتم (دُفع سابقاً)`,
+    });
+  } catch (error) {
+    console.error('Store own delivery void failed:', error.message);
+  }
+}
+
+/**
+ * Which of [storeOrderIds] still have a commission, an insurance or an own
+ * delivery line the store owes: not voided, and not given back after an
+ * invoice. One query per kind, so each uses that kind's partial index.
  */
 async function ordersWithOwedLines(storeOrderIds) {
   if (!storeOrderIds.length) return [];
   const owed = { storeOrderId: { $in: storeOrderIds }, voidedAt: null, creditedAt: null };
-  const [commission, insurance] = await Promise.all([
+  const [commission, insurance, ownDelivery] = await Promise.all([
     StoreBillingEntry.distinct('storeOrderId', { ...owed, kind: 'commission' }),
     StoreBillingEntry.distinct('storeOrderId', { ...owed, kind: 'insurance' }),
+    StoreBillingEntry.distinct('storeOrderId', { ...owed, kind: 'own_delivery' }),
   ]);
-  return [...new Set([...commission, ...insurance].map(String))];
+  return [...new Set([...commission, ...insurance, ...ownDelivery].map(String))];
 }
 
 /**
@@ -954,8 +1033,14 @@ async function nextInvoiceNumber() {
   return counter.seq;
 }
 
-// [pickup]: the line's order is «استلام من المحل» (the customer paid the store).
+// [pickup]: the line's order is «استلام من المحل» or «بوصّلها أنا» (the
+// customer paid the store).
 function entryDescription(row, { pickup = false } = {}) {
+  if (row.kind === 'own_delivery') {
+    if (!(row.amount > 0)) return `توصيل بنفسك، طلب #${String(row.storeOrderId || '').slice(-8)} (مجاني)`;
+    const rate = row.rateType === 'percent' ? `${round2(row.rateValue)}% من سعر التوصيل` : `${round2(row.rateValue)} ₪`;
+    return `توصيل بنفسك، طلب #${String(row.storeOrderId || '').slice(-8)} (${rate} + ضريبة، زي السائق)`;
+  }
   if (row.kind === 'commission') {
     const rate = row.rateType === 'fixed' ? `${round2(row.rateValue)} ₪ للطلب` : `${round2(row.rateValue)}% من ${round2(row.goodsPrice)} ₪`;
     return `عمولة طلب #${String(row.storeOrderId || '').slice(-8)} (${rate})`;
@@ -987,6 +1072,9 @@ const STORE_INVOICE_STATUS = Object.freeze({
   // «استلام من المحل» (services/storePickup.js).
   handed_over: 'استلمه الزبون من المحل',
   waiting_customer: 'جاهز بانتظار الزبون',
+  // «بوصّلها أنا».
+  store_delivered: 'وصّله المتجر بنفسه',
+  store_on_way: 'المتجر بيوصّله',
   returned: 'رجع للمتجر',
   pending: 'بانتظار السعر',
   priced: 'بانتظار الزبون',
@@ -1023,7 +1111,7 @@ async function invoiceActivity(store, from, to, lines) {
   // Only the lines that ARE the order's sale bring it into the table. A debt
   // the store took in cash for the platform is a line, not a sale.
   const lineOrders = [...new Set(lines
-    .filter((line) => line.storeOrderId && (line.kind === 'commission' || line.kind === 'insurance'))
+    .filter((line) => line.storeOrderId && ['commission', 'insurance', 'own_delivery'].includes(line.kind))
     .map((line) => String(line.storeOrderId)))];
   const [rows, sold] = await Promise.all([
     StoreOrder.find(made).select('status pricedAt agreedAt returnedAt orderId fulfillment deliveredAt').lean(),
@@ -1040,8 +1128,9 @@ async function invoiceActivity(store, from, to, lines) {
   const deliveryIds = [...rows, ...sold].map((row) => row.orderId).filter(Boolean);
   const delivered = new Set((await Order.find({ _id: { $in: deliveryIds }, status: 'completed' }).select('_id').lean())
     .map((order) => String(order._id)));
-  // A pickup has no delivery order: delivered is the store's «تم التسليم».
-  const pickedUp = (row) => row.fulfillment === 'pickup' && Boolean(row.deliveredAt);
+  // A pickup, or the store's own delivery, has no delivery order: delivered
+  // is the store's «تم التسليم».
+  const pickedUp = (row) => CLOSED_BY_STORE.includes(row.fulfillment) && Boolean(row.deliveredAt);
   const isDelivered = (row) => pickedUp(row)
     || Boolean(row.orderId && delivered.has(String(row.orderId)) && !row.returnedAt);
   const summary = {
@@ -1061,23 +1150,28 @@ async function invoiceActivity(store, from, to, lines) {
   for (const line of lines) {
     if (!line.storeOrderId) continue;
     const key = String(line.storeOrderId);
-    const sums = byOrder.get(key) || { commission: 0, vat: 0, insurance: 0 };
+    const sums = byOrder.get(key) || { commission: 0, vat: 0, insurance: 0, ownDelivery: 0 };
     if (line.kind === 'commission') {
       sums.commission += Number(line.amount) || 0;
       sums.vat += Number(line.vat) || 0;
     } else if (line.kind === 'insurance') {
       sums.insurance += Number(line.amount) || 0;
+    } else if (line.kind === 'own_delivery') {
+      sums.ownDelivery += Number(line.amount) || 0;
     }
     byOrder.set(key, sums);
   }
   const orders = sold.map((row) => {
     const customer = customerOf.get(String(row.customerId));
-    const sums = byOrder.get(String(row._id)) || { commission: 0, vat: 0, insurance: 0 };
+    const sums = byOrder.get(String(row._id)) || { commission: 0, vat: 0, insurance: 0, ownDelivery: 0 };
+    const own = row.fulfillment === 'store';
     let statusKey = row.status;
     if (row.returnedAt) statusKey = 'returned';
-    else if (pickedUp(row)) statusKey = 'handed_over';
+    else if (pickedUp(row)) statusKey = own ? 'store_delivered' : 'handed_over';
     else if (isDelivered(row)) statusKey = 'delivered';
-    else if (row.status === 'ready' && row.fulfillment === 'pickup') statusKey = 'waiting_customer';
+    else if (row.status === 'ready' && CLOSED_BY_STORE.includes(row.fulfillment)) {
+      statusKey = own ? 'store_on_way' : 'waiting_customer';
+    }
     return {
       storeOrderId: row._id,
       orderNumber: orderNumberOf(row._id),
@@ -1089,6 +1183,7 @@ async function invoiceActivity(store, from, to, lines) {
       commission: round2(sums.commission),
       vat: round2(sums.vat),
       insurance: round2(sums.insurance),
+      ownDelivery: round2(sums.ownDelivery),
     };
   });
   return { summary, orders, goodsTotal: round2(orders.reduce((sum, order) => sum + order.goodsPrice, 0)) };
@@ -1118,7 +1213,7 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
   // the customer, not a driver (entryDescription).
   const lineOrderIds = lines.map((row) => row.storeOrderId).filter(Boolean);
   const pickupIds = new Set(lineOrderIds.length === 0 ? [] : (await StoreOrder.find({
-    _id: { $in: lineOrderIds }, fulfillment: 'pickup',
+    _id: { $in: lineOrderIds }, fulfillment: { $in: [...CLOSED_BY_STORE] },
   }).select('_id').lean()).map((row) => String(row._id)));
   const number = await nextInvoiceNumber();
   const invoice = await StoreInvoice.create({

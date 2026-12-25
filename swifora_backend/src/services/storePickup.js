@@ -1,5 +1,9 @@
 // «استلام من المحل» (docs/stores/self-pickup-spec.md): the customer takes a
-// store order at the store himself, with no driver.
+// store order at the store himself, with no driver. And «بوصّلها أنا» (the
+// owner, 2026-12-25): the store takes a delivery to the customer itself,
+// for its own delivery price (fulfillment 'store'). Both have no delivery
+// order and the store closes them («تم التسليم», or the customer did not
+// come / did not take it): "closed by the store" below.
 //
 // - The owner's switch (AppFeature 'storePickup'), off until switched on in
 //   the dashboard.
@@ -16,6 +20,11 @@ const Store = require('../models/Store');
 const { requestDevice } = require('./deviceIdentity');
 
 const KEY = 'storePickup';
+const OWN_DELIVERY_KEY = 'storeOwnDelivery';
+// What the store's own delivery price may be.
+const MAX_STORE_DELIVERY_FEE = 200;
+// Kinds of order the store closes itself.
+const CLOSED_BY_STORE = Object.freeze(['pickup', 'store']);
 const CACHE_MS = 5000;
 // From when the store may press «الزبون ما إجا», after «جاهز».
 const PICKUP_NO_SHOW_MS = 60 * 60 * 1000;
@@ -76,9 +85,41 @@ async function setStorePickup({ enabled }) {
   return cached;
 }
 
+// «بوصّلها أنا»'s own switch, off until switched on in the dashboard.
+let ownCached = null;
+let ownCachedAt = 0;
+
+/** { enabled, updatedAt }, cached for a few seconds. No document: off. */
+async function storeOwnDeliverySettings({ fresh = false } = {}) {
+  if (!fresh && ownCached && Date.now() - ownCachedAt < CACHE_MS) return ownCached;
+  const doc = await AppFeature.findOne({ key: OWN_DELIVERY_KEY }).lean();
+  ownCached = stateOf(doc);
+  ownCachedAt = Date.now();
+  return ownCached;
+}
+
+function storeOwnDeliveryInput(body) {
+  const enabled = body?.enabled;
+  if (typeof enabled !== 'boolean') return { error: 'حدد هل توصيل المتجر بنفسه مفعّل.' };
+  return { value: { enabled } };
+}
+
+async function setStoreOwnDelivery({ enabled }) {
+  const doc = await AppFeature.findOneAndUpdate(
+    { key: OWN_DELIVERY_KEY },
+    { $set: { enabled, updatedAt: new Date() } },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  ownCached = stateOf(doc);
+  ownCachedAt = Date.now();
+  return ownCached;
+}
+
 function resetStorePickupCacheForTesting() {
   cached = null;
   cachedAt = 0;
+  ownCached = null;
+  ownCachedAt = 0;
 }
 
 // ---- A pickup order -------------------------------------------------------------
@@ -88,28 +129,56 @@ function isPickup(storeOrder) {
   return storeOrder?.fulfillment === 'pickup';
 }
 
-/** A pickup the customer has not taken yet: ready, and not closed. */
-function openPickupFilter() {
-  return { status: 'ready', fulfillment: 'pickup', deliveryClosedAt: null };
+/** «بوصّلها أنا»: the store delivers it itself. */
+function isStoreDelivery(storeOrder) {
+  return storeOrder?.fulfillment === 'store';
+}
+
+/** A pickup or a store's own delivery: no driver, the store closes it. */
+function closedByStore(storeOrder) {
+  return CLOSED_BY_STORE.includes(storeOrder?.fulfillment);
 }
 
 /**
- * Where a pickup stands once it is ready: 'waiting_customer', 'handed_over'
- * («تم التسليم») or 'no_show' («الزبون ما إجا»); null before, and for a
- * delivery.
+ * One the store closes that is not closed yet: ready (the customer may
+ * come, or the store is on its way), and neither handed over nor ended.
+ * [kind] 'pickup' or 'store' for one kind only.
+ */
+function openPickupFilter(kind = null) {
+  return {
+    status: 'ready',
+    fulfillment: kind ? kind : { $in: [...CLOSED_BY_STORE] },
+    deliveryClosedAt: null,
+  };
+}
+
+/**
+ * Where one the store closes stands once it is ready: 'waiting_customer'
+ * (a store's own delivery: on its way), 'handed_over' («تم التسليم») or
+ * 'no_show' («الزبون ما إجا» / «الزبون ما استلم»); null before, and for a
+ * delivery by a driver.
  */
 function pickupStage(storeOrder) {
-  if (!isPickup(storeOrder)) return null;
+  if (!closedByStore(storeOrder)) return null;
   if (storeOrder.noShowAt) return 'no_show';
   if (storeOrder.status !== 'ready') return null;
   return storeOrder.handedOverAt ? 'handed_over' : 'waiting_customer';
 }
 
-/** From when the store may press «الزبون ما إجا», or null before «جاهز». */
+/**
+ * From when the store may press «الزبون ما إجا» (an hour after «جاهز»), or
+ * «الزبون ما استلم» on its own delivery (at once: it is at the door); null
+ * before «جاهز».
+ */
 function noShowAllowedAt(storeOrder) {
-  return storeOrder?.readyAt
-    ? new Date(new Date(storeOrder.readyAt).getTime() + PICKUP_NO_SHOW_MS)
-    : null;
+  if (!storeOrder?.readyAt) return null;
+  const wait = isStoreDelivery(storeOrder) ? 0 : PICKUP_NO_SHOW_MS;
+  return new Date(new Date(storeOrder.readyAt).getTime() + wait);
+}
+
+/** The store's own delivery price, or 0. */
+function storeDeliveryFeeOf(storeOrder) {
+  return isStoreDelivery(storeOrder) ? round2(storeOrder.storeDeliveryFee) : 0;
 }
 
 /** What both apps are sent of a pickup (`pickup` of the order's view). */
@@ -121,11 +190,13 @@ function pickupView(storeOrder) {
     handedOverAt: storeOrder.handedOverAt || null,
     noShowAt: storeOrder.noShowAt || null,
     noShowAllowedAt: stage === 'waiting_customer' ? noShowAllowedAt(storeOrder) : null,
-    // What the customer pays the store at the counter: the goods, the
+    // What the customer pays the store at the counter (or at the door, on
+    // the store's own delivery): the goods, its delivery price, the
     // insurance and the debt part; null until the store wrote its price.
     collectTotal: storeOrder.goodsPrice == null
       ? null
       : round2((Number(storeOrder.goodsPrice) || 0)
+        + storeDeliveryFeeOf(storeOrder)
         + (Number(storeOrder.insuranceFee) || 0)
         + (Number(storeOrder.debtCharge) || 0)),
   };
@@ -138,7 +209,7 @@ function pickupView(storeOrder) {
  * where the number goes to the driver alone.
  */
 function customerPhoneForStore(storeOrder) {
-  if (!isPickup(storeOrder)) return '';
+  if (!closedByStore(storeOrder)) return '';
   const agreed = storeOrder.status === 'preparing'
     || (pickupStage(storeOrder) === 'waiting_customer' && !storeOrder.deliveryClosedAt);
   return agreed ? storeOrder.phone || '' : '';
@@ -146,9 +217,14 @@ function customerPhoneForStore(storeOrder) {
 
 // ---- Which app the store runs ---------------------------------------------------
 
+// Where each feature notes the store's app: 'pickupApp' («استلام من
+// المحل») or 'ownDeliveryApp' («بوصّلها أنا»).
+const APP_FIELDS = Object.freeze(['pickupApp', 'ownDeliveryApp']);
+
 /** The phones seen running an old store app that still count as in use. */
-function legacyDevicesInUse(store, now = new Date()) {
-  const list = Array.isArray(store?.pickupApp?.legacyDevices) ? store.pickupApp.legacyDevices : [];
+function legacyDevicesInUse(store, now = new Date(), field = 'pickupApp') {
+  const app = store?.[field];
+  const list = Array.isArray(app?.legacyDevices) ? app.legacyDevices : [];
   return list.filter((entry) => entry?.at
     && now.getTime() - new Date(entry.at).getTime() < LEGACY_APP_WINDOW_MS);
 }
@@ -157,9 +233,9 @@ function legacyDevicesInUse(store, now = new Date()) {
  * Whether the store's app can handle a pickup: an app that knows them asked
  * for the store's orders at least once, and no phone still runs an old one.
  */
-function storeAppReady(store, now = new Date()) {
-  if (!store?.pickupApp?.capableAt) return false;
-  return legacyDevicesInUse(store, now).length === 0;
+function storeAppReady(store, now = new Date(), field = 'pickupApp') {
+  if (!store?.[field]?.capableAt) return false;
+  return legacyDevicesInUse(store, now, field).length === 0;
 }
 
 /**
@@ -168,6 +244,28 @@ function storeAppReady(store, now = new Date()) {
  */
 async function pickupAvailableFor(store, { now } = {}) {
   return (await storePickupSettings()).enabled && storeAppReady(store, now);
+}
+
+/**
+ * Whether the store may price [storeOrder] as «بوصّلها أنا» now: the switch
+ * is on, the store's app knows it (and no phone still runs one that does
+ * not), it is a delivery and the customer's app can show it. The one place
+ * that decides it.
+ */
+async function ownDeliveryAvailableFor(store, storeOrder, { now } = {}) {
+  if (storeOrder?.fulfillment && storeOrder.fulfillment !== 'delivery') return false;
+  if (storeOrder?.storeDeliveryOk !== true) return false;
+  return (await storeOwnDeliverySettings()).enabled && storeAppReady(store, now, 'ownDeliveryApp');
+}
+
+/** The store's own delivery price sent with its price: { value } or { error }. */
+function storeDeliveryFeeInput(value) {
+  const fee = typeof value === 'number' ? value : Number(value);
+  if (value === null || value === undefined || value === '' || !Number.isFinite(fee)
+      || fee < 0 || fee > MAX_STORE_DELIVERY_FEE) {
+    return { error: `اكتب سعر التوصيل من 0 لـ ${MAX_STORE_DELIVERY_FEE} شيكل.` };
+  }
+  return { value: round2(fee) };
 }
 
 /** The phone of a request: the id that outlives a reinstall when there is one. */
@@ -184,39 +282,42 @@ function deviceKey(req) {
  * its old phones; otherwise the phone is added to them, or stamped again.
  * Written at most every 10 minutes per phone. Never throws.
  */
-async function noteStoreApp(req, { capable = req.query?.pickup === '1', now = new Date() } = {}) {
+async function noteStoreApp(req, {
+  capable = req.query?.pickup === '1', now = new Date(), field = 'pickupApp',
+} = {}) {
+  if (!APP_FIELDS.includes(field)) return;
   try {
     const device = deviceKey(req);
-    const store = await Store.findOne({ userId: req.userId }).select('pickupApp').lean();
+    const store = await Store.findOne({ userId: req.userId }).select(field).lean();
     if (!store) return;
-    const app = store.pickupApp || {};
+    const app = store[field] || {};
     const list = Array.isArray(app.legacyDevices) ? app.legacyDevices : [];
     const mine = list.find((entry) => (entry.device || '') === device);
     const fresh = (at) => at && now.getTime() - new Date(at).getTime() < APP_STAMP_EVERY_MS;
     if (capable) {
       const update = {};
-      if (!fresh(app.capableAt)) update.$set = { 'pickupApp.capableAt': now };
+      if (!fresh(app.capableAt)) update.$set = { [`${field}.capableAt`]: now };
       // This phone ran the old app and now runs the new one: it was updated.
       // Only its own entry goes. '' (a build that sent no id) is nobody's.
-      if (device && mine) update.$pull = { 'pickupApp.legacyDevices': { device } };
+      if (device && mine) update.$pull = { [`${field}.legacyDevices`]: { device } };
       if (Object.keys(update).length) await Store.updateOne({ _id: store._id }, update);
       return;
     }
     if (mine && fresh(mine.at)) return;
     if (mine) {
       await Store.updateOne(
-        { _id: store._id, 'pickupApp.legacyDevices.device': device },
-        { $set: { 'pickupApp.legacyDevices.$.at': now } },
+        { _id: store._id, [`${field}.legacyDevices.device`]: device },
+        { $set: { [`${field}.legacyDevices.$.at`]: now } },
       );
       return;
     }
     // A phone not in the list yet. The $ne guard keeps two requests at the
     // same moment from adding it twice; the newest LEGACY_DEVICES_MAX are kept.
     await Store.updateOne(
-      { _id: store._id, 'pickupApp.legacyDevices.device': { $ne: device } },
+      { _id: store._id, [`${field}.legacyDevices.device`]: { $ne: device } },
       {
         $push: {
-          'pickupApp.legacyDevices': {
+          [`${field}.legacyDevices`]: {
             $each: [{ device, at: now }], $sort: { at: -1 }, $slice: LEGACY_DEVICES_MAX,
           },
         },
@@ -234,11 +335,16 @@ async function noteStoreApp(req, { capable = req.query?.pickup === '1', now = ne
 async function clearLegacyStoreApps(storeId) {
   const before = await Store.findOneAndUpdate(
     { _id: storeId },
-    { $set: { 'pickupApp.legacyDevices': [] } },
-    { returnDocument: 'before', projection: { pickupApp: 1 } },
+    { $set: { 'pickupApp.legacyDevices': [], 'ownDeliveryApp.legacyDevices': [] } },
+    { returnDocument: 'before', projection: { pickupApp: 1, ownDeliveryApp: 1 } },
   ).lean();
-  const list = before?.pickupApp?.legacyDevices;
-  return Array.isArray(list) ? list.length : 0;
+  // The phones: one may be on both lists.
+  const devices = new Set();
+  for (const field of APP_FIELDS) {
+    const list = before?.[field]?.legacyDevices;
+    if (Array.isArray(list)) list.forEach((entry) => devices.add(entry.device || ''));
+  }
+  return devices.size;
 }
 
 /** The store's file in the dashboard: which app it runs. Never a phone's hash. */
@@ -253,11 +359,24 @@ function storeAppView(store, now = new Date()) {
     capableAt: store?.pickupApp?.capableAt || null,
     oldPhones: inUse.length,
     lastOldAt,
+    // «بوصّلها أنا»: the same, for an app that knows it.
+    ownDeliveryReady: storeAppReady(store, now, 'ownDeliveryApp'),
+    ownDeliveryOldPhones: legacyDevicesInUse(store, now, 'ownDeliveryApp').length,
   };
 }
 
 module.exports = {
   APP_STAMP_EVERY_MS,
+  CLOSED_BY_STORE,
+  MAX_STORE_DELIVERY_FEE,
+  closedByStore,
+  isStoreDelivery,
+  ownDeliveryAvailableFor,
+  setStoreOwnDelivery,
+  storeDeliveryFeeInput,
+  storeDeliveryFeeOf,
+  storeOwnDeliveryInput,
+  storeOwnDeliverySettings,
   LEGACY_APP_WINDOW_MS,
   LEGACY_DEVICES_MAX,
   PICKUP_AUTO_CLOSE_MS,

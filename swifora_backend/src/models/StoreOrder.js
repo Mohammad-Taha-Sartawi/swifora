@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 //   ready     the store pressed "جاهز للتسليم": a delivery order was made
 //             ([orderId]) and sent to the drivers as any other order, or,
 //             for a pickup ([fulfillment]), the customer was told to come;
+//             for one the store delivers itself ('store'), it is on its way;
 //   refused   the store refused it (before pricing);
 //   cancelled the customer cancelled it (before agreeing to the price),
 //             the store could not finish it while preparing, or the team
@@ -98,7 +99,16 @@ const storeOrderSchema = new mongoose.Schema({
   // «استلام من المحل» (docs/stores/self-pickup-spec.md): the customer takes
   // the order at the store himself. No delivery order is made: ready with
   // orderId null. Orders from before the field are deliveries.
-  fulfillment: { type: String, enum: ['delivery', 'pickup'], default: 'delivery' },
+  // «بوصّلها أنا» (the owner, 2026-12-25; services/storePickup.js): the
+  // store prices a delivery as one it takes to the customer itself, with its
+  // own delivery price ([storeDeliveryFee]): then 'store'. Like a pickup it
+  // has no delivery order and the store closes it; the platform books the
+  // store a driver's commission on it (storeBilling.js, 'own_delivery').
+  fulfillment: { type: String, enum: ['delivery', 'pickup', 'store'], default: 'delivery' },
+  storeDeliveryFee: { type: Number, default: null, min: 0 },
+  // The customer's app can show a store's own delivery (sent when the order
+  // is made): without it the store is not offered «بوصّلها أنا».
+  storeDeliveryOk: { type: Boolean, default: undefined },
   // A pickup: the store pressed «تم التسليم» / «الزبون ما إجا», and when it
   // was reminded that the customer has not come yet.
   handedOverAt: { type: Date, default: null },
@@ -192,6 +202,11 @@ storeOrderSchema.index({ moneyPending: 1 }, { partialFilterExpression: { moneyPe
 storeOrderSchema.index(
   { status: 1, deliveryClosedAt: 1, readyAt: 1 },
   { partialFilterExpression: { fulfillment: 'pickup' }, name: 'pickup_sweep' },
+);
+// The same sweep for the store's own deliveries («بوصّلها أنا»).
+storeOrderSchema.index(
+  { status: 1, deliveryClosedAt: 1, readyAt: 1 },
+  { partialFilterExpression: { fulfillment: 'store' }, name: 'store_delivery_sweep' },
 );
 storeOrderSchema.index(
   { customerId: 1, clientRequestId: 1 },

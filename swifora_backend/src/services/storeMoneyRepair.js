@@ -6,6 +6,7 @@
 const StoreOrder = require('../models/StoreOrder');
 const { bookAgreedOrder, ordersWithOwedLines, voidStoreCommission } = require('./storeBilling');
 const { DELIVERY_ENDED_UNSOLD, SOLD_STORE_ORDER } = require('./storeOrderSales');
+const { CLOSED_BY_STORE } = require('./storePickup');
 
 // The request itself has this long to finish.
 const SETTLE_MS = 60 * 1000;
@@ -49,10 +50,12 @@ async function voidLeft(now) {
     createdAt: { $gte: new Date(now.getTime() - ORDER_AGE_MS) },
     agreedAt: { $ne: null },
     $or: [
-      { fulfillment: { $ne: 'pickup' }, status: 'cancelled', cancelledAt: between },
-      { fulfillment: 'pickup', status: 'cancelled', cancelledAt: between, deliveryClosedAt: null },
-      { fulfillment: { $ne: 'pickup' }, returnedAt: between },
-      { fulfillment: { $ne: 'pickup' }, deliveryClosedAt: between, ...DELIVERY_ENDED_UNSOLD },
+      // A pickup or the store's own delivery («بوصّلها أنا») closed after
+      // ready is its own sweep's (storePickupFlow.js).
+      { fulfillment: { $nin: [...CLOSED_BY_STORE] }, status: 'cancelled', cancelledAt: between },
+      { fulfillment: { $in: [...CLOSED_BY_STORE] }, status: 'cancelled', cancelledAt: between, deliveryClosedAt: null },
+      { fulfillment: { $nin: [...CLOSED_BY_STORE] }, returnedAt: between },
+      { fulfillment: { $nin: [...CLOSED_BY_STORE] }, deliveryClosedAt: between, ...DELIVERY_ENDED_UNSOLD },
     ],
   }).select('_id status cancelledBy returnedAt deliveryCancelledAt').lean();
   if (rows.length === 0) return 0;

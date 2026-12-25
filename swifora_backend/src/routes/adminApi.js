@@ -491,7 +491,7 @@ router.get('/order-lookup', async (req, res) => {
         _id: String(order._id),
         status: order.status,
         // «استلام من المحل» (services/storePickup.js), and where it stands.
-        fulfillment: isPickup(order) ? 'pickup' : 'delivery',
+        fulfillment: isPickup(order) ? 'pickup' : (order.fulfillment === 'store' ? 'store' : 'delivery'),
         pickupStage: pickupStage(order),
         storeName: storeName.get(String(order.storeId)) || '',
         customerName: customerName.get(String(order.customerId)) || '',

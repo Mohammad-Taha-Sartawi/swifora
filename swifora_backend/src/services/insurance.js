@@ -672,6 +672,58 @@ async function openCaseFromReturn({ order, deliveryReturn, now = new Date() }) {
 }
 
 /**
+ * «الزبون ما استلم» on the store's own delivery (the owner, 2026-12-25: as
+ * with a driver): a case for the team, the store being the one harmed. A
+ * store delivery has no delivery order, so the case is keyed by the store
+ * order (its [orderId] is the store order's id: unique, and no Order has
+ * it). The customer's held fee waits for the decision. Never throws; null
+ * while the insurance is off.
+ */
+async function openCaseFromStoreDelivery({ storeOrder, now = new Date() }) {
+  try {
+    if (!storeOrder?.customerId) return null;
+    if (!(await insuranceSettings()).enabled) return null;
+    return await InsuranceCase.findOneAndUpdate(
+      { orderId: storeOrder._id },
+      {
+        $setOnInsert: {
+          customerId: storeOrder.customerId,
+          orderId: storeOrder._id,
+          storeOrderId: storeOrder._id,
+          deliveryReturnId: null,
+          providerId: null,
+          storeId: storeOrder.storeId || null,
+          storeUserId: storeOrder.storeUserId || null,
+          reason: 'customer_refused',
+          status: 'open',
+          reportedAt: now,
+          createdAt: now,
+          order: {
+            type: 'product',
+            description: String(storeOrder.description || '').slice(0, 2000),
+            storeName: '',
+            createdAt: storeOrder.createdAt || null,
+            acceptedAt: storeOrder.agreedAt || null,
+            // The store's own delivery price, as a driver's would be.
+            price: round2(storeOrder.storeDeliveryFee),
+            insuranceFee: 0,
+            debtCharge: round2(storeOrder.debtCharge),
+            goodsPrice: storeOrder.goodsPrice ?? null,
+            storeInsuranceFee: round2(storeOrder.insuranceFee),
+            pickup: '',
+            dropoff: placeText(storeOrder.location),
+          },
+        },
+      },
+      { upsert: true, returnDocument: 'after' },
+    ).lean();
+  } catch (error) {
+    console.error('Store delivery insurance case failed:', error.message);
+    return null;
+  }
+}
+
+/**
  * Whether the driver said the store would not take back the goods of
  * [storeOrderId] (they stay with him). False when unsure.
  */
@@ -1157,6 +1209,7 @@ async function walletsOverview() {
 }
 
 module.exports = {
+  openCaseFromStoreDelivery,
   insuranceDueAddedSince,
   CUSTOMER_FAULT_REASONS,
   DEFAULT_FEE,

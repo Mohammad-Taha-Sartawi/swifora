@@ -69,6 +69,7 @@
     // ---- الطلبات ----
     { id: 'pickup', door: 'orders', icon: 'fa-bag-shopping', name: 'استلام من المحل', desc: 'الزبون بيستلم طلبه بنفسه', tabs: [
       { page: 'store-pickup', name: 'استلام من المحل', about: 'لما يكون مفعّل، الزبون بيقدر يختار يستلم طلبه من المتجر بدون سائق. إيقافه بوقّف الطلبات الجديدة بس.' },
+      { page: 'store-own-delivery', name: 'بوصّلها أنا', about: 'لما يكون مفعّل، المتجر بيقدر يوصّل الطلب للزبون بنفسه بدل سائق، وعليه عمولة التوصيل زي السائق. إيقافه بوقّف الطلبات الجديدة بس.' },
     ] },
 
     // ---- الحسابات ----
@@ -941,6 +942,7 @@
           <option value="all">توصيل واستلام</option>
           <option value="delivery">توصيل فقط</option>
           <option value="pickup">استلام من المحل فقط</option>
+          <option value="store">المتجر وصّلها بنفسه فقط</option>
         </select>
       </div>
       <p id="storeOrdersCounts" class="settings-message" role="status"></p>
@@ -965,6 +967,27 @@
           </button>
         </div>
         <p id="storePickupMessage" class="settings-message" role="status"></p>
+      </section>
+    </div>
+
+    <!-- الطلبات ← بوصّلها أنا (the owner, 2026-12-25) -->
+    <div id="page-store-own-delivery" class="page-section">
+      <!-- بوصّلها أنا (js/store-own-delivery.js, services/storePickup.js): the
+           owner's switch. Off until switched on; switching it off only stops
+           new orders priced that way. -->
+      <section id="storeOwnDeliveryPanel" class="maintenance-panel" data-perm-any="stores.view" aria-labelledby="storeOwnDeliveryTitle">
+        <div id="storeOwnDeliveryBar" class="feature-bar" data-state="loading">
+          <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-motorcycle"></i></span>
+          <div class="feature-bar-text">
+            <strong id="storeOwnDeliveryTitle">بوصّلها أنا (المتجر بيوصّل بنفسه)</strong>
+            <p id="storeOwnDeliveryStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
+          </div>
+          <button type="button" id="storeOwnDeliveryEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="storeOwnDeliveryTitle storeOwnDeliveryState" data-perm-disable="stores.ownDelivery" disabled>
+            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+            <span id="storeOwnDeliveryState" class="feature-switch-label">...</span>
+          </button>
+        </div>
+        <p id="storeOwnDeliveryMessage" class="settings-message" role="status"></p>
       </section>
     </div>
 
@@ -1393,6 +1416,7 @@
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
   <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-own-delivery.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
   <script src="/js/support-lock.js?v=<%= assetVersion %>"></script>

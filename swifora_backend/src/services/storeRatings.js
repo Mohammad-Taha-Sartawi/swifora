@@ -26,7 +26,9 @@ const UNRATEABLE_STAGES = Object.freeze(['cancelled', 'returning', 'returned', '
  * pickup: once the store pressed «تم التسليم».
  */
 function canRateStoreOrder(storeOrder, order) {
-  if (storeOrder?.fulfillment === 'pickup') return storeOrder.status === 'ready' && Boolean(storeOrder.handedOverAt);
+  if (storeOrder?.fulfillment === 'pickup' || storeOrder?.fulfillment === 'store') {
+    return storeOrder.status === 'ready' && Boolean(storeOrder.handedOverAt);
+  }
   if (!storeOrder || !RATEABLE_STATUSES.includes(storeOrder.status)) return false;
   return !UNRATEABLE_STAGES.includes(deliveryStage(storeOrder, order));
 }
@@ -84,7 +86,7 @@ async function rateStore({ io = null, customerId, storeOrderId, rating, comment 
     throw new StoreRatingError(
       'ORDER_NOT_RATEABLE',
       409,
-      order.fulfillment === 'pickup'
+      order.fulfillment === 'pickup' || order.fulfillment === 'store'
         ? 'يمكنك تقييم المتجر بعد أن تستلم طلبك.'
         : 'لا يمكن تقييم المتجر على طلب أُلغي توصيله أو أُرجعت بضاعته.',
     );

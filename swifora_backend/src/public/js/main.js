@@ -550,6 +550,7 @@ const pages = {
   'app-update': document.getElementById('page-app-update'),
   more: document.getElementById('page-more'),
   'store-pickup': document.getElementById('page-store-pickup'),
+  'store-own-delivery': document.getElementById('page-store-own-delivery'),
   'commission-amount': document.getElementById('page-commission-amount'),
   subscription: document.getElementById('page-subscription'),
   'company-details': document.getElementById('page-company-details'),
@@ -833,6 +834,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'money-due': ['commissions.view', 'storeBilling.view'],
   areas: ['areas.view'],
   'store-pickup': ['stores.view'],
+  'store-own-delivery': ['stores.view'],
   'commission-amount': ['settings.view', 'commissions.settings'],
   subscription: ['settings.view', 'commissions.settings'],
   'company-details': ['settings.view', 'commissions.settings'],
@@ -11949,8 +11951,17 @@ const STORE_PICKUP_STAGE_LABELS = Object.freeze({
 
 /** The words of a store order's state; a pickup has its own once ready. */
 function storeOrderStatusText(order) {
+  // «بوصّلها أنا»: the store's own delivery has its own words.
+  if (order.fulfillment === 'store' && STORE_OWN_STAGE_LABELS[order.pickupStage]) return STORE_OWN_STAGE_LABELS[order.pickupStage];
   return STORE_PICKUP_STAGE_LABELS[order.pickupStage] || STORE_ORDER_STATUS_LABELS[order.status] || order.status;
 }
+
+/** Where the store's own delivery stands («بوصّلها أنا», 2026-12-25). */
+const STORE_OWN_STAGE_LABELS = {
+  waiting_customer: 'المتجر بالطريق للزبون',
+  handed_over: 'المتجر وصّلها',
+  no_show: 'الزبون ما استلم',
+};
 
 /** The state of a store order as a label; a pickup also says that it is one. */
 function storeOrderStatusBadge(order) {
@@ -11958,7 +11969,8 @@ function storeOrderStatusBadge(order) {
   const cls = status === 'ready'
     ? (order.pickupStage === 'waiting_customer' ? 'reset-badge' : 'paid-badge')
     : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
-  const type = order.fulfillment === 'pickup' ? ' <span class="reset-badge">استلام من المحل</span>' : '';
+  const type = order.fulfillment === 'pickup' ? ' <span class="reset-badge">استلام من المحل</span>'
+    : (order.fulfillment === 'store' ? ' <span class="reset-badge">المتجر وصّلها بنفسه</span>' : '');
   return `<span class="${cls}">${escapeHtml(storeOrderStatusText(order))}</span>${type}`;
 }
 
@@ -12027,18 +12039,20 @@ async function loadStoreOrders(page) {
       return;
     }
     const rows = orders.map((order) => {
-      const isPickup = order.fulfillment === 'pickup';
+      // «بوصّلها أنا» closes like a pickup: the store collects at the door.
+      const isPickup = order.fulfillment === 'pickup' || order.fulfillment === 'store';
       // «استلام من المحل» has no delivery order: what the store takes from
       // the customer at the counter (the goods and the debt apart, as on the
       // store's card), and when it was ready and closed.
       const pickup = isPickup
         ? (order.goodsPrice != null ? `<br><small>ثمن البضاعة: ${storeOrderPrice(order.goodsPrice)}</small>` : '')
+          + (order.fulfillment === 'store' ? `<br><small>توصيل المتجر: ${storeOrderPrice(order.storeDeliveryFee || 0)}</small>` : '')
           + (Number(order.insuranceFee) > 0 ? `<br><small>تأمين الطلب: ${storeOrderPrice(order.insuranceFee)}</small>` : '')
           + (Number(order.debtCharge) > 0 ? `<br><small>دين تأمين على الزبون: ${storeOrderPrice(order.debtCharge)}</small>` : '')
           + (order.collectTotal != null ? `<br><small>يقبض المتجر من الزبون: ${storeOrderPrice(order.collectTotal)}</small>` : '')
           + (order.readyAt ? `<br><small>جهزت: ${escapeHtml(formatDisplayDateTime(order.readyAt))}</small>` : '')
           + (order.handedOverAt ? `<br><small>سُلّمت: ${escapeHtml(formatDisplayDateTime(order.handedOverAt))}</small>` : '')
-          + (order.noShowAt ? `<br><small>الزبون ما إجا: ${escapeHtml(formatDisplayDateTime(order.noShowAt))}</small>` : '')
+          + (order.noShowAt ? `<br><small>${order.fulfillment === 'store' ? 'الزبون ما استلم' : 'الزبون ما إجا'}: ${escapeHtml(formatDisplayDateTime(order.noShowAt))}</small>` : '')
         : '';
       const delivery = isPickup ? pickup : (order.orderId
         ? `<br><small>التوصيل: ${escapeHtml(DELIVERY_ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus || '—')}</small>`

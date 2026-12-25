@@ -102,6 +102,18 @@ const storeSchema = new mongoose.Schema({
       default: [],
     },
   },
+  // The same for an app that knows «بوصّلها أنا» (the owner, 2026-12-25).
+  ownDeliveryApp: {
+    capableAt: { type: Date, default: null },
+    legacyDevices: {
+      type: [{
+        _id: false,
+        device: { type: String, default: '' },
+        at: { type: Date, required: true },
+      }],
+      default: [],
+    },
+  },
   createdAt: { type: Date, default: Date.now },
 });
 
