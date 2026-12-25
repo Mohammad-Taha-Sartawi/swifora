@@ -34,7 +34,6 @@ const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
 const { commissionStateFilter, snapshot } = require('../src/services/commissionActions');
 const { exemptOrder, undoExemption } = require('../src/services/commissionExemptions');
 const { commissionDueAt } = require('../src/services/commissionLedger');
-const { isoDay } = require('../src/services/displayTime');
 const { insuranceSettings, openCaseFromReturn, setInsuranceSettings } = require('../src/services/insurance');
 const { revokeAcceptance } = require('../src/services/orderLifecycle');
 const { balanceOf, overdueOf, runStoreBillingSweep } = require('../src/services/storeBilling');
