@@ -19,6 +19,7 @@ const SUBJECTS = {
   feedback: { words: ['اقتراح'], icon: 'lightbulb' },
   staff: { words: ['موظف'], icon: 'user-shield' },
   invoice: { words: ['فاتورة'], icon: 'file-invoice' },
+  rep: { words: ['مندوب'], icon: 'handshake' },
 };
 
 // The groups of the "حسب الحساب" view and its type filter.
@@ -28,7 +29,7 @@ const SUBJECT_TYPES = Object.freeze({
   ads: ['ad'],
   reports: ['report', 'feedback'],
   staff: ['staff'],
-  other: ['invoice', 'broadcast', 'scheduledBroadcast', 'deletionRequest', 'deletedAccount', 'pendingProvider', 'refusedSignup'],
+  other: ['invoice', 'rep', 'broadcast', 'scheduledBroadcast', 'deletionRequest', 'deletedAccount', 'pendingProvider', 'refusedSignup'],
 });
 
 // A session of the account itself, a page it opened, a setting of its own:
@@ -163,6 +164,18 @@ const EXACT = {
   'إلغاء مصروف أو سحب أو زيادة': asAnswered,
   'إرجاع مصروف أو سحب أو زيادة': asAnswered,
   'تغيير حصص الشركاء': asAnswered,
+  'إضافة مندوب': asAnswered,
+  'تعديل مندوب': asAnswered,
+  'توقيف مندوب': asAnswered,
+  'تشغيل مندوب': asAnswered,
+  'تجديد رابط مندوب': asAnswered,
+  'إضافة حساب لمندوب': asAnswered,
+  'شيل حساب عن مندوب': asAnswered,
+  'تسجيل دفعة لمندوب': asAnswered,
+  'التراجع عن دفعة لمندوب': asAnswered,
+  'إصدار فاتورة لمندوب': asAnswered,
+  'تغيير محافظة سائق': asAnswered,
+  'تغيير محافظة متجر': asAnswered,
   'تعديل مصروف كل شهر': asAnswered,
   'وقف مصروف كل شهر': asAnswered,
   'تسكير شهر بحساب المصاري': asAnswered,

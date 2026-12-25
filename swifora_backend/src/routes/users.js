@@ -78,6 +78,7 @@ const {
   governorateKey,
 } = require('../services/registrationLocation');
 const { moveDriverRooms } = require('../services/driverRooms');
+const { LOCKED, mayPickItself } = require('../services/governorateChanges');
 const { parseAppBuild } = require('../services/appUpdates');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
@@ -454,6 +455,10 @@ router.put('/area', async (req, res) => {
 
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
+    // A driver stays in his governorate, whatever his app shows: the team
+    // changes it. His village there is his own to pick. (A store has no part
+    // in this route.)
+    if (!mayPickItself(user, requestedGovernorate)) return res.status(409).json(LOCKED);
 
     user.governorate =
       canonicalGovernorate(requestedGovernorate) || requestedGovernorate;

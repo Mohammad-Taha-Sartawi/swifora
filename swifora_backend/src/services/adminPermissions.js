@@ -209,6 +209,13 @@ const PERMISSION_GROUPS = Object.freeze([
     ],
   },
   {
+    key: 'reps',
+    label: 'المندوبين',
+    permissions: [
+      ['reps.view', 'عرض المندوبين ومين جاب كل واحد وفواتيرهم', 'بيشوف مندوبين محافظاته وقديش إلهم، بدون ما يغيّر إشي: الإضافة والنسب والدفعات للمدير بس.'],
+    ],
+  },
+  {
     key: 'areas',
     label: 'المناطق',
     permissions: [
@@ -331,6 +338,27 @@ const ROUTE_RULES = Object.freeze([
   // The last day of the old driver apps (services/codeDeadlineSettings.js).
   R('GET', '/admin/code-deadline', 'owner', 'عرض موعد رمز الاستلام'),
   R('PUT', '/admin/code-deadline', 'owner', 'تغيير موعد رمز الاستلام'),
+  // «المندوبين» (routes/adminReps.js): every change is the owner's.
+  R('GET', '/admin/reps', 'reps.view', 'عرض المندوبين'),
+  R('POST', '/admin/reps', 'owner', 'إضافة مندوب', { target: ['rep', 'created'] }),
+  R('GET', '/admin/reps/:id', 'reps.view', 'عرض مندوب ومين جاب'),
+  R('PUT', '/admin/reps/:id', 'owner', 'تعديل مندوب', { target: ['rep', 'id'] }),
+  R('POST', '/admin/reps/:id/stop', 'owner', 'توقيف مندوب', { target: ['rep', 'id'] }),
+  R('POST', '/admin/reps/:id/start', 'owner', 'تشغيل مندوب', { target: ['rep', 'id'] }),
+  R('POST', '/admin/reps/:id/link', 'owner', 'تجديد رابط مندوب', { target: ['rep', 'id'] }),
+  R('GET', '/admin/reps/:id/candidates', 'owner', 'البحث عن حساب لمندوب'),
+  R('POST', '/admin/reps/:id/accounts', 'owner', 'إضافة حساب لمندوب', { target: ['rep', 'id'] }),
+  R('POST', '/admin/reps/:id/accounts/:linkId/remove', 'owner', 'شيل حساب عن مندوب', { target: ['rep', 'id'] }),
+  R('POST', '/admin/reps/:id/payments', 'owner', 'تسجيل دفعة لمندوب', { target: ['rep', 'id'] }),
+  R('POST', '/admin/reps/:id/payments/:paymentId/undo', 'owner', 'التراجع عن دفعة لمندوب', { target: ['rep', 'id'] }),
+  R('GET', '/admin/reps/:id/statement', 'reps.view', 'عرض كشف مندوب'),
+  R('GET', '/admin/reps/:id/statement.xlsx', 'reps.view', 'تنزيل كشف مندوب إكسل', { log: true, target: ['rep', 'id'] }),
+  R('GET', '/admin/reps/:id/statement/print', 'reps.view', 'طباعة كشف مندوب', { log: true, target: ['rep', 'id'] }),
+  R('GET', '/admin/reps/:id/invoices', 'reps.view', 'عرض فواتير مندوب'),
+  R('POST', '/admin/reps/:id/invoices', 'owner', 'إصدار فاتورة لمندوب', { target: ['rep', 'id'] }),
+  R('GET', '/admin/reps/:id/invoices/:invoiceId', 'reps.view', 'فتح فاتورة مندوب'),
+  R('GET', '/admin/reps/:id/invoices/:invoiceId/export.xlsx', 'reps.view', 'تنزيل فاتورة مندوب إكسل', { log: true, target: ['rep', 'id'] }),
+  R('GET', '/admin/reps/:id/invoices/:invoiceId/print', 'reps.view', 'طباعة فاتورة مندوب', { log: true, target: ['rep', 'id'] }),
   // «حساب المصاري» (routes/adminMoneyAccount.js).
   R('GET', '/admin/money-account', 'owner', 'عرض حساب المصاري'),
   R('POST', '/admin/money-account/entries', 'owner', 'تسجيل مصروف أو سحب أو زيادة'),
@@ -472,6 +500,11 @@ const ROUTE_RULES = Object.freeze([
   // His app and notifications, one thing stopped for him, and signing him out
   // of every phone (services/accountAccessRoutes.js).
   // The file's other parts (services/accountFileParts.js).
+  // «غيّر المحافظة» (services/governorateRoutes.js).
+  R('GET', '/admin/drivers/:id/governorate', 'drivers.view', 'عرض محافظة سائق وتغييراتها'),
+  R('PUT', '/admin/drivers/:id/governorate', 'drivers.edit', 'تغيير محافظة سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/stores/:id/governorate', 'stores.view', 'عرض محافظة متجر وتغييراتها'),
+  R('PUT', '/admin/stores/:id/governorate', 'stores.edit', 'تغيير محافظة متجر', { target: ['store', 'id'] }),
   R('GET', '/admin/drivers/:id/parts', 'drivers.view', 'عرض أقسام ملف سائق'),
   R('GET', '/admin/stores/:id/parts', 'stores.view', 'عرض أقسام ملف متجر'),
   R('PUT', '/admin/drivers/:id/badge-conditions/:key', 'drivers.verify', 'تعليم شرط من شروط الشارة الزرقاء', { target: ['driver', 'id'] }),
@@ -901,7 +934,8 @@ const MONEY_PERMISSIONS = Object.freeze(ALL_PERMISSIONS.filter((key) => key === 
   || key === 'paymentCodes.generate'
   || key.startsWith('customerRefunds.')
   || key.startsWith('storeBilling.')
-  || key.startsWith('insurance.')));
+  || key.startsWith('insurance.')
+  || key.startsWith('reps.')));
 
 /** Whether this admin (req.adminUser) holds [permission]. */
 function adminCan(adminUser, permission) {

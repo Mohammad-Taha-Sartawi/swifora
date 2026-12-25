@@ -21,6 +21,9 @@ const DeletedAccount = require('../models/DeletedAccount');
 const OrderChatMessage = require('../models/OrderChatMessage');
 const OrderChatImage = require('../models/OrderChatImage');
 const Rating = require('../models/Rating');
+const GovernorateChange = require('../models/GovernorateChange');
+const RepInvoice = require('../models/RepInvoice');
+const RepLink = require('../models/RepLink');
 const CustomerRating = require('../models/CustomerRating');
 const Report = require('../models/Report');
 const Feedback = require('../models/Feedback');
@@ -251,6 +254,16 @@ async function purgeDeletedAccount(archive) {
     LegalAcceptance.deleteMany({ userId }),
     LegalAppSeen.deleteMany({ userId }),
     DriverNameRequest.deleteMany({ userId }),
+    // Where it was before, why, and which rep it left. The rep keeps his
+    // share of it; an account deleted for good has no name on his page.
+    GovernorateChange.deleteMany({ userId }),
+    RepLink.updateMany({ userId, side: 'driver' }, { $set: { name: DELETED_LABEL, publicId: '' } }),
+    RepLink.updateMany({ userId, ended: { $ne: null } }, { $set: { 'ended.reason': '' } }),
+    RepInvoice.updateMany(
+      { 'rows.accountId': userId },
+      { $set: { 'rows.$[row].name': DELETED_LABEL, 'rows.$[row].publicId': '' } },
+      { arrayFilters: [{ 'row.accountId': userId }] },
+    ),
     AdEventUser.deleteMany({ userId }),
     RejectedSignup.deleteMany({ _id: { $in: refusals } }),
     // A mail that did not reach it after it was deleted (services/failedMails.js).

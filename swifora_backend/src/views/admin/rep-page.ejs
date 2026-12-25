@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>صفحة المندوب · سويفورا</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/rep-page.css">
+  <script src="/js/rep-page.js" defer></script>
+</head>
+<body>
+<%# The rep's own page: routes/repPage.js, services/reps.js privatePage. %>
+<main class="rep">
+<% if (!rep) { %>
+  <h1><%= failed ? 'صار خلل عنا' : 'هالرابط ما عاد يشتغل' %></h1>
+  <p class="rep-note"><%= failed ? 'جرّب كمان شوي.' : 'اطلب رابطك الجديد من إدارة سويفورا.' %></p>
+<% } else { %>
+  <h1>أهلاً <%= rep.name %></h1>
+  <section class="rep-left">
+    <span>باقي إلك</span>
+    <strong><bdi dir="ltr"><%= time.money(rep.left) %></bdi> ₪</strong>
+    <span>أخدت لحد هلأ <bdi dir="ltr"><%= time.money(rep.paid) %></bdi> ₪</span>
+  </section>
+  <section class="rep-code">
+    <h2><%= rep.active ? `كودك لمحافظة ${rep.governorate}` : 'كودك موقوف هلأ' %></h2>
+    <% if (rep.active) { %>
+      <p class="rep-code-text" dir="ltr" data-code><%= rep.code %></p>
+      <button type="button" data-copy>انسخ الكود</button>
+    <% } else { %>
+      <p class="rep-note">ما بيقبل تسجيل جديد. حساباتك ورصيدك زي ما هم.</p>
+    <% } %>
+  </section>
+  <section class="rep-counts">
+    <div><span>سائقين سجّلوا</span><strong><%= rep.drivers %></strong></div>
+    <div><span>متاجر سجّلت</span><strong><%= rep.stores %></strong></div>
+  </section>
+  <section>
+    <h2>آخر الدفعات إلك</h2>
+    <% if (rep.payments.length === 0) { %><p class="rep-note">لسا ما في دفعات.</p><% } else { %>
+    <ul class="rep-payments">
+      <% rep.payments.forEach(({ day, amount }) => { %><li><span><%= time.formatDate(time.dayStart(day)) %></span><strong><bdi dir="ltr"><%= time.money(amount) %></bdi> ₪</strong></li><% }); %>
+    </ul>
+    <% } %>
+  </section>
+  <p class="rep-note">نسبتك <%= rep.driverPercent %>% من السائق و<%= rep.storePercent %>% من المتجر، وبتنحسب من العمولة اللي بتوصلنا فعلاً، وبتبلّش بعد الشهر المجاني لكل حساب.</p>
+<% } %>
+</main>
+</body>
+</html>

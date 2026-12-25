@@ -158,6 +158,15 @@ const ROUTE_PLACES = Object.freeze({
     'payment-contact', 'offer-pricing', 'free-days', 'payment-code-hours', 'refusal-limit', 'store-times', 'support-hours',
     'support-names', 'contact-links', 'order-times', 'late-orders', 'cannot-deliver-limit', 'ad-display',
   ].flatMap((name) => ['GET', 'PUT'].map((method) => [`${method} /admin/money-settings/${name}`, refused(OWNERS)]))),
+  // «المندوبين»: those of his governorates, to see only.
+  'GET /admin/reps': rows(),
+  ...Object.fromEntries([
+    '', '/statement', '/statement.xlsx', '/statement/print', '/invoices', '/invoices/:invoiceId', '/invoices/:invoiceId/export.xlsx', '/invoices/:invoiceId/print',
+  ].map((path) => [`GET /admin/reps/:id${path}`, of('rep')])),
+  ...Object.fromEntries([
+    'POST ', 'PUT /:id', 'POST /:id/stop', 'POST /:id/start', 'POST /:id/link', 'GET /:id/candidates', 'POST /:id/accounts',
+    'POST /:id/accounts/:linkId/remove', 'POST /:id/payments', 'POST /:id/payments/:paymentId/undo', 'POST /:id/invoices',
+  ].map((route) => [route.replace(' ', ' /admin/reps'), refused(OWNERS)])),
   // «حساب المصاري»: the platform's own money.
   ...Object.fromEntries([
     'GET ', 'POST /entries', 'PUT /entries/:id', 'POST /entries/:id/cancel', 'POST /entries/:id/restore', 'PUT /share',
@@ -256,6 +265,10 @@ const ROUTE_PLACES = Object.freeze({
     [`PUT /admin/${path}/:id/profile`, of(kind, 'id', { also: placeInForm(false) })],
     [`GET /admin/${path}`, rows()],
     [`POST /admin/${path}`, newAccount(kind === 'driver' ? ['driverGovernorate', 'driverArea'] : undefined)],
+  ])),
+  ...Object.fromEntries([['drivers', driver, 'driver'], ['stores', store, 'store']].flatMap(([path, place, kind]) => [
+    [`GET /admin/${path}/:id/governorate`, place],
+    [`PUT /admin/${path}/:id/governorate`, of(kind, 'id', { also: placeInForm(true) })],
   ])),
   'GET /admin/drivers/:id/parts': driver,
   'GET /admin/stores/:id/parts': store,

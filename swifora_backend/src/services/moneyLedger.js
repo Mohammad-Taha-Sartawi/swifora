@@ -20,6 +20,11 @@
 // together are exactly the payments. Money that waited is «مدفوع زيادة» on
 // the day it was paid and passes to a later charge on that charge's day, so a
 // month that is over keeps what it said.
+//
+// A 'received' of a commission or a subscription says too which charge it
+// paid ([of]: { at, from, to, gift }), for the reps' shares
+// (services/repShares.js): from and to of a subscription's month, and gift
+// when the platform paid it itself and no money came in.
 
 const ROWS = Object.freeze({
   insurance: 'insurance',
@@ -53,6 +58,12 @@ const vatWithin = (charge, part) => (charge.amount > 0 ? Math.round((charge.vat 
 /** The row a compensation comes out of. */
 const giverOf = (lot) => (lot.source === 'platform' ? ROWS.platform : ROWS.insurance);
 
+/** Which charge a received amount paid, for the kinds a rep has a share of. */
+function paidFor({ kind, at, from, to }, lot) {
+  if (kind !== ROWS.commission && kind !== ROWS.subscription) return null;
+  return { at, from, to, gift: lot.source === 'platform' };
+}
+
 /** One account's events, played: see the head of the file. */
 class Account {
   constructor() {
@@ -64,8 +75,8 @@ class Account {
     this.covered = [];
   }
 
-  move(col, at, row, net, vat = 0) {
-    if (net !== 0 || vat !== 0) this.movements.push({ col, at, row, net, vat });
+  move(col, at, row, net, vat = 0, of = null) {
+    if (net !== 0 || vat !== 0) this.movements.push({ col, at, row, net, vat, ...(of ? { of } : {}) });
   }
 
   owed() {
@@ -76,9 +87,9 @@ class Account {
     return this.lots.reduce((sum, lot) => sum + lot.left, 0);
   }
 
-  charge({ at, kind, amount, vat = 0 }) {
+  charge({ at, kind, amount, vat = 0, from = null, to = null }) {
     if (!(amount > 0)) return;
-    const charge = { at, kind, amount, vat: Math.min(Math.max(vat, 0), amount), left: amount };
+    const charge = { at, kind, amount, vat: Math.min(Math.max(vat, 0), amount), left: amount, from, to };
     this.move('charged', at, kind, amount - charge.vat, charge.vat);
     const line = kind === ROWS.insurance ? this.open.insurance : this.open.other;
     line.push(charge);
@@ -106,13 +117,13 @@ class Account {
     lot.left -= part;
     if (lot.source === 'payment') {
       const at = waited ? charge.at : lot.at;
-      this.move('received', at, charge.kind, part - vat, vat);
+      this.move('received', at, charge.kind, part - vat, vat, paidFor(charge, lot));
       if (waited) this.move('received', at, ROWS.credit, -part);
     } else if (lot.source === 'platform' || (lot.source === 'compensation' && charge.kind !== ROWS.insurance)) {
       // No money moved: what the platform (or the insurance) gave him paid
       // his charge, so one row takes in exactly what the other gave.
       const at = Math.max(lot.at ?? 0, charge.at ?? 0);
-      this.move('received', at, charge.kind, part - vat, vat);
+      this.move('received', at, charge.kind, part - vat, vat, paidFor(charge, lot));
       this.move('received', at, giverOf(lot), -part);
       if (charge.kind !== ROWS.insurance) this.covered.push({ charge, lot, part, vat, at });
     }
@@ -130,7 +141,7 @@ class Account {
       const part = Math.min(paid.part, left);
       const vat = Math.round((paid.vat * part) / paid.part);
       this.move('charged', charge.at, charge.kind, -(part - vat), -vat);
-      this.move('received', Math.max(at, paid.at), charge.kind, -(part - vat), -vat);
+      this.move('received', Math.max(at, paid.at), charge.kind, -(part - vat), -vat, paidFor(charge, lot));
       this.move('received', Math.max(at, paid.at), giverOf(lot), part);
       charge.amount -= part;
       charge.vat -= vat;
@@ -315,6 +326,9 @@ function netReturns(charges, returns) {
   return [...lines.filter((line) => line.amount > 0), ...discounts];
 }
 
+/** The month a subscription charge is for. */
+const monthOfCharge = (row) => ({ from: time(row.periodFrom), to: time(row.periodTo) });
+
 // ---- A driver ------------------------------------------------------------------
 
 const EPOCH = 0;
@@ -323,7 +337,7 @@ const EPOCH = 0;
  * [rows] of one driver, as stored:
  *   orders      { at, amount, vat }, the ones that still hold a commission
  *   resets      { at, adjustment, orders: [{ at, amount, vat }] }, not undone
- *   charges     subscription { bookedAt, amount, vat }
+ *   charges     subscription { bookedAt, amount, vat, periodFrom, periodTo }
  *   insurance   his InsuranceEntry lines
  *   changes     { at, from, to, by }, his due typed by hand
  *   payments    { paidAt, amount }
@@ -342,7 +356,7 @@ function driverEvents({ orders = [], resets = [], charges = [], insurance = [], 
     if (amount !== 0) events.push({ type: 'waive', at, amount });
   });
   charges.forEach((row) => events.push({
-    type: 'charge', kind: ROWS.subscription, at: time(row.bookedAt) ?? EPOCH, amount: agorot(row.amount), vat: agorot(row.vat),
+    type: 'charge', kind: ROWS.subscription, at: time(row.bookedAt) ?? EPOCH, amount: agorot(row.amount), vat: agorot(row.vat), ...monthOfCharge(row),
   }));
 
   const collected = [];
@@ -398,7 +412,7 @@ function storeEvents(lines, { insuranceOf = () => null, exemptions = new Set() }
   const line = (row, kind, ref = '') => {
     const cents = agorot(row.amount);
     const into = cents > 0 ? charges : returns;
-    into.push({ type: 'charge', kind, at: time(row.at) ?? EPOCH, amount: Math.abs(cents), vat: Math.abs(agorot(row.vat)), ref });
+    into.push({ type: 'charge', kind, at: time(row.at) ?? EPOCH, amount: Math.abs(cents), vat: Math.abs(agorot(row.vat)), ref, ...monthOfCharge(row) });
   };
   lines.forEach((row) => {
     const at = time(row.at) ?? EPOCH;

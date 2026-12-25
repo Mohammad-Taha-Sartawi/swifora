@@ -55,6 +55,8 @@ const AREAS = Object.freeze({
   '/api/app': 'تحديث التطبيق',
   '/api/legal': 'الشروط والخصوصية',
   '/api/contact-links': 'تواصل معنا',
+  '/api/reps': 'كود المندوب بالتسجيل',
+  '/rep': 'صفحة المندوب الخاصة',
   '/delete-account': 'صفحة حذف الحساب',
   '/verify-email': 'صفحة تأكيد البريد',
 });

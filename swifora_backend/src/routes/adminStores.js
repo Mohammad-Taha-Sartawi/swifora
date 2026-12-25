@@ -76,6 +76,9 @@ const storeBilling = require('../services/storeBilling');
 const { undoStorePayment, undoablePayment } = require('../services/storePaymentUndo');
 const { codeLockView, unlockPaymentCode } = require('../services/paymentCodeHours');
 const { actorOf } = require('../services/orderEvents');
+const { approvedNote, linkApproved, repsOfRequests } = require('../services/repLinks');
+const { plannedChange, saveChange } = require('../services/governorateChanges');
+const { sendMoneyFailure } = require('../services/moneyFailure');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
 const catalog = require('../services/storeCatalog');
@@ -113,6 +116,8 @@ router.use(require('./adminStoreSectionOrder'));
 router.use(require('./adminStoreDirectOrders'));
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
+// «غيّر المحافظة» and its record.
+router.use(require('../services/governorateRoutes').governorateRoutes('store'));
 // A store order's file, details and notes (routes/adminOrderTeam.js).
 router.use('/orders', require('./adminOrderTeam').storeOrderRoutes);
 router.use('/orders', require('./adminOrderFixes').storeOrderFixRoutes);
@@ -246,6 +251,7 @@ router.get('/requests', async (req, res) => {
   try {
     const requests = await PendingStore.find().sort({ createdAt: -1 }).lean();
     const names = await sectionNames(requests.map((request) => request.sectionId));
+    const reps = await repsOfRequests(requests);
     return res.json(requests.map((request) => ({
       id: String(request._id),
       storeName: request.storeName,
@@ -260,6 +266,8 @@ router.get('/requests', async (req, res) => {
       governorate: request.governorate,
       area: request.area,
       location: request.location,
+      // The rep whose code it came with, and why it would not be his, if so.
+      rep: reps.get(String(request._id)) || null,
       banMatch: matchView(request.banMatch),
       // Refused before, and put back (services/refusedSignups.js).
       returned: request.returned || null,
@@ -337,6 +345,7 @@ router.post('/requests/:id/approve', async (req, res) => {
           ...freeMonth.newAccountFreeFields(new Date(), freeDays),
         }], { session });
         await recordSignUp(user._id, pending.legalAccepted, session);
+        const linked = await linkApproved({ pending, side: 'store', account: created, user, session });
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
         return {
@@ -349,6 +358,7 @@ router.post('/requests/:id/approve', async (req, res) => {
           userId: user._id,
           logoUrl: pending.logoUrl,
           storeId: created._id,
+          linked,
         };
       },
     });
@@ -366,7 +376,7 @@ router.post('/requests/:id/approve', async (req, res) => {
     const confirmLink = await messageLinkForAccount(result.userId, { req }).catch(() => '');
     return res.json({
       success: true,
-      message: `تم قبول المتجر (${result.storeName}) بنجاح`,
+      message: `تم قبول المتجر (${result.storeName}) بنجاح${approvedNote(result.linked)}`,
       // For the message the owner sends from their phone (services/signupContact.js).
       contact: {
         ...signupContact({ name: result.ownerName, phone: result.phone, role: 'store', outcome: 'approved' }),
@@ -978,7 +988,7 @@ router.put('/:id/free-month', async (req, res) => {
     const charged = await freeMonth.chargedUntilOf('stores', [store], now);
     const change = freeMonth.changeFreeMonth(store, input.mode, input.days, now, charged.get(String(store._id)));
     if (change.error) return fail(res, 400, change.error);
-    await Store.updateOne({ _id: store._id }, { $set: change.set });
+    await freeMonth.saveFreeMonth('stores', store._id, change, now);
     const io = req.app.get('io');
     await freeMonth.notifyChanged(io, store.userId, change.told, change.freeUntil, 'store', change.freeFrom);
     if (io && store.userId) io.to(`user:${store.userId}`).emit('store_billing_changed', {});
@@ -1572,6 +1582,11 @@ router.put('/:id/profile', async (req, res) => {
     const taken = await identityProblem(newIdentity, { exceptUserId: owner._id });
     if (taken) return fail(res, 409, taken);
 
+    // Another governorate, from a change request or not: with a reason, and
+    // the rep it leaves (services/governorateChanges.js).
+    const moved = place.governorate === undefined ? null : await plannedChange({
+      side: 'store', account: store, userId: owner._id, next: place, body,
+    });
     // The email opens the account: a staff member needs the owner's approval.
     const emailChanged = email !== owner.email;
     if (emailChanged && !await emailChangeAllowed(req, res, { role: 'store', targetId: store._id, email })) {
@@ -1604,6 +1619,11 @@ router.put('/:id/profile', async (req, res) => {
           { runValidators: true, session },
         );
         if (written.matchedCount !== 1) return false;
+        if (moved) {
+          await saveChange(moved, { admin: actorOf(req), session });
+          // Its owner is where his store is: he cannot change it himself.
+          await User.updateOne({ _id: owner._id }, { $set: { governorate: place.governorate, area: place.area } }, { session });
+        }
         await Store.updateOne(
           { _id: store._id },
           { $set: set },
@@ -1635,7 +1655,7 @@ router.put('/:id/profile', async (req, res) => {
     return res.json({ success: true, message: 'تم تحديث بيانات المتجر.' });
   } catch (err) {
     if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني أو الـ ID مستخدم في حساب آخر.');
-    return sendInternalServerFailure(res, err);
+    return sendMoneyFailure(res, err);
   } finally {
     await hold.release();
   }

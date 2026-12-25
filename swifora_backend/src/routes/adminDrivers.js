@@ -44,6 +44,8 @@ router.use(require('./adminDriverFile'));
 router.get('/:id/changes', require('../services/accountChangeRoutes').accountChangesRoute());
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
+// «غيّر المحافظة» and its record.
+router.use(require('../services/governorateRoutes').governorateRoutes('driver'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 // How he reaches his account, what is stopped for him, signing him out.
@@ -106,6 +108,10 @@ const {
 } = require('../services/phoneNumbers');
 const { normalizeHours, publicHours } = require('../services/storeHours');
 const { applyDriverHours, resumeWorkHours } = require('../services/workHours');
+const { approvedNote, linkApproved, repsOfRequests } = require('../services/repLinks');
+const { plannedChange, saveChange } = require('../services/governorateChanges');
+const { actorOf } = require('../services/orderEvents');
+const { sendMoneyFailure } = require('../services/moneyFailure');
 const { generatePublicId, isValidAdminPublicId } = require('../utils/publicId');
 const { profileReportStatus, clearProfileReports } = require('../services/profileReports');
 const { latestUndoableAction, actionSummary, commissionStateFilter, snapshot } = require('../services/commissionActions');
@@ -228,7 +234,7 @@ router.put('/:id/free-month', async (req, res) => {
     const charged = await freeMonth.chargedUntilOf('drivers', [driver], now);
     const change = freeMonth.changeFreeMonth(driver, input.mode, input.days, now, charged.get(String(driver._id)));
     if (change.error) return res.status(400).json({ success: false, message: change.error });
-    await User.updateOne({ _id: driver._id }, { $set: change.set });
+    await freeMonth.saveFreeMonth('drivers', driver._id, change, now);
     await freeMonth.notifyChanged(req.app.get('io'), driver._id, change.told, change.freeUntil, 'provider', change.freeFrom);
     // [freeFrom]: the added days start then, after the month already charged.
     res.json({ success: true, told: change.told, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(driver.createdAt, change.freeUntil) });
@@ -1047,6 +1053,11 @@ router.put('/:id/profile', async (req, res) => {
         return denyOrAsk(req, res, { ...req.adminPermission, message: NEEDS_YES_MESSAGE, byRule: true });
       }
     }
+    // Another governorate: with a reason, and the rep it leaves
+    // (services/governorateChanges.js).
+    const moved = await plannedChange({
+      side: 'driver', account: driver, userId: driver._id, next: { governorate, area: requestedArea }, body,
+    });
     // Changing what the driver owes by hand: the owner, or a staff member
     // with the owner's approval of this exact new amount.
     if (dueChange && req.adminPermission
@@ -1103,9 +1114,10 @@ router.put('/:id/profile', async (req, res) => {
       status !== 'active'
       && driver.status === 'active';
 
-    const updated = await User.findOneAndUpdate(
+    const save = (session) => User.findOneAndUpdate(
       {
         _id: driver._id,
+        ...(moved ? { governorate: driver.governorate || { $in: ['', null] } } : {}),
         // Still as it was read (null: an old account without the field): a
         // freeze may end by itself at any moment.
         status: { $in: [driver.status, null] },
@@ -1119,8 +1131,17 @@ router.put('/:id/profile', async (req, res) => {
       {
         returnDocument: 'after',
         runValidators: true,
+        session,
       },
     ).lean();
+    const updated = moved ? await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        const saved = await save(session);
+        if (saved) await saveChange(moved, { admin: actorOf(req), session });
+        return saved;
+      },
+    }) : await save(null);
 
     if (!updated) {
       return res.status(409).json({
@@ -1224,7 +1245,7 @@ router.put('/:id/profile', async (req, res) => {
         message: 'البريد الإلكتروني أو المعرف العام مستخدم بالفعل.',
       });
     }
-    sendInternalServerFailure(res, err);
+    sendMoneyFailure(res, err);
   } finally {
     await hold.release();
   }
@@ -1984,7 +2005,11 @@ router.post('/documents/:id/files/:documentId/show', async (req, res) => {
 router.get('/pending', async (req, res) => {
   try {
     const pending = await PendingProvider.find().sort({ createdAt: -1 }).lean();
+    // The rep whose code it came with, and why it would not be his, if so.
+    const reps = await repsOfRequests(pending);
     for (const request of pending) {
+      request.rep = reps.get(String(request._id)) || null;
+      delete request.repId;
       if (request.banMatch) request.banMatch = matchView(request.banMatch);
       request.papers = signupPapersView(request);
     }
@@ -2116,6 +2141,7 @@ router.post('/pending/:id/approve', async (req, res) => {
               },
             );
             await recordSignUp(approved._id, pending.legalAccepted, session);
+            const linked = await linkApproved({ pending, side: 'driver', account: approved, user: approved, session });
 
             const deletion =
               await PendingProvider
@@ -2150,6 +2176,7 @@ router.post('/pending/:id/approve', async (req, res) => {
                 pending.signupPush,
               driverId:
                 approved._id,
+              linked,
             };
           },
       });
@@ -2182,7 +2209,7 @@ router.post('/pending/:id/approve', async (req, res) => {
     return res.json({
       success: true,
       message:
-        `تم قبول السائق (${approvalResult.fullName}) بنجاح`,
+        `تم قبول السائق (${approvalResult.fullName}) بنجاح${approvedNote(approvalResult.linked)}`,
       // For the message the owner sends from their phone (services/signupContact.js).
       contact: {
         ...signupContact({ name: approvalResult.fullName, phone: approvalResult.phone, role: 'provider', outcome: 'approved' }),

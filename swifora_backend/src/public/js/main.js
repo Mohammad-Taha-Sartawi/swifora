@@ -759,7 +759,8 @@ function isMoneyPermission(permission) {
     || permission === 'paymentCodes.generate'
     || permission.startsWith('storeBilling.')
     || permission.startsWith('customerRefunds.')
-    || permission.startsWith('insurance.');
+    || permission.startsWith('insurance.')
+    || permission.startsWith('reps.');
 }
 
 /** Tells the server (the staff activity log) what this account did. */

@@ -9,7 +9,8 @@ const REFUSALS = [OrderActionError, OwnCommissionError, StoreBillingError];
 
 function sendMoneyFailure(res, err) {
   if (!REFUSALS.some((Refusal) => err instanceof Refusal)) return sendInternalServerFailure(res, err);
-  return res.status(err.status).json({ success: false, code: err.code, message: err.message });
+  // [extra]: what the page needs to ask again (services/governorateChanges.js: the rep's name).
+  return res.status(err.status).json({ success: false, ...err.extra, code: err.code, message: err.message });
 }
 
 module.exports = { sendMoneyFailure };

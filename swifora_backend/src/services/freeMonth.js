@@ -276,6 +276,25 @@ function changeFreeMonth(account, mode, days, now = new Date(), chargedUntil = n
   };
 }
 
+/**
+ * Saves a change of changeFreeMonth on a driver or a store ([kind] as in
+ * chargedUntilOf), and on its rep's link with it: the rep's months are
+ * counted from the end of the free ones (services/repLinks.js).
+ */
+async function saveFreeMonth(kind, id, change, now = new Date()) {
+  const mongoose = require('mongoose');
+  const { executeTransaction } = require('./transaction');
+  const { keepFreeDays } = require('./repLinks');
+  const Model = kind === 'stores' ? require('../models/Store') : require('../models/User');
+  await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      await Model.updateOne({ _id: id }, { $set: change.set }, { session });
+      await keepFreeDays(kind === 'stores' ? 'store' : 'driver', [{ accountId: id, ...change }], { now, session });
+    },
+  });
+}
+
 /** Reads { mode, days } of a change request, or { error }. */
 function changeInput(body = {}) {
   const mode = String(body.mode || 'extend');
@@ -334,10 +353,14 @@ async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } =
     : await User.find({ role: 'provider', deleted: { $ne: true } }).select('_id freeUntil commissionPlan').lean();
   const charged = await chargedUntilOf(kind, rows, now);
   const done = rows.map((row) => ({ row, ...extendFields(row, days, now, charged.get(String(row._id))) }));
+  const { keepFreeDays } = require('./repLinks');
   for (let i = 0; i < done.length; i += 500) {
-    await Model.bulkWrite(done.slice(i, i + 500).map(({ row, set }) => ({
+    const batch = done.slice(i, i + 500);
+    await Model.bulkWrite(batch.map(({ row, set }) => ({
       updateOne: { filter: { _id: row._id }, update: { $set: set } },
     })), { ordered: false });
+    // Their reps' months wait for the new end too.
+    await keepFreeDays(stores ? 'store' : 'driver', batch.map(({ row, freeUntil, freeFrom }) => ({ accountId: row._id, freeUntil, freeFrom })), { now });
   }
   for (let i = 0; i < done.length; i += 20) {
     await Promise.all(done.slice(i, i + 20).map(async ({ row, freeUntil, freeFrom }) => {
@@ -360,6 +383,7 @@ module.exports = {
   notifyChanged,
   extendAllFreeMonths,
   notifyExtended,
+  saveFreeMonth,
   FREE_DAYS,
   NOTICE_DAYS_BEFORE,
   MAX_EXTEND_DAYS,

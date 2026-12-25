@@ -46,6 +46,7 @@ function createSets(limit) {
       const [live, gone] = await Promise.all([idsOf('Store', placeCondition(limit)), sets.archives('storeId')]);
       return [...live, ...gone];
     }),
+    reps: () => once('reps', () => idsOf('FieldRep', placeCondition(limit))),
     orders: () => once('orders', () => idsOf('Order', placeCondition(limit))),
     storeOrders: () => once('storeOrders', async () => idsOf('StoreOrder', await conditionOf('StoreOrder', sets))),
     reports: () => once('reports', async () => idsOf('Report', await conditionOf('Report', sets))),
@@ -56,6 +57,7 @@ function createSets(limit) {
 const own = (sets) => placeCondition(sets.limit);
 const ofAccount = (field) => async (sets) => ({ [field]: { $in: await sets.accounts() } });
 const ofStore = async (sets) => ({ storeId: { $in: await sets.stores() } });
+const ofRep = async (sets) => ({ repId: { $in: await sets.reps() } });
 const ofOrder = async (sets) => ({ orderId: { $in: await sets.orders() } });
 const ofStoreOrder = async (sets) => ({ storeOrderId: { $in: await sets.storeOrders() } });
 const ofEitherOrder = async (sets) => ({
@@ -91,6 +93,11 @@ const MODEL_PLACES = Object.freeze({
       { role: 'store', ...placeCondition(sets.limit, 'store.') },
     ],
   }),
+  FieldRep: own,
+  // The rep's.
+  RepInvoice: ofRep,
+  RepLink: ofRep,
+  RepPayment: ofRep,
   // The account's.
   AccountBan: ofAccount('sourceUserId'),
   AccountChange: ofAccount('userId'),
@@ -107,6 +114,7 @@ const MODEL_PLACES = Object.freeze({
   DriverNameRequest: ofAccount('userId'),
   DriverSubscriptionCharge: ofAccount('driverId'),
   Feedback: ofAccount('userId'),
+  GovernorateChange: ofAccount('userId'),
   InsuranceEntry: ofAccount('accountId'),
   LegalAcceptance: ofAccount('userId'),
   LegalAppSeen: ofAccount('userId'),
@@ -352,6 +360,7 @@ const RECORDS = Object.freeze({
   refusedSignup: [byId('RejectedSignup')],
   report: [byId('Report'), byId('Report', 'reportId')],
   invoice: [byId('DriverInvoice')],
+  rep: [byId('FieldRep')],
   deletionRequest: [byId('AccountDeletionRequest')],
   deletedAccount: [byId('DeletedAccount')],
   feedback: [byId('Feedback')],

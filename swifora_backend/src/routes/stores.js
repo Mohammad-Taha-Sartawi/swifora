@@ -67,6 +67,7 @@ const { acceptedAtSignUp, storesWaiting } = require('../services/legalConsent');
 const { featureRefusal, refuseWhenOff, withDealsAsAllowed } = require('../services/featureSwitches');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
+const { hasCode, repOfCode } = require('../services/repCodes');
 const { applyStoreHours } = require('../services/workHours');
 
 const router = express.Router();
@@ -180,6 +181,11 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       return refuse('اكتب ماذا يبيع متجرك.', 'SECTION_NOTE_REQUIRED');
     }
 
+    // A rep's code, optional: the wrong one is said now, and the sign-up may
+    // go on without it (services/repCodes.js).
+    const { rep, problem: repProblem } = hasCode(body.repCode) ? await repOfCode(body.repCode, { governorate, area }) : {};
+    if (repProblem) return res.status(400).json(repProblem);
+
     // A complete address on a domain that really receives mail.
     const emailProblem = await newAccountEmailProblem(email);
     if (emailProblem) return res.status(400).json(emailProblem);
@@ -213,6 +219,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         area,
         location,
         commissionPlan: normalizePlan(body.commissionPlan) || DEFAULT_PLAN,
+        repId: rep?._id || null,
         banMatch: holdRecord(blocks),
         signupPush: signupPushFrom(body),
         legalAccepted: await acceptedAtSignUp(),

@@ -232,6 +232,8 @@ test('the store asks for a change; the team edits from it, which closes it and t
     hours: WEEK,
     publicId: '99887766',
     changeRequestId: sent.id,
+    // Another governorate is changed with a reason (services/governorateChanges.js).
+    governorateReason: 'المتجر انتقل لنابلس',
   }));
   assert.equal(saved.status, 200, saved.text);
   assert.equal(saved.body.success, true, saved.text);

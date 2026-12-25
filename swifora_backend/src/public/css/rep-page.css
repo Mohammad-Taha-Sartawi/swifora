@@ -1,0 +1,44 @@
+/* A rep's own page (routes/repPage.js), made for a phone. Day and Night. */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f7;
+  --paper: #ffffff;
+  --text: #10273b;
+  --muted: #526b7b;
+  --accent: #00727b;
+  --accent-text: #ffffff;
+  --tint: #eefaf9;
+  --soft: #eef4f6;
+  --border: #d7e2e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1722;
+    --paper: #12222f;
+    --text: #eaf2f5;
+    --muted: #a5b8c2;
+    --accent: #5fd0d6;
+    --accent-text: #06222a;
+    --tint: #10303a;
+    --soft: #1a2e3c;
+    --border: #2a4252;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif; font-size: 16px; line-height: 1.6; }
+.rep { max-width: 480px; min-height: 100vh; margin: 0 auto; padding: 24px 18px 32px; background: var(--paper); display: flex; flex-direction: column; gap: 18px; }
+h1 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
+h2 { margin: 0 0 8px; font-size: 17px; }
+.rep-left { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px; border-radius: 20px; background: var(--accent); color: var(--accent-text); }
+.rep-left strong { font-size: 40px; line-height: 1.2; }
+.rep-code { padding: 16px; border: 2px solid var(--accent); border-radius: 20px; background: var(--tint); text-align: center; }
+.rep-code-text { margin: 0 0 12px; padding: 12px 4px; border: 1px solid var(--accent); border-radius: 12px; background: var(--paper); font-weight: 700; font-size: clamp(15px, 5vw, 20px); white-space: nowrap; }
+button { width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 700; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.rep-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rep-counts div { display: flex; flex-direction: column; align-items: center; padding: 14px; border-radius: 16px; background: var(--soft); }
+.rep-counts span, .rep-note { color: var(--muted); }
+.rep-counts strong { font-size: 24px; }
+.rep-payments { margin: 0; padding: 0; list-style: none; }
+.rep-payments li { display: flex; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--border); }
+.rep-note { margin: 0; }
