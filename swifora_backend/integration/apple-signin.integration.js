@@ -6,10 +6,12 @@
 // stand-in, the nonce check is the real one.
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
 process.env.NODE_ENV = 'test';
+process.env.PROVIDER_DOCUMENTS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'swifora-apple-signin-'));
 process.env.JWT_SECRET = 'stars-integration-jwt-secret-2026-12-apple-a';
 process.env.SESSION_SECRET = 'stars-integration-session-secret-2026-12-apple-b';
 process.env.PASSWORD_RECOVERY_SECRET = 'stars-integration-recovery-secret-2026-12-apple-c';
@@ -66,6 +68,7 @@ after(async () => {
   setAppleTokenVerifierForTests(null);
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
+  fs.rmSync(process.env.PROVIDER_DOCUMENTS_DIR, { recursive: true, force: true });
 });
 
 let clientIp = 0;
@@ -201,4 +204,22 @@ test('the app on the stores sends "nonce": it signs in as well, with no APPLE_CL
   } finally {
     process.env.APPLE_CLIENT_IDS = saved;
   }
+});
+
+test('a new driver sends his vehicle and its papers in the same step; half of them keeps nothing', async () => {
+  const { registrationToken } = (await apple({ identityToken: appleToken({ sub: 'papers-1', email: 'papers@example.test' }), fullName: 'Papers Driver', role: 'provider' }).expect(200)).body;
+  const send = (parts) => {
+    const words = { registrationToken, fullName: 'Papers Driver', phone: '0591234567', governorate: 'Salfit', area: 'Salfit', privacyPolicy: true };
+    const form = request(app).post('/api/auth/apple/complete').set('X-Forwarded-For', from())
+      .field('signup', JSON.stringify(words)).field('vehicleType', 'ebike');
+    return parts.reduce((sending, part) => sending.attach(part, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]), 'p.jpg'), form);
+  };
+  const half = await send(['identityFront']).expect(400);
+  assert.deepEqual([half.body.code, half.body.part], ['PAPER_MISSING', 'identityBack']);
+  assert.equal(await PendingProvider.countDocuments(), 0);
+  const done = await send(['identityFront', 'identityBack']).expect(201);
+  assert.deepEqual([done.body.pending, done.body.papersReceived], [true, true]);
+  const pending = await PendingProvider.findOne({ email: 'papers@example.test' }).select('+providerDocuments').lean();
+  assert.deepEqual([pending.papers.vehicleType, pending.providerDocuments.map((paper) => paper.side)], ['ebike', ['front', 'back']]);
+  assert.equal(fs.readdirSync(process.env.PROVIDER_DOCUMENTS_DIR).length, 2);
 });
