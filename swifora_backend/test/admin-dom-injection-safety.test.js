@@ -203,7 +203,7 @@ test('documents, financial rows, orders, broadcast, and pending providers encode
     '${escapeHtml(formatProviderDocumentDate(document.uploadedAt))}',
     'href="${escapeHtml(downloadUrl)}"',
     '${escapeHtml(documentStatusText)}',
-    '${escapeHtml(t.id.slice(-8))}',
+    '${quickOrderNumber(t.id)}',
     '${escapeHtml(t.desc)}',
     '${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}',
     '${shekels(t.amount)}',

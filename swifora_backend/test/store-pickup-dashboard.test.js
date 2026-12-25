@@ -149,7 +149,7 @@ test('the pages: the switch in its own window, the second filter, the script aft
 
   // The filters: the state, then delivery or pickup.
   const toolbar = orders.slice(orders.indexOf('class="feedback-toolbar"'), orders.indexOf('id="storeOrdersCounts"'));
-  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<option value="store">المتجر وصّلها بنفسه فقط<\/option>\s*<\/select>/);
+  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<option value="store">توصيل المتجر بنفسه<\/option>\s*<\/select>/);
   assert.ok(toolbar.indexOf('id="storeOrderStatusFilter"') < toolbar.indexOf('id="storeOrderFulfillmentFilter"'));
   assert.match(toolbar, /<option value="ready">جاهزة \(أُرسلت للسائقين أو بانتظار الزبون\)<\/option>/);
 
@@ -355,7 +355,7 @@ test('a delivery row is drawn as before', async () => {
   const page = ordersPage({ orders: [delivery], counts: {} });
   await page.run('loadStoreOrders(1)');
   const html = page.els.storeOrdersList.innerHTML;
-  assert.match(html, /<td><span class="paid-badge">جاهزة وأُرسلت للسائقين<\/span><br><small>التوصيل: السائق في الطريق<\/small><br><small>التسليم: استلم السائق البضاعة \(برمز التسليم\)<\/small><\/td>/);
+  assert.match(html, /<td><span class="reset-badge">استلم السائق البضاعة \(برمز التسليم\)<\/span><br><small>التوصيل: السائق في الطريق<\/small><\/td>/);
   assert.doesNotMatch(html, /استلام من المحل|يقبض المتجر|تأمين الطلب|دين تأمين|جهزت|undefined/);
 
   // A row of a server from before the feature (none of the new fields).
@@ -417,7 +417,7 @@ test('the order\'s popup: the pickup rows, its stage and the cancel button while
     assert.equal(rowOf(delivery, name), undefined, name);
   }
   assert.equal(rowOf(delivery, 'التسليم'), 'استلم السائق البضاعة (برمز التسليم)');
-  assert.match(delivery, /<span class="paid-badge">جاهزة وأُرسلت للسائقين<\/span><\/p>/);
+  assert.match(delivery, /<span class="reset-badge">استلم السائق البضاعة \(برمز التسليم\)<\/span><\/p>/);
   assert.deepEqual(actions(delivery), []);
   assert.deepEqual(actions(popup(row({ status: 'preparing' }))), ['cancelStoreOrderByAdmin']);
   // The labels live in main.js: the popup guards them as it does the others.

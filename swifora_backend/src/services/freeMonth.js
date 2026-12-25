@@ -8,7 +8,7 @@
 // day. The owner may extend it for one account. Accounts from before keep
 // freeUntil null: no free month unless the owner gives one.
 
-const { periodAfterFree, subscriptionAfterFree } = require('./billingMonth');
+const { movedRate, periodAfterFree, subscriptionAfterFree } = require('./billingMonth');
 
 const FREE_DAYS = 30;
 const NOTICE_DAYS_BEFORE = 3;
@@ -234,17 +234,15 @@ function monthFields(account, freeUntil, now, chargedUntil) {
       [`${path}.cycleStartedAt`]: month.cycleStartedAt,
       [`${path}.cycleEndsAt`]: month.cycleEndsAt,
       [`${path}.clearedEndsAt`]: month.clearedEndsAt,
+      ...movedRate(path, billing, month.cycleEndsAt),
     };
   }
   const period = periodAfterFree(billing, freeUntil, now);
   if (!period) return {};
-  // A driver's amount kept until the month's end moves with it.
-  const keepsRate = billing.lockedRateUntil
-    && new Date(billing.lockedRateUntil).getTime() === new Date(billing.cycleEndsAt).getTime();
   return {
     [`${path}.cycleEndsAt`]: period.cycleEndsAt,
     [`${path}.clearedEndsAt`]: period.clearedEndsAt,
-    ...(keepsRate ? { [`${path}.lockedRateUntil`]: period.cycleEndsAt } : {}),
+    ...movedRate(path, billing, period.cycleEndsAt),
   };
 }
 

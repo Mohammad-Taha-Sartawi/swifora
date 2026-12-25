@@ -483,6 +483,28 @@ test('a new length leaves an agreed deadline, and a charged subscription month, 
   assert.ok((await stateOf(d._id)).frozenAt);
 });
 
+test('the per-order amount kept to the end of the month goes with it: a new length, and a payment undone', async () => {
+  const kept = { lockedRateType: 'fixed', lockedRateValue: 1 };
+  const now = at('2027-01-10T10:00:00Z');
+  for (const cycleDays of [15, 60]) {
+    const d = await driver(month({ ...kept, lockedRateUntil: JAN_END }));
+    await billing.configureBilling(d._id, { enabled: true, cycleDays }, now);
+    const state = await stateOf(d._id);
+    assert.notEqual(iso(state.cycleEndsAt), iso(JAN_END));
+    assert.equal(iso(state.lockedRateUntil), iso(state.cycleEndsAt), `${cycleDays} days`);
+  }
+
+  // Undone: the month it had comes back, with what was kept for it.
+  const before = { cycleStartedAt: JAN, cycleEndsAt: JAN_END };
+  const since = { commissionBilling: month({ cycleEndsAt: FEB_END, ...kept, lockedRateUntil: FEB_END }) };
+  const until = (was, when = now) => {
+    const { set } = billingRestore(was, since, when);
+    return [iso(set['commissionBilling.lockedRateUntil']), set['commissionBilling.lockedRateValue']];
+  };
+  assert.deepEqual(until(before), [iso(JAN_END), undefined], 'kept since the payment: ends with the month that is back');
+  assert.deepEqual(until({ ...before, lockedRateType: 'fixed', lockedRateValue: 0.5, lockedRateUntil: JAN_END }), [iso(JAN_END), 0.5], 'what it had before');
+});
+
 test('a payment that lands while the sweep is running is not answered with a warning', async () => {
   const d = await driver();
   await order(d._id, 5, at('2027-01-10T10:00:00Z'));

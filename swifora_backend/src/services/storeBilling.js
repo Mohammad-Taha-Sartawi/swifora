@@ -40,7 +40,7 @@ const User = require('../models/User');
 const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
-const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, rateOfMonth, vatOf } = require('./commissionSettings');
+const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, storeRateOfMonth, vatOf } = require('./commissionSettings');
 const { CLOSED_BY_STORE, isStoreDelivery } = require('./storePickup');
 const { companyView, getCompanyDetails } = require('./companyDetails');
 const { bookStoreInsurance, voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
@@ -60,6 +60,7 @@ const {
   isMonthStart,
   lastMoment,
   monthEndFrom,
+  movedRate,
   newMonthStart,
   openPeriod,
   payDeadline,
@@ -398,6 +399,8 @@ async function rollStoreSubscriptionMonths({ io = null, now = new Date() } = {})
             'billing.cycleStartedAt': last.cycleStartedAt,
             'billing.cycleEndsAt': last.cycleEndsAt,
             'billing.clearedEndsAt': last.clearedEndsAt,
+            // A new month: on the general amount of now.
+            'billing.lockedRateUntil': null,
             ...(notice ? { ...deadline, 'billing.lastReminderAt': now } : {}),
           },
         },
@@ -494,7 +497,7 @@ async function bookStoreCommission(storeOrder, { now = new Date(), strict = fals
  */
 async function ownDeliveryRate(store, at = new Date()) {
   const { perOrder, vatPercent } = await getPlanSettings();
-  return { ...rateOfMonth(billingOf(store), perOrder, at), vatPercent };
+  return { ...storeRateOfMonth(billingOf(store), perOrder, at), vatPercent };
 }
 
 /** What the line of an own delivery in the store's free month says. */
@@ -849,8 +852,7 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
     const period = openPeriod(now, days);
     set['billing.cycleEndsAt'] = isCalendar(days) ? period.cycleEndsAt : addDays(store.billing.cycleStartedAt, days);
     set['billing.clearedEndsAt'] = isCalendar(days) ? period.clearedEndsAt : null;
-    // The old amount, kept until the month ends, moves with its end.
-    if (keepsRateToEnd(store.billing)) set['billing.lockedRateUntil'] = set['billing.cycleEndsAt'];
+    Object.assign(set, movedRate('billing', store.billing, set['billing.cycleEndsAt']));
     // A warning for the old end no longer stands; the new end has its own.
     if (store.billing.graceEndsAt && !store.billing.frozenAt
       && String(store.billing.graceEndsAt) === String(store.billing.cycleEndsAt)) {
@@ -946,11 +948,6 @@ async function takeGeneralRate(filter, settings = null) {
     { $set: { 'billing.commissionType': 'fixed', 'billing.commissionValue': value } },
   );
   return moved.modifiedCount || 0;
-}
-
-/** Whether the general amount from before a change is kept until this month's end. */
-function keepsRateToEnd({ lockedRateUntil, cycleEndsAt }) {
-  return Boolean(lockedRateUntil && cycleEndsAt) && new Date(lockedRateUntil).getTime() === new Date(cycleEndsAt).getTime();
 }
 
 function subscriptionPlanFields(settings) {
@@ -1788,7 +1785,7 @@ async function alignStoreMonths(now = new Date()) {
       {
         $set: {
           'billing.cycleEndsAt': monthEndFrom(cycleEndsAt),
-          ...(keepsRateToEnd(store.billing) ? { 'billing.lockedRateUntil': monthEndFrom(cycleEndsAt) } : {}),
+          ...movedRate('billing', store.billing, monthEndFrom(cycleEndsAt)),
         },
       },
     );

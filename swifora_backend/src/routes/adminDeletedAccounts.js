@@ -23,6 +23,7 @@ const CommissionPayment = require('../models/CommissionPayment');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { VISIBLE } = require('../services/ratingVisibility');
 const { isPickup, pickupStage } = require('../services/storePickup');
+const { DELIVERY_STAGE_FIELDS, deliveryStages } = require('../services/storeHandover');
 const { escapeRegex, looseNamePattern, phoneCore } = require('../services/accountSearch');
 const { normalizePhoneNumber } = require('../services/phoneNumbers');
 const { canSeeMoney } = require('../services/moneyVisibility');
@@ -124,10 +125,11 @@ async function ordersPage(archive, page) {
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
-        .select('createdAt status refusedBy goodsPrice fulfillment handedOverAt noShowAt')
+        .select(`createdAt status refusedBy goodsPrice fulfillment handedOverAt noShowAt ${DELIVERY_STAGE_FIELDS}`)
         .lean(),
       StoreOrder.countDocuments(filter),
     ]);
+    const stageOf = await deliveryStages(rows);
     return {
       orders: rows.map((order) => ({
         id: String(order._id),
@@ -137,6 +139,8 @@ async function ordersPage(archive, page) {
         // «استلام من المحل» (services/storePickup.js), and where it stands.
         fulfillment: isPickup(order) ? 'pickup' : (order.fulfillment === 'store' ? 'store' : 'delivery'),
         pickupStage: pickupStage(order),
+        // Where a driver's delivery of it stood.
+        deliveryStage: stageOf(order),
         type: 'store',
         price: Number(order.goodsPrice) || 0,
       })),

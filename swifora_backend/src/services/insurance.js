@@ -753,6 +753,7 @@ async function openCaseFromStoreDelivery({ storeOrder, now = new Date() }) {
     // Left out of the insurance when it was priced: nothing to pay from.
     if (!(Number(storeOrder.insuranceFee) > 0)
       && (await feeFor({ customerId: storeOrder.customerId, storeUserId: storeOrder.storeUserId })).exempt) return null;
+    const store = await Store.findById(storeOrder.storeId).select('name').lean();
     const insuranceCase = await InsuranceCase.findOneAndUpdate(
       { orderId: storeOrder._id },
       {
@@ -771,7 +772,7 @@ async function openCaseFromStoreDelivery({ storeOrder, now = new Date() }) {
           order: {
             type: 'product',
             description: String(storeOrder.description || '').slice(0, 2000),
-            storeName: '',
+            storeName: store?.name || '',
             createdAt: storeOrder.createdAt || null,
             acceptedAt: storeOrder.agreedAt || null,
             // The store's own delivery price, as a driver's would be.
@@ -1147,11 +1148,26 @@ async function withNames(cases) {
   const ids = [...new Set(cases.flatMap((c) => [c.customerId, c.providerId, c.storeUserId]).filter(Boolean).map(String))];
   const users = await User.find({ _id: { $in: ids } }).select('fullName publicId').lean();
   const names = new Map(users.map((u) => [String(u._id), { name: u.fullName || '', publicId: u.publicId || '' }]));
+  // The store by its own name, not its account's owner; cases saved without
+  // it (before 2026-12-25) too. [file]: the store, when it is his to open.
+  const storeIds = cases.map((c) => c.storeId).filter(Boolean);
+  const [stores, hisStore] = await Promise.all([
+    wholePlatform(async () => Store.find({ _id: { $in: storeIds } }).select('name').lean()),
+    hisHere('store', storeIds),
+  ]);
+  const storeNames = new Map(stores.map((s) => [String(s._id), s.name || '']));
+  const storeOf = (c) => {
+    const owner = c.storeUserId ? names.get(String(c.storeUserId)) : null;
+    const live = storeNames.has(String(c.storeId));
+    const name = storeNames.get(String(c.storeId)) || c.order?.storeName || owner?.name || '';
+    return name || owner ? { name, publicId: owner?.publicId || '', file: live && hisStore(c.storeId) ? c.storeId : null } : null;
+  };
   return cases.map((c) => ({
     ...caseView(c),
+    ...(c.order && c.storeId ? { order: { ...c.order, storeName: c.order.storeName || storeNames.get(String(c.storeId)) || '' } } : {}),
     customer: names.get(String(c.customerId)) || null,
     provider: c.providerId ? names.get(String(c.providerId)) || null : null,
-    store: c.storeUserId ? names.get(String(c.storeUserId)) || null : null,
+    store: storeOf(c),
   }));
 }
 

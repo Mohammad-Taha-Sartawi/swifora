@@ -350,7 +350,7 @@
            name. Each kind only for an account allowed to see it. -->
       <form class="global-search" id="globalSearchForm" role="search" autocomplete="off">
         <i class="fas fa-search" aria-hidden="true"></i>
-        <input id="globalSearchInput" type="search" dir="auto" maxlength="100" placeholder="دوّر على أي إشي: اسم، رقم، طلب، خيار" aria-label="بحث في الحسابات والطلبات وخيارات اللوحة" aria-controls="globalSearchResults" aria-expanded="false">
+        <input id="globalSearchInput" type="search" dir="auto" maxlength="100" placeholder="دوّر على أي إشي: اسم، رقم، طلب، خيار" data-phone-hint="دوّر هون" aria-label="بحث في الحسابات والطلبات وخيارات اللوحة" aria-controls="globalSearchResults" aria-expanded="false">
         <kbd aria-hidden="true">/</kbd>
         <div class="global-search-results" id="globalSearchResults" role="region" aria-label="نتائج البحث" aria-live="polite" hidden></div>
       </form>
@@ -531,7 +531,7 @@
       <div class="top-header"><h1>الطلبات <small>جميع طلبات التوصيل والنقل</small></h1></div>
       <div class="search-container">
         <div class="search-box">
-          <input id="orderSearchInput" type="search" dir="auto" placeholder="رقم الطلب، أو ID الزبون أو السائق، أو رقم الهاتف، أو وصف الطلب" aria-label="بحث في الطلبات" aria-describedby="orderSearchHelp">
+          <input id="orderSearchInput" type="search" dir="auto" placeholder="رقم الطلب، أو ID الزبون أو السائق، أو رقم الهاتف، أو وصف الطلب" data-phone-hint="رقم الطلب، ID، هاتف، أو وصف" aria-label="بحث في الطلبات" aria-describedby="orderSearchHelp">
           <select id="orderStatusFilter">
             <option value="all">كل الحالات</option>
             <option value="pending">قيد الانتظار</option>
@@ -549,7 +549,7 @@
             <option value="people">نقل أشخاص</option>
             <option value="goods">نقل بضاعة</option>
           </select>
-          <input id="orderAreaFilter" type="text" placeholder="المنطقة (اختياري)">
+          <input id="orderAreaFilter" type="text" placeholder="المنطقة (اختياري)" data-phone-hint="المنطقة">
           <button id="orderSearchBtn"><i class="fas fa-search"></i> بحث</button>
         </div>
         <p class="search-help" id="orderSearchHelp">ابحث برقم الطلب كما يظهر في القائمة (آخر 8 خانات، مثل 1a2b3c4d) أو برقمه الكامل، أو برقم الحساب (ID) للزبون أو السائق، أو برقم هاتف الطلب أو هاتف الزبون أو السائق بأي صيغة (0599123456 أو ‎+970599123456)، أو بكلمة من وصف الطلب.</p>
@@ -602,7 +602,7 @@
           <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-store" aria-selected="false" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="store"><i class="fas fa-store" aria-hidden="true"></i> المتاجر <span class="dacc-count" id="deletedAccountsCount-store">0</span></button>
         </div>
         <form class="dacc-search" id="deletedAccountsSearchForm" role="search" data-no-save>
-          <input type="search" id="deletedAccountsSearch" placeholder="ابحث بالاسم أو رقم الهاتف أو الإيميل أو رقم الحساب" aria-label="بحث في الحسابات المحذوفة" autocomplete="off" maxlength="100">
+          <input type="search" id="deletedAccountsSearch" placeholder="ابحث بالاسم أو رقم الهاتف أو الإيميل أو رقم الحساب" data-phone-hint="اسم، هاتف، إيميل، أو ID" aria-label="بحث في الحسابات المحذوفة" autocomplete="off" maxlength="100">
           <button type="submit" class="dacc-btn" data-tone="primary"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
         </form>
         <div id="deletedAccountsContent" aria-live="polite"></div>
@@ -942,7 +942,7 @@
       <div class="top-header"><h1>طلبات انضمام مرفوضة <small>سائقين ومتاجر، لمدة 30 يوم من الرفض</small></h1></div>
       <form data-list-search class="search-container compact-search">
         <div class="search-box">
-          <input type="search" dir="auto" placeholder="اسم، جوال، إيميل، أو اسم متجر" aria-label="بحث في الطلبات المرفوضة" autocomplete="off" maxlength="100">
+          <input type="search" dir="auto" placeholder="اسم، جوال، إيميل، أو اسم متجر" data-phone-hint="اسم، جوال، إيميل" aria-label="بحث في الطلبات المرفوضة" autocomplete="off" maxlength="100">
           <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
         </div>
       </form>
@@ -994,7 +994,7 @@
       <div class="top-header"><h1>المجمّدين والمحظورين <small>مين موقوف، ليش، ومن أيمتى</small></h1></div>
       <form id="stoppedSearchForm" class="search-container compact-search">
         <div class="search-box">
-          <input type="search" dir="auto" id="stoppedSearch" placeholder="اسم، ID، جوال، أو اسم متجر" aria-label="بحث في المجمّدين والمحظورين" autocomplete="off" maxlength="100">
+          <input type="search" dir="auto" id="stoppedSearch" placeholder="اسم، ID، جوال، أو اسم متجر" data-phone-hint="اسم، ID، جوال" aria-label="بحث في المجمّدين والمحظورين" autocomplete="off" maxlength="100">
           <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
         </div>
       </form>
@@ -1136,7 +1136,7 @@
       <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة</small></h1></div>
       <div class="search-container compact-search">
         <div class="search-box">
-          <input type="search" dir="auto" id="storeSearchInput" placeholder="ابحث باسم المتجر أو رقم حسابه أو هاتفه أو صاحبه" aria-label="بحث عن متجر" autocomplete="off">
+          <input type="search" dir="auto" id="storeSearchInput" placeholder="ابحث باسم المتجر أو رقم حسابه أو هاتفه أو صاحبه" data-phone-hint="المتجر، ID، هاتفه، أو صاحبه" aria-label="بحث عن متجر" autocomplete="off">
           <select id="storeOpenFilter" aria-label="المتاجر المفتوحة أو المغلقة أو المثبّتة">
             <option value="">كل المتاجر</option>
             <option value="open">المفتوحة الآن</option>
@@ -1221,7 +1221,7 @@
       <div class="top-header"><h1>طلبات المتاجر <small>ما طلبه الزبائن من المتاجر: السعر، والموافقة، والتحضير، ثم طلب التوصيل الذي يذهب للسائقين</small></h1></div>
       <div class="search-container compact-search">
         <div class="search-box">
-          <input type="search" dir="auto" id="storeOrderSearchInput" placeholder="ابحث برقم الطلب أو اسم الزبون أو جواله أو اسم المتجر" aria-label="بحث في طلبات المتاجر" autocomplete="off">
+          <input type="search" dir="auto" id="storeOrderSearchInput" placeholder="ابحث برقم الطلب أو اسم الزبون أو جواله أو اسم المتجر" data-phone-hint="رقم طلب، اسم، جوال، أو متجر" aria-label="بحث في طلبات المتاجر" autocomplete="off">
         </div>
       </div>
       <div class="feedback-toolbar">
@@ -1240,7 +1240,7 @@
           <option value="all">توصيل واستلام</option>
           <option value="delivery">توصيل فقط</option>
           <option value="pickup">استلام من المحل فقط</option>
-          <option value="store">المتجر وصّلها بنفسه فقط</option>
+          <option value="store">توصيل المتجر بنفسه</option>
         </select>
       </div>
       <p id="storeOrdersCounts" class="settings-message" role="status"></p>
@@ -2047,7 +2047,7 @@
       </div>
       <form id="activityFilters" data-no-save class="staff-filters">
         <label>الموظف <select id="activityActor"><option value="">كل الحسابات</option></select></label>
-        <label class="staff-filter-grow">بحث <input type="search" id="activityQuery" maxlength="100" placeholder="اسم سائق أو زبون أو موظف، أو رقم طلب، أو الإجراء"></label>
+        <label class="staff-filter-grow">بحث <input type="search" id="activityQuery" maxlength="100" placeholder="اسم سائق أو زبون أو موظف، أو رقم طلب، أو الإجراء" data-phone-hint="اسم، رقم طلب، أو الإجراء"></label>
         <button type="submit" class="staff-btn staff-btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> عرض</button>
         <details class="activity-more-filters">
           <summary><i class="fas fa-sliders" aria-hidden="true"></i> تصفية أكثر: تاريخ محدد، النوع، النتيجة</summary>

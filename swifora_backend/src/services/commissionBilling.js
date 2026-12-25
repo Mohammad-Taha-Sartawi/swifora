@@ -60,6 +60,7 @@ const {
   isMonthStart,
   lastMoment,
   monthEndFrom,
+  movedRate,
   newMonthStart,
   openPeriod,
   payDeadline,
@@ -334,6 +335,7 @@ async function configureBilling(driverId, { enabled, cycleDays }, now = new Date
     set['commissionBilling.cycleStartedAt'] = start;
     set['commissionBilling.cycleEndsAt'] = isCalendar(days) ? period.cycleEndsAt : addDays(start, days);
     set['commissionBilling.clearedEndsAt'] = isCalendar(days) ? period.clearedEndsAt : null;
+    Object.assign(set, movedRate('commissionBilling', billing, set['commissionBilling.cycleEndsAt']));
     // A warning for the old end no longer stands; the new end has its own.
     if (billing.graceEndsAt && !billing.frozenAt
       && String(billing.graceEndsAt) === String(billing.cycleEndsAt)) {
@@ -1075,11 +1077,9 @@ async function alignCalendarMonths(now = new Date()) {
   }).select('commissionBilling.cycleEndsAt commissionBilling.lockedRateUntil').lean();
   let moved = 0;
   for (const driver of drivers) {
-    const { cycleEndsAt, lockedRateUntil } = driver.commissionBilling;
+    const { cycleEndsAt } = driver.commissionBilling;
     if (isMonthStart(cycleEndsAt)) continue;
     const end = monthEndFrom(cycleEndsAt);
-    // The old per-order amount, kept until the month ends, moves with it.
-    const keepsRate = lockedRateUntil && new Date(lockedRateUntil).getTime() === new Date(cycleEndsAt).getTime();
     const result = await User.updateOne(
       {
         _id: driver._id,
@@ -1090,7 +1090,7 @@ async function alignCalendarMonths(now = new Date()) {
       {
         $set: {
           'commissionBilling.cycleEndsAt': end,
-          ...(keepsRate ? { 'commissionBilling.lockedRateUntil': end } : {}),
+          ...movedRate('commissionBilling', driver.commissionBilling, end),
         },
       },
     );

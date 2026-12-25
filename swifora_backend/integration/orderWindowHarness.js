@@ -38,7 +38,7 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
-const { forgetRecentForTesting } = require('../src/services/staffActivity');
+const { forgetRecentForTesting, linesWrittenForTesting } = require('../src/services/staffActivity');
 const { resetOwnerSettingsCacheForTesting } = require('../src/services/ownerSettings');
 const { resetOrderTimesForTesting } = require('../src/services/orderTimes');
 const { resetTypeStopsForTesting } = require('../src/services/typeStops');
@@ -276,8 +276,16 @@ async function readyStoreOrder(customer, shop, extra = {}) {
 
 const eventsTo = (person) => world.emitted.filter((item) => item.room === `user:${person.id}`);
 const notesTo = (person) => Notification.find({ userId: person.id }).sort({ createdAt: 1 }).lean();
-/** Lets work done after the answer (announcements, the staff log) finish. */
-const settle = () => new Promise((resolve) => { setTimeout(resolve, 150); });
+/**
+ * Lets work done after the answer finish: a moment for the announcements, and
+ * the staff log for as long as its lines take. Each line waits for the disk,
+ * one after the other: on a busy machine the fourth was written after 170 ms
+ * and more, so a fixed time counted three (2026-12-25).
+ */
+const settle = async () => {
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  await linesWrittenForTesting();
+};
 
 module.exports = {
   AREA, COMMISSION, GOVERNORATE, OTHER_AREA, PLACE,

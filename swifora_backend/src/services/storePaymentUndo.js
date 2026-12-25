@@ -51,7 +51,7 @@ function restoredBilling(before, store, now) {
   // stays the current one.
   const keepMonth = billing.plan === 'subscription' && time(before?.cycleEndsAt) !== time(billing.cycleEndsAt);
   const names = { isAvailable: 'open', 'commissionBilling.availableAtFreeze': 'billing.openAtFreeze' };
-  const months = ['cycleStartedAt', 'cycleEndsAt', 'clearedEndsAt'].map((field) => `commissionBilling.${field}`);
+  const months = ['cycleStartedAt', 'cycleEndsAt', 'clearedEndsAt', 'lockedRateType', 'lockedRateValue', 'lockedRateUntil'].map((field) => `commissionBilling.${field}`);
   return {
     refrozen,
     set: Object.fromEntries(Object.entries(set)

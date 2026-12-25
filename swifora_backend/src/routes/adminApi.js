@@ -16,6 +16,7 @@ const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
 const { saveLegalText } = require('../services/legalVersions');
 const { adminCan } = require('../services/adminPermissions');
 const { isPickup, pickupStage } = require('../services/storePickup');
+const { DELIVERY_STAGE_FIELDS, deliveryStages } = require('../services/storeHandover');
 const { attentionSummary } = require('../services/adminAttention');
 const SupportQuickReply = require('../models/SupportQuickReply');
 
@@ -487,13 +488,14 @@ router.get('/order-lookup', async (req, res) => {
         .select('status type area customerId byStore createdAt').populate('customerId', 'fullName').lean(),
       adminCan(req.adminUser, 'stores.view')
         ? StoreOrder.find(endsWith).sort({ createdAt: -1 }).limit(8)
-          .select('status refusedBy storeId customerId createdAt fulfillment handedOverAt noShowAt').lean()
+          .select(`status refusedBy storeId customerId createdAt fulfillment handedOverAt noShowAt ${DELIVERY_STAGE_FIELDS}`).lean()
         : [],
     ]);
     const [stores, customers] = await Promise.all([
       Store.find({ _id: { $in: storeOrders.map((row) => row.storeId) } }).select('name').lean(),
       User.find({ _id: { $in: storeOrders.map((row) => row.customerId) } }).select('fullName').lean(),
     ]);
+    const stageOf = await deliveryStages(storeOrders);
     const nameOf = (list, key) => new Map(list.map((item) => [String(item._id), item[key] || '']));
     const storeName = nameOf(stores, 'name');
     const customerName = nameOf(customers, 'fullName');
@@ -516,6 +518,8 @@ router.get('/order-lookup', async (req, res) => {
         // «استلام من المحل» (services/storePickup.js), and where it stands.
         fulfillment: isPickup(order) ? 'pickup' : (order.fulfillment === 'store' ? 'store' : 'delivery'),
         pickupStage: pickupStage(order),
+        // Where a driver's delivery of it stands.
+        deliveryStage: stageOf(order),
         storeName: storeName.get(String(order.storeId)) || '',
         customerName: customerName.get(String(order.customerId)) || '',
         createdAt: order.createdAt,

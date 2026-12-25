@@ -18,6 +18,7 @@ const { splitCommission } = require('./commissionLedger');
 const { executeTransaction } = require('./transaction');
 const { createUserNotification } = require('./mobileNotifications');
 const { isPostponed } = require('./postponement');
+const { movedRate } = require('./billingMonth');
 
 const STATE_CHANGED_MESSAGE = 'تغيّر مستحق هذا السائق بعد هذه العملية (مثلاً تعديل يدوي على المبلغ المستحق)، لذلك لا يمكن التراجع عنها. عدّل المبلغ المستحق يدوياً إن لزم.';
 
@@ -31,12 +32,19 @@ function postponementOf(billing) {
   };
 }
 
+const keptRateOf = (billing) => ({
+  lockedRateType: billing.lockedRateType || null,
+  lockedRateValue: billing.lockedRateValue ?? null,
+  lockedRateUntil: billing.lockedRateUntil || null,
+});
+
 function billingSnapshot(driver) {
   const billing = driver?.commissionBilling || {};
   return {
     cycleStartedAt: billing.cycleStartedAt || null,
     cycleEndsAt: billing.cycleEndsAt || null,
     clearedEndsAt: billing.clearedEndsAt || null,
+    ...keptRateOf(billing),
     graceEndsAt: billing.graceEndsAt || null,
     frozenAt: billing.frozenAt || null,
     lastReminderAt: billing.lastReminderAt || null,
@@ -123,6 +131,18 @@ class CommissionUndoError extends Error {
 class StateChanged extends Error {}
 
 /**
+ * The per-order amount kept for the month that comes back: the one it had
+ * before the operation, else the one kept since goes back with its end.
+ */
+function restoredRate(before, billing, now) {
+  if (!before.lockedRateUntil || new Date(before.lockedRateUntil) <= now) {
+    return movedRate('commissionBilling', billing, before.cycleEndsAt);
+  }
+  return Object.fromEntries(Object.entries(keptRateOf(before))
+    .map(([field, value]) => [`commissionBilling.${field}`, value]));
+}
+
+/**
  * $set fields that put the driver's collection cycle back as it was before
  * the operation (the operation started a new one and lifted any freeze).
  * Nothing when the operation kept no cycle (older ones), the cycle had not
@@ -145,6 +165,7 @@ function billingRestore(before, driver, now = new Date()) {
       'commissionBilling.cycleStartedAt': before.cycleStartedAt || null,
       'commissionBilling.cycleEndsAt': before.cycleEndsAt,
       'commissionBilling.clearedEndsAt': before.clearedEndsAt || null,
+      ...restoredRate(before, billing, now),
     }),
   };
   if (isPostponed(billing, now)

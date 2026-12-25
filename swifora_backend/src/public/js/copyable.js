@@ -15,7 +15,8 @@
   // Elements that hold a name and nothing else.
   const NAMES = '.conv-name, .acct-name, .dacc-name, .acct-device-account';
   // Codes shown whole (payment codes, a staff member's first password).
-  const WHOLE = '.payment-code-value, .store-billing-code, .staff-temp-password code';
+  // An order's short number too (quick-access.js quickOrderNumber).
+  const WHOLE = '.qa-order, .payment-code-value, .store-billing-code, .staff-temp-password code';
 
   // One value in a text: [regex, the part to copy (group), kind for the label].
   const PATTERNS = [
@@ -27,7 +28,8 @@
     { re: /(?:\+|00)?97[02][\s-]?5\d(?:[\s-]?\d){7}|\b05\d(?:[\s-]?\d){7}\b/, kind: 'الرقم' },
     { re: /\b[A-Z]{2,6}-\d{3,}\b/, kind: 'الرمز' },
     { re: /#([0-9a-f]{6,24}|\d{4,})\b/i, kind: 'الرقم', group: 1 },
-    { re: /(?<![\d.,:/\-])\d{5,}(?![\d.,:/\-])/, kind: 'الرقم' },
+    // Not the digits inside an order's number («1dc09132»).
+    { re: /(?<![\da-f.,:/\-])\d{5,}(?![\da-f.,:/\-])/i, kind: 'الرقم' },
   ];
 
   function firstMatch(text) {
@@ -118,7 +120,7 @@
   function markWhole(element) {
     if (element.nextElementSibling?.classList.contains('copy-mark') || element.closest('[data-copy-text]')) return;
     const text = element.textContent.trim();
-    if (text) element.after(mark(text, 'الرمز'));
+    if (text) element.after(mark(text, element.matches('.qa-order') ? 'رقم الطلب' : 'الرمز'));
   }
 
   function scan(node) {

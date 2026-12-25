@@ -36,6 +36,17 @@ test('IDs, numbers, emails, codes and the name before an ID are found', () => {
   assert.equal(firstCopied('رمز الدفع 04815162'), '04815162');
 });
 
+test('an order number is copied whole or not at all, never its digits alone', () => {
+  for (const text of ['1dc09132', 'طلب 09132abc · متجر', '6a12345f']) assert.equal(firstCopied(text), null, text);
+  assert.equal(firstCopied('طلب 12345678 · متجر'), '12345678');
+  // Drawn as a number of its own (quick-access.js): the element is one value.
+  const whole = source.match(/const WHOLE = '([^']*)'/)[1].split(', ');
+  assert.ok(whole.includes('.qa-order'));
+  const quick = fs.readFileSync(path.join(__dirname, '../src/public/js/quick-access.js'), 'utf8');
+  assert.match(quick, /const quickOrderNumber = \(id\) => `<bdi dir="ltr" class="qa-order">/);
+  assert.match(quick, /class="qa-link qa-order" data-open-order=/);
+});
+
 test('money, dates, times and small counts are left alone', () => {
   for (const text of ['12.50 ₪', '1,250.00 ₪', '16/12/2026 10:04 AM', '2026-12-16', '3 طلبات', 'بانتظارك 12']) {
     assert.equal(firstCopied(text), null, text);

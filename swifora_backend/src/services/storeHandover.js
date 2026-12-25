@@ -81,6 +81,17 @@ function deliveryStage(storeOrder, order) {
   return 'waiting_driver';
 }
 
+// What deliveryStage reads of a store order.
+const DELIVERY_STAGE_FIELDS = 'status fulfillment orderId returnedAt returnRefusedAt deliveredAt returnStartedAt deliveryCancelledAt pickedUpAt';
+
+/** deliveryStage for each of [storeOrders] (with DELIVERY_STAGE_FIELDS), their delivery orders read at once. */
+async function deliveryStages(storeOrders) {
+  const ids = storeOrders.map((row) => row.orderId).filter(Boolean);
+  const orders = ids.length ? await Order.find({ _id: { $in: ids } }).select('status').lean() : [];
+  const byId = new Map(orders.map((order) => [String(order._id), order]));
+  return (row) => deliveryStage(row, byId.get(String(row.orderId)));
+}
+
 /**
  * The store's "مع السائق" tab: ready orders the driver has not picked up
  * yet, and goods on their way back to the store. Never a pickup («استلام
@@ -494,7 +505,9 @@ module.exports = {
   alertStoreOrdersWithoutDriver,
   checkPickupCode,
   confirmGoodsReturned,
+  DELIVERY_STAGE_FIELDS,
   deliveryStage,
+  deliveryStages,
   newHandoverCode,
   storeDeliveryEvent,
   syncDeliveryStages,

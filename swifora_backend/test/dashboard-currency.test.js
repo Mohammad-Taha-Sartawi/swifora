@@ -71,6 +71,7 @@ test("a driver's earnings window shows every amount in shekels", async () => {
   }, {
     formatDisplayDate: (value) => String(value),
     timeCell: () => '<td>10:00</td>',
+    quickOrderNumber: (id) => String(id).slice(-8),
   });
   vm.runInContext(`${fn('escapeHtml')}\n${fn('shekels')}\n${fn('viewDriverOrdersViaDB')}`, context);
   await context.viewDriverOrdersViaDB('50001');

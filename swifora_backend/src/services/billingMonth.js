@@ -239,6 +239,22 @@ const timeFormat = new Intl.DateTimeFormat('ar-u-nu-latn', {
   timeZone: TIME_ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit',
 });
 
+// The per-order amount kept when the general one changes (lockedRateUntil on
+// a driver's commissionBilling or a store's billing) belongs to the month
+// that was running then: it ends when that month does, wherever its end is
+// moved to. Every place that moves an end asks movedRate.
+
+/** Whether [billing] keeps an amount for the month it is in now. */
+function keepsRate(billing) {
+  return Boolean(billing?.lockedRateUntil && billing.cycleEndsAt)
+    && new Date(billing.lockedRateUntil).getTime() === new Date(billing.cycleEndsAt).getTime();
+}
+
+/** What the end of the month of [billing] (its fields under [path]) moving to [end] changes in it. */
+function movedRate(path, billing, end) {
+  return keepsRate(billing) ? { [`${path}.lockedRateUntil`]: end } : {};
+}
+
 /** A deadline in words: the end of a month as its last day, not as midnight. */
 function formatDeadline(date) {
   try {
@@ -260,9 +276,11 @@ module.exports = {
   isCalendar,
   isCleared,
   isMonthStart,
+  keepsRate,
   lastMoment,
   monthEndAfter,
   monthEndFrom,
+  movedRate,
   newMonthStart,
   openPeriod,
   payDeadline,

@@ -7,6 +7,7 @@ const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const h = require('./orderWindowHarness');
+const Admin = require('../src/models/Admin');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const CommissionExemption = require('../src/models/CommissionExemption');
 const InsuranceCase = require('../src/models/InsuranceCase');
@@ -21,6 +22,7 @@ const StoreOrder = require('../src/models/StoreOrder');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
+const { ALL_PERMISSIONS } = require('../src/services/adminPermissions');
 const insurance = require('../src/services/insurance');
 const storeBilling = require('../src/services/storeBilling');
 const storePickup = require('../src/services/storePickup');
@@ -295,6 +297,50 @@ test('a new order the team put back rings the store again, until the team answer
   assert.equal((await StoreOrder.findById(id).lean()).fulfillment || 'delivery', 'delivery', 'the team never takes the delivery on for the store');
 });
 
+test('its insurance case is the store’s by the store’s name, for one saved without it too', async () => {
+  const owner = await h.dashboard();
+  const [shop, customer] = [await shopWithApp(), await h.account('customer')];
+  const id = await agreed(shop, customer);
+  await goOut(shop, id);
+  await step(shop, id, 'no-show');
+  const read = async (who = owner) => (await who.get('/admin/insurance/cases?status=all').expect(200)).body.cases
+    .map((c) => [c.order.storeName, c.store.name, c.store.file && String(c.store.file)]);
+  const whole = [[shop.storeName, shop.storeName, String(shop.storeId)]];
+  assert.equal((await InsuranceCase.findOne({}).lean()).order.storeName, shop.storeName, 'kept with the case');
+  assert.deepEqual(await read(), whole);
+
+  await InsuranceCase.updateOne({}, { $set: { 'order.storeName': '' } });
+  assert.deepEqual(await read(), whole, 'a case from before');
+  const account = (await owner.get(`/admin/insurance/accounts/${customer.id}`).expect(200)).body;
+  assert.deepEqual(account.cases.map((c) => c.store.name), [shop.storeName], 'in the customer’s file too');
+
+  // The store is of a governorate that is not his: named, not opened.
+  const his = await h.dashboard([...ALL_PERMISSIONS]);
+  await Admin.updateOne({ isOwner: false }, { $set: { governorates: [h.GOVERNORATE] } });
+  assert.deepEqual(await read(his), whole);
+  const delivery = await h.order(customer);
+  await InsuranceCase.updateOne({}, { $set: { orderId: delivery._id, storeOrderId: null } });
+  await Store.updateOne({ _id: shop.storeId }, { $set: { governorate: 'الخليل', area: 'Hebron' } });
+  assert.deepEqual(await read(his), [[shop.storeName, shop.storeName, null]]);
+
+  // A store that is gone: what the case kept.
+  await InsuranceCase.updateOne({}, { $set: { 'order.storeName': 'متجر قديم' } });
+  await Store.deleteOne({ _id: shop.storeId });
+  assert.deepEqual(await read(), [['متجر قديم', 'متجر قديم', null]]);
+});
+
+test('the search by number says where a driver’s delivery of a store order stands', async () => {
+  const owner = await h.dashboard();
+  const [shop, customer, driver] = [await h.store(), await h.account('customer'), await h.account('provider')];
+  const { storeOrderId, orderId } = await h.readyStoreOrder(customer, shop);
+  const stage = async () => (await owner.get(`/admin/api/order-lookup?q=${String(storeOrderId).slice(-8)}`).expect(200)).body.storeOrders[0].deliveryStage;
+  assert.equal(await stage(), 'waiting_driver');
+  await h.accept(orderId, customer, driver);
+  assert.equal(await stage(), 'driver_on_way');
+  await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { pickedUpAt: new Date(), deliveredAt: new Date() } });
+  assert.equal(await stage(), 'delivered');
+});
+
 test('left out of the insurance: no fee, and «ما استلم» opens no case', async () => {
   const owner = await h.dashboard();
   const [shop, customer] = [await shopWithApp(), await h.account('customer')];
@@ -394,6 +440,91 @@ test('the amount kept follows the month: its end moved, collection off, and a ne
   assert.equal(billing.lockedRateUntil.getTime(), billing.cycleEndsAt.getTime());
   await configure({ enabled: false });
   assert.equal(await rate(), 3, 'not collected any more: at once');
+});
+
+const DAY = 24 * HOUR;
+const billingOf = async (shop) => (await Store.findById(shop.storeId).lean()).billing;
+const rateOn = async (shop, at = new Date()) => (await storeBilling.ownDeliveryRate(await Store.findById(shop.storeId).lean(), at)).value;
+const generalAmount = (owner, value) => owner.put('/admin/api/commission-settings', { type: 'fixed', value }).expect(200);
+/** The amount kept lasts exactly the month that runs: 1 to its end, 3 after it. */
+async function keptWithItsMonth(shop, words) {
+  const { cycleEndsAt, lockedRateUntil } = await billingOf(shop);
+  assert.equal(lockedRateUntil?.getTime(), cycleEndsAt.getTime(), words);
+  assert.equal(await rateOn(shop, new Date(cycleEndsAt.getTime() - 1000)), 1, `${words}: to its last second`);
+  assert.equal(await rateOn(shop, new Date(cycleEndsAt.getTime() + 1000)), 3, `${words}: not after it`);
+}
+
+for (const [mode, days] of [['end', 0], ['shorten', 7], ['shorten', 30]]) {
+  test(`the free month changed by the owner (${mode} ${days}): the amount kept ends with the month, whatever the plan`, async () => {
+    const owner = await h.dashboard();
+    const now = Date.now();
+    const shops = {};
+    for (const plan of ['subscription', 'per_order']) {
+      shops[plan] = await shopWithApp(await storeBilling.approvedStoreBilling(plan, new Date(now - 5 * DAY)));
+      await Store.updateOne({ _id: shops[plan].storeId }, { $set: { freeUntil: new Date(now + 25 * DAY) } });
+    }
+    await generalAmount(owner, 3);
+    for (const [plan, shop] of Object.entries(shops)) {
+      await keptWithItsMonth(shop, `${plan} before`);
+      await owner.put(`/admin/stores/${shop.storeId}/free-month`, { mode, days }).expect(200);
+      await keptWithItsMonth(shop, plan);
+    }
+    // The next month, however many were missed: on the amount of now.
+    const { cycleEndsAt } = await billingOf(shops.subscription);
+    const later = new Date(cycleEndsAt.getTime() + 40 * DAY);
+    await storeBilling.runStoreBillingSweep({ now: later });
+    assert.ok((await billingOf(shops.subscription)).cycleEndsAt > later);
+    assert.equal((await billingOf(shops.subscription)).lockedRateUntil, null, 'nothing is left of it');
+    for (const shop of Object.values(shops)) assert.equal(await rateOn(shop, later), 3);
+  });
+}
+
+test('a payment undone: the amount kept goes back with the month', async () => {
+  const owner = await h.dashboard();
+  const now = Date.now();
+  const perOrder = { plan: 'commission', commissionType: 'fixed', commissionValue: 1, ownRate: false, enabled: true };
+  const owes = (shop) => StoreBillingEntry.create({ storeId: shop.storeId, kind: 'adjustment', amount: 20, at: new Date(now - DAY), note: 'قديم' });
+  const pay = (shop) => owner.post(`/admin/stores/${shop.storeId}/billing/payments`, { payVia: 'cash' }).expect(200);
+  const undo = async (shop) => {
+    const base = `/admin/stores/${shop.storeId}/billing`;
+    const { undoable } = (await owner.get(base).expect(200)).body.billing;
+    await owner.post(`${base}/payments/${undoable.id}/undo`).expect(200);
+  };
+
+  // A month that was over: nothing is kept once it is back, on the goods or the delivery.
+  const over = await shopWithApp({ ...perOrder, cycleDays: 30, cycleStartedAt: new Date(now - 40 * DAY), cycleEndsAt: new Date(now - 10 * DAY) });
+  // One in days, still running: the payment starts another, on the amount of then.
+  const running = await shopWithApp({ ...perOrder, cycleDays: 10, cycleStartedAt: new Date(now - 4 * DAY), cycleEndsAt: new Date(now + 6 * DAY) });
+  // The same, with the amount changed before the payment too.
+  const earlier = await shopWithApp({ ...perOrder, cycleDays: 10, cycleStartedAt: new Date(now - 4 * DAY), cycleEndsAt: new Date(now + 6 * DAY) });
+  await owes(earlier);
+  await generalAmount(owner, 2);
+  await pay(earlier);
+  assert.equal(await rateOn(earlier), 2, 'a new month: the amount of now');
+  await generalAmount(owner, 1);
+  await Store.updateMany({ _id: { $in: [over.storeId, running.storeId] } }, { $set: { 'billing.lockedRateUntil': null, 'billing.commissionValue': 1 } });
+
+  for (const shop of [over, running]) { await owes(shop); await pay(shop); }
+  await generalAmount(owner, 3);
+  for (const shop of [over, running]) await keptWithItsMonth(shop, 'paid');
+  for (const shop of [over, running, earlier]) await undo(shop);
+
+  await storeBilling.runStoreBillingSweep({ now: new Date() });
+  assert.deepEqual([(await billingOf(over)).commissionValue, await rateOn(over)], [3, 3], 'the goods and the delivery the same');
+  await keptWithItsMonth(running, 'undone');
+  await keptWithItsMonth(earlier, 'what it had before the payment');
+});
+
+test('an amount left from another month is not this month’s, and the next change keeps the right one', async () => {
+  const owner = await h.dashboard();
+  const [end, stale] = [9, 25].map((days) => new Date(Date.now() + days * DAY));
+  const shop = await shopWithApp({
+    plan: 'subscription', subscriptionAmount: 90, enabled: true, cycleDays: 30, cycleStartedAt: new Date(Date.now() - DAY), cycleEndsAt: end,
+    lockedRateType: 'fixed', lockedRateValue: 7, lockedRateUntil: stale,
+  });
+  assert.equal(await rateOn(shop), 1);
+  await generalAmount(owner, 3);
+  await keptWithItsMonth(shop, 'changed again');
 });
 
 test('a commission of 0 is not called the free month', async () => {

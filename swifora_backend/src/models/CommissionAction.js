@@ -8,6 +8,10 @@ const billingSnapshotSchema = new mongoose.Schema({
   cycleStartedAt: { type: Date, default: null },
   cycleEndsAt: { type: Date, default: null },
   clearedEndsAt: { type: Date, default: null },
+  // The per-order amount kept for that month (services/billingMonth.js).
+  lockedRateType: { type: String, default: null },
+  lockedRateValue: { type: Number, default: null },
+  lockedRateUntil: { type: Date, default: null },
   graceEndsAt: { type: Date, default: null },
   frozenAt: { type: Date, default: null },
   lastReminderAt: { type: Date, default: null },

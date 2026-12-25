@@ -28,6 +28,7 @@ function block(source, from, to) {
 
 const ID = '68abcdef0123456789abcdef';
 const NUMBER = '<bdi dir="ltr" class="qa-order">89abcdef</bdi>';
+const labels = (html) => [...html.matchAll(/<span class="(?:paid|unpaid|reset)-badge">([^<]*)<\/span>/g)].map((match) => match[1]);
 
 const page = vm.createContext({
   document: { readyState: 'loading', addEventListener() {}, getElementById: () => null },
@@ -74,6 +75,31 @@ test('«فتح» on الرئيسية opens the order the case is about', () => {
   assert.match(draw("followUpItemAction('insurance-cases', value)", { id: 'c1', orderId: ID }), new RegExp(`data-admin-action="openOrderDetails"[^>]* data-admin-arg-1="${ID}"`));
 });
 
+test('the case names the store and opens its file; the account owner’s name only when nothing else is known', () => {
+  const c = { id: 'c1', orderId: ID, storeOrderId: ID, storeId: 's1', status: 'open', reason: 'customer_refused', order: { storeName: 'متجر الخليلي' }, beneficiaries: [] };
+  assert.match(draw('insuranceCaseHtml(value)', { ...c, store: { name: 'متجر الخليلي', file: 's1' } }), /<dt>المتجر<\/dt><dd><button[^>]* data-open-account="store:s1"[^>]*>متجر الخليلي<\/button><\/dd>/);
+  assert.match(draw('insuranceCaseHtml(value)', { ...c, store: { name: 'متجر الخليلي', file: null } }), /<dt>المتجر<\/dt><dd>متجر الخليلي<\/dd>/);
+});
+
+test('the label of a store order a driver took follows the delivery', () => {
+  const badge = (deliveryStage, extra) => labels(draw('storeOrderStatusBadge(value)', { status: 'ready', fulfillment: 'delivery', deliveryStage, ...extra }));
+  assert.deepEqual(badge('waiting_driver'), ['جاهزة وأُرسلت للسائقين']);
+  assert.deepEqual(badge('driver_on_way'), ['السائق في الطريق للمتجر']);
+  assert.deepEqual(badge('delivered'), ['وصلت للزبون']);
+  assert.deepEqual(badge('cancelled'), ['أُلغي التوصيل']);
+  assert.match(draw('storeOrderStatusBadge(value)', { status: 'ready', deliveryStage: 'delivered' }), /class="paid-badge"/);
+  assert.match(draw('storeOrderStatusBadge(value)', { status: 'ready', deliveryStage: 'cancelled' }), /class="unpaid-badge"/);
+  // The top of its window says it too, not what was before.
+  const window = draw('quickStoreOrderHtml(value)', { id: ID, status: 'ready', fulfillment: 'delivery', deliveryStage: 'delivered', orderId: ID, orderStatus: 'completed' });
+  assert.deepEqual(labels(window), ['وصلت للزبون']);
+});
+
+test('one label once the store delivered it itself', () => {
+  const badge = (extra) => labels(draw('storeOrderStatusBadge(value)', { status: 'ready', fulfillment: 'store', ...extra }));
+  assert.deepEqual(badge({ pickupStage: 'handed_over' }), ['المتجر وصّلها بنفسه']);
+  assert.deepEqual(badge({ pickupStage: 'waiting_customer' }), ['المتجر بالطريق للزبون', 'توصيل المتجر بنفسه']);
+});
+
 test('«وصّلها» only for what the store delivered', () => {
   const badge = (extra) => draw('storeOrderStatusBadge(value)', { status: 'ready', fulfillment: 'store', ...extra });
   const popup = (extra) => draw('quickStoreOrderHtml(value)', { id: ID, status: 'ready', fulfillment: 'store', ...extra });
@@ -97,9 +123,20 @@ test('the number of a store order keeps its order beside Arabic words', () => {
 });
 
 test('a commission dropped because the customer did not take it says so', () => {
-  const row = vm.createContext({ escapeHtml: String, storeMoney: String, timeCell: () => '', payHowText: () => '', STORE_BILLING_KIND_LABELS: {}, STORE_BILLING_METHOD_LABELS: {}, OTHER_METHOD_LABEL: '' });
-  vm.runInContext(`${block(main, 'const STORE_VOID_REASONS', '\n});')}\n});\n${fn('storeBillingEntryRow')}`, row);
+  const row = vm.createContext({ escapeHtml: String, quickOrderNumber: (id) => String(id).slice(-8), storeMoney: String, timeCell: () => '', payHowText: () => '', STORE_BILLING_KIND_LABELS: {}, STORE_BILLING_METHOD_LABELS: {}, OTHER_METHOD_LABEL: '' });
+  vm.runInContext(`${block(main, 'const STORE_ORDER_CANCELLED_BY', '\n});')}\n});\n${block(main, 'const STORE_VOID_REASONS', '\n});')}\n});\n${fn('storeBillingEntryRow')}`, row);
   assert.match(vm.runInContext("storeBillingEntryRow({ kind: 'own_delivery', voided: true, voidReason: 'store_delivery_not_received' })", row), /ملغاة: الزبون ما استلم/);
+  // Cancelled before any delivery: who cancelled it.
+  const why = (voidReason) => vm.runInContext(`storeBillingEntryRow({ kind: 'commission', voided: true, voidReason: '${voidReason}' })`, row).match(/ملغاة: ([^<]*)/)[1];
+  assert.equal(why('store_cancelled'), 'ألغاها المتجر أثناء التحضير');
+  assert.equal(why('customer_cancelled'), 'ألغاها الزبون');
+  assert.equal(why('admin_cancelled'), 'ألغتها الإدارة');
+  assert.equal(why('delivery_cancelled'), 'أُلغي التوصيل');
+  // Whose order each line is.
+  for (const kind of ['commission', 'own_delivery', 'insurance', 'insurance_debt']) {
+    assert.match(vm.runInContext(`storeBillingEntryRow({ kind: '${kind}', storeOrderId: '${ID}' })`, row), /89abcdef/, kind);
+  }
+  assert.doesNotMatch(vm.runInContext("storeBillingEntryRow({ kind: 'subscription', storeOrderId: null })", row), /null/);
 });
 
 /** store-own-delivery.js on a page of its own; the server answers [commission]. */

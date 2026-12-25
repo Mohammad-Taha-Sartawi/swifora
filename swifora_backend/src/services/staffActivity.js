@@ -621,6 +621,20 @@ async function recordStaffActivity(entry) {
   }
 }
 
+// The lines being written now: a request is answered before its line is.
+const writing = new Set();
+
+function keepUntilWritten(line) {
+  writing.add(line);
+  const done = () => writing.delete(line);
+  line.then(done, done);
+}
+
+/** Once the lines of the requests answered until now are written (or kept to write again). */
+async function linesWrittenForTesting() {
+  while (writing.size) await Promise.allSettled([...writing]);
+}
+
 function waitingForTesting() {
   return waiting;
 }
@@ -745,7 +759,7 @@ function logOnFinish(req, res, {
       message: clip(message || (cutOff ? 'انقطع الاتصال قبل ما يوصل الرد للموظف' : '')),
     });
   });
-  res.on('finish', write);
+  res.on('finish', () => keepUntilWritten(write()));
   // The browser went away before the answer: the route may still be at work,
   // so the line is written a little later, with what it did.
   res.on('close', () => {
@@ -987,6 +1001,7 @@ module.exports = {
   display,
   logOnFinish,
   forgetRecentForTesting,
+  linesWrittenForTesting,
   waitingForTesting,
   onStaffActivity,
   presentActivity,

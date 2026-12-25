@@ -261,7 +261,7 @@ function quickOrderLink(id, label) {
       ${row('وقت التحضير', order.prepMinutes ? `${escapeHtml(order.prepMinutes)} دقيقة${order.agreedAt && order.readyAt ? ` · جهز فعلياً بـ${escapeHtml(Math.max(1, Math.round((new Date(order.readyAt) - new Date(order.agreedAt)) / 60000)))} دقيقة` : ''}` : '')}
       ${row('سبب الرفض', order.status === 'refused' ? escapeHtml(order.refuseReason || '') : '')}
       ${row('الإلغاء', cancelled)}
-      ${row('طلب التوصيل', order.orderId ? `${order.deliveryElsewhere ? `<bdi dir="ltr">${escapeHtml(String(order.orderId).slice(-8))}</bdi>` : quickOrderLink(order.orderId)} · ${escapeHtml(label(typeof DELIVERY_ORDER_STATUS_LABELS === 'object' ? DELIVERY_ORDER_STATUS_LABELS : null, order.orderStatus))}` : '')}
+      ${row('طلب التوصيل', order.orderId ? `${order.deliveryElsewhere ? quickOrderNumber(order.orderId) : quickOrderLink(order.orderId)} · ${escapeHtml(label(typeof DELIVERY_ORDER_STATUS_LABELS === 'object' ? DELIVERY_ORDER_STATUS_LABELS : null, order.orderStatus))}` : '')}
       ${row('التسليم', order.deliveryStage ? escapeHtml(label(typeof STORE_DELIVERY_STAGE_LABELS === 'object' ? STORE_DELIVERY_STAGE_LABELS : null, order.deliveryStage)) : '')}
       ${row('مرحلة الاستلام', pickup && !own && order.pickupStage ? escapeHtml(label(typeof STORE_PICKUP_STAGE_LABELS !== 'undefined' ? STORE_PICKUP_STAGE_LABELS : null, order.pickupStage)) : '')}
       ${row('وقت الطلب', order.createdAt && typeof formatDisplayDateTime === 'function' ? escapeHtml(formatDisplayDateTime(order.createdAt)) : '')}

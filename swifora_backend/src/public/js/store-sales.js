@@ -31,7 +31,7 @@ function storeSalesSection(storeId) {
       withMoney && accountKpi('خصومات المتاجر', shekels(data.discounts)),
       withMoney && accountKpi('معدّل الطلب', shekels(data.averageOrder)),
       data.pickup > 0 && accountKpi('استلام من المحل', money(data.pickup)),
-      data.ownDelivery > 0 && accountKpi('وصّلها المتجر بنفسه', money(data.ownDelivery)),
+      data.ownDelivery > 0 && accountKpi('توصيل المتجر بنفسه', money(data.ownDelivery)),
     ].filter(Boolean);
     const notes = [
       'الطلب بينحسب من لما الزبون وافق على سعره، والمبيعات هي سعر البضاعة بعد الخصم وبدون التوصيل. واللي ما تمّ بينحسب بيوم ما انبعت. نفس اللي بيشوفه المتجر بـ«مبيعاتي».',

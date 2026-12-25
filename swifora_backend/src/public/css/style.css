@@ -1507,6 +1507,8 @@ tr.search-empty td { text-align: center; color: var(--text-muted); padding: 18px
 .acct-contact-line i { color: var(--text-faint); width: 16px; text-align: center; }
 .acct-copy { font-size: 12px; min-height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--primary-text); cursor: pointer; }
 .acct-copy:hover { background: var(--surface-2); }
+/* A hint longer than its box ends with «…», not in the middle of a word. */
+input:placeholder-shown { text-overflow: ellipsis; }
 /* A copy mark after an ID, number, email, code or name (js/copyable.js). */
 .copy-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-inline-start: 4px; border-radius: 6px; color: var(--text-muted); cursor: pointer; vertical-align: middle; font-size: 12px; opacity: 0.7; }
 .copy-mark:hover, .copy-mark:focus-visible { opacity: 1; color: var(--primary-text); background: var(--surface-2); outline: none; }
@@ -2358,6 +2360,12 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
   .acct-head > *, .acct-contact { min-width: 0; max-width: 100%; }
   .acct-contact-line > span { min-width: 0; overflow-wrap: anywhere; }
   .acct-contact-line > i, .acct-copy { flex-shrink: 0; }
+  /* The copy button of the email stays off the buttons under it. */
+  .acct-top > .acct-quick { margin-top: 14px; }
+  /* The close button takes no width from the file (it is a float, and the
+     whole file stood beside it): only the name leaves it room. */
+  .modal-box:has(.acct-page) > .modal-x { margin-right: -44px; }
+  .modal-box:has(.acct-page) .acct-who { padding-inline-end: 44px; }
   .acct-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
   .acct-fields dd { min-width: 0; overflow-wrap: anywhere; }
   .acct-fields dd > *, .acct-fields .unpaid-badge, .acct-fields .paid-badge, .acct-fields .reset-badge { max-width: 100%; white-space: normal; }
@@ -2775,6 +2783,8 @@ input::placeholder { line-height: 2; overflow: visible; }
   /* The first letter of a title is not cut by the card's edge. */
   .result-card > :is(h2, h3, h4), .commissions-table-container > :is(h2, h3, h4) { padding-inline: 4px; }
   .feedback-toolbar select { flex: 1 1 calc(50% - 6px); min-width: 0; }
+  /* Their words are long: one under the other, whole. */
+  #storeOrderStatusFilter, #storeOrderFulfillmentFilter, #feedbackImplementedFilter { flex-basis: 100%; }
   .search-container:has(.result-card) { padding: 0; border: 0; background: none; box-shadow: none; }
   .search-box > * { flex: 1 1 100%; }
   .search-box select, .search-box #orderAreaFilter { flex: 1 1 calc(50% - 6px); min-width: 0; }

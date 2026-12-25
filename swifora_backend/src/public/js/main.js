@@ -2171,8 +2171,8 @@ function globalSearchOptions(query) {
         const res = await adminFetch(`/admin/api/order-lookup?q=${encodeURIComponent(query)}`);
         const data = await res.json();
         const rows = [
-          ...(Array.isArray(data.orders) ? data.orders : []).map((order) => `<button type="button" class="global-search-item" data-open-order="${escapeHtml(order._id)}"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(adminOrderTypeLabel(order.type))}</strong><small>${escapeHtml([adminOrderStatusLabel(order.status), order.byStoreName ? `طلب متجر: ${order.byStoreName}` : order.customerName, order.area].filter(Boolean).join(' · '))}</small></span></button>`),
-          ...(Array.isArray(data.storeOrders) ? data.storeOrders : []).map((order) => `<button type="button" class="global-search-item" data-open-store-order="${escapeHtml(order._id)}"><i class="fas fa-bag-shopping" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName].filter(Boolean).join(' · '))}</small></span></button>`),
+          ...(Array.isArray(data.orders) ? data.orders : []).map((order) => `<button type="button" class="global-search-item" data-open-order="${escapeHtml(order._id)}"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>طلب ${quickOrderNumber(order._id)} · ${escapeHtml(adminOrderTypeLabel(order.type))}</strong><small>${escapeHtml([adminOrderStatusLabel(order.status), order.byStoreName ? `طلب متجر: ${order.byStoreName}` : order.customerName, order.area].filter(Boolean).join(' · '))}</small></span></button>`),
+          ...(Array.isArray(data.storeOrders) ? data.storeOrders : []).map((order) => `<button type="button" class="global-search-item" data-open-store-order="${escapeHtml(order._id)}"><i class="fas fa-bag-shopping" aria-hidden="true"></i><span><strong>طلب ${quickOrderNumber(order._id)} · ${escapeHtml(order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName].filter(Boolean).join(' · '))}</small></span></button>`),
         ];
         if (rows.length) orderHits = `<div class="global-search-group"><p class="global-search-title">طلبات</p>${rows.join('')}</div>`;
       } catch (_) { /* the accounts still show */ }
@@ -7517,7 +7517,7 @@ function deletedAccountKv(label, value) {
 }
 
 function deletedAccountOrderRows(orders) {
-  return orders.map((order) => `<tr><td>${escapeHtml(String(order.id).slice(-8))}</td><td>${escapeHtml(formatDisplayDate(order.createdAt))}</td><td>${escapeHtml(deletedAccountOrderStatus(order))}</td><td>${Number(order.price) > 0 ? `${shekels(order.price)}` : '—'}</td></tr>`).join('');
+  return orders.map((order) => `<tr><td>${quickOrderNumber(order.id)}</td><td>${escapeHtml(formatDisplayDate(order.createdAt))}</td><td>${escapeHtml(deletedAccountOrderStatus(order))}</td><td>${Number(order.price) > 0 ? `${shekels(order.price)}` : '—'}</td></tr>`).join('');
 }
 
 /** A store's orders have their own states (StoreOrder). */
@@ -8998,7 +8998,7 @@ async function viewDriverOrdersViaDB(driverId) {
     if (driver.financial && driver.financial.transactions && driver.financial.transactions.length > 0) {
       let rows = '';
       driver.financial.transactions.forEach(t => {
-        rows += `<tr><td>${escapeHtml(t.id.slice(-8))}</td><td>${escapeHtml(t.desc)}</td><td>${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}${moneyHidden ? '' : `<td class="amount">${shekels(t.amount)}</td>`}<td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(t.id))}">عرض</button></td></tr>`;
+        rows += `<tr><td>${quickOrderNumber(t.id)}</td><td>${escapeHtml(t.desc)}</td><td>${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}${moneyHidden ? '' : `<td class="amount">${shekels(t.amount)}</td>`}<td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(t.id))}">عرض</button></td></tr>`;
       });
       content.innerHTML = `
         <div class="invoice-box">
@@ -9789,6 +9789,15 @@ async function toggleDriverAvailability(driverId, currentAvailability) {
 
 // A new search or filter starts from the first page.
 document.getElementById('orderSearchBtn').addEventListener('click', () => loadOrders(1));
+// On a phone a search box shows its short hint (data-phone-hint): the long
+// one was cut in the middle of a word.
+{
+  const phone = window.matchMedia('(max-width: 760px)');
+  const boxes = [...document.querySelectorAll('[data-phone-hint]')].map((box) => [box, box.placeholder]);
+  const showHints = () => boxes.forEach(([box, long]) => { box.placeholder = phone.matches ? box.dataset.phoneHint : long; });
+  phone.addEventListener('change', showHints);
+  showHints();
+}
 document.getElementById('orderSearchInput').addEventListener('keypress', e => { if (e.key === 'Enter') loadOrders(1); });
 document.getElementById('orderAreaFilter').addEventListener('keypress', e => { if (e.key === 'Enter') loadOrders(1); });
 document.getElementById('orderStatusFilter').addEventListener('change', () => loadOrders(1));
@@ -12564,11 +12573,14 @@ const STORE_PICKUP_STAGE_LABELS = Object.freeze({
   no_show: 'الزبون ما إجا (ألغاها المتجر)',
 });
 
-/** The words of a store order's state; a pickup has its own once ready. */
+/** The words of a store order's state; a pickup has its own once ready, and one a driver took follows its delivery. */
 function storeOrderStatusText(order) {
   if (order.status === 'refused' && order.refusedBy === 'admin') return 'رفضها الفريق بدل المتجر';
   // «بوصّلها أنا»: the store's own delivery has its own words.
   if (order.fulfillment === 'store' && STORE_OWN_STAGE_LABELS[order.pickupStage]) return STORE_OWN_STAGE_LABELS[order.pickupStage];
+  if (order.status === 'ready' && order.deliveryStage && order.deliveryStage !== 'waiting_driver' && STORE_DELIVERY_STAGE_LABELS[order.deliveryStage]) {
+    return STORE_DELIVERY_STAGE_LABELS[order.deliveryStage];
+  }
   return STORE_PICKUP_STAGE_LABELS[order.pickupStage] || STORE_ORDER_STATUS_LABELS[order.status] || order.status;
 }
 
@@ -12582,12 +12594,18 @@ const STORE_OWN_STAGE_LABELS = {
 /** That the store delivers it itself; «وصّلها» only once it did. */
 const storeOwnDeliveryText = (order) => (order.pickupStage === 'handed_over' ? 'المتجر وصّلها بنفسه' : 'توصيل المتجر بنفسه');
 
+// Still on its way, and ended without a sale; the rest are done.
+const STORE_ORDER_MOVING_STAGES = new Set(['driver_on_way', 'picked_up', 'returning']);
+const STORE_ORDER_ENDED_STAGES = new Set(['cancelled', 'returned', 'kept_by_driver']);
+
 /** The state of a store order as a label; a pickup also says that it is one. */
 function storeOrderStatusBadge(order) {
   const status = order.status;
-  const cls = status === 'ready'
-    ? (order.pickupStage === 'waiting_customer' ? 'reset-badge' : 'paid-badge')
-    : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
+  // Delivered by the store itself: one label says both.
+  if (order.fulfillment === 'store' && order.pickupStage === 'handed_over') return `<span class="paid-badge">${storeOwnDeliveryText(order)}</span>`;
+  const ended = status === 'ready' ? STORE_ORDER_ENDED_STAGES.has(order.deliveryStage) : ['refused', 'cancelled', 'expired'].includes(status);
+  const done = status === 'ready' && order.pickupStage !== 'waiting_customer' && !STORE_ORDER_MOVING_STAGES.has(order.deliveryStage);
+  const cls = ended ? 'unpaid-badge' : (done ? 'paid-badge' : 'reset-badge');
   const type = order.fulfillment === 'pickup' ? ' <span class="reset-badge">استلام من المحل</span>'
     : (order.fulfillment === 'store' ? ` <span class="reset-badge">${storeOwnDeliveryText(order)}</span>` : '');
   return `<span class="${cls}">${escapeHtml(storeOrderStatusText(order))}</span>${type}`;
@@ -12682,7 +12700,8 @@ async function loadStoreOrders(page) {
         : '';
       const delivery = isPickup ? pickup : (order.orderId
         ? `<br><small>التوصيل: ${escapeHtml(DELIVERY_ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus || '—')}</small>`
-          + (order.deliveryStage ? `<br><small>التسليم: ${escapeHtml(STORE_DELIVERY_STAGE_LABELS[order.deliveryStage] || order.deliveryStage)}</small>` : '')
+          // From the driver on, the label itself says it.
+          + (order.deliveryStage === 'waiting_driver' ? `<br><small>التسليم: ${escapeHtml(STORE_DELIVERY_STAGE_LABELS[order.deliveryStage] || order.deliveryStage)}</small>` : '')
           + (order.deliveryCancelReason ? `<br><small>ألغاه الزبون بعد التجهيز: ${escapeHtml(order.deliveryCancelReason)}</small>` : '')
           + (order.noDriverAlertAt ? '<br><small>لم يتقدم سائق خلال 10 دقائق: أُرسل للمحافظة كلها</small>' : '')
         : '');
@@ -13047,6 +13066,11 @@ async function loadStoreBillingDetail(id) {
 // Why a line of a store's account was voided (services/storeBilling.js);
 // anything else is the order's delivery that ended.
 const STORE_VOID_REASONS = Object.freeze({
+  // Ended before any delivery: by whom.
+  store_cancelled: STORE_ORDER_CANCELLED_BY.store,
+  customer_cancelled: STORE_ORDER_CANCELLED_BY.customer,
+  admin_cancelled: STORE_ORDER_CANCELLED_BY.admin,
+  order_undone: 'رجّع الفريق الطلب',
   payment_undone: 'تم التراجع عن الدفعة',
   exemption_undone: 'تم التراجع عن الإعفاء',
   goods_returned: 'رجعت البضاعة للمتجر',
@@ -13057,11 +13081,13 @@ const STORE_VOID_REASONS = Object.freeze({
 
 function storeBillingEntryRow(entry) {
   let what = escapeHtml(STORE_BILLING_KIND_LABELS[entry.kind] || entry.kind);
+  // Whose order it is, on every line of one.
+  if (entry.storeOrderId && entry.kind !== 'adjustment') what = `${what} ${quickOrderNumber(entry.storeOrderId)}`;
   if (entry.kind === 'commission') {
     const rate = entry.rateType === 'fixed'
       ? `${storeMoney(entry.rateValue)} للطلب`
       : `${escapeHtml(entry.rateValue)}% من ${storeMoney(entry.goodsPrice)}`;
-    what = `${what} #${escapeHtml(String(entry.storeOrderId || '').slice(-8))} <small>(${rate})</small>`;
+    what = `${what} <small>(${rate})</small>`;
   } else if (entry.kind === 'adjustment') {
     what = `${what}: ${escapeHtml(entry.note)}`;
   } else if (entry.kind === 'payment') {

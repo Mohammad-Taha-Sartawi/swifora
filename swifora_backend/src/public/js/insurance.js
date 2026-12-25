@@ -74,7 +74,7 @@ function insuranceCaseHtml(c, kind) {
     c.status !== 'open' && c.status !== 'waived' ? ['المبلغ', `${insuranceMoney(c.total)} · دُفع ${insuranceMoney(c.paid)} · باقي ${insuranceMoney(c.left)}`] : null,
     shared ? ['لمن', escapeHtml(shared)] : null,
     c.provider?.name ? ['السائق', escapeHtml(`${c.provider.name} (${c.provider.publicId || ''})`)] : null,
-    c.store?.name ? ['المتجر', escapeHtml(c.store.name)] : null,
+    c.store?.name ? ['المتجر', quickAccountLink('store', c.store.file, c.store.name)] : null,
     c.forgivenAt ? ['الشطب', `${insuranceMoney(c.forgiven)} · ${escapeHtml(c.forgivenBy || 'الفريق')} · ${insuranceWhen(c.forgivenAt)}${c.forgivenReason ? ` · ${escapeHtml(c.forgivenReason)}` : ''}${c.platformPaid ? ` · دفعت المنصة للمتضرر ${insuranceMoney(c.platformPaid)}` : ''}`] : null,
     c.decidedAt ? ['القرار', `${escapeHtml(c.decidedBy || 'الفريق')} · ${insuranceWhen(c.decidedAt)}${c.decisionReason ? ` · ${escapeHtml(c.decisionReason)}` : ''}${c.suspended ? ' · عُلّق الحساب' : ''}`] : null,
   ].filter(Boolean);
@@ -309,11 +309,22 @@ function insuranceNote(form, text, tone = '') {
   }
 }
 
+/** What the server would refuse is said on the form, before anything is asked: true when something is missing. */
+function insuranceMissing(form, { amount, noAmount = 'اكتب المبلغ.', reason, noReason = 'اكتب السبب.' }) {
+  const missing = amount !== undefined && !(Number(amount) > 0) ? noAmount : (String(reason || '').trim() ? '' : noReason);
+  if (missing) insuranceNote(form, missing, 'error');
+  return Boolean(missing);
+}
+const CUSTOMER_READS_REASON = 'اكتب السبب: يظهر للزبون.';
+
 async function submitInsuranceDecision(form) {
   if (form.dataset.busy) return;
   const decision = form.dataset.decision || 'debt';
   const values = Object.fromEntries(new FormData(form).entries());
   const total = (Number(values.providerAmount) || 0) + (Number(values.storeAmount) || 0);
+  if (decision !== 'waive' && insuranceMissing(form, {
+    amount: total, noAmount: 'اكتب مبلغ التعويض.', reason: values.reason, noReason: CUSTOMER_READS_REASON,
+  })) return;
   const question = decision === 'waive'
     ? 'شطب البلاغ؟ لا يُسجَّل شيء على الزبون.'
     : `تسجيل ${shekels(total)} ديناً على الزبون${values.suspend ? '، وتعليق حسابه' : ''}؟ يصله إشعار بالمبلغ والسبب.`;
@@ -348,6 +359,7 @@ async function submitInsuranceForgive(form) {
   if (form.dataset.busy) return;
   const values = Object.fromEntries(new FormData(form).entries());
   const payHarmed = values.payHarmed === 'on';
+  if (insuranceMissing(form, { reason: values.reason, noReason: CUSTOMER_READS_REASON })) return;
   if (!await adminConfirm(`شطب باقي الدين عن الزبون${payHarmed ? '، والمنصة بتعوّض المتضرر الباقي' : ''}؟ بيوصل الزبون إشعار بالسبب.`)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');
@@ -365,6 +377,7 @@ async function submitInsuranceForgive(form) {
 async function submitInsuranceCompensate(form) {
   if (form.dataset.busy) return;
   const values = Object.fromEntries(new FormData(form).entries());
+  if (insuranceMissing(form, { amount: values.amount || 0, reason: values.reason })) return;
   // Staff ask the owner first (the owner, 2026-12-18).
   if (await askOwnerFirst('insuranceCompensate', { targetId: form.dataset.account, amount: Number(values.amount) || 0, note: values.reason || '' },
     `تعويض ${shekels(values.amount)} من المنصة، بينخصم من اللي عليه للمنصة.`)) return;
@@ -385,6 +398,7 @@ async function submitInsuranceCompensate(form) {
 async function submitInsuranceCredit(form) {
   if (form.dataset.busy) return;
   const values = Object.fromEntries(new FormData(form).entries());
+  if (insuranceMissing(form, { amount: values.amount || 0, reason: values.reason })) return;
   if (!await adminConfirm(`إضافة ${shekels(values.amount)} لرصيد الزبون وتسجيلها على الحساب ${values.fromPublicId || ''}؟`)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');

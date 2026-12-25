@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/services/new_order_sound.dart';
 import 'package:swifora/services/push_notification_service.dart';
 import 'package:swifora/services/socket_service.dart';
+import 'package:swifora/widgets/new_order_seen_on_touch.dart';
 
 class _ConnectedSocket extends SocketService {
   _ConnectedSocket() : super.forTest();
@@ -139,6 +140,55 @@ void main() {
       await wait(tester, 60);
       expect(played, 1);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    // The review of 2026-12-25: back in the app the sound here is off, but
+    // the server still rings; it was only told by a touch during a ring.
+    testWidgets('back in the app, the first touch on the fresh list is what '
+        'opens it', (tester) async {
+      final reported = <String>[];
+      NewOrderSound.seenReporter = reported.add;
+      addTearDown(() => NewOrderSound.seenReporter = null);
+      var loads = 1;
+      var shown = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NewOrderSeenOnTouch(
+            kind: 'order',
+            shown: () => shown,
+            loads: () => loads,
+            child: const Scaffold(body: SizedBox.expand()),
+          ),
+        ),
+      );
+      Future<void> touch() => tester.tapAt(const Offset(100, 100));
+      await touch();
+      expect(reported, isEmpty, reason: 'nothing rang');
+
+      NewOrderSound.playAndRepeat();
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(NewOrderSound.isRepeating, isFalse);
+      await touch();
+      expect(reported, isEmpty, reason: 'still the list from before');
+      loads++;
+      shown = false;
+      await touch();
+      expect(reported, isEmpty, reason: 'the new orders are not on screen');
+      shown = true;
+      await touch();
+      expect(reported, ['order'], reason: 'the server stops ringing');
+      await touch();
+      expect(reported, ['order'], reason: 'told once');
     });
 
     testWidgets('a newer order rings at once and counts 15 seconds anew', (

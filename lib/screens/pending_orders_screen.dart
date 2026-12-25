@@ -22,6 +22,7 @@ import '../widgets/ui/rating_summary_bar.dart';
 import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/live_refresh.dart';
 import '../services/error_text.dart';
 import '../widgets/ui/private_car_warning.dart';
 
@@ -43,7 +44,7 @@ class PendingOrdersScreen extends StatefulWidget {
 }
 
 class _PendingOrdersScreenState extends State<PendingOrdersScreen>
-    with ListScreenNavigation {
+    with ListScreenNavigation, LiveRefresh {
   final ProviderService _providerService = ProviderService();
 
   late final List<Map<String, dynamic>> _orders = List.of(widget.orders);
@@ -54,6 +55,9 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   Timer? _refreshTimer;
   final PollGate _poll = PollGate();
   bool _refreshing = false;
+
+  /// How many times the list was loaded (NewOrderSeenOnTouch).
+  int _loads = 0;
   DateTime? _cooldownUntil;
 
   /// Orders of one store already with the driver, none picked up: the list
@@ -135,6 +139,10 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
     super.dispose();
   }
 
+  /// Back in the app, or connected again: what arrived meanwhile.
+  @override
+  Future<void> refreshLive() => _refreshOrders();
+
   Future<void> _refreshOrders({bool userInitiated = false}) async {
     if (_refreshing) return;
     _refreshing = true;
@@ -147,6 +155,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
         _orders
           ..clear()
           ..addAll(orders);
+        _loads++;
       });
     } catch (_) {
       // Keep the current list; the next refresh or pull-to-refresh retries.
@@ -541,8 +550,11 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   String get listScreenTag => 'driver:new_orders';
 
   @override
-  Widget build(BuildContext context) =>
-      NewOrderSeenOnTouch(kind: 'order', child: _screen(context));
+  Widget build(BuildContext context) => NewOrderSeenOnTouch(
+    kind: 'order',
+    loads: () => _loads,
+    child: _screen(context),
+  );
 
   Widget _screen(BuildContext context) {
     trackListItems(_orders.length);
