@@ -202,7 +202,8 @@ test('documents, financial rows, orders, broadcast, and pending providers encode
     '${escapeHtml(formatProviderDocumentBytes(document.size))}',
     '${escapeHtml(formatProviderDocumentDate(document.uploadedAt))}',
     'href="${escapeHtml(downloadUrl)}"',
-    '${escapeHtml(documentStatusText)}',
+    // Its own text is checked in test/paper-reviews-dashboard.test.js.
+    '${signupPapersCell(provider)}',
     '${quickOrderNumber(t.id)}',
     '${escapeHtml(t.desc)}',
     '${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}',

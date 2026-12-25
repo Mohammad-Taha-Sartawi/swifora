@@ -2911,8 +2911,80 @@ input::placeholder { line-height: 2; overflow: visible; }
 .badge-conditions small { display: block; color: var(--text-muted); }
 /* The owner's day for papers (js/driver-papers.js) */
 .papers-preview { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; color: var(--text); font-size: 14px; line-height: 1.7; }
-.order-action-form .papers-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.order-action-form .papers-check input { flex: none; width: 20px; min-height: 20px; }
+
+/* «مراجعة وثائق السائقين» (js/paper-reviews.js): what he wrote beside his pictures. */
+.paper-review-box { max-width: min(1080px, 96vw); width: 96vw; }
+.paper-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; padding-inline-end: 52px; }
+.paper-review-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 24px; color: var(--text-strong); outline: none; }
+.paper-review-icon { flex: none; width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary-text); font-size: 20px; }
+.paper-review-count { padding: 6px 16px; border-radius: 999px; background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning-text); font-weight: 700; white-space: nowrap; }
+.paper-review-count[hidden] { display: none; }
+.paper-review-cards { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 20px; align-items: start; }
+.paper-review-card { padding: 18px 20px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
+.paper-review-card:only-child { grid-column: 1 / -1; }
+.paper-review-card h3 { margin: 0 0 10px; font-size: 18px; color: var(--text-strong); }
+.paper-review-facts { margin: 0; }
+.paper-review-facts > div { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-top: 1px solid var(--border-subtle); }
+.paper-review-facts dt { flex: none; color: var(--text-muted); }
+.paper-review-facts dd { margin: 0; min-width: 0; color: var(--text-strong); font-weight: 700; text-align: end; overflow-wrap: anywhere; }
+.paper-review-facts dd small { display: block; margin-top: 3px; color: var(--text-muted); font-weight: 400; }
+.paper-review-tip.is-warning { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.paper-review-tip { margin: 8px 0 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--text-strong); line-height: 1.7; }
+.paper-review-pictures { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.paper-review-picture { display: block; width: 100%; min-height: 120px; padding: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--bg-sunken); cursor: zoom-in; }
+.paper-review-picture:hover { border-color: var(--primary); }
+.paper-review-picture:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.paper-review-picture img { display: block; width: 100%; max-height: 280px; object-fit: contain; }
+.paper-review-pictures p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 6px 4px 0; color: var(--text); font-size: 14px; }
+.paper-review-pictures small { color: var(--text-muted); font-size: 13px; }
+.paper-review-pictures .paper-review-failed { justify-content: flex-start; margin: 0; padding: 20px 14px; border: 1px dashed var(--danger-border); border-radius: 14px; color: var(--danger-text); }
+.paper-review-decision { margin-top: 18px; display: grid; gap: 12px; }
+.paper-review-decision > label { display: grid; gap: 6px; color: var(--text-label); }
+.paper-review-decision textarea { width: 100%; box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; resize: vertical; }
+.paper-review-decision textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.paper-review-decision .form-error { margin: 0; color: var(--danger-text); font-weight: 700; line-height: 1.7; }
+.paper-review-decision .form-error:empty { display: none; }
+.paper-review-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+.paper-review-cards + .paper-review-buttons { margin-top: 18px; }
+.paper-review-accept, .paper-review-refuse { min-height: 56px; padding: 8px 18px; border-radius: 16px; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.paper-review-accept { flex: 7 1 260px; border: 1px solid transparent; background: var(--primary); color: var(--on-primary); }
+.paper-review-accept:hover:not(:disabled) { background: var(--primary-hover); }
+.paper-review-refuse { flex: 5 1 160px; border: 2px solid var(--danger-border); background: var(--surface); color: var(--danger-text); }
+.paper-review-refuse:hover:not(:disabled) { border-color: var(--danger); }
+.paper-review-accept:focus-visible, .paper-review-refuse:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.paper-review-accept:disabled, .paper-review-refuse:disabled { opacity: 0.5; cursor: default; }
+[data-review-reasons] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--text-strong); }
+[data-review-reasons][hidden] { display: none; }
+[data-review-reasons] .freeze-chip { min-height: 44px; font-size: 14px; }
+[data-review-reasons] .freeze-chip[aria-pressed="true"] { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); color: var(--danger-text); }
+.paper-review-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 18px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); }
+.paper-review-end p { flex: 1 1 260px; margin: 0; color: var(--text-strong); font-weight: 700; line-height: 1.7; }
+.paper-review-end p > i { color: var(--success-text); }
+.paper-review-end .paper-review-rest { flex: 1 1 100%; color: var(--text-muted); font-weight: 400; }
+/* One picture in full: turned, or as large as it came. */
+.paper-picture-box { max-width: 96vw; width: 96vw; }
+.paper-picture-box h2 { margin: 0 0 12px; padding-inline-end: 52px; font-size: 18px; color: var(--text-strong); outline: none; }
+.paper-picture-frame { height: 54vh; display: grid; place-items: center; overflow: auto; border-radius: 14px; background: var(--bg-sunken); }
+.paper-picture-frame img { display: block; max-width: 100%; max-height: 54vh; }
+.paper-picture-frame[data-turn="1"] img { transform: rotate(90deg); }
+.paper-picture-frame[data-turn="2"] img { transform: rotate(180deg); }
+.paper-picture-frame[data-turn="3"] img { transform: rotate(270deg); }
+.paper-picture-frame:not(.is-zoomed):is([data-turn="1"], [data-turn="3"]) img { max-width: min(54vh, 86vw); max-height: min(54vh, 86vw); }
+.paper-picture-frame.is-zoomed { place-items: start; }
+.paper-picture-frame.is-zoomed img { max-width: none; max-height: none; width: 200%; }
+.paper-picture-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+.paper-picture-tools [hidden] { display: none; }
+[data-file-part="papers"] .acct-hint { margin: 8px 0 0; }
+#page-driver-papers [data-list-summary] .acct-actions { margin-bottom: 14px; }
+.empty-state [data-paper-review-do="ask"] { margin: 12px auto 0; }
+.signup-papers-note { display: block; color: var(--text-muted); font-size: 13px; }
+@media (max-width: 700px) {
+  .paper-review-box, .paper-picture-box { width: 100%; max-width: 100%; }
+  .paper-review-cards { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .paper-review-head h2 { flex: 1 0 calc(100% - 60px); font-size: 19px; }
+  .paper-review-icon { width: 40px; height: 40px; }
+  .paper-review-card { padding: 14px; }
+}
 
 /* The owner's texts (js/text-settings.js): the list, and one text's window. */
 .text-search { width: 100%; box-sizing: border-box; min-height: 44px; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; }

@@ -79,6 +79,7 @@ const { licenceView } = require('../services/driverLicence');
 const { settleDue } = require('../services/papersDue');
 const { dropFiles, noteLoose } = require('../services/looseFiles');
 const { accountFieldsOf, signupPapersView } = require('../services/signupPapers');
+const { arabicAreaName } = require('../services/locationCatalog');
 const { VEHICLE, missingFromFile, owedLabels } = require('../services/vehiclePapers');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
 const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
@@ -1565,6 +1566,12 @@ router.get(
       return res.json({
         // The vehicle he chose with them (services/signupPapers.js).
         papers: signupPapersView(pending),
+        // Who he says he is, beside the pictures.
+        applicant: {
+          name: pending.fullName || '',
+          governorate: pending.governorate || '',
+          area: await arabicAreaName(pending.area || '', { governorate: pending.governorate || '' }),
+        },
         documents:
           (pending.providerDocuments || [])
             .map(

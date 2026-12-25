@@ -38,8 +38,22 @@ function badgePartHtml(badge) {
   return `<p class="acct-hint">${escapeHtml(state)}</p><ul class="badge-conditions">${badge.conditions.map(badgeConditionHtml).join('')}</ul>`;
 }
 
-// ---- «وثائقه»: the states and the owner's day; the pictures open from «الوثائق» ----
+// ---- «وثائقه»: his vehicle, the state of each paper, what he sent for review
+// and the owner's day; the pictures open from «الوثائق» ----
 const PAPER_STATES = Object.freeze({ arrived: ['وصلت', 'ok', 'check'], missing: ['ناقصة', 'warn', 'xmark'], expired: ['منتهية', 'bad', 'calendar-xmark'] });
+
+/** The last vehicle he sent with its papers: it waits, or what was decided. */
+function papersReviewHtml(review) {
+  if (!review) return '';
+  const what = `${review.vehicleLabel}، وبعت ${review.wayLabel}`;
+  const by = review.decidedBy ? ` ${review.decidedBy}` : '';
+  const [chip, words] = {
+    waiting: [accountChip('بتستنى مراجعة', 'warn', 'clock'), `${what} · من ${formatDisplayDateTime(review.sentAt)}`],
+    accepted: [accountChip('انقبلت', 'ok', 'check'), `${what} · قبلها${by} ${formatDisplayDateTime(review.decidedAt)}`],
+    refused: [accountChip('انرفضت', 'bad', 'xmark'), `${what} · رفضها${by} ${formatDisplayDateTime(review.decidedAt)}. السبب: ${review.reason}`],
+  }[review.status];
+  return `<ul class="badge-conditions"><li>${chip}<span>آخر إشي بعته: ${escapeHtml(words)}</span></li></ul>`;
+}
 
 function papersPartHtml(papers) {
   const kinds = papers.kinds.map(({ label, required, state }) => {
@@ -48,17 +62,22 @@ function papersPartHtml(papers) {
     return `<li>${accountChip(text, tone, icon)} <span>${escapeHtml(label)}${required ? ' <small>مطلوبة</small>' : ''}</span></li>`;
   }).join('');
   const { due } = papers;
+  const waits = papers.review?.status === 'waiting';
   const notes = [
+    // What he sent alone, or the team put in, may leave something out.
+    papers.missingLabels.length ? `ناقص بملفه: ${papers.missingLabels.join('، ')}${waits ? ' (بيتعبّى لما تقبلوا اللي بعته)' : ''}` : 'ملفه كامل حسب مركبته.',
     due ? `${papersDueText(due)}. انطلب منه: ${due.asked.join('، ')}${due.by ? ` · حطه ${due.by}` : ''}` : '',
     papers.sentByHim ? `رفع من تطبيقه: ${papers.sentByHim}` : '',
-    papers.hasPage ? '' : 'تطبيقه لسا بدون صفحة «وثائقي» (نسخة قديمة، أو ما فتح الجديدة): بيبعت الصور للدعم وبترفعوها إنتو.',
+    papers.hasPage || waits || !papers.missingLabels.length ? '' : 'تطبيقه لسا بدون صفحة «وثائقي» (نسخة قديمة، أو ما فتح الجديدة): بيبعت الصور للدعم وبتعبّوها إنتو.',
   ].filter(Boolean).map((note) => `<p class="acct-hint">${escapeHtml(note)}</p>`).join('');
   const buttons = [
+    waits ? partButton('papers-review', {}, 'راجع اللي بعته', 'eye', 'info') : '',
     papers.isNew ? partButton('papers-seen', {}, 'شفت اللي رفعه', 'check', 'success') : '',
     adminAccount.isOwner && papers.missing ? partButton('papers-due', { day: due?.day || '' }, due ? 'غيّر الموعد' : 'حط موعد للناقص', 'calendar-day') : '',
     adminAccount.isOwner && due ? partButton('papers-cancel', {}, 'الغي الموعد', 'calendar-xmark') : '',
   ].join('');
-  return `<ul class="badge-conditions">${kinds}</ul>${notes}${buttons ? `<div class="acct-actions">${buttons}</div>` : ''}`;
+  const vehicle = accountFields([['نوع المركبة', papers.vehicle.type ? escapeHtml(papers.vehicle.label) : accountChip('مش محدد', 'warn', 'circle-question')]]);
+  return `${vehicle}${papersReviewHtml(papers.review)}<ul class="badge-conditions">${kinds}</ul>${notes}${buttons ? `<div class="acct-actions">${buttons}</div>` : ''}`;
 }
 
 // ---- «الطلبات برّا محافظته» ----

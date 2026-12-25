@@ -18,6 +18,9 @@
   // An order's short number too (quick-access.js quickOrderNumber).
   const WHOLE = '.qa-order, .payment-code-value, .store-billing-code, .staff-temp-password code';
 
+  // «12095 / 50000» under a text box: how many letters, not a number to copy.
+  const LETTER_COUNT = /^\s*[\d,]+ \/ [\d,]+\s*$/;
+
   // One value in a text: [regex, the part to copy (group), kind for the label].
   const PATTERNS = [
     // A name followed by its ID: «دانيا حسين ID 744887911506».
@@ -64,6 +67,7 @@
   // The pieces of one text node: plain text and marked values.
   function pieces(text) {
     const out = [];
+    if (LETTER_COUNT.test(text)) return out;
     let rest = text;
     for (let guard = 0; rest && guard < 20; guard += 1) {
       const found = firstMatch(rest);

@@ -66,6 +66,7 @@ const PAPERS = {
     { kind: 'personal_photo', label: 'صورة شخصية', required: false, state: 'missing' },
   ],
   missing: 2, sentByHim: 1, isNew: true, hasPage: false, due: null,
+  vehicle: { type: 'private_car', label: 'خصوصي' }, missingLabels: ['رخصة القيادة'], review: null,
 };
 const BADGE = {
   given: false,
@@ -149,6 +150,16 @@ test('his papers: each one\'s state, the day, and the owner\'s buttons only for 
   assert.equal(waiting.actions, 'papers-due,papers-cancel');
   assert.match((await show({ due: { ...due, frozenAt: AT } })).html, /موقوف من/);
   assert.equal((await show({ due }, false)).actions, 'papers-seen');
+  // His vehicle, and the last one he sent with its papers.
+  assert.match(none.html, /نوع المركبة: خصوصي.*ناقص بملفه: رخصة القيادة/s);
+  const sent = { status: 'waiting', vehicleLabel: 'دراجة نارية', wayLabel: 'هويته', sentAt: AT, decidedAt: null, decidedBy: '', reason: '' };
+  const review = await show({ vehicle: { type: '', label: '' }, isNew: false, review: sent }, false);
+  assert.match(review.html, /<chip warn>مش محدد<\/chip>.*<chip warn>بتستنى مراجعة<\/chip>.*دراجة نارية، وبعت هويته.*بيتعبّى لما تقبلوا/s);
+  assert.doesNotMatch(review.html, /لسا بدون صفحة/);
+  assert.equal(review.actions, 'papers-review');
+  const refused = await show({ review: { ...sent, status: 'refused', decidedAt: AT, decidedBy: 'سعاد', reason: 'مش <واضحة>' } });
+  assert.match(refused.html, /<chip bad>انرفضت<\/chip>.*رفضها سعاد \[2027.*السبب: مش &#60;واضحة&#62;/s);
+  assert.match((await show({ missingLabels: [], review: { ...sent, status: 'accepted', decidedAt: AT, decidedBy: 'سعاد' } })).html, /انقبلت.*قبلها سعاد.*ملفه كامل/s);
 });
 
 test('a file that cannot be read says so', async () => {

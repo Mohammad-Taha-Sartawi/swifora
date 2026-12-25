@@ -1,7 +1,9 @@
-// «وثائق السائقين» (the owner, 2026-12-24): who misses a required paper, who
-// sent one from his app that nobody looked at, and the owner's day for them.
-// The owner alone chooses which papers are required and sets, moves or
-// cancels the day, here for everybody and in a driver's file for him.
+// «وثائق السائقين» (the owner, 2026-12-24): who misses his vehicle or its
+// papers, who sent a paper alone that nobody looked at, and the owner's day for
+// them. What each vehicle takes is one rule (2026-12-25, services/vehiclePapers.js),
+// said here in words; a vehicle sent with its papers waits in paper-reviews.js.
+// The owner alone sets, moves or cancels the day, here for everybody and in a
+// driver's file for him.
 // The server: routes/adminDriverPapers.js, services/papersDue.js.
 // Uses main.js: adminAccount, adminAlert, adminConfirm, adminFetch,
 // arabicDays, escapeHtml, formatDisplayDate, formatDisplayDateTime,
@@ -20,8 +22,9 @@ function papersDueText(due) {
 function driverPapersRow(row) {
   const notes = [
     row.newAt ? `رفع جديد ${formatDisplayDateTime(row.newAt)}` : '',
+    row.refused ? 'انرفض آخر إشي بعته، ولسا ما بعت من جديد' : '',
     row.due ? papersDueText(row.due) : '',
-    row.hasPage ? '' : 'تطبيقه لسا بدون صفحة «وثائقي»: ممكن يبعتها واتساب وترفعوها إنتو',
+    row.hasPage || !row.missing.length ? '' : 'تطبيقه لسا بدون صفحة «وثائقي»: ممكن يبعتها واتساب وتعبّوها إنتو',
   ].filter(Boolean).join(' · ');
   return `<div class="money-due-row${row.due?.frozenAt ? ' is-frozen' : ''}"><div class="money-due-who">
       <strong>${quickAccountLink('driver', row.id, row.name || 'بدون اسم')}</strong>
@@ -41,13 +44,14 @@ const loadDriverPapers = accountListPage({
     ['due', 'إلهم موعد', data.counts.due], ['frozen', 'موقوفين', data.counts.frozen],
   ].map(([value, label, count]) => accountListChip(chosen, 'list', value, `${label} (${count})`)).join(''),
   summary: (data) => {
-    const owner = adminAccount.isOwner
-      ? `<div class="acct-actions">
-          <button type="button" class="action-btn" data-papers-action="required"><i class="fas fa-list-check" aria-hidden="true"></i> شو المطلوب؟</button>
-          ${data.anyRequired ? '<button type="button" class="action-btn" data-papers-action="due"><i class="fas fa-calendar-day" aria-hidden="true"></i> حط موعد لكل اللي ناقصهم</button>' : ''}
-          ${data.counts.due ? '<button type="button" class="action-btn" data-papers-action="cancel"><i class="fas fa-calendar-xmark" aria-hidden="true"></i> الغي كل المواعيد</button>' : ''}
-        </div>` : '';
-    return `<p class="acct-hint">${data.anyRequired ? 'ما حدا بيوقف إلا إذا صاحب التطبيق حط موعد وخلص.' : 'لسا ما في وثيقة مطلوبة، فما حدا ناقصه إشي (هيك العادي).'}</p>${owner}`;
+    const button = (action, icon, label) => `<button type="button" class="action-btn" data-papers-action="${action}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${label}</button>`;
+    const buttons = [
+      data.waiting ? `<button type="button" class="action-btn info" data-goto-page="driver-paper-reviews"><i class="fas fa-list-check" aria-hidden="true"></i> ${escapeHtml(data.waiting)} بيستنوا المراجعة</button>` : '',
+      button('rule', 'circle-question', 'شو المطلوب؟'),
+      adminAccount.isOwner ? button('due', 'calendar-day', 'حط موعد لكل اللي ناقصهم') : '',
+      adminAccount.isOwner && data.counts.due ? button('cancel', 'calendar-xmark', 'الغي كل المواعيد') : '',
+    ].join('');
+    return `<p class="acct-hint">ما حدا بيوقف إلا إذا صاحب التطبيق حط موعد وخلص. واللي بعت وبيستنى المراجعة محسوب إنه بعت.</p><div class="acct-actions">${buttons}</div>`;
   },
 });
 
@@ -66,44 +70,28 @@ async function papersCall(rest, method = 'GET', body = null, showError = adminAl
   return null;
 }
 
-/** After a change: the list, the count on its tile, and an open file. */
+/** After a change: the lists, the counts on their tiles, and an open file. */
 function papersChanged(id = '') {
   if (document.getElementById('page-driver-papers')?.classList.contains('active-page')) loadDriverPapers();
+  if (document.getElementById('page-driver-paper-reviews')?.classList.contains('active-page')) loadPaperReviews();
   if (id) refreshAccountParts('driver', id);
   refreshDriverWaitingBadges();
 }
 
-async function openRequiredPapers() {
+/** What each vehicle takes, in the server's words. */
+async function openPapersRule() {
   const data = await papersCall('/required');
   if (!data) return;
-  const popup = openActionPopup('شو الوثائق المطلوبة؟', `
-    <form class="order-action-form" novalidate>
-      <p class="order-window-note">علّم على اللي لازم تكون عند كل سائق. العادي: ولا وحدة. اختيارك لحاله ما بيوقف حدا: بس بيبيّن مين ناقصه.</p>
-      ${data.kinds.map((kind) => `<label class="papers-check"><input type="checkbox" name="kind" value="${escapeHtml(kind.kind)}"${kind.required ? ' checked' : ''}> ${escapeHtml(kind.label)}</label>`).join('')}
-      <button type="submit" class="action-btn success"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button>
-    </form>`);
-  const form = popup.content.querySelector('form');
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = form.querySelector('button');
-    if (button.disabled) return;
-    button.disabled = true;
-    const kinds = [...form.querySelectorAll('input:checked')].map((input) => input.value);
-    const saved = await papersCall('/required', 'PUT', { kinds, version: data.version });
-    button.disabled = false;
-    if (!saved) return;
-    popup.close();
-    papersChanged();
-    adminAlert(saved.message);
-  });
+  openActionPopup('شو المطلوب من كل سائق؟', `<ul class="papers-preview">${data.rule.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`);
 }
 
 /** What the day would do, in words, before it is set. */
 function papersPreviewHtml(preview, name) {
   const lines = [
-    name ? `السائق ${name}` : `${preview.missing} سائق ناقصهم وثائق مطلوبة`,
+    name ? `السائق ${name}` : `${preview.missing} سائق ناقصهم نوع المركبة أو وثائقها`,
     `ناقص: ${preview.kinds.map((kind) => (name ? kind.label : `${kind.label} (${kind.count})`)).join('، ')}`,
-    preview.withoutPage ? `${name ? 'تطبيقه لسا بدون' : `${preview.withoutPage} منهم تطبيقهم لسا بدون`} صفحة «وثائقي» (نسخة قديمة، أو ما فتحوا الجديدة): بيبعتوا الصور للدعم وبترفعوها إنتو` : '',
+    preview.withoutPage ? `${name ? 'تطبيقه لسا بدون' : `${preview.withoutPage} منهم تطبيقهم لسا بدون`} صفحة «وثائقي» (نسخة قديمة، أو ما فتحوا الجديدة): بيبعتوا الصور للدعم وبتعبّوها إنتو` : '',
+    preview.waiting && !name ? `${preview.waiting} بعتوا وبيستنوا مراجعتكم: محسوبين إنهم بعتوا، وما بيوصلهم موعد` : '',
     preview.already ? `${name ? 'إله موعد' : `${preview.already} منهم إلهم موعد`} من قبل، وبيصير هالموعد بداله` : '',
     `آخر يوم ${formatDisplayDate(preview.day)}. من ${formatDisplayDate(preview.stopsFrom)} اللي لسا ناقصه بتوقف عنه الطلبات الجديدة لحد ما توصل`,
     'بيوصلهم هلأ إشعار ورسالة بالدعم، وتذكير ثاني قبل آخر يوم بيوم',
@@ -168,7 +156,7 @@ async function cancelPapersDue(id = '', name = '') {
 }
 
 document.addEventListener('click', (event) => {
-  const run = { required: openRequiredPapers, due: () => openPapersDue(), cancel: () => cancelPapersDue() }[event.target.closest?.('[data-papers-action]')?.dataset.papersAction];
+  const run = { rule: openPapersRule, due: () => openPapersDue(), cancel: () => cancelPapersDue() }[event.target.closest?.('[data-papers-action]')?.dataset.papersAction];
   if (run) run();
 });
 
@@ -176,6 +164,8 @@ document.addEventListener('click', (event) => {
 Object.assign(PART_ACTIONS, {
   'papers-due': ({ partDay }, { id, name }) => openPapersDue({ id, name, day: partDay }),
   'papers-cancel': (_, { id, name }) => cancelPapersDue(id, name),
+  // Who may not see papers hears so, and may ask the owner (js/paper-reviews.js).
+  'papers-review': (_, { id }) => openPaperReview(id),
   'papers-seen': async (_, { id }) => {
     const done = await papersCall(`/${encodeURIComponent(id)}/seen`, 'POST', {});
     if (done) papersChanged(id);

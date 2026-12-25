@@ -103,7 +103,7 @@ test('the menu: six doors, «المزيد» last', () => {
 test('«بتستناك هلأ»: each kind opens its list; a sign-up is decided on its row', () => {
   const main = read('src/public/js/main.js');
   assert.match(main, /data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="\$\{escapeHtml\(group\.key\)\}"/);
-  assert.match(main, /followUpQuickButton\('approveProvider', \[item\.id\], 'قبول', 'ok'\)/);
+  assert.match(main, /followUpQuickButton\('approveProvider', item\.papers \? \[item\.id, 'papers'\] : \[item\.id\], 'قبول', 'ok'\)/);
   assert.match(main, /followUpQuickButton\('rejectProvider', \[item\.id\], 'رفض', 'no'\)/);
   assert.match(main, /followUpQuickButton\('approveStoreRequest', \[item\.id\], 'قبول', 'ok'\)/);
   assert.doesNotMatch(main, /HOME_ALERT|home-alert|'sos'/);

@@ -456,7 +456,12 @@ test('a new driver sends them with his sign-up; accepting it accepts them, and h
   const [row] = body.pending || body.data || body.rows || body;
   assert.deepEqual([row.papers.state, row.papers.vehicleType, row.papers.licenceDay, row.papers.wayLabel], ['sent', 'motorcycle', DAY, 'رخصته الشخصية']);
   assert.doesNotMatch(JSON.stringify(body), /storageKey/);
-  const { documents, papers } = (await owner.get(`/admin/drivers/pending/${row._id}/documents`)).body;
+  const { documents, papers, applicant } = (await owner.get(`/admin/drivers/pending/${row._id}/documents`)).body;
+  // Who he says he is, beside the pictures; and on the home page his vehicle.
+  assert.deepEqual([applicant.name, applicant.governorate], [row.fullName, row.governorate]);
+  const waits = (await owner.get('/admin/api/attention')).body.groups.find((group) => group.key === 'registrations').items[0];
+  assert.equal(waits.papers, true);
+  assert.match(waits.detail, /دراجة نارية/);
   assert.deepEqual([papers.state, documents.map((paper) => paper.side)], ['sent', ['front', 'back']]);
   const urls = documents.map((paper) => `/admin/drivers/pending/${row._id}/documents/files/${paper.id}`);
   for (const url of urls) {

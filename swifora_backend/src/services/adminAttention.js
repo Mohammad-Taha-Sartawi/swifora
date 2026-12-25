@@ -56,6 +56,7 @@ const { lastWrittenLine } = require('./supportHours');
 const { missedWaiting } = require('./broadcastSchedule');
 const { PREVIEW_EXPRESSION } = require('./supportImages');
 const { DELETED_LABEL } = require('./deletedAccounts');
+const { VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 
 // The newest items shown under each kind; the full list is on its page.
 const ITEMS_PER_GROUP = 5;
@@ -82,14 +83,16 @@ async function registrations() {
   const [count, items] = await Promise.all([
     PendingProvider.countDocuments({}),
     PendingProvider.find({}).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
-      .select('fullName governorate area createdAt').lean(),
+      .select('fullName governorate area createdAt papers').lean(),
   ]);
   return {
     count,
     items: items.map((item) => ({
       id: String(item._id),
       title: item.fullName || '',
-      detail: [item.governorate, item.area].filter(Boolean).join(' - '),
+      // His vehicle, when he sent it with its papers (services/signupPapers.js).
+      detail: [[item.governorate, item.area].filter(Boolean).join(' - '), VEHICLE_TYPE_LABELS[item.papers?.vehicleType]].filter(Boolean).join(' · '),
+      papers: Boolean(item.papers),
       at: item.createdAt || null,
     })),
   };

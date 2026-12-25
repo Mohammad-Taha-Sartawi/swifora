@@ -196,7 +196,8 @@ test('an applicant\'s documents are not read by opening the list', async () => {
   const { context, calls } = run([fn('loadPendingProviders')], {
     server: () => ({ data: [{ _id: 'p1', fullName: 'سامر <b>', createdAt: 'x' }, { _id: 'p2', fullName: 'رامي', licenseNotAvailable: true }] }),
     elements: { pendingBadge: {}, pendingProvidersContent: content },
-    extra: { adminActionCapability: 'c', setInlineDisplay: () => {}, banMatchNote: () => '', emailConfirmNote: () => '', timeCell: () => '<td></td>' },
+    // The papers' cell: test/paper-reviews-dashboard.test.js.
+    extra: { signupPapersCell: ({ licenseNotAvailable }) => (licenseNotAvailable ? 'لا يملك رخصة' : ''), adminActionCapability: 'c', setInlineDisplay: () => {}, banMatchNote: () => '', emailConfirmNote: () => '', timeCell: () => '<td></td>' },
   });
   await context.loadPendingProviders();
   assert.deepEqual(calls.map((call) => call.url), ['/admin/drivers/pending']);

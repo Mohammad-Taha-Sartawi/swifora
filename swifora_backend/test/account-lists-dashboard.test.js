@@ -159,10 +159,13 @@ test('papers of drivers: who misses what, and the owner\'s buttons only for the 
   assert.match(page.rows.innerHTML, /<a driver d1>سامي &#60;b&#62;<\/a>.*ناقصه: رخصة المركبة.*آخر يوم \[2027-03-10\] \(باقي 4 أيام\).*لسا بدون صفحة/s);
   assert.match(page.chips.innerHTML, /ناقصهم \(1\).*رفعوا جديد \(0\).*إلهم موعد \(1\).*موقوفين \(0\)/s);
   const actions = (html) => [...html.matchAll(/data-papers-action="(\w+)"/g)].map((m) => m[1]).join();
-  assert.equal(actions(page.summary.innerHTML), 'required,due,cancel');
-  assert.equal(actions((await open(false)).summary.innerHTML), '');
-  // Nothing required yet: no day to set.
-  assert.equal(actions((await open(true, { anyRequired: false, counts: { missing: 0, new: 0, due: 0, frozen: 0 } })).summary.innerHTML), 'required');
+  assert.equal(actions(page.summary.innerHTML), 'rule,due,cancel');
+  // The rule is for everybody to read; the day is the owner's.
+  assert.equal(actions((await open(false)).summary.innerHTML), 'rule');
+  assert.equal(actions((await open(true, { counts: { missing: 0, new: 0, due: 0, frozen: 0 } })).summary.innerHTML), 'rule,due');
+  // Who waits for the team is on the page of the reviews: one press away.
+  assert.doesNotMatch(page.summary.innerHTML, /data-goto-page/);
+  assert.match((await open(false, { waiting: 3 })).summary.innerHTML, /data-goto-page="driver-paper-reviews".*3 بيستنوا المراجعة/s);
 });
 
 test('made-up places: how many times, the first and the last', async () => {

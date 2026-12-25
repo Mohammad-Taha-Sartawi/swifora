@@ -555,6 +555,7 @@ const pages = {
   'outside-drivers': document.getElementById('page-outside-drivers'),
   'fake-places': document.getElementById('page-fake-places'),
   'driver-papers': document.getElementById('page-driver-papers'),
+  'driver-paper-reviews': document.getElementById('page-driver-paper-reviews'),
   'store-changes': document.getElementById('page-store-changes'),
   'driver-changes': document.getElementById('page-driver-changes'),
   'driver-licences': document.getElementById('page-driver-licences'),
@@ -889,6 +890,8 @@ const PAGE_PERMISSIONS = Object.freeze({
   'outside-drivers': ['drivers.view'],
   'fake-places': ['drivers.view'],
   'driver-papers': ['drivers.view'],
+  // Seeing the pictures needs drivers.documents too: the page says so.
+  'driver-paper-reviews': ['drivers.documentsManage'],
   'store-changes': ['stores.view'],
   'driver-changes': ['drivers.view'],
   'driver-licences': ['drivers.view'],
@@ -974,6 +977,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'store-changes': 'stores.view',
   'driver-changes': 'drivers.view',
   'driver-licences': 'drivers.view',
+  'driver-paper-reviews': 'drivers.documentsManage',
   'store-reports': 'reports.view',
   'insurance-cases': 'insurance.view',
   'broadcasts-missed': 'owner',
@@ -1146,6 +1150,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   uploadDriverDocument: 'drivers.documentsManage',
   deleteDriverDocument: 'drivers.documentsManage',
   showDriverPhoto: 'drivers.documentsManage',
+  reviewDriverPapers: 'drivers.documents',
   selectDriverFromList: 'drivers.view',
   selectUserFromList: 'users.view',
   selectGovernorate: 'areas.view',
@@ -1301,6 +1306,7 @@ const ALERT_SOURCES = [
   { badge: 'storeChangesBadge', label: 'طلبات تغيير بيانات متجر', text: 'طلب تغيير بيانات متجر', page: 'store-changes' },
   { badge: 'driverChangesBadge', label: 'أسماء وأرقام سائقين جديدة', text: 'سائق غيّر اسمه أو رقمه', page: 'driver-changes' },
   { badge: 'driverLicencesBadge', label: 'رخص سائقين خلصت أو قرّبت', text: 'رخصة سائق خلصت أو قرّبت', page: 'driver-licences' },
+  { badge: 'paperReviewsBadge', label: 'وثائق سائقين بتستنى مراجعة', text: 'سائق بعت وثائقه وبتستنى مراجعتك', page: 'driver-paper-reviews' },
   { badge: 'storeImagesBadge', label: 'صور متاجر للمراجعة', text: 'صورة متجر جديدة تنتظر المراجعة', page: 'store-images' },
   { badge: 'driverReportsBadge', label: 'بلاغات عن سائقين', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', label: 'بلاغات عن زبائن', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
@@ -2986,6 +2992,7 @@ const adminActionHandlers = Object.freeze({
   uploadDriverDocument,
   deleteDriverDocument,
   showDriverPhoto,
+  reviewDriverPapers,
   viewDriverOrdersViaDB,
   viewReportDetail,
   viewUserOrdersViaDB,
@@ -3530,6 +3537,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
       <form id="inlineDriverForm">
         <input type="hidden" id="inlineDriverId" value="${escapeHtml(driver._id)}">
         <input type="hidden" id="inlineDriverSeenStatus" value="${status}">
+        <input type="hidden" id="inlineDriverSeenVehicleType" value="${escapeHtml(driver.vehicleType || '')}">
         ${moneyHidden ? '' : `<input type="hidden" id="inlineDriverOriginalCommission" value="${escapeHtml(String(due))}">`}
         <div class="form-grid">
           <div class="form-group"><label>ID السائق (المعرف العام)</label><input id="inlineDriverPublicId" type="text" maxlength="50" value="${escapeHtml(driver.publicId || '')}" required></div>
@@ -3538,7 +3546,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>رقم الجوال</label><input id="inlineDriverPhone" type="text" maxlength="30" value="${escapeHtml(driver.phone || '')}" required></div>
           <div class="form-group full-width"><label>أرقام إضافية <small>حتى 3 أرقام، اترك الخانة فاضية لحذف الرقم</small></label><div class="other-phones">${[0, 1, 2].map((index) => `<input id="inlineDriverPhone${index + 2}" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي ${index + 1}" value="${escapeHtml((driver.otherPhones || [])[index] || '')}">`).join('')}</div></div>
           <div class="form-group"><label>رقم المركبة</label><input id="inlineDriverVehiclePlate" type="text" maxlength="20" dir="auto" value="${escapeHtml(driver.vehiclePlate || '')}"><small>يظهر للزبون مع صورة السائق بعد قبول عرضه.</small></div>
-          <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>طلبات المنتجات والبضاعة بتوصل للكل. توصيل الأشخاص بس للمركبة المرخّصة (عمومي أو خصوصي حسب طلب الزبون).</small></div>
+          <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>عمومي: كل أنواع الطلبات. خصوصي: منتجات وبضائع، وتوصيل أشخاص بس إذا الزبون طلب سيارة خاصة. ديلفري: منتجات وبضائع. الدراجة النارية أو الكهربائية: طلبات المنتجات بس.</small></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
@@ -3604,6 +3612,8 @@ async function saveInlineDriverEdits(event) {
     phone: document.getElementById('inlineDriverPhone').value.trim(),
     vehiclePlate: document.getElementById('inlineDriverVehiclePlate').value.trim(),
     vehicleType: document.getElementById('inlineDriverVehicleType').value,
+    // The type too: his papers may have been accepted while the form was open.
+    seenVehicleType: document.getElementById('inlineDriverSeenVehicleType').value,
     governorate: document.getElementById('inlineDriverGovernorate').value,
     area: document.getElementById('inlineDriverArea').value,
     status: document.getElementById('inlineDriverStatus').value,
@@ -5382,6 +5392,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'driver-changes': { title: 'أسماء وأرقام السائقين', hint: 'سائق بدّه يغيّر اسمه، أو غيّر رقم تلفونه', icon: 'fa-signature', tone: 'tone-warning', page: 'driver-changes' },
   'driver-licences': { title: 'رخص السائقين', hint: 'خلصت أو بتخلص خلال شهر', icon: 'fa-id-card', tone: 'tone-warning', page: 'driver-licences' },
+  'driver-paper-reviews': { title: 'وثائق سائقين للمراجعة', hint: 'سائق اختار مركبته وبعت وثائقها: قارن، واقبل أو ارفض', icon: 'fa-list-check', tone: 'tone-warning', page: 'driver-paper-reviews' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
   'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
   'broadcasts-missed': { title: 'رسائل مجدولة ما انبعتت', hint: 'كان إلها موعد وما انبعتت: اختر لها وقت جديد أو ألغيها', icon: 'fa-clock', tone: 'tone-danger', page: 'broadcast-users' },
@@ -5398,7 +5409,9 @@ function followUpItemAction(key, item) {
   const group = FOLLOW_UP_GROUPS[key];
   // Decided right here, no page to go to (the owner, 2026-12-18).
   if (key === 'registrations') {
-    return `<span class="follow-up-quick-row">${followUpQuickButton('approveProvider', [item.id], 'قبول', 'ok')}${followUpQuickButton('rejectProvider', [item.id], 'رفض', 'no')}</span>`;
+    // His vehicle's papers are accepted with it: they are one press away.
+    const look = item.papers ? followUpQuickButton('viewPendingProviderDocuments', [item.id, item.title || ''], 'شوف وثائقه', '') : '';
+    return `<span class="follow-up-quick-row">${look}${followUpQuickButton('approveProvider', item.papers ? [item.id, 'papers'] : [item.id], 'قبول', 'ok')}${followUpQuickButton('rejectProvider', [item.id], 'رفض', 'no')}</span>`;
   }
   if (key === 'store-requests') {
     return `<span class="follow-up-quick-row">${followUpQuickButton('approveStoreRequest', [item.id], 'قبول', 'ok')}${followUpQuickButton('rejectStoreRequest', [item.id], 'رفض', 'no')}</span>`;
@@ -5420,6 +5433,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'driver-changes' || key === 'driver-licences') {
     action = 'selectDriverFromList';
     args = [item.driverId];
+  } else if (key === 'driver-paper-reviews') {
+    action = 'reviewDriverPapers';
+    args = [item.driverId];
   } else if (key === 'insurance-cases' && item.storeOrderId) {
     // «بوصّلها أنا»: no delivery to open, only the store's order.
     return `<button type="button" class="follow-up-open" data-open-store-order="${escapeHtml(item.storeOrderId)}">فتح</button>`;
@@ -5432,7 +5448,7 @@ function followUpItemAction(key, item) {
   }
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
-  const label = key === 'support' ? 'رد' : (key === 'store-changes' ? 'راجع' : 'فتح');
+  const label = key === 'support' ? 'رد' : (['store-changes', 'driver-paper-reviews'].includes(key) ? 'راجع' : 'فتح');
   return `<button type="button" class="follow-up-open" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${argAttributes}>${label}</button>`;
 }
 
@@ -8460,6 +8476,11 @@ function accountFileShown(kind) {
   return has(page, 'active-page') || has(`quickAccount-${kind}`, 'show');
 }
 
+/** «راجع»: what a driver sent, in its window (js/paper-reviews.js, loaded after this file). */
+function reviewDriverPapers(id) {
+  openPaperReview(id);
+}
+
 function searchDriverById(id) {
   document.getElementById('driverSearchInput').value = id;
   searchDriver();
@@ -8524,13 +8545,13 @@ function driverDocumentTypeText(contentType) {
 function renderDriverDocuments(data, driverId) {
   const listContainer = document.getElementById('documentsList');
   const documents = Array.isArray(data.documents) ? data.documents : [];
-  const complete = data.complete === true;
-  const statusText = data.licenseNotAvailable === true
-    ? 'مسجل بدون رخصة قيادة'
-    : (complete ? 'الوثيقة المطلوبة مكتملة' : 'الوثيقة المطلوبة غير مكتملة');
+  // By his vehicle (services/vehiclePapers.js); «نوع المركبة» too when it is not known.
+  const missing = Array.isArray(data.missing) ? data.missing : [];
+  const statusText = missing.length ? `ناقصه: ${missing.join('، ')}` : 'وثائق مركبته كاملة';
 
-  let html = `<div class="ddoc-head"><span class="ddoc-chip" data-tone="${complete ? 'ok' : 'warn'}">`
-    + `<i class="fas fa-${complete ? 'check' : 'circle-exclamation'}" aria-hidden="true"></i> ${escapeHtml(statusText)}</span></div>`;
+  let html = `<div class="ddoc-head"><span class="ddoc-chip" data-tone="${missing.length ? 'warn' : 'ok'}">`
+    + `<i class="fas fa-${missing.length ? 'circle-exclamation' : 'check'}" aria-hidden="true"></i> ${escapeHtml(statusText)}</span>`
+    + `${data.licenseNotAvailable === true ? '<span class="ddoc-chip">مسجّل بدون رخصة قيادة</span>' : ''}</div>`;
 
   if (documents.length === 0) {
     html += '<div class="ddoc-empty"><i class="fas fa-folder-open" aria-hidden="true"></i> لا توجد وثائق لهذا السائق بعد.</div>';
@@ -8913,6 +8934,11 @@ async function openProviderDocuments(
         data.error
         || 'تعذر تحميل وثائق السائق',
       );
+      return;
+    }
+
+    if (scope === 'pending' && data.papers?.state === 'sent') {
+      openSignupPapers(providerId, providerName, data);
       return;
     }
 
@@ -13516,14 +13542,16 @@ async function refreshStoreChangesBadge(count) {
   setInlineDisplay(badge, total > 0);
 }
 
-/** The numbers beside «أسماء وأرقام السائقين» and «رخص السائقين». */
+/** The numbers beside the drivers' pages: names, licences, papers and what waits for review. */
 async function refreshDriverWaitingBadges() {
   if (!adminCan('drivers.view')) return;
   try {
     const res = await adminFetch('/admin/drivers/waiting');
     const data = await res.json();
     if (!res.ok || !data.success) return;
-    for (const [id, count] of [['driverChangesBadge', data.changes], ['driverLicencesBadge', data.licences], ['driverPapersBadge', data.papers || 0]]) {
+    const reviews = data.reviews || 0;
+    // The server's `papers` counts the reviews too, for a page open from before.
+    for (const [id, count] of [['driverChangesBadge', data.changes], ['driverLicencesBadge', data.licences], ['driverPapersBadge', Math.max(0, (data.papers || 0) - reviews)], ['paperReviewsBadge', reviews]]) {
       const badge = document.getElementById(id);
       if (!badge) continue;
       badge.textContent = count;
@@ -14094,6 +14122,7 @@ const LIVE_PAGE_LOADERS = {
   'outside-drivers': () => loadOutsideDrivers(),
   'fake-places': () => loadFakePlaces(),
   'driver-papers': () => loadDriverPapers(),
+  'driver-paper-reviews': () => loadPaperReviews(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),
@@ -14108,7 +14137,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'store-changes', 'driver-changes', 'driver-licences', 'store-images', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'store-changes', 'driver-changes', 'driver-licences', 'driver-paper-reviews', 'store-images', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;
@@ -14141,6 +14170,8 @@ function applyLiveTopics(topics) {
   });
   // The order window that is open (js/order-window.js).
   if (typeof orderWindowLive === 'function') orderWindowLive(topics);
+  // The papers under review (js/paper-reviews.js).
+  if (typeof paperReviewLive === 'function') paperReviewLive(topics);
 }
 
 /**
@@ -15532,27 +15563,18 @@ async function loadPendingProviders() {
     // («مراجعة الوثائق»): the staff log says who really looked (2026-12-23).
     pending.forEach(
       (provider) => {
-        const licenseWaived =
-          provider.licenseNotAvailable === true;
         const canApprove = true;
-
-        const documentStatusText =
-          licenseWaived
-            ? 'لا يملك رخصة'
-            : 'افتحها لتشوفها';
-
-        const statusClass =
-          canApprove
-            ? 'paid-badge'
-            : 'unpaid-badge';
+        const withPapers =
+          provider.papers?.state === 'sent';
 
         const approveButton =
           canApprove
             ? (
                 `<button class="action-btn success" `
                 + `data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveProvider" `
-                + `data-admin-arg-count="1" `
+                + `data-admin-arg-count="${withPapers ? 2 : 1}" `
                 + `data-admin-arg-1="${escapeHtml(String(provider._id))}" `
+                + (withPapers ? 'data-admin-arg-2="papers" ' : '')
                 + `data-presentation="p034">`
                 + `<i class="fas fa-check"></i> قبول`
                 + `</button>`
@@ -15575,7 +15597,7 @@ async function loadPendingProviders() {
           + `<td>${escapeHtml(provider.city || provider.area || 'غير محدد')}</td>`
           + `<td>${escapeHtml(formatDisplayDate(provider.createdAt))}</td>`
           + timeCell(provider.createdAt)
-          + `<td><span class="${statusClass}">${escapeHtml(documentStatusText)}</span></td>`
+          + `<td>${signupPapersCell(provider)}</td>`
           + `<td>`
           + `<button class="action-btn info" `
           + `data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewPendingProviderDocuments" `
@@ -15614,7 +15636,7 @@ async function loadPendingProviders() {
         + `<th>المدينة / القرية</th>`
         + `<th>تاريخ التسجيل</th>`
         + `<th>وقت التسجيل</th>`
-        + `<th>الوثائق</th>`
+        + `<th>المركبة والوثائق</th>`
         + `<th>الإجراءات</th>`
         + `</tr></thead>`
         + `<tbody>${rows}</tbody>`
@@ -15634,20 +15656,21 @@ async function loadPendingProviders() {
   }
 }
 
-async function approveProvider(id) {
+/** [papers]: his vehicle and its papers came with the request, and are accepted with it. */
+async function approveProvider(id, papers = '') {
   try {
     const encodedId =
       encodeURIComponent(
         String(id),
       );
 
-    // Driver document upload was removed from the mobile app, so new
-    // applicants have no documents and the review list always enables
-    // "Approve". Documents of older applicants can still be opened from the
-    // review button; they no longer gate approval.
+    // Papers never gate the approval: an app from before sends none
+    // (services/signupPapers.js), and he sends them later from his own page.
     if (
       !await adminConfirm(
-        'هل أنت متأكد من قبول طلب هذا السائق؟',
+        papers
+          ? 'هل أنت متأكد من قبول طلب هذا السائق؟ القبول بيقبل مركبته ووثائقه اللي بعتها معه.'
+          : 'هل أنت متأكد من قبول طلب هذا السائق؟',
       )
     ) {
       return;
@@ -15665,6 +15688,7 @@ async function approveProvider(id) {
       await res.json();
 
     if (data.success) {
+      closeSignupPapers(id);
       loadPendingProviders();
       loadDashboardStats();
       // Then a message to the driver, from the owner's phone (signup-message.js).
@@ -15692,6 +15716,7 @@ async function rejectProvider(id) {
     });
     const data = await res.json();
     if (data.success) {
+      closeSignupPapers(id);
       loadPendingProviders();
       if (data.contact) showSignupMessage(data.message, data.contact);
       else adminAlert(data.message);

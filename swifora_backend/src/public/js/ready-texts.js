@@ -29,9 +29,9 @@ function fillReadyText(text, parts) {
   return text.replace(/( *)\{([^{}]*)\}/g, (_, space, name) => (parts[name] ? space + parts[name] : '')).trim();
 }
 
-/** The reasons of [key] as buttons that write in [input]; null for an empty list. */
-function readyReasonButtons(key, input) {
-  const reasons = readyTexts(key);
+/** The reasons of [key] as buttons that write in [input]; null for an empty list. [fits](item): only those. */
+function readyReasonButtons(key, input, fits = () => true) {
+  const reasons = readyTexts(key).filter(fits);
   if (reasons.length === 0) return null;
   const row = document.createElement('div');
   row.className = 'freeze-chips ready-reasons';

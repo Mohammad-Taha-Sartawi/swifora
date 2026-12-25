@@ -27,9 +27,10 @@ function accountListChip(chosen, field, value, label) {
 /**
  * Sets up the list page [name] read from [url]. [row](item): its HTML;
  * [empty]: said when there is nothing; [chips](data, chosen) and
- * [summary](data): HTML above the list. Returns load(page).
+ * [summary](data): HTML above the list; [refused](data): HTML for an answer
+ * that is not a list, or '' for its own words. Returns load(page).
  */
-function accountListPage({ name, url, row, empty, chips = null, summary = null }) {
+function accountListPage({ name, url, row, empty, chips = null, summary = null, refused = null }) {
   const host = document.getElementById(`page-${name}`);
   if (!host) return () => {};
   const part = (key) => host.querySelector(`[data-list-${key}]`);
@@ -46,7 +47,12 @@ function accountListPage({ name, url, row, empty, chips = null, summary = null }
       const res = await adminFetch(`${url}?${query}`);
       const data = await res.json().catch(() => ({}));
       if (mine !== asked) return;
-      if (!res.ok || !data.success) throw new Error(data.message);
+      if (!res.ok || !data.success) {
+        const instead = refused?.(data);
+        if (!instead) throw new Error(data.message);
+        list.innerHTML = instead;
+        return;
+      }
       if (listPagePastEnd(data, data.rows)) {
         await load(data.pages);
         return;

@@ -51,7 +51,7 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     'cannot-deliver-limit': ['cannot-deliver-limit'], 'store-times': ['store-times'],
   });
   assert.deepEqual(options('accounts'), {
-    joining: ['pending-providers', 'store-requests', 'refused-signups'], 'store-changes': ['store-changes'], outside: ['outside-drivers'], 'fake-places': ['fake-places'], 'driver-papers': ['driver-papers'], 'store-images': ['store-images'],
+    joining: ['pending-providers', 'store-requests', 'refused-signups'], 'store-changes': ['store-changes'], outside: ['outside-drivers'], 'fake-places': ['fake-places'], 'driver-paper-reviews': ['driver-paper-reviews'], 'driver-papers': ['driver-papers'], 'store-images': ['store-images'],
     'driver-changes': ['driver-changes'], 'driver-licences': ['driver-licences'], stopped: ['stopped-accounts'],
     'store-deals': ['store-deals'], 'store-sections': ['store-sections'], deletion: ['deletion-requests', 'deleted-accounts'], areas: ['areas'],
     places: ['places'],
@@ -189,6 +189,7 @@ test('home: opens on the circle; every waiting count sits on the tab of its page
     feedbackBadge: 'feedback', overdueOrdersBadge: 'orders', storeRequestsBadge: 'store-requests', storeReportsBadge: 'store-reports',
     storeImagesBadge: 'store-images', storeChangesBadge: 'store-changes', staffRequestsBadge: 'staff-requests',
     driverChangesBadge: 'driver-changes', driverLicencesBadge: 'driver-licences', driverPapersBadge: 'driver-papers',
+    paperReviewsBadge: 'driver-paper-reviews',
   };
   for (const [badge, page] of Object.entries(badges)) {
     assert.match(html, new RegExp(`class="subject-tab" data-page="${page}"[^\\n]*id="${badge}"`), `${badge} belongs to ${page}`);

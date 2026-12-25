@@ -85,14 +85,14 @@ function dayWindow(answer) {
 }
 
 test('the window shows how many and the day before anything is sent; another day asks again', async () => {
-  const shown = { success: true, day: '2027-03-10', stopsFrom: '2027-03-11', missing: 5, withoutPage: 2, already: 1, kinds: [{ label: 'رخصة المركبة', count: 5 }] };
+  const shown = { success: true, day: '2027-03-10', stopsFrom: '2027-03-11', missing: 5, withoutPage: 2, already: 1, waiting: 4, kinds: [{ label: 'رخصة المركبة', count: 5 }] };
   const page = dayWindow((url) => (url.includes('/preview') ? shown : { success: true, message: 'تم' }));
   page.context.openPapersDue();
   await page.form.fire('submit');
   assert.match(page.error.textContent, /اختار اليوم/);
   page.input.value = '2027-03-10';
   await page.form.fire('submit');
-  assert.match(page.preview.innerHTML, /5 سائق.*رخصة المركبة \(5\).*2 منهم تطبيقهم لسا بدون صفحة.*1 منهم إلهم موعد.*آخر يوم \[2027-03-10\]\. من \[2027-03-11\]/s);
+  assert.match(page.preview.innerHTML, /5 سائق.*رخصة المركبة \(5\).*2 منهم تطبيقهم لسا بدون صفحة.*4 بعتوا وبيستنوا مراجعتكم.*1 منهم إلهم موعد.*آخر يوم \[2027-03-10\]\. من \[2027-03-11\]/s);
   assert.deepEqual(page.calls.map(([method]) => method), ['GET']);
   page.input.fire('input');
   assert.equal(page.preview.innerHTML, '');

@@ -10,6 +10,26 @@ const vm = require('node:vm');
 
 const JS = path.join(__dirname, '..', 'src', 'public', 'js');
 
+const VOID_TAGS = new Set(['img', 'input', 'br', 'hr']);
+const plain = (text) => text.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code)).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** The nodes of [html], as well as these scripts write it: every tag closed. */
+function parsed(html) {
+  const root = new Node();
+  let place = root;
+  for (const [, close, tag, attributes, text] of html.matchAll(/<(\/?)([a-z][\w-]*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>|([^<]+)/g)) {
+    if (text !== undefined) place.append(plain(text));
+    else if (close) place = place.parentElement;
+    else {
+      const node = new Node(tag);
+      for (const [, name, value = ''] of attributes.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) node.setAttribute(name, plain(value));
+      place.append(node);
+      if (!VOID_TAGS.has(tag)) place = node;
+    }
+  }
+  return root.children;
+}
+
 class Node {
   constructor(tag = 'div') {
     this.tagName = tag.toUpperCase();
@@ -55,7 +75,23 @@ class Node {
   get textContent() { return this.own + this.children.map((child) => child.textContent).join(''); }
   set textContent(value) { this.children = []; this.own = String(value ?? ''); }
   get options() { return this.children; }
-  setAttribute(name, value) { this.attributes[name] = String(value); }
+  get innerHTML() { return this.html ?? ''; }
+  set innerHTML(html) { this.replaceChildren(...parsed(String(html))); this.html = String(html); }
+  insertAdjacentHTML(_, html) { this.append(...parsed(html)); }
+  replaceWith(node) {
+    const { parentElement } = this;
+    node.parentElement = parentElement;
+    parentElement.children.splice(parentElement.children.indexOf(this), 1, node);
+  }
+  /** The fields of a form by name. */
+  get elements() { return Object.fromEntries(this.all().filter((node) => node.attributes.name).map((node) => [node.attributes.name, node])); }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+    if (name === 'class') this.className = String(value);
+    if (['id', 'type', 'src', 'alt'].includes(name)) this[name] = String(value);
+    if (['hidden', 'disabled'].includes(name)) this[name] = true;
+    if (name.startsWith('data-')) this.dataset[name.slice(5).replace(/-(\w)/g, (_, letter) => letter.toUpperCase())] = String(value);
+  }
   /** What data-* holds is written through dataset, by the browser's rule: a capital is a dash and its small letter. */
   getAttribute(name) {
     if (name.startsWith('data-')) {
@@ -80,6 +116,9 @@ class Node {
   /** Every node under this one. */
   all() { return this.children.flatMap((child) => [child, ...child.all()]); }
   matches(selector) {
+    if (selector.includes(',')) return selector.split(',').some((one) => this.matches(one.trim()));
+    const steps = selector.trim().split(/\s+(?![^[]*\])/);
+    if (steps.length > 1) return this.matches(steps.pop()) && Boolean(this.parentElement?.closest(steps.join(' ')));
     const data = selector.match(/^\[data-([\w-]+)(?:="([^"]*)")?\]$/);
     if (data) {
       const value = this.dataset[data[1].replace(/-(\w)/g, (_, letter) => letter.toUpperCase())];
@@ -89,6 +128,7 @@ class Node {
     if (selector.startsWith('#')) return this.id === selector.slice(1);
     return this.tagName === selector.toUpperCase();
   }
+  closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector) || null; }
   querySelectorAll(selector) { return this.all().filter((node) => node.matches(selector)); }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
 }

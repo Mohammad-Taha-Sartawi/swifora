@@ -53,6 +53,15 @@ test('money, dates, times and small counts are left alone', () => {
   }
 });
 
+test('the letters counted under a text box are not a number to copy', () => {
+  const from = source.indexOf('  const LETTER_COUNT');
+  const { pieces } = vm.runInNewContext(`${source.slice(from, source.indexOf('\n  // The name of the person or store a row', from))}\n({ pieces });`, {
+    document: { createTextNode: (text) => ({ text }), createElement: () => ({ dataset: {}, append() {}, setAttribute() {} }) },
+  });
+  for (const text of ['12095 / 50000', '49,999 / 50,000', ' 0 / 50000 ']) assert.equal(pieces(text).length, 0, text);
+  assert.ok(pieces('رقمه 0599123456').length > 0);
+});
+
 test('the copy mark copies, the row under it does not open; it loads on every dashboard page', () => {
   assert.match(source, /event\.stopPropagation\(\);\n    copy\(button\);\n  \}, true\);/);
   const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'views', 'admin', 'index.ejs'), 'utf8');
