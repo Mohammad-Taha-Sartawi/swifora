@@ -9,6 +9,7 @@ const vm = require('node:vm');
 const ejs = require('ejs');
 
 const { openPage } = require('./pageDom');
+const { dashboardAccount } = require('../src/services/dashboardAccount');
 
 const root = path.resolve(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8').replace(/\r\n/g, '\n');
@@ -193,9 +194,28 @@ test('the ads: the tracking is not offered to him, and a refusal of it is the se
   assert.match(elements.adStatsDaily.innerHTML, /هاد لكل المنصة/);
 });
 
+test('a form that is for the whole platform is not shown to him: he would fill it in and be refused', () => {
+  const more = ['adminAccountRestricted', 'adminCanAskOwner', 'isMoneyPermission', 'adminCan', 'askableChange'].map(fn).join('\n');
+  const shown = (governorates, permissions) => {
+    const account = dashboardAccount({ id: '1', isOwner: false, permissions, governorates });
+    const page = screen([], { more, globals: { adminAccount: { ...account, permissions: new Set(account.permissions), viewPermissions: new Set(account.viewPermissions), notForHim: new Set(account.notForHim) } } });
+    const html = render(account);
+    return ['id="adForm"', 'id="appUpdateSendButton"'].map((inside) => {
+      const card = html.slice(0, html.indexOf(inside)).match(/<div class="(?:add-driver-form|broadcast-form)"[^>]*>/g).pop();
+      const permission = card.match(/data-perm="([^"]+)"/)?.[1];
+      return !permission || page.run(`adminCan('${permission}') || askableChange('${permission}')`);
+    });
+  };
+  const all = ['ads.view', 'ads.create', 'ads.edit', 'appUpdate.view', 'appUpdate.send'];
+  assert.deepEqual(shown(['نابلس'], all), [false, false]);
+  assert.deepEqual(shown([], all), [true, true]);
+  // Without the permission he may still ask the owner, as before.
+  assert.deepEqual(shown([], ['ads.view', 'appUpdate.view']), [true, true]);
+});
+
 test('what a page says of itself is what he finds in it', () => {
   const [his, whole] = [render(NABLUS), render(EVERYWHERE)];
-  for (const words of ['أضف الناقص وصلّح الاسم الغلط', 'أضف، صلّح اسم، أو وقّف منطقة', 'وكم واحد شافها وضغط عليها', 'ومين شافها وضغطها']) {
+  for (const words of ['أضف الناقص وصلّح الاسم الغلط', 'أضف، صلّح اسم، أو وقّف منطقة', 'وكم واحد شافها وضغط عليها', 'ومين شافها وضغطها', 'أصحاب المتاجر: إضافتها وتعديلها']) {
     assert.ok(whole.includes(words) && !his.includes(words), words);
   }
 });

@@ -82,7 +82,7 @@
     const notes = [];
     const far = Object.keys(PEOPLE).filter((who) => file.people[who]?.elsewhere).map((who) => roleOf(file, who)[0]);
     if (file.deliveryElsewhere) notes.push('توصيل هالطلب من محافظة ثانية، فسائقه وتفاصيله ما بيظهرولك.');
-    if (far.length) notes.push(`${far.join(' و')} من محافظة ثانية، فما في مراسلة إله من هون.`);
+    if (far.length) notes.push(`${far.join(' و')} من محافظة ثانية، فما في مراسلة ${far.length > 1 ? 'إلهم' : 'إله'} من هون.`);
     if (steps?.frozen) {
       notes.push(`المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. فعّله أول، أو ${steps.refuse ? 'ارفض الطلب' : 'الغِ الطلب'}.`);
     }

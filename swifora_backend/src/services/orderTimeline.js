@@ -261,10 +261,12 @@ async function namesOf(ids) {
 /**
  * The whole story of an order: [order] (a delivery), [storeOrder] (a
  * store's), or both. [events]: the team's (orderEvents.eventsOf);
+ * [editsElsewhere]: the edits kept on a delivery that is not this staff
+ * member's: told without their values;
  * [priceChanges]: orderPriceHistory.priceChangesOf of both;
  * [withReports]: for staff who may open the reports.
  */
-async function orderTimeline({ order = null, storeOrder = null, storeName = '', events = [], priceChanges = [], withReports = false }) {
+async function orderTimeline({ order = null, storeOrder = null, storeName = '', events = [], editsElsewhere = [], priceChanges = [], withReports = false }) {
   const [logged, reports] = order ? await Promise.all([
     AccountActivity.find({ orderId: order._id, type: { $in: LOGGED } })
       .sort({ at: 1 }).select('type at by reason amount providerId').lean(),
@@ -292,6 +294,7 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     ...(order ? await returnMoments(order._id, nameOf) : []),
     ...loggedMoments(logged, nameOf, makerOf(order)),
     ...events.flatMap((event) => [...endedMoments(event, makerOf(order)), eventMoment(event, nameOf)]),
+    ...editsElsewhere.map((event) => eventMoment(event, nameOf, { withValues: false })),
     ...priceMoments(priceChanges),
     ...reports.map((report) => ({
       at: report.createdAt,

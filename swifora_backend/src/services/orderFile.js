@@ -89,16 +89,19 @@ async function orderFile({ kind, id, adminUser }) {
   const storeIsHis = await isHis('storeOrder', storeOrder);
 
   const store = storeOrder ? await Store.findById(storeOrder.storeId).select('name').lean() : null;
-  const [events, orderPrices, storePrices, people] = await Promise.all([
+  const [allEvents, orderPrices, storePrices, people] = await Promise.all([
     eventsOf([
-      order && { kind: 'order', subject: order._id },
+      delivery && { kind: 'order', subject: delivery._id },
       storeOrder && { kind: 'storeOrder', subject: storeOrder._id },
     ].filter(Boolean)),
-    order ? priceChangesOf('order', order) : [],
+    delivery ? priceChangesOf('order', delivery) : [],
     storeOrder ? priceChangesOf('storeOrder', storeOrder) : [],
     peopleOf(order, storeOrder, store),
   ]);
-  const priceChanges = [...storePrices, ...orderPrices];
+  const allPriceChanges = [...storePrices, ...orderPrices];
+  // What is told of them: the money below needs them all.
+  const events = deliveryElsewhere ? allEvents.filter((event) => event.kind === 'storeOrder') : allEvents;
+  const priceChanges = deliveryElsewhere ? storePrices : allPriceChanges;
   const driverId = order?.status === 'accepted' ? String(order.providerId) : '';
   const seesMoney = canSeeMoney(adminUser);
 
@@ -107,13 +110,13 @@ async function orderFile({ kind, id, adminUser }) {
     id: String(id),
     number: numberOf(order || storeOrder),
     orderId: order ? String(order._id) : null,
-    status: (order || storeOrder).status,
+    status: (delivery || storeOrder).status,
     ...(deliveryElsewhere ? { deliveryElsewhere } : {}),
     people,
     // The store that asked for the driver itself: it is the order's customer.
     byStore: order?.byStore ? { id: String(order.byStore.storeId), name: order.byStore.name } : null,
     moneyHidden: !seesMoney,
-    money: seesMoney ? await splitOfOrder({ order: delivery, storeOrder, events, priceChanges }) : null,
+    money: seesMoney ? await splitOfOrder({ order: delivery, storeOrder, events: allEvents, priceChanges: allPriceChanges }) : null,
     // The commission of each side of his, that can be let off or was
     // (services/commissionExemptions.js), and what the customer got back on the order.
     exemptions: seesMoney ? (await Promise.all([
@@ -133,6 +136,8 @@ async function orderFile({ kind, id, adminUser }) {
       storeOrder,
       storeName: store?.name || '',
       events,
+      // «عدّل الطلب» changes the two together, and is kept on the delivery.
+      editsElsewhere: deliveryElsewhere ? allEvents.filter((event) => event.kind === 'order' && event.type === 'edited') : [],
       priceChanges,
       withReports: adminCan(adminUser, 'reports.view'),
     }),

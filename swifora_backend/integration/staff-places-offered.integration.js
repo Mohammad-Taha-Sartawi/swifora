@@ -6,11 +6,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const mongoose = require('mongoose');
 
 process.env.UPLOAD_ROOT ||= fs.mkdtempSync(path.join(os.tmpdir(), 'swifora-places-'));
 
 const h = require('./staffHarness');
 const { FAR, ago, cross, populate, put } = require('./placesWorld');
+const Order = require('../src/models/Order');
 const Report = require('../src/models/Report');
 const StoreOrder = require('../src/models/StoreOrder');
 const { ALL_PERMISSIONS } = require('../src/services/adminPermissions');
@@ -63,6 +65,28 @@ test('his store’s order delivered in another governorate: nothing of the deliv
   const [near, far] = [await row(his), await row(all)];
   assert.deepEqual([near.deliveryElsewhere, near.customerElsewhere, near.orderId], [true, true, x.fromHisStore]);
   assert.ok(!('deliveryElsewhere' in far) && !('customerElsewhere' in far));
+});
+
+test('his store’s order delivered elsewhere: it follows its delivery, says who set the price, and that the order was edited', async () => {
+  const { there, x, his, all } = await crossed();
+  const files = async () => [await fileOf(his, 'storeOrder', x.hisStoreOrder), await fileOf(all, 'storeOrder', x.hisStoreOrder)];
+  // An open window is drawn again when this changes (js/order-window.js refresh).
+  for (const status of ['accepted', 'fulfilling', 'completed']) {
+    // eslint-disable-next-line no-await-in-loop
+    await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(x.fromHisStore) }, { $set: { status } });
+    // eslint-disable-next-line no-await-in-loop
+    assert.deepEqual((await files()).map((file) => file.status), [status, status]);
+  }
+  // The team gave the delivery to its driver at a price it typed.
+  const about = { kind: 'order', subject: x.fromHisStore, adminName: 'سامر' };
+  await put('OrderEvent', { ...about, type: 'driver_assigned', at: new Date(), providerId: there.ids.driver, price: 31 });
+  // «عدّل الطلب» changes the two together, and is kept on the delivery.
+  await put('OrderEvent', { ...about, type: 'edited', at: new Date(), changes: [{ field: 'phone', from: '0597000001', to: '0597000002' }] });
+  const [mine, whole] = await files();
+  assert.equal(whole.money.byTeam, true);
+  assert.deepEqual(mine.money, whole.money);
+  const team = mine.timeline.filter((moment) => moment.text.includes('سامر')).map((moment) => moment.text);
+  assert.deepEqual(team, ['عدّل فريق سويفورا (سامر) الطلب. رقم التواصل'], 'what was changed, and nothing of the driver');
 });
 
 test('money given back on such an order: offered, and recorded, when the customer is his', async () => {

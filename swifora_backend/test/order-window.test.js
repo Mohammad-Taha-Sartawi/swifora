@@ -236,7 +236,11 @@ test('a store order delivered in another governorate: who is not his to write to
   assert.equal(shown.parts.driver.innerHTML, '');
   assert.match(shown.parts.store.innerHTML, /messageOrderPerson/);
   assert.match(shown.parts.do.innerHTML, /توصيل هالطلب من محافظة ثانية/);
-  assert.match(shown.parts.do.innerHTML, /الزبون من محافظة ثانية/);
+  assert.match(shown.parts.do.innerHTML, /الزبون من محافظة ثانية، فما في مراسلة إله من هون/);
+  // Two of them: said of both.
+  const two = page({ ...FILE, people: { ...FILE.people, driver: { ...FILE.people.driver, elsewhere: true }, store: { id: '3', name: 'ورد', elsewhere: true } } });
+  await two.open();
+  assert.match(two.parts.do.innerHTML, /السائق والمتجر من محافظة ثانية، فما في مراسلة إلهم من هون/);
   const own = page(FILE);
   await own.open();
   assert.doesNotMatch(own.parts.do.innerHTML, /محافظة ثانية/);

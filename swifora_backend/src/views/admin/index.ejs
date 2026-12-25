@@ -174,8 +174,8 @@
     ] },
 
     // ---- المزيد ----
-    { id: 'ads', door: 'more', group: 'التطبيق', icon: 'fa-rectangle-ad', name: 'الإعلانات', desc: places.length ? 'إضافتها وتعديلها' : 'إضافتها، ومين شافها وضغطها', tabs: [
-      { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر بالتطبيق للزبائن أو السائقين أو أصحاب المتاجر: إضافتها وتعديلها' + (places.length ? '.' : '، وكم واحد شافها وضغط عليها.') },
+    { id: 'ads', door: 'more', group: 'التطبيق', icon: 'fa-rectangle-ad', name: 'الإعلانات', desc: places.length ? 'شو معروض بالتطبيق' : 'إضافتها، ومين شافها وضغطها', tabs: [
+      { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر بالتطبيق للزبائن أو السائقين أو أصحاب المتاجر' + (places.length ? '.' : ': إضافتها وتعديلها، وكم واحد شافها وضغط عليها.') },
     ] },
     { id: 'app-update', door: 'more', group: 'التطبيق', icon: 'fa-mobile-alt', name: 'تحديث التطبيق', desc: 'نسخة جديدة، ومين لسا على القديمة', tabs: [
       { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية). بيوصل للزبائن والسائقين والمتاجر.' },
@@ -920,7 +920,7 @@
     <!-- إشعار تحديث التطبيق -->
     <div id="page-app-update" class="page-section">
       <div class="top-header"><h1>تحديث التطبيق <small>إشعار الزبائن والسائقين والمتاجر بنسخة جديدة</small></h1></div>
-      <div class="broadcast-form">
+      <div class="broadcast-form" data-perm="appUpdate.send">
         <p class="app-update-hint">أرسل الإشعار بعد أن تظهر النسخة الجديدة للمستخدمين في Google Play، لا قبل ذلك. يصل فقط إلى الأجهزة التي عليها نسخة أقدم، وتظهر رسالة التحديث في التطبيق عند فتحه مع زر يفتح صفحة التطبيق في Google Play.</p>
         <div class="form-group"><label for="appUpdatePlatform">المنصة</label><select id="appUpdatePlatform"><option value="android">أندرويد (Google Play)</option><option value="ios">آيفون (App Store)</option></select><small>كل منصة لحالها: أرسل لآيفون بس بعد ما توافق Apple وتظهر النسخة بالـApp Store.</small></div>
         <div class="form-group"><label for="appUpdateVersionCode">رقم النسخة (Version code)</label><input type="text" data-number dir="ltr" autocomplete="off" id="appUpdateVersionCode" min="1" step="1" inputmode="numeric" placeholder="مثال: 3013"><small id="appUpdateNewestDevice" class="app-update-newest"></small></div>
@@ -1030,7 +1030,7 @@
         <button type="button" class="ad-tab" role="tab" id="adTabTracking" aria-selected="false" aria-controls="adTrackingPanel" data-admin-action="showAdTab" data-admin-arg-count="1" data-admin-arg-1="tracking"><i class="fas fa-chart-line"></i> تتبع الإعلانات</button>
       </div>
       <div id="adManagePanel" role="tabpanel" aria-labelledby="adTabManage">
-      <div class="add-driver-form">
+      <div class="add-driver-form" data-perm="ads.create">
         <form id="adForm">
           <div class="form-grid">
             <div class="form-group"><label>عنوان الإعلان (اختياري)</label><input type="text" id="adTitle" maxlength="120" placeholder="مثال: خصم خاص على التوصيل"></div>
