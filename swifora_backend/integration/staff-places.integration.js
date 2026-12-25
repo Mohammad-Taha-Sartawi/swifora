@@ -11,7 +11,7 @@ const mongoose = require('mongoose');
 process.env.UPLOAD_ROOT ||= fs.mkdtempSync(path.join(os.tmpdir(), 'swifora-places-'));
 
 const h = require('./staffHarness');
-const { populate, put } = require('./placesWorld');
+const { FAR, cross, populate, put } = require('./placesWorld');
 const { ALL_PERMISSIONS, ROUTE_RULES } = require('../src/services/adminPermissions');
 const { isoDay } = require('../src/services/displayTime');
 const { PERMISSIONS_VERSION } = require('../src/services/permissionVersions');
@@ -117,6 +117,74 @@ test('nothing of another governorate is in any answer: lists, counts, searches, 
     if (mine.status !== theirs.status || mine.status >= 500) problems.push(`${own}: ${mine.status} for him, ${theirs.status} for all`);
   }
   assert.deepEqual(problems, []);
+  assert.ok(asked > 1000);
+});
+
+// What an answer of his names of the other governorate: the people of his own
+// orders and reports, and the order such a report is about.
+const NAMED = {
+  'GET /admin/api/attention': 'person',
+  'GET /admin/api/order-lookup': 'person',
+  'GET /admin/reports/:type': 'person order',
+  'GET /admin/reports/detail/:id': 'person order',
+  'GET /admin/stores/:id': 'person',
+  'GET /admin/stores/orders': 'person phone delivery',
+  'GET /admin/stores/orders/:id/file': 'person phone delivery driver',
+  'GET /admin/stores/orders/:id/chat': 'person',
+  // Its money adds up: each line with its order's number.
+  'GET /admin/account-reports/:kind/:id': 'number',
+  'GET /admin/account-reports/:kind/:id/export.csv': 'number',
+  'GET /admin/account-reports/invoices/:id': 'number',
+};
+
+test('a record of his that touches another governorate names nothing of it but the people of his own orders and reports', async () => {
+  const { here, there } = await twoWorlds();
+  const x = await cross(here, there);
+  const his = await member(['نابلس']);
+  const orders = [x.byHisDriver, x.underway, x.ofHisCustomer, x.fromHisStore, x.theirStoreOrder];
+  const signs = [FAR, ...there.signs, ...Object.values(there.ids), ...orders, '0597920999'];
+  const mayName = (key) => {
+    const said = (NAMED[key] || '').split(' ');
+    return [
+      ...(said.includes('person') ? [there.signs[0], there.publicId.user, there.ids.user] : []),
+      ...(said.includes('phone') ? ['0597920999', '059792'] : []),
+      ...(said.includes('driver') ? [there.publicId.driver, there.ids.driver] : []),
+      ...(said.includes('order') ? [x.byHisDriver] : []),
+      ...(said.includes('delivery') ? [x.fromHisStore] : []),
+      ...(said.includes('number') ? orders.map((id) => id.slice(-8)) : []),
+    ];
+  };
+  const problems = new Set();
+  let asked = 0;
+  const ask = async (rule, address) => {
+    const res = await his.get(address);
+    asked += 1;
+    if (res.status >= 500) problems.add(`${address}: ${res.status}`);
+    const said = decodeURIComponent(textOf(res).replace(/%(?![0-9a-fA-F]{2})/g, '%25'));
+    const allowed = mayName(keyOf(rule));
+    for (const sign of [...signs, ...orders.map((id) => id.slice(-8))].filter((one) => !allowed.includes(one) && !allowed.some((id) => id.endsWith(one)))) {
+      const at = said.indexOf(sign);
+      if (at >= 0) problems.add(`${keyOf(rule)} says ${sign}: …${said.slice(Math.max(0, at - 80), at + 40)}…`);
+    }
+    return res;
+  };
+  for (const rule of routes('GET', 'rows', 'same', 'record')) {
+    const { as, kind } = ROUTE_PLACES[keyOf(rule)];
+    // The accounts the page opens this one for, each of his kinds.
+    const ids = rule.path.startsWith('/admin/account-reports/:kind') ? [['driver', here.ids.driver], ['user', here.ids.user]]
+      : [[null, null], ...(kind === 'storeOrder' ? [[null, x.hisStoreOrder]] : []), ...(kind === 'invoice' ? [[null, x.invoice]] : [])];
+    const addresses = as !== 'record' ? listAddresses(rule, there)
+      : ids.map(([type, id]) => (id ? rule.path.replace(':kind', type).replace(':id', id) : addressOf(rule, here)));
+    for (const address of [...addresses, ...(as === 'record' ? [] : [...orders, x.hisStoreOrder].map((id) => `${listAddresses(rule, there)[0]}?q=${id.slice(-8)}&search=${id.slice(-8)}`))]) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await ask(rule, address);
+      if (rule.path.startsWith('/admin/account-reports/:kind')) assert.equal(res.status, 200, address);
+    }
+  }
+  const detail = { method: 'GET', path: '/admin/reports/detail/:id' };
+  assert.equal((await ask(detail, '/admin/reports/detail/RPT-X1')).status, 200);
+  assert.equal((await ask(detail, '/admin/reports/detail/RPT-X2')).status, 404);
+  assert.deepEqual([...problems], []);
   assert.ok(asked > 1000);
 });
 

@@ -27,6 +27,7 @@ const Store = require('../models/Store');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
+const { NOT_HIS, hisHere } = require('./placeScope');
 const { executeTransaction } = require('./transaction');
 const { openPickupFilter } = require('./storePickup');
 
@@ -934,6 +935,21 @@ function entryView(entry) {
   };
 }
 
+/**
+ * The lines of a wallet. For a staff member of some governorates one of
+ * another governorate's order keeps its money only (services/placeScope.js).
+ */
+async function entriesView(entries) {
+  const [hisOrder, hisStoreOrder] = await Promise.all([
+    hisHere('order', entries.map((entry) => entry.orderId)),
+    hisHere('storeOrder', entries.map((entry) => entry.storeOrderId)),
+  ]);
+  const isHis = (entry) => (!entry.orderId && !entry.storeOrderId) || hisOrder(entry.orderId) || hisStoreOrder(entry.storeOrderId);
+  return entries.map((entry) => (isHis(entry)
+    ? entryView(entry)
+    : { ...entryView(entry), orderId: null, storeOrderId: null, caseId: null, note: NOT_HIS.order }));
+}
+
 /** A customer's wallet, as their app shows it. */
 async function walletOf(customerId) {
   await reconcilePending(customerId);
@@ -946,6 +962,7 @@ async function walletOf(customerId) {
     debtLeftForNewOrders(customerId),
   ]);
   const pending = round2(entries.filter((e) => e.kind === 'fee' && e.state === 'pending').reduce((sum, e) => sum + e.amount, 0));
+  const hisOrder = await hisHere('order', debts.map((d) => d.orderId));
   return {
     enabled: settings.enabled,
     // What is added on this customer's own prices.
@@ -959,8 +976,8 @@ async function walletOf(customerId) {
     // What the next order must carry a part of (none while it is off).
     toPay: settings.enabled ? toPay : 0,
     minPayment: round2(Math.min(MIN_INSTALLMENT, toPay)),
-    entries: entries.map(entryView),
-    debts: debts.filter((d) => d.left > 0),
+    entries: await entriesView(entries),
+    debts: debts.filter((d) => d.left > 0 && hisOrder(d.orderId)),
   };
 }
 
@@ -1034,7 +1051,7 @@ async function accountInsurance(userId) {
     };
   }
   return {
-    role, summary, exempt: Boolean(user.insuranceExempt?.at), entries: entries.map(entryView), cases,
+    role, summary, exempt: Boolean(user.insuranceExempt?.at), entries: await entriesView(entries), cases,
   };
 }
 

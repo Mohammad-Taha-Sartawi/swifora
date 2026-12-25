@@ -73,6 +73,8 @@ const staffRequestSchema = new mongoose.Schema({
   // so a stale one is not run (services/staleRequests.js).
   byRule: { type: Boolean },
   seen: { type: mongoose.Schema.Types.Mixed },
+  // The governorates of what it asks for (services/routePlaces.js placesOfRequest).
+  places: { type: [String], default: undefined },
   // One readable sentence of what is asked.
   summary: { type: String, default: '' },
   // Why the staff member needs it, in their words (optional for action/view).

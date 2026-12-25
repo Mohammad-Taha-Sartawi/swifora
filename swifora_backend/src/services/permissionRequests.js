@@ -38,6 +38,7 @@ const {
   targetLabel,
 } = require('./staffActivity');
 const { partInWords } = require('./requestSubject');
+const { placesOfRequest } = require('./routePlaces');
 const { seenBy } = require('./staleRequests');
 
 const OWNER_REQUEST_HEADER = 'x-owner-request';
@@ -326,17 +327,17 @@ async function captureAction(req, res, { matched, permission, byRule = false }) 
   const described = await describeAction(matched, JSON.parse(body), permission, {
     admin, method, path, files,
   });
+  const asked = { kind: 'action', target: described.target, call: { method, path, body } };
   const request = await StaffRequest.create({
+    ...asked,
+    places: await placesOfRequest(asked, matched),
     adminId: admin.id,
     adminName: admin.fullName || '',
     adminEmail: admin.email || '',
-    kind: 'action',
     ...(byRule ? { byRule, seen: await seenBy(matched, JSON.parse(body)) } : {}),
     permission,
     permissionsVersion: PERMISSIONS_VERSION,
-    target: described.target,
     details: { ...described.details, upload: files.length > 0, fileKey },
-    call: { method, path, body },
     summary: described.summary,
     reason: reasonOf(req),
   });

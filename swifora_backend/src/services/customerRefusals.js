@@ -25,6 +25,7 @@ const { mobileSessionRotationFilter } = require('./mobileSession');
 const { alertAdmins } = require('./adminAlerts');
 const { ownerValue } = require('./ownerSettings');
 const { shortOrderNumber } = require('./accountStatement');
+const { NOT_HIS, hisHere } = require('./placeScope');
 
 /** The driver's reasons that are the customer's doing. */
 const CUSTOMER_FAULT_REASONS = Object.freeze(['customer_refused', 'customer_unreachable']);
@@ -210,18 +211,24 @@ async function refusalFile(customerId) {
   const stores = await Store.find({ _id: { $in: storeOrders.map((row) => row.storeId) } }).select('name').lean();
   const storeNames = new Map(stores.map((store) => [String(store._id), store.name]));
   const orderById = new Map(storeOrders.map((row) => [String(row._id), row]));
+  // One of another governorate still counts, but is not told
+  // (services/placeScope.js).
+  const [hisOrder, hisStoreOrder] = await Promise.all([
+    hisHere('order', refusals.map((row) => row.orderId)), hisHere('storeOrder', refusals.map((row) => row.storeOrderId)),
+  ]);
   return {
     count: counted.size,
     total: refusals.length,
     freezeAt: await freezeLimit(),
     countFrom: customer.storeRefusalsCountFrom || null,
     refusals: refusals.map((row) => {
-      const storeOrder = orderById.get(String(row.storeOrderId));
+      const his = hisOrder(row.orderId) || hisStoreOrder(row.storeOrderId);
+      const storeOrder = his ? orderById.get(String(row.storeOrderId)) : null;
       return {
         at: row.at,
-        orderId: String(row.orderId),
-        orderNumber: shortOrderNumber(row.orderId),
-        storeName: storeOrder ? storeNames.get(String(storeOrder.storeId)) || 'متجر محذوف' : '',
+        orderId: his ? String(row.orderId) : '',
+        orderNumber: his ? shortOrderNumber(row.orderId) : '',
+        storeName: !his ? NOT_HIS.order : storeOrder ? storeNames.get(String(storeOrder.storeId)) || 'متجر محذوف' : '',
         description: String(storeOrder?.description || '').slice(0, 120),
         reason: REASON_LABELS[row.reason] || '',
         counted: counted.has(row),

@@ -21,6 +21,7 @@ const User = require('../models/User');
 const { phoneKey } = require('./accountIdentity');
 const { alertAdmins } = require('./adminAlerts');
 const { formatDateTime } = require('./displayTime');
+const { NOT_HIS, hisHere, placesHere } = require('./placeScope');
 
 // --- Devices ---------------------------------------------------------------
 
@@ -103,6 +104,9 @@ async function findBlocks({ device = null, phone = '' } = {}) {
 function holdRecord(match, now = new Date()) {
   return match ? { at: now, ...match } : null;
 }
+
+/** [match] as the sign-ups' lists send it: without whose the blocks are, for a staff member of some governorates. */
+const matchView = (match) => (match && placesHere() ? { ...match, sourceUserIds: [] } : match || null);
 
 const UNDER_REVIEW = Object.freeze({
   pending: true,
@@ -209,13 +213,15 @@ async function applyAccountBlocks(user, status, body, reason = '', admin = null)
 
 /**
  * Lifts one block that concerns [userId] (made by its freeze, or meeting one
- * of its phones or numbers). False if there is no such active block.
+ * of its phones or numbers). False if there is no such active block, or it
+ * was made for an account of a governorate that is not the staff member's.
  */
 async function liftBlock(userId, banId, admin = null, now = new Date()) {
   const block = await AccountBan.findOne({ _id: banId, active: true }).lean();
   if (!block) return false;
   const view = await blocksConcerning(userId);
   if (!view.some((item) => String(item._id) === String(block._id))) return false;
+  if (!(await hisHere('account', [block.sourceUserId]))(block.sourceUserId)) return false;
   const result = await AccountBan.updateOne({ _id: block._id, active: true }, { $set: lifted(admin, now) });
   return result.modifiedCount === 1;
 }
@@ -275,6 +281,11 @@ async function accountDevicesView(userId, { timeFormat = '12h' } = {}) {
   const accounts = new Map((await User.find({ _id: { $in: [...others] } })
     .select('fullName publicId role status deleted').lean())
     .map((account) => [String(account._id), account]));
+  // For a staff member of some governorates the others are there, unnamed.
+  const his = await hisHere('account', [...others, userId]);
+  const viewOf = (id) => (his(id) || !accounts.has(String(id))
+    ? accountView(accounts.get(String(id)))
+    : { ...accountView(null), name: NOT_HIS.account, status: '' });
   const blockedHashes = new Set(blocks.filter((block) => block.kind === 'device').map((block) => block.key));
 
   return {
@@ -283,7 +294,7 @@ async function accountDevicesView(userId, { timeFormat = '12h' } = {}) {
         atText: formatDateTime(user.reviewHold.at, timeFormat),
         device: user.reviewHold.device === true,
         phone: user.reviewHold.phone === true,
-        sources: (user.reviewHold.sourceUserIds || []).map((id) => accountView(accounts.get(String(id)))),
+        sources: (user.reviewHold.sourceUserIds || []).map(viewOf),
       }
       : null,
     devices: devices.map((device) => {
@@ -296,7 +307,7 @@ async function accountDevicesView(userId, { timeFormat = '12h' } = {}) {
         blocked: blockedHashes.has(device.hash),
         otherAccounts: device.users
           .filter((entry) => String(entry.userId) !== String(userId))
-          .map((entry) => accountView(accounts.get(String(entry.userId)))),
+          .map((entry) => viewOf(entry.userId)),
       };
     }),
     blocks: blocks.map((block) => ({
@@ -304,8 +315,10 @@ async function accountDevicesView(userId, { timeFormat = '12h' } = {}) {
       kind: block.kind,
       label: blockLabel(block),
       fromThisAccount: String(block.sourceUserId) === String(userId),
-      source: accountView(accounts.get(String(block.sourceUserId)) || (String(block.sourceUserId) === String(userId) ? { _id: userId, ...user } : null)),
-      reason: block.reason || '',
+      source: String(block.sourceUserId) === String(userId) ? accountView({ _id: userId, ...user }) : viewOf(block.sourceUserId),
+      reason: his(block.sourceUserId) ? block.reason || '' : '',
+      // He may not lift one made for an account that is not his.
+      ...(his(block.sourceUserId) ? {} : { locked: true }),
       byName: block.byName || '',
       atText: formatDateTime(block.createdAt, timeFormat),
     })),
@@ -327,6 +340,7 @@ module.exports = {
   holdRecord,
   liftAccountBlocks,
   liftBlock,
+  matchView,
   noteDevices,
   noteDevicesNow,
   resetForTesting,

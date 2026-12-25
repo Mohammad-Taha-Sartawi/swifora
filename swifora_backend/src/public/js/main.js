@@ -4182,7 +4182,7 @@ function accountDevicesHtml(kind, data) {
         <div><i class="fas fa-${block.kind === 'phone' ? 'phone' : 'mobile-alt'}" aria-hidden="true"></i> <strong dir="auto">${escapeHtml(block.label)}</strong>
           ${block.fromThisAccount ? '' : ` · من حساب ${deviceAccountLink(block.source)}`}</div>
         <small>${escapeHtml(block.byName ? `حظره ${block.byName}` : 'محظور')} — ${escapeHtml(block.atText)}${block.reason ? ` — ${escapeHtml(block.reason)}` : ''}</small>
-        ${canLift ? `<button type="button" class="action-btn activate acct-block-lift" data-block-lift="${escapeHtml(block.id)}"><i class="fas fa-unlock" aria-hidden="true"></i> رفع الحظر</button>` : ''}
+        ${canLift && !block.locked ? `<button type="button" class="action-btn activate acct-block-lift" data-block-lift="${escapeHtml(block.id)}"><i class="fas fa-unlock" aria-hidden="true"></i> رفع الحظر</button>` : ''}
       </li>`).join('')}</ul>`);
   }
   parts.push(`<h6 class="acct-devices-title">الأجهزة (${data.devices.length})</h6>`);
@@ -6762,6 +6762,7 @@ function incidentPersonHtml(person) {
     ${incidentRow('رقم المركبة', person.vehiclePlate ? `<span dir="ltr">${escapeHtml(person.vehiclePlate)}</span>` : '')}
     ${incidentRow('نوع الرخصة', escapeHtml(person.licenseType || ''))}
     ${incidentRow('آخر موقع للسائق', place)}
+    ${person.elsewhere ? '<p class="incident-muted">من محافظة ثانية: تواصله ومكانه ما بيظهرولك.</p>' : ''}
   </div>`;
 }
 
@@ -6799,7 +6800,7 @@ function incidentHtml(report, incident, type) {
     ${incidentRow('مكان التسليم', mapPointLink(order.dropoff, 'على الخريطة'))}
     ${incidentRow('هاتف الطلب', order.phone ? `<a href="tel:${escapeHtml(order.phone.replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}
     ${incidentRow('سعر التوصيل', order.price ? `${shekels(order.price)}` : '')}
-    <div class="incident-no-print">${accountActionButton('openOrderDetails', [order._id], 'تفاصيل الطلب كاملة', 'receipt', 'info')}</div>
+    ${order.elsewhere ? '<p class="incident-muted">الطلب من محافظة ثانية: تفاصيله ما بتظهرلك.</p>' : `<div class="incident-no-print">${accountActionButton('openOrderDetails', [order._id], 'تفاصيل الطلب كاملة', 'receipt', 'info')}</div>`}
   </div>` : '';
   const timeline = (incident.timeline || []).map((event) => `<li class="incident-event ${escapeHtml(event.kind || '')}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
   return `${reportContextHtml(report)}<div id="incidentFile" class="incident-file">
@@ -8047,7 +8048,7 @@ async function loadAppUpdates(page) {
           <div class="archive-title">${notice.platform === 'ios' ? 'آيفون' : 'أندرويد'} · النسخة ${escapeHtml(notice.versionCode)} ${state}</div>
           <div class="archive-body"><strong>${escapeHtml(notice.title)}</strong><br>${escapeHtml(notice.body)}</div>
           <div class="archive-meta">
-            <span>${escapeHtml(notice.recipientCount)} جهاز</span>
+            ${notice.recipientCount === null ? '' : `<span>${escapeHtml(notice.recipientCount)} جهاز</span>`}
             <span>${escapeHtml(sentAt)}${notice.sentBy ? ` · ${escapeHtml(notice.sentBy)}` : ''}</span>
             ${withdraw}
           </div>
@@ -9828,6 +9829,8 @@ function freeMonthFilterButton(list) {
 
 /** «تمديد للكل»: every driver, or every store, at once (staff: the owner approves each time). */
 function extendAllButton(list) {
+  // For the whole platform: refused for a staff member of some governorates.
+  if (adminAccount.governorates.length > 0) return '';
   const who = list === 'stores' ? 'المتاجر' : 'السائقين';
   return `<button type="button" class="order-action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="extendAllFreeMonths" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-calendar-plus" aria-hidden="true"></i> تمديد المجاني لكل ${who}</button>`;
 }
@@ -11234,6 +11237,8 @@ document.addEventListener('click', (event) => {
 
 /** «كم واحد ضغط عليه» (the owner, 2026-12-21): taps and views so far. */
 function adStatsCell(stats) {
+  // null: the platform's numbers, for a staff member of some governorates.
+  if (stats === null) return '—';
   const s = stats || {};
   const n = (v) => Number(v || 0).toLocaleString('en-US');
   return `<strong class="ad-taps">${n(s.taps)} ضغطة</strong>`

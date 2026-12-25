@@ -75,12 +75,14 @@ function governorateOf(record) {
 /** Whether [record] is in [limit] (null: everywhere). */
 const inPlaces = (limit, record) => limit === null || limit.includes(governorateOf(record));
 
-/** Whether a form's place is one of [limit]'s: written as people write it, not yet as it is stored. */
-function choosesPlaceIn(limit, form) {
-  const governorate = canonicalGovernorate(form?.governorate);
-  return inPlaces(limit, { governorate: governorate || text(form?.governorate), area: text(form?.area) });
-}
+/** The governorate of a form's place: written as people write it, not yet as it is stored. */
+const governorateOfForm = (form) => governorateOf({
+  governorate: canonicalGovernorate(form?.governorate) || text(form?.governorate), area: text(form?.area),
+});
+
+/** Whether a form's place is one of [limit]'s. */
+const choosesPlaceIn = (limit, form) => limit === null || limit.includes(governorateOfForm(form));
 
 module.exports = {
-  ALL_PLACES, choosesPlaceIn, cleanGovernorates, governorateOf, inPlaces, limitOf, placeCondition, placesText, sameGovernorates,
+  ALL_PLACES, choosesPlaceIn, cleanGovernorates, governorateOf, governorateOfForm, inPlaces, limitOf, placeCondition, placesText, sameGovernorates,
 };

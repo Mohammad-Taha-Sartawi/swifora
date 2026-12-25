@@ -38,7 +38,7 @@ const { TimedFreezeError, backSentences, freezeInput, freezeOpenly } = require('
 const { resumeWorkHours } = require('../services/workHours');
 const { ListFilterError, storeListConditions } = require('../services/accountListFilters');
 const { daysRefusal, freezeEndRoute } = require('../services/freezeEndRoute');
-const { applyAccountBlocks } = require('../services/accountBans');
+const { applyAccountBlocks, matchView } = require('../services/accountBans');
 const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
@@ -259,7 +259,7 @@ router.get('/requests', async (req, res) => {
       governorate: request.governorate,
       area: request.area,
       location: request.location,
-      banMatch: request.banMatch || null,
+      banMatch: matchView(request.banMatch),
       // Refused before, and put back (services/refusedSignups.js).
       returned: request.returned || null,
       emailVerificationRequired: request.emailVerificationRequired === true,

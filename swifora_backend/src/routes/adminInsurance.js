@@ -24,6 +24,7 @@ const { notifyAccountStatus } = require('../services/accountFreeze');
 const { keepFrozen } = require('../services/timedFreeze');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { hisHere } = require('../services/placeScope');
 const {
   InsuranceError,
   accountInsurance,
@@ -202,6 +203,8 @@ router.post('/customers/:id/credit', async (req, res) => {
       const from = await User.findOne({ publicId, role: { $in: ['provider', 'store'] }, deleted: { $ne: true } }).select('_id').lean();
       fromAccountId = from?._id || null;
     }
+    // Of another governorate: as if it is not there (services/placeScope.js).
+    if (fromAccountId && !(await hisHere('account', [fromAccountId]))(fromAccountId)) fromAccountId = null;
     if (!fromAccountId) return res.status(400).json({ success: false, message: 'اكتب ID السائق أو المتجر.' });
     const orderId = mongoose.isValidObjectId(body.orderId) ? body.orderId : null;
     const wallet = await creditCustomer({

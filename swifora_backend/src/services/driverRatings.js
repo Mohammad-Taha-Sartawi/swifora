@@ -8,14 +8,18 @@ const Rating = require('../models/Rating');
 const User = require('../models/User');
 const { shortOrderNumber } = require('./accountStatement');
 const { pageInfo } = require('./listPage');
+const { NOT_HIS, hisHere } = require('./placeScope');
 const { VISIBLE, hiddenView } = require('./ratingVisibility');
 
-/** One rating as the dashboard's row reads it; [customer] null: not for this staff member. */
-function ratingRow(rating, customer) {
+/**
+ * One rating as the dashboard's row reads it; [customer] null: not for this
+ * staff member. [hisOrder] false: the order is of another governorate.
+ */
+function ratingRow(rating, customer, hisOrder) {
   return {
     id: String(rating._id),
-    orderId: String(rating.orderId),
-    orderNumber: shortOrderNumber(rating.orderId),
+    orderId: hisOrder ? String(rating.orderId) : '',
+    orderNumber: hisOrder ? shortOrderNumber(rating.orderId) : '',
     rating: rating.rating,
     comment: rating.comment || '',
     at: rating.createdAt,
@@ -35,9 +39,16 @@ async function driverRatings(driverId, paging, { withCustomers = false } = {}) {
     Rating.countDocuments({ providerId }),
     Rating.find({ providerId }).sort({ createdAt: -1, _id: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
   ]);
+  // An order's people are named with it, and a customer of his anywhere
+  // (services/placeScope.js).
+  const [hisOrder, hisAccount] = await Promise.all([
+    hisHere('order', rows.map((row) => row.orderId)), hisHere('account', rows.map((row) => row.customerId)),
+  ]);
   const customers = new Map((withCustomers
     ? await User.find({ _id: { $in: rows.map((row) => row.customerId) } }).select('fullName publicId').lean()
     : []).map((customer) => [String(customer._id), customer]));
+  const customerOf = (row) => (hisOrder(row.orderId) || hisAccount(row.customerId)
+    ? customers.get(String(row.customerId)) || {} : { fullName: NOT_HIS.account });
   const stars = Object.fromEntries([5, 4, 3, 2, 1].map((star) => [star, byStars.find((row) => row._id === star)?.count || 0]));
   const count = byStars.reduce((sum, row) => sum + row.count, 0);
   const sum = byStars.reduce((all, row) => all + row._id * row.count, 0);
@@ -45,7 +56,7 @@ async function driverRatings(driverId, paging, { withCustomers = false } = {}) {
     average: count ? Math.round((sum / count) * 10) / 10 : 0,
     count,
     stars,
-    ratings: rows.map((row) => ratingRow(row, withCustomers ? customers.get(String(row.customerId)) || {} : null)),
+    ratings: rows.map((row) => ratingRow(row, withCustomers ? customerOf(row) : null, hisOrder(row.orderId))),
     ...pageInfo(total, paging),
   };
 }

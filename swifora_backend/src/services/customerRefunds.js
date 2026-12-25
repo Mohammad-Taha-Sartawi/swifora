@@ -14,6 +14,7 @@ const { createUserNotification } = require('./mobileNotifications');
 const { OrderActionError, requiredReason } = require('./orderEvents');
 const { orderMoney } = require('./orderMoney');
 const { PAY_VIA_LABELS } = require('./paymentMethods');
+const { NOT_HIS, hisHere } = require('./placeScope');
 
 const MAX_AMOUNT = 2000;
 const LIST_LIMIT = 100;
@@ -74,6 +75,14 @@ function checkedAmount(value) {
   return amount;
 }
 
+/** Whether who is asking may see the order of a refund (services/placeScope.js): a function of one of [rows]. */
+async function isHisOrder(rows) {
+  const [hisOrder, hisStoreOrder] = await Promise.all([
+    hisHere('order', rows.map((row) => row.orderId)), hisHere('storeOrder', rows.map((row) => row.storeOrderId)),
+  ]);
+  return (row) => (!row.orderId && !row.storeOrderId) || hisOrder(row.orderId) || hisStoreOrder(row.storeOrderId);
+}
+
 /** What was typed, checked, with its customer and order. */
 async function refundInput(input = {}) {
   const amount = checkedAmount(input.amount);
@@ -93,7 +102,8 @@ async function refundInput(input = {}) {
       ? { kind: input.orderKind === 'storeOrder' ? 'storeOrder' : 'order', id: String(input.orderId) }
       : await orderByNumber(customer._id, key);
     order = picked && await orderOf(picked.kind, picked.id);
-    if (!order || String(order.customerId) !== String(customer._id)) {
+    // (One of another governorate is not there for who works on some of them.)
+    if (!order || String(order.customerId) !== String(customer._id) || !(await isHisOrder([order]))(order)) {
       throw refuse(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود، أو مش لهاد الزبون.');
     }
   }
@@ -213,7 +223,11 @@ async function refundsOf(customerId) {
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
   ]);
-  return { refunds: rows.map(refundView), total: sum?.total || 0 };
+  const his = await isHisOrder(rows);
+  return {
+    refunds: rows.map((row) => refundView(his(row) ? row : { ...row, orderId: null, storeOrderId: null, reason: NOT_HIS.order })),
+    total: sum?.total || 0,
+  };
 }
 
 /** What was given back on the order's window: its lines, newest first. */

@@ -68,7 +68,7 @@ async function addCustomer(req, res) {
       return res.status(409).json({
         success: false,
         message: conflict.message,
-        existing: await existingAccount(conflict.holder),
+        ...(conflict.holder ? { existing: await existingAccount(conflict.holder) } : {}),
       });
     }
 

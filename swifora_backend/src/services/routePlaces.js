@@ -3,7 +3,9 @@
 // ROUTE_RULES (services/adminPermissions.js) is here once:
 //
 //   of(kind, …)   one record by its id: his, or it answers as if it is not
-//                 there (services/placeScope.js mayOpen);
+//                 there (services/placeScope.js mayOpen). What the answer
+//                 names beside it asks placeScope.js hisHere, or is of the
+//                 models it reads by place ([only]);
 //   rows(…)       a list, a count or a search: only his rows are read
 //                 (placeScope.js runInPlaces);
 //   same(why)     the same for everybody, and harmless;
@@ -11,8 +13,8 @@
 //
 // A route that is not here is refused for him, and test/staff-places.test.js
 // fails until someone decides.
-const { choosesPlaceIn, limitOf, placesText } = require('./staffPlaces');
-const { mayOpen, runInPlaces } = require('./placeScope');
+const { choosesPlaceIn, governorateOfForm, limitOf, placesText } = require('./staffPlaces');
+const { governorateOfRecord, isThere, mayOpen, runInPlaces } = require('./placeScope');
 
 const NOT_FOUND = 'مش موجود، أو مش من شغلك. حدّث الصفحة.';
 const WHOLE_PLATFORM = 'هاد لكل المنصة، وحسابك لمحافظات محددة بس.';
@@ -28,17 +30,20 @@ const rows = (options = {}) => ({ as: 'rows', options });
 const of = (kind, param = 'id', { only = null, names = [], also = null } = {}) => ({
   as: 'record', kind, param, options: only && { only, names }, also,
 });
-/** A new record: its place is in the form. */
-const created = (also) => ({ as: 'created', also });
+/** A new record: its place is in the form. [placesIn]: the form → the governorates it is for. */
+const created = (also, placesIn = () => []) => ({ as: 'created', also, placesIn });
 
 const refusal = (status, message, code) => ({ status, message, code });
 
 /** The place in a form. [needed]: a form without one is refused (a new account); a new driver's fields have names of their own. */
-const placeInForm = (needed, [governorateField, areaField] = ['governorate', 'area']) => async (limit, req) => {
-  const { [governorateField]: governorate, [areaField]: area } = req.body || {};
-  if (!needed && governorate === undefined && area === undefined) return null;
-  return choosesPlaceIn(limit, { governorate, area }) ? null : refusal(400, wrongPlace(limit), 'NOT_YOUR_PLACE');
+const placeInForm = (needed, fields) => async (limit, req) => {
+  const place = placeFrom(req.body, fields);
+  if (!needed && place.governorate === undefined && place.area === undefined) return null;
+  return choosesPlaceIn(limit, place) ? null : refusal(400, wrongPlace(limit), 'NOT_YOUR_PLACE');
 };
+const placeFrom = (body, [governorate, area] = ['governorate', 'area']) => ({ governorate: body?.[governorate], area: body?.[area] });
+/** A new account, in the governorate of its form. */
+const newAccount = (fields) => created(placeInForm(true, fields), (body) => [governorateOfForm(placeFrom(body, fields))]);
 /** Another record named in the body: his too. */
 const alsoIn = (kind, field, message) => async (limit, req) => {
   const id = req.body?.[field];
@@ -60,21 +65,32 @@ const FORMS = Object.freeze({
     return null;
   },
 });
+/** The governorates such a form is for ('' for one nobody knows). */
+const FORM_PLACES = Object.freeze({
+  groupMessage: (body) => [governorateOfForm({ governorate: body?.governorate })],
+  teamReport: (body) => Promise.all([body?.aboutId, body?.fromId].filter(Boolean).map((id) => governorateOfRecord('account', id))),
+});
 const isUpload = (req) => /^multipart\/form-data/i.test(String(req.headers?.['content-type'] || ''));
 const inForm = (name) => {
   const read = FORMS[name];
   return async (limit, req) => (isUpload(req) ? null : read(limit, req.body));
 };
+/** A new record made with the form [name]. */
+const madeWith = (name) => created(inForm(name), FORM_PLACES[name]);
 
-// What a sensitive action is asked for (services/staffRequests.js): one of these, by its id.
-const ASKED_ABOUT = Object.freeze(['account', 'store', 'order', 'storeOrder']);
-async function isHis(limit, id) {
-  for (const kind of ASKED_ABOUT) {
+// What a request to the owner is about (services/staffRequests.js): one of these, by its id.
+const ASKED_ABOUT = Object.freeze(['account', 'store', 'order', 'storeOrder', 'report']);
+/** The first true answer of [ask] for one of [kinds], or its last answer. */
+async function firstOf(kinds, ask) {
+  let answer;
+  for (const kind of kinds) {
     // eslint-disable-next-line no-await-in-loop
-    if (await mayOpen(limit, kind, id)) return true;
+    answer = await ask(kind);
+    if (answer) return answer;
   }
-  return false;
+  return answer;
 }
+const isHis = (limit, id) => firstOf(ASKED_ABOUT, (kind) => mayOpen(limit, kind, id));
 /** A request to the owner: to see a page, or about a record of his. */
 async function wantsHis(limit, body) {
   const { kind, targetId, actionId } = body || {};
@@ -95,9 +111,6 @@ const storeOrder = of('storeOrder');
 const report = of('report');
 const chat = of('conversation', 'userId');
 const groupMessage = of('broadcast');
-// The other accounts on the same phone are named only when they are his.
-const devices = (kind) => of(kind, 'id', { only: ['User'] });
-
 const ROUTE_PLACES = Object.freeze({
   'GET /admin': same('الصفحة نفسها، بلا بيانات'),
   'PUT /admin/api/preferences': same('اختياره هو'),
@@ -189,13 +202,15 @@ const ROUTE_PLACES = Object.freeze({
   'GET /admin/insurance/settings': same('شغّال وكم الرسم'),
   'PUT /admin/insurance/settings': refused(SETTING),
   'GET /admin/insurance/cases': rows({ names: ['User', 'Store'] }),
-  'GET /admin/insurance/accounts/:id': of('account'),
+  // Its balance whole; the cases, of his orders only.
+  'GET /admin/insurance/accounts/:id': of('account', 'id', { only: ['InsuranceCase'] }),
   'POST /admin/insurance/cases/:id/decide': of('insuranceCase'),
-  // Taken from the driver or the store of [fromPublicId]: his too.
-  'POST /admin/insurance/customers/:id/credit': of('user', 'id', { only: ['User'] }),
+  // Taken from a driver or a store of his: the route asks. Not read by place:
+  // it pays the customer's debts, wherever those they harmed are.
+  'POST /admin/insurance/customers/:id/credit': of('user', 'id', { also: alsoIn('order', 'orderId', 'الطلب غير موجود') }),
   'GET /admin/insurance/wallets': rows(),
   'POST /admin/insurance/cases/:id/forgive': of('insuranceCase'),
-  'POST /admin/insurance/accounts/:id/compensate': of('account'),
+  'POST /admin/insurance/accounts/:id/compensate': of('account', 'id', { also: alsoIn('order', 'orderId', 'الطلب غير موجود') }),
   'POST /admin/insurance/customers/:id/refund': of('user'),
   'PUT /admin/insurance/accounts/:id/exemption': refused(OWNERS),
   'GET /admin/customer-refunds/:customerId': of('user', 'customerId'),
@@ -209,7 +224,8 @@ const ROUTE_PLACES = Object.freeze({
   'GET /admin/api/order-lookup': rows({ names: ['User'] }),
   'GET /admin/account-reports/invoices': rows(),
   'GET /admin/account-reports/invoices/:id': of('invoice'),
-  // Complete, orders of other governorates too: its money must add up.
+  // Complete, orders of other governorates too: its money must add up. Their
+  // people and words are left out (services/accountStatement.js).
   'GET /admin/account-reports/:kind/:id': of('account'),
   'GET /admin/account-reports/:kind/:id/export.csv': of('account'),
 
@@ -219,7 +235,7 @@ const ROUTE_PLACES = Object.freeze({
     [`GET /admin/${path}/:id/notes/archive`, place],
     [`POST /admin/${path}/:id/notes`, place],
     [`DELETE /admin/${path}/:id/notes/:noteId`, place],
-    [`GET /admin/${path}/:id/devices`, devices(kind)],
+    [`GET /admin/${path}/:id/devices`, place],
     [`DELETE /admin/${path}/:id/blocks/:blockId`, place],
     [`GET /admin/${path}/:id/access`, place],
     [`POST /admin/${path}/:id/sign-out`, place],
@@ -234,7 +250,7 @@ const ROUTE_PLACES = Object.freeze({
     // Moved to another governorate, it leaves him: the owner's to do.
     [`PUT /admin/${path}/:id/profile`, of(kind, 'id', { also: placeInForm(false) })],
     [`GET /admin/${path}`, rows()],
-    [`POST /admin/${path}`, created(placeInForm(true, kind === 'driver' ? ['driverGovernorate', 'driverArea'] : undefined))],
+    [`POST /admin/${path}`, newAccount(kind === 'driver' ? ['driverGovernorate', 'driverArea'] : undefined)],
   ])),
   'GET /admin/drivers/:id/parts': driver,
   'GET /admin/stores/:id/parts': store,
@@ -326,9 +342,9 @@ const ROUTE_PLACES = Object.freeze({
   'PUT /admin/ratings/customer/:account/:id': of('user', 'account'),
 
   // Group messages: to his governorates only.
-  'POST /admin/broadcast/:target': created(inForm('groupMessage')),
+  'POST /admin/broadcast/:target': madeWith('groupMessage'),
   'GET /admin/broadcast/scheduled/:target': rows(),
-  'POST /admin/broadcast/:target/scheduled': created(inForm('groupMessage')),
+  'POST /admin/broadcast/:target/scheduled': madeWith('groupMessage'),
   'PUT /admin/broadcast/:target/scheduled/:id': of('scheduledBroadcast', 'id', { also: inForm('groupMessage') }),
   'POST /admin/broadcast/:target/scheduled/:id/cancel': of('scheduledBroadcast'),
   'POST /admin/broadcast/:target/scheduled/:id/seen': refused(OWNERS),
@@ -396,11 +412,12 @@ const ROUTE_PLACES = Object.freeze({
   'POST /admin/staff-requests/:id/cancel': same('طلب بعته هو'),
 
   // Deletion requests and archived accounts.
-  'GET /admin/deletion-requests': rows(),
+  // With what stops each deletion, wherever its orders are.
+  'GET /admin/deletion-requests': rows({ whole: ['Order', 'StoreOrder'] }),
   'POST /admin/deletion-requests/:id/approve': of('deletionRequest'),
   'POST /admin/deletion-requests/:id/decline': of('deletionRequest'),
   'GET /admin/deleted-accounts': rows(),
-  'GET /admin/deleted-accounts/:id': of('deletedAccount'),
+  'GET /admin/deleted-accounts/:id': of('deletedAccount', 'id', { only: ['Order', 'StoreOrder'] }),
   'GET /admin/deleted-accounts/:id/orders': of('deletedAccount', 'id', { only: ['Order', 'StoreOrder'] }),
   'GET /admin/deleted-accounts/:id/documents/:documentId': of('deletedAccount'),
   'POST /admin/deleted-accounts/:id/restore': of('deletedAccount'),
@@ -493,7 +510,7 @@ const ROUTE_PLACES = Object.freeze({
   'GET /admin/reports/find/kinds': same('أنواع البلاغات'),
   'GET /admin/reports/find/people': rows(),
   'GET /admin/reports/find/staff': same('أسماء الموظفين'),
-  'POST /admin/reports': created(inForm('teamReport')),
+  'POST /admin/reports': madeWith('teamReport'),
   'PUT /admin/reports/:id/holder': report,
   'DELETE /admin/reports/:id/holder': report,
   'POST /admin/reports/:id/holder/mine': report,
@@ -538,15 +555,38 @@ async function placeGate(admin, matched, req) {
   }
   const wrong = place.also && await place.also(limit, req);
   if (wrong) return { refusal: wrong };
-  return place.options
-    ? { run: (next) => runInPlaces(limit, place.options, next) }
-    : { run: (next) => next() };
+  return { run: (next) => runInPlaces(limit, place.options || { only: [] }, next) };
 }
 
 /** The refusal of a form read in the route itself, or null. [name]: of FORMS. */
 async function formRefusal(admin, name, body) {
   const limit = limitOf(admin);
   return limit === null ? null : FORMS[name](limit, body);
+}
+
+/** The record a request to the owner is about, as [the kinds it may be of, its id]. */
+function askedRecord(request, matched) {
+  const place = request.kind === 'action' ? placeOf(matched?.rule) : null;
+  return place?.as === 'record'
+    ? [[place.kind], matched.params[place.param]]
+    : [ASKED_ABOUT, request.target?.id];
+}
+
+/**
+ * The governorates of what a request asks for, kept with it: carried out, the
+ * sign-up, the report or the account may not be there any more, nor its form.
+ * [] when nobody knows.
+ */
+async function placesOfRequest(request, matched) {
+  const [kinds, id] = askedRecord(request, matched);
+  let places = id ? [await firstOf(kinds, (kind) => governorateOfRecord(kind, id))] : [];
+  const made = request.kind === 'action' && !id ? placeOf(matched?.rule)?.placesIn : null;
+  if (made) {
+    let body = null;
+    try { body = JSON.parse(request.call?.body || ''); } catch { /* It ran or was refused. */ }
+    places = body ? await made(body) : [];
+  }
+  return places.every(Boolean) ? [...new Set(places)] : [];
 }
 
 /**
@@ -556,16 +596,18 @@ async function formRefusal(admin, name, body) {
 async function requestIsHis(admin, request, matched) {
   const limit = limitOf(admin);
   if (limit === null || request.kind === 'view') return true;
-  if (request.kind !== 'action') return Boolean(request.target?.id) && isHis(limit, request.target.id);
-  const place = placeOf(matched?.rule);
-  if (!place || place.as === 'refused') return false;
-  if (place.as === 'record') return mayOpen(limit, place.kind, matched.params[place.param]);
-  if (!place.also) return true;
-  // The record it made says it best; before that, what the form says.
-  if (request.target?.id) return isHis(limit, request.target.id);
-  let body;
-  try { body = JSON.parse(request.call?.body || ''); } catch { return false; }
-  return !await place.also(limit, { body });
+  if (request.kind === 'action') {
+    const place = placeOf(matched?.rule);
+    if (!place || place.as === 'refused') return false;
+    // Not about one record (all of his read, his own page).
+    if (['rows', 'same'].includes(place.as)) return true;
+  }
+  // The record says it best, where it is now; then what was kept of it.
+  const [kinds, id] = askedRecord(request, matched);
+  if (id && await firstOf(kinds, (kind) => mayOpen(limit, kind, id))) return true;
+  if (id && await firstOf(kinds, (kind) => isThere(kind, id))) return false;
+  const places = request.places || await placesOfRequest(request, matched);
+  return places.length > 0 && places.every((governorate) => limit.includes(governorate));
 }
 
 /** Whether nothing [permission] opens is his: every route it is for is refused. */
@@ -575,5 +617,5 @@ function onlyForAll(permission, rules) {
 }
 
 module.exports = {
-  NOT_FOUND, ROUTE_PLACES, WHOLE_PLATFORM, formRefusal, onlyForAll, placeGate, placeOf, requestIsHis, wrongPlace,
+  NOT_FOUND, ROUTE_PLACES, WHOLE_PLATFORM, formRefusal, onlyForAll, placeGate, placeOf, placesOfRequest, requestIsHis, wrongPlace,
 };

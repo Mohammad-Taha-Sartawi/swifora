@@ -20,6 +20,7 @@ const DriverInvoice = require('../models/DriverInvoice');
 const { splitCommission, commissionDueAt } = require('./commissionLedger');
 const { primaryPhoneOf } = require('./phoneNumbers');
 const { payText } = require('./paymentMethods');
+const { NOT_HIS, hisHere } = require('./placeScope');
 const { minutesText } = require('./orderTimes');
 
 const ORDER_TYPE_LABELS = {
@@ -489,7 +490,10 @@ async function namesFor(ids) {
   }]));
 }
 
-function entryView(entry, perspective, names, payments) {
+function entryView(entry, perspective, names, payments, hisOrder) {
+  // Another governorate's order, for a staff member of some of them: the line
+  // and its money stay, without its people and words (services/placeScope.js).
+  const elsewhere = Boolean(entry.orderId) && !hisOrder(entry.orderId);
   const labels = TYPE_LABELS[entry.type] || {};
   const otherId = perspective === 'driver' ? entry.customerId : entry.providerId;
   const other = otherId ? names.get(idString(otherId)) : null;
@@ -522,7 +526,7 @@ function entryView(entry, perspective, names, payments) {
     if (entry.meta.reason) details.push(`السبب: ${entry.meta.reason}`);
   }
   if (entry.estimatedTime) details.push(`الوقت المقدّر: ${entry.estimatedTime} دقيقة`);
-  if (entry.note) details.push(entry.note);
+  if (entry.note && !elsewhere) details.push(entry.note);
   if (entry.undoneAt) details.push('تراجعت الإدارة عنه بعدها');
   if (entry.timeUnknown) details.push('الوقت الدقيق غير مسجل');
   if (entry.type === 'order_cancelled' && !entry.by) details.push('الجهة الملغية غير مسجلة (قبل بدء السجل)');
@@ -535,7 +539,7 @@ function entryView(entry, perspective, names, payments) {
     by: entry.by ? ACTOR_LABELS[entry.by] || entry.by : 'غير مسجل',
     orderId: idString(entry.orderId),
     orderNumber: shortOrderNumber(entry.orderId),
-    other: other
+    other: elsewhere ? NOT_HIS.order : other
       ? `${other.name}${other.publicId ? ` (${other.publicId})` : ''}`
       : (otherId ? 'حساب محذوف' : ''),
     amount: entry.amount === null || entry.amount === undefined ? null : round2(entry.amount),
@@ -653,6 +657,7 @@ async function buildStatement(user, range = {}) {
   const ids = [];
   for (const entry of period) ids.push(entry.customerId, entry.providerId);
   const names = await namesFor(ids);
+  const hisOrder = await hisHere('order', period.map((entry) => entry.orderId));
   const payments = role === 'provider'
     ? new Set((await CommissionPayment.find({ driverId: user._id }).select('_id').lean()).map((p) => idString(p._id)))
     : new Set();
@@ -661,14 +666,15 @@ async function buildStatement(user, range = {}) {
   const blocks = new Map();
   const financial = [];
   for (const entry of period) {
-    const view = entryView(entry, perspective, names, payments);
+    const view = entryView(entry, perspective, names, payments, hisOrder);
     if (!entry.orderId || FINANCIAL_TYPES.has(entry.type)) {
       financial.push(view);
       continue;
     }
     const key = idString(entry.orderId);
     if (!blocks.has(key)) {
-      blocks.set(key, { order: orderView(orders.get(key)) || { orderId: key, orderNumber: shortOrderNumber(key) }, entries: [] });
+      const order = orderView(orders.get(key)) || { orderId: key, orderNumber: shortOrderNumber(key) };
+      blocks.set(key, { order: hisOrder(key) ? order : { ...order, description: '' }, entries: [] });
     }
     blocks.get(key).entries.push(view);
   }
@@ -683,7 +689,7 @@ async function buildStatement(user, range = {}) {
     partial: !logStartedAt || !range.from || range.from < logStartedAt,
     orders: [...blocks.values()],
     financial,
-    entries: period.map((entry) => entryView(entry, perspective, names, payments)),
+    entries: period.map((entry) => entryView(entry, perspective, names, payments, hisOrder)),
   };
 
   if (role === 'provider') {

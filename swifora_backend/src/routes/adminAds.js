@@ -12,7 +12,7 @@ const AdEventUser = require('../models/AdEventUser');
 const { adTrackingReport, adDailyReport, adLifetimeStats } = require('../services/adTracking');
 const { adStoreId, normalizeAdPayload } = require('../services/adPayload');
 const { storesToOpen } = require('../services/broadcastButton');
-const { nameless } = require('../services/placeScope');
+const { nameless, placesHere } = require('../services/placeScope');
 const {
   adImageUpload,
   adImageUploadErrorMessage,
@@ -47,7 +47,8 @@ function serializeAd(ad, storeNames = new Map(), stats = new Map()) {
   const storeId = adStoreId(ad.link);
   return {
     // Views and taps since it started: «شافوه» / «ضغطوا عليه».
-    stats: stats.get(String(ad._id)) || NO_AD_STATS,
+    // (Of the whole platform: not for a staff member of some governorates.)
+    stats: placesHere() ? null : stats.get(String(ad._id)) || NO_AD_STATS,
     // The store a tap opens: its name, or '' once it is gone.
     storeName: storeId ? storeNames.get(storeId) || nameless('', 'متجر من محافظة ثانية') : '',
     _id: ad._id.toString(),

@@ -5,6 +5,11 @@
 // service makes it, so a list, its count, its badge and its search never
 // disagree. One record by its id is asked with the same condition (mayOpen).
 //
+// A page about one record of his names others beside it: the customers of
+// his driver, the account a phone was blocked for. Every request of his runs
+// in a scope, which filters nothing there ({ only: [] }), and what writes
+// those names asks hisHere which of them are his to see.
+//
 // Without a scope (the owner, who has all the governorates, the apps, the
 // timers) no query is touched.
 //
@@ -12,6 +17,7 @@
 // and test/staff-places.test.js fails until it is added.
 const { AsyncLocalStorage } = require('node:async_hooks');
 const mongoose = require('mongoose');
+const { PRIMARY_GOVERNORATES } = require('./registrationLocation');
 const { inPlaces, placeCondition } = require('./staffPlaces');
 
 const scopes = new AsyncLocalStorage();
@@ -224,7 +230,7 @@ async function conditionOf(name, sets) {
  * [names]: models read by their ids too, whose ids came from those rows (the
  * people of an order); [whole]: read as they are, when nothing of them
  * is shown but what a row of his own needs; [only]: the only models to
- * filter, once the record itself was found to be his.
+ * filter, once the record itself was found to be his ([]: nothing).
  */
 const createScope = (limit, { names = [], whole = [], only = null } = {}) => ({
   sets: createSets(limit), names: new Set(names), whole: new Set(whole), only: only && new Set(only),
@@ -243,6 +249,12 @@ function readWhole(models, work) {
   const scope = scopes.getStore();
   if (!scope) return Promise.resolve().then(work);
   return scopes.run({ ...scope, whole: new Set([...scope.whole, ...models]) }, async () => work());
+}
+
+/** The scope this runs in when it filters what is read, or null. */
+function filteringScope() {
+  const scope = scopes.getStore();
+  return scope && scope.only?.size !== 0 ? scope : null;
 }
 
 /** The governorates of the scope this runs in, or null outside one. */
@@ -276,7 +288,7 @@ const { exec: queryExec, cursor: queryCursor } = mongoose.Query.prototype;
 const { exec: aggregateExec } = mongoose.Aggregate.prototype;
 
 mongoose.Query.prototype.exec = function exec(...args) {
-  const scope = scopes.getStore();
+  const scope = filteringScope();
   if (!scope) return queryExec.apply(this, args);
   return (async () => {
     const name = this.model?.modelName;
@@ -295,12 +307,12 @@ mongoose.Query.prototype.exec = function exec(...args) {
 };
 
 mongoose.Query.prototype.cursor = function cursor(...args) {
-  if (scopes.getStore()) throw new Error('A cursor does not know the governorates (services/placeScope.js)');
+  if (filteringScope()) throw new Error('A cursor does not know the governorates (services/placeScope.js)');
   return queryCursor.apply(this, args);
 };
 
 mongoose.Aggregate.prototype.exec = function exec(...args) {
-  const scope = scopes.getStore();
+  const scope = filteringScope();
   if (!scope) return aggregateExec.apply(this, args);
   return (async () => {
     const name = this._model?.modelName;
@@ -342,25 +354,66 @@ const RECORDS = Object.freeze({
 /** «contact:…» or a user's id, and in the archive «<user>:<when>». */
 const chatAccount = (key) => (/^contact:/.test(key) ? null : key.split(':')[0]);
 
-/** Whether the record [kind]/[id] is there and in [limit] (null: everywhere, not asked). */
-async function mayOpen(limit, kind, id) {
-  if (limit === null) return true;
+/** Whether the record [kind]/[id] is there, and in the governorates of [sets] when given. */
+async function isThere(kind, id, sets = null) {
   let [of, key] = [kind, String(id ?? '')];
   if (kind === 'conversation') [of, key] = ['account', chatAccount(key)];
   if (!RECORDS[of]) throw new Error(`${of} has no place in services/placeScope.js`);
   if (!key) return false;
-  const sets = createSets(limit);
   for (const { name, field } of RECORDS[of]) {
     if (field !== 'reportId' && !mongoose.isValidObjectId(key)) continue;
     // eslint-disable-next-line no-await-in-loop
-    const found = await wholePlatform(async () => model(name).exists({ $and: [{ [field]: key }, await conditionOf(name, sets)] }));
+    const found = await wholePlatform(async () => model(name)
+      .exists({ $and: [{ [field]: key }, sets ? await conditionOf(name, sets) : {}] }));
     if (found) return true;
   }
   return false;
 }
 
+/** Whether the record [kind]/[id] is there and in [limit] (null: everywhere, not asked). */
+const mayOpen = async (limit, kind, id) => limit === null || isThere(kind, id, createSets(limit));
+
+/** What stands for the name of another governorate's record. */
+const NOT_HIS = Object.freeze({
+  account: 'حساب من محافظة ثانية',
+  // An order may be of a governorate nobody knows.
+  order: 'طلب مش من محافظاتك',
+});
+
+/**
+ * Which of [ids], records of [kind] a page of his names beside its own, he
+ * may see: a function of the id. Everything, outside a scope.
+ */
+async function hisHere(kind, ids) {
+  const sets = scopes.getStore()?.sets;
+  if (!sets) return () => true;
+  const asked = [...new Set(ids.filter(Boolean).map(String))].filter((id) => mongoose.isValidObjectId(id));
+  const his = new Set();
+  for (const { name, field } of RECORDS[kind]) {
+    if (asked.length === 0 || field === 'reportId') continue;
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await wholePlatform(async () => model(name)
+      .find({ $and: [{ [field]: { $in: asked } }, await conditionOf(name, sets)] }).select(field).lean());
+    for (const row of rows) his.add(String(row[field]));
+  }
+  return (id) => his.has(String(id));
+}
+
+/** The governorate of the record [kind]/[id], or '' when nobody knows or it is not there. */
+async function governorateOfRecord(kind, id) {
+  for (const governorate of PRIMARY_GOVERNORATES) {
+    // eslint-disable-next-line no-await-in-loop
+    if (await mayOpen([governorate], kind, id)) return governorate;
+  }
+  return '';
+}
+
 module.exports = {
   MODEL_PLACES,
+  NOT_HIS,
+  governorateOfRecord,
+  hisHere,
+  isThere,
   mayOpen,
   nameless,
   onlyHere,

@@ -12,6 +12,7 @@ const { MAX_APP_BUILD, PLATFORMS, parseAppBuild, storeUrlFor } = require('../ser
 
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
+const { placesHere } = require('../services/placeScope');
 const { ROLES, newestBuilds, oldAppsPage } = require('../services/oldApps');
 
 const router = express.Router();
@@ -31,7 +32,8 @@ function noticeJson(notice) {
     mandatory: notice.mandatory === true,
     title: notice.title,
     body: notice.body,
-    recipientCount: notice.recipientCount || 0,
+    // The phones of the whole platform: not for a staff member of some governorates.
+    recipientCount: placesHere() ? null : notice.recipientCount || 0,
     sentAt: notice.sentAt,
     sentBy: notice.sentBy || '',
     withdrawnAt: notice.withdrawnAt || null,

@@ -25,6 +25,7 @@ const Store = require('../models/Store');
 const User = require('../models/User');
 const { normalizeMobileEmail } = require('../security/mobileEmail');
 const { findActiveAccountByEmail } = require('./accountRelease');
+const { hisHere } = require('./placeScope');
 
 const PHONE_IN_USE = Object.freeze({
   error: 'رقم الهاتف مسجّل في حساب آخر. لكل رقم حساب واحد فقط: زبون أو سائق أو متجر. سجّل الدخول بذلك الحساب أو تواصل مع الدعم.',
@@ -143,29 +144,45 @@ async function phoneInUse(phone, except) {
 
 const ROLE_NAMES = { customer: 'زبون', provider: 'سائق', store: 'متجر' };
 
-/** [holder] for the team: «حساب سائق (ID 1234)». */
+/** [holder] for the team: «حساب سائق (ID 1234)»; null for one that is not named. */
 function holderText(holder) {
+  if (!holder) return ELSEWHERE;
   const role = ROLE_NAMES[holder.role] || '';
   if (holder.pending) return `طلب انضمام ${role} قيد المراجعة`;
   return `حساب ${role}${holder.publicId ? ` (ID ${holder.publicId})` : ''}`;
 }
 
+// To a staff member of some governorates, about an account of another one:
+// that it is taken, not whose it is.
+const ELSEWHERE = 'حساب ثاني';
+
+/** Whether [holder] may be named to who is asking (services/placeScope.js). */
+async function mayName(holder) {
+  const kind = holder.pending ? { provider: 'pendingProvider', store: 'pendingStore' }[holder.role] : 'account';
+  return (await hisHere(kind, [holder.id]))(holder.id);
+}
+
 const phoneTakenMessage = (phone, holder) => `الرقم ${phone} مستخدم في ${holderText(holder)}. لكل رقم حساب واحد فقط.`;
 const emailTakenMessage = (holder) => `البريد الإلكتروني مستخدم في ${holderText(holder)}. لكل بريد حساب واحد فقط.`;
+
+async function conflictWith(holder, sentence) {
+  const named = await mayName(holder) ? holder : null;
+  return { message: sentence(named), holder: named };
+}
 
 /**
  * Who stops the team from giving an account [email] and [phones], with the
  * sentence that says it: { message, holder }, or null when it can. [email]
- * undefined: not changed.
+ * undefined: not changed. The holder is null when it is not to be named.
  */
 async function identityConflict({ email, phones = [] }, except = {}) {
   if (email !== undefined) {
     const holder = await emailHolder(email, except);
-    if (holder) return { message: emailTakenMessage(holder), holder };
+    if (holder) return conflictWith(holder, emailTakenMessage);
   }
   for (const phone of phones) {
     const holder = await phoneHolder(phone, except);
-    if (holder) return { message: phoneTakenMessage(phone, holder), holder };
+    if (holder) return conflictWith(holder, (who) => phoneTakenMessage(phone, who));
   }
   return null;
 }

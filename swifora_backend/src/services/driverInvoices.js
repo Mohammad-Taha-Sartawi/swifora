@@ -20,6 +20,7 @@ const {
   shortOrderNumber,
 } = require('./accountStatement');
 const { primaryPhoneOf } = require('./phoneNumbers');
+const { NOT_HIS, hisHere } = require('./placeScope');
 const { planOf } = require('./commissionSettings');
 const { companyView, getCompanyDetails, invoiceCompany } = require('./companyDetails');
 
@@ -232,6 +233,8 @@ function customerNameOf(user) {
  *   was kept have only the name, so the ID is looked up through the order;
  * - the company's tax details: those frozen in it when issued, else the
  *   current ones (invoices issued before them), else none.
+ * For a staff member of some governorates an order of another one keeps its
+ * money, without its customer and words (services/placeScope.js).
  */
 async function invoiceDetails(invoice) {
   const driver = invoice?.driverId
@@ -242,9 +245,13 @@ async function invoiceDetails(invoice) {
     driverVerified: driver?.accountVerified === true,
     company: await invoiceCompany(invoice),
   };
-  const lines = Array.isArray(invoice?.orders) ? invoice.orders : [];
+  const kept = Array.isArray(invoice?.orders) ? invoice.orders : [];
+  const hisOrder = await hisHere('order', kept.map((line) => line.orderId));
+  const lines = kept.map((line) => (hisOrder(line.orderId)
+    ? line
+    : { ...line, orderId: null, customerName: NOT_HIS.order, customerPublicId: '', description: '' }));
   const missing = lines.filter((line) => !line.customerPublicId && line.orderId);
-  if (!missing.length) return withDriver;
+  if (!missing.length) return { ...withDriver, orders: lines };
   const orders = await Order.find({ _id: { $in: missing.map((line) => line.orderId) } })
     .select('customerId').lean();
   const customerOf = new Map(orders.map((order) => [String(order._id), String(order.customerId)]));

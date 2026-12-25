@@ -212,7 +212,10 @@ router.post('/:id/cancel', async (req, res) => {
   try {
     const request = await cancelRequest(req.adminUser, req.params.id);
     tellOwners(req);
-    res.json({ success: true, request: present(request), message: `ألغى الموظف طلبه: ${request.summary}` });
+    // Limited since he asked, away from what he asked about: it is not named.
+    res.json(await stillHis(request, req.adminUser)
+      ? { success: true, request: present(request), message: `ألغى الموظف طلبه: ${request.summary}` }
+      : { success: true, message: 'ألغى الموظف طلبه.' });
   } catch (error) {
     failure(res, error);
   }

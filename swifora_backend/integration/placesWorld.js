@@ -1,6 +1,7 @@
 // One governorate with something of every kind in it, each written with a
-// [mark] nothing else has, for staff-places.integration.js (not a test
-// itself). Two of these side by side show whose is whose.
+// [mark] nothing else has, for the staff-places*.integration.js files (not a
+// test itself). Two of these side by side show whose is whose; [cross] ties
+// the two together: orders of the one with the people of the other.
 const mongoose = require('mongoose');
 
 const model = (name) => require(`../src/models/${name}`);
@@ -169,4 +170,79 @@ async function populate({ mark, digit, governorate, area, sectionId }) {
   };
 }
 
-module.exports = { ago, ahead, populate, put };
+// In every text about an order of the other governorate.
+const FAR = 'بعيدسري';
+
+/**
+ * Records that belong to both: orders of [there] with the driver or the
+ * customer of [here], and an order of the store of [here] for a customer of
+ * [there]. { byHisDriver, ofHisCustomer, underway, fromHisStore,
+ * hisStoreOrder, theirStoreOrder }.
+ */
+async function cross(here, there) {
+  const [his, theirs] = [here.ids, there.ids];
+  const place = { governorate: there.governorate, area: there.area };
+  const delivery = (fields) => put('Order', {
+    type: 'product', description: `طلب ${FAR}`, phone: '0597920999', location: `عنوان ${FAR}`, shopName: `محل ${FAR}`, ...place, status: 'completed',
+    price: 31, providerEarning: 27, platformCommission: 4, acceptedAt: ago(0.03), completedAt: ago(0.02), createdAt: ago(0.04), ...fields,
+  });
+  const sale = (fields) => put('StoreOrder', {
+    description: `شراء ${FAR}`, phone: '0597920999', location: `عنوان ${FAR}`, status: 'completed', goodsPrice: 40, agreedAt: ago(0.03), createdAt: ago(0.04), ...fields,
+  });
+  const byHisDriver = await delivery({ customerId: theirs.user, providerId: his.driver });
+  const underway = await delivery({ customerId: theirs.user, providerId: his.driver, status: 'fulfilling', completedAt: null, fulfillingAt: ago(2), acceptedAt: ago(2), createdAt: ago(2) });
+  const theirStoreOrder = await sale({ storeId: theirs.store, storeUserId: theirs.merchant, customerId: his.user });
+  const ofHisCustomer = await delivery({ customerId: his.user, providerId: theirs.driver, storeOrderId: theirStoreOrder._id });
+  // The store order is his; its delivery is not.
+  const hisStoreOrder = await sale({ storeId: his.store, storeUserId: his.merchant, customerId: theirs.user, description: 'شراء من متجر هون', location: '' });
+  const fromHisStore = await delivery({ customerId: theirs.user, providerId: theirs.driver, storeOrderId: hisStoreOrder._id });
+  for (const [id, orderId] of [[theirStoreOrder._id, ofHisCustomer._id], [hisStoreOrder._id, fromHisStore._id]]) {
+    // eslint-disable-next-line no-await-in-loop
+    await model('StoreOrder').collection.updateOne({ _id: id }, { $set: { orderId } });
+  }
+
+  for (const { _id: orderId, customerId, providerId } of [byHisDriver, underway, ofHisCustomer]) {
+    const people = { orderId, customerId, providerId };
+    const about = { kind: 'order', subject: orderId, customerId };
+    /* eslint-disable no-await-in-loop */
+    await put('Rating', { ...people, rating: 1, comment: 'تقييم متقاطع' });
+    await put('CustomerRating', { ...people, rating: 1, comment: 'تقييم متقاطع' });
+    await put('Offer', { orderId, providerId, price: 20, status: 'accepted' });
+    await put('OrderEvent', { ...about, type: 'edited', at: ago(0.02), adminName: 'موظف', reason: `حدث ${FAR}` });
+    await put('OrderPriceChange', { ...about, stage: 'order', oldPrice: 20, newPrice: 22, answer: 'refused', note: `سعر ${FAR}`, askedAt: ago(0.02) });
+    await put('AccountActivity', { ...people, type: 'order_cancelled', at: ago(0.02), by: 'driver', note: `حركة ${FAR}` });
+    await put('CommissionExemption', { side: 'driver', subject: orderId, orderNumber: String(orderId).slice(-8), driverId: providerId, amount: 4, bookedAt: ago(0.02), at: ago(0.01), reason: `إعفاء ${FAR}`, active: true });
+    await put('CustomerRefund', { customerId, orderId, amount: 4, reason: `ترجيع ${FAR}`, payVia: 'cash', at: ago(0.01) });
+    const returned = await put('DeliveryReturn', { ...people, stage: 'after_start', reason: 'other', reasonNote: `ارجاع ${FAR}` });
+    await put('InsuranceCase', { ...people, deliveryReturnId: returned._id, reason: 'other', status: 'open', order: { type: 'product', description: `طلب ${FAR}`, price: 20 }, reportedAt: ago(1), total: 20 });
+    await put('InsuranceEntry', { accountId: providerId, role: 'driver', kind: 'debit', amount: 7, state: 'settled', at: ago(1), orderId, note: `خصم ${FAR}` });
+    await put('InsuranceEntry', { accountId: customerId, role: 'customer', kind: 'credit', amount: 3, state: 'settled', at: ago(1), orderId, note: `تعويض ${FAR}` });
+    /* eslint-enable no-await-in-loop */
+  }
+  await put('StoreRating', { storeOrderId: hisStoreOrder._id, storeId: his.store, storeUserId: his.merchant, customerId: theirs.user, rating: 2, comment: 'تقييم متقاطع' });
+  await model('User').collection.updateOne({ _id: new mongoose.Types.ObjectId(his.user) }, { $set: {
+    storeRefusals: [{ at: ago(1), orderId: ofHisCustomer._id, storeOrderId: theirStoreOrder._id, reason: 'customer_refused' }],
+  } });
+  // One phone of people of the two, and the blocks of it and of a number.
+  await put('Device', {
+    hash: 'hash-shared', kind: 'install', platform: 'android', firstSeenAt: ago(9), lastSeenAt: ago(1),
+    users: [his.driver, his.user, theirs.driver, theirs.blocked].map((userId) => ({ userId, lastSeenAt: ago(1), firstSeenAt: ago(9) })),
+  });
+  const ban = await put('AccountBan', { kind: 'device', key: 'hash-shared', platform: 'android', sourceUserId: theirs.blocked, sourceRole: 'provider', reason: `احتيال ${FAR}`, active: true });
+  for (const [name, id] of [['PendingProvider', his.pendingProvider], ['PendingStore', his.pendingStore]]) {
+    // eslint-disable-next-line no-await-in-loop
+    await model(name).collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { banMatch: { at: ago(1), device: true, phone: false, sourceUserIds: [new mongoose.Types.ObjectId(theirs.blocked)] } } });
+  }
+  // A customer of theirs complains of his driver (his), and the other way (not his), about their order.
+  const complaint = { status: 'in-review', createdAt: ago(0.01), orderId: byHisDriver._id };
+  await put('Report', { ...complaint, reportId: 'RPT-X1', reportType: 'driver', reporterId: theirs.user, reporter: theirs.user, reportedPublicId: here.publicId.driver, reportedUserId: his.driver, category: 'الابلاغ عن سائق', content: 'بلاغ متقاطع' });
+  await put('Report', { ...complaint, reportId: 'RPT-X2', reportType: 'user', reporterId: his.driver, reporter: his.driver, reportedPublicId: there.publicId.user, reportedUserId: theirs.user, category: 'الابلاغ عن زبون', content: `بلاغ ${FAR}` });
+  const invoice = await put('DriverInvoice', {
+    number: 7777, code: 'INV-7777', driverId: his.driver, driver: { name: 'سائق', publicId: here.publicId.driver, ...place, governorate: here.governorate, area: here.area }, issuedAt: ago(1), periodTo: ago(1), paidAmount: 4, totalDue: 4,
+    orders: [{ orderId: byHisDriver._id, orderNumber: String(byHisDriver._id).slice(-8), type: 'توصيل', description: `طلب ${FAR}`, customerName: `زبون ${there.signs[0]}`, customerPublicId: there.publicId.user, price: 31, commission: 4 }],
+  });
+  const ids = { byHisDriver, underway, ofHisCustomer, fromHisStore, hisStoreOrder, theirStoreOrder, ban, invoice };
+  return Object.fromEntries(Object.entries(ids).map(([name, doc]) => [name, String(doc._id)]));
+}
+
+module.exports = { FAR, ago, ahead, cross, populate, put };

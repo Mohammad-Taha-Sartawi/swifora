@@ -51,7 +51,7 @@ router.use(require('../services/accountAccessRoutes').accountAccessRoutes('drive
 // The file's other parts: the blue badge's conditions.
 router.use(require('../services/accountFileParts').driverFileParts());
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
-const { applyAccountBlocks } = require('../services/accountBans');
+const { applyAccountBlocks, matchView } = require('../services/accountBans');
 const { driverOrderRooms } = require('../services/driverRooms');
 const { identityHold, identityProblem, newPhonesFor } = require('../services/accountIdentity');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
@@ -1930,6 +1930,7 @@ router.post('/documents/:id/files/:documentId/show', async (req, res) => {
 router.get('/pending', async (req, res) => {
   try {
     const pending = await PendingProvider.find().sort({ createdAt: -1 }).lean();
+    for (const request of pending) if (request.banMatch) request.banMatch = matchView(request.banMatch);
     res.json(pending);
   } catch (err) {
     sendInternalServerError(res, err);

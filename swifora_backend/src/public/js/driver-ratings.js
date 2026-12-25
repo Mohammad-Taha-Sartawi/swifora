@@ -10,7 +10,7 @@ function driverRatingRow(driverId, item) {
     ? `<div class="line"><span>${item.customer.publicId ? quickAccountLink('user', item.customer.publicId, item.customer.name) : escapeHtml(item.customer.name)}</span></div>`
     : '';
   return `<div class="order-offer-row${item.hidden ? ' rating-hidden' : ''}" data-rating="${escapeHtml(item.id)}">
-      <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(formatDisplayDate(item.at))} · الطلب <bdi dir="ltr">${escapeHtml(item.orderNumber)}</bdi></span></div>
+      <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(formatDisplayDate(item.at))}${item.orderNumber ? ` · الطلب <bdi dir="ltr">${escapeHtml(item.orderNumber)}</bdi>` : ''}</span></div>
       ${who}
       ${item.comment ? `<div class="line"><span>${escapeHtml(item.comment)}</span></div>` : ''}
       ${ratingHiding('driver', driverId, item)}

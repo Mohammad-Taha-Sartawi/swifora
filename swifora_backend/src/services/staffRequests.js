@@ -21,7 +21,7 @@ const { PAY_VIA_LABELS, payText, paymentExtras } = require('./paymentMethods');
 const { adminCan, ruleFor } = require('./adminPermissions');
 const { permissionLabel } = require('./permissionVersions');
 const moneyApprovals = require('./moneyApprovals');
-const { requestIsHis } = require('./routePlaces');
+const { placesOfRequest, requestIsHis } = require('./routePlaces');
 const {
   VIEW_HOURS,
   createViewRequest,
@@ -495,6 +495,7 @@ async function createRequest(admin, input = {}) {
     adminEmail: admin.email || '',
     kind,
     target,
+    places: await placesOfRequest({ kind, target }),
     details,
     summary,
     reason,

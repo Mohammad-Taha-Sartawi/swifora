@@ -9,6 +9,7 @@ const User = require('../models/User');
 const Report = require('../models/Report');
 const { eventsOf } = require('./orderEvents');
 const { endedMoments, eventMoment, makerOf, orderMoments, reportsOf, returnMoments, shortText, teamReporter, withoutRepeats } = require('./orderTimeline');
+const { hisHere } = require('./placeScope');
 const { previewOf } = require('./supportImages');
 
 const PERSON_FIELDS = 'fullName publicId role email phoneNumbers area governorate vehiclePlate licenseType lastLatitude lastLongitude lastLocationUpdate';
@@ -115,7 +116,10 @@ async function otherDrivers(events, people) {
 async function incidentFile(report) {
   const order = await reportOrder(report);
   const people = await reportPeople(report, order);
-  const events = await teamEventsOf(order);
+  // Of another governorate, for a staff member of some of them: when it was
+  // sent, accepted and ended, without its words (services/placeScope.js).
+  const elsewhere = Boolean(order) && !(await hisHere('order', [order._id]))(order._id);
+  const events = elsewhere ? [] : await teamEventsOf(order);
   const named = [...people, ...await otherDrivers(events, people)];
   const nameOf = (id) => {
     const person = named.find((p) => p.id === String(id || ''));
@@ -126,8 +130,8 @@ async function incidentFile(report) {
 
   if (order) {
     timeline.push(
-      ...orderMoments(order, { customer: nameOf(order.customerId), driver: nameOf(order.providerId) }),
-      ...await returnMoments(order._id, nameOf),
+      ...orderMoments(elsewhere ? { ...order, price: 0, cancelReason: '' } : order, { customer: nameOf(order.customerId), driver: nameOf(order.providerId) }),
+      ...(elsewhere ? [] : await returnMoments(order._id, nameOf)),
       // An edit without the old and new number or address: whoever may not see
       // contacts reads these lines too (incidentForStaff).
       ...events.flatMap((event) => [...endedMoments(event, makerOf(order)), eventMoment(event, nameOf, { withValues: false })]),
@@ -135,7 +139,8 @@ async function incidentFile(report) {
 
     // Every report on this order, this one too.
     const reports = await reportsOf(order._id);
-    for (const other of reports) {
+    const his = await hisHere('report', reports.map((other) => other._id));
+    for (const other of reports.filter((one) => his(one._id))) {
       const by = nameOf(other.reporterId) || teamReporter(other) || (other.reporterId ? '' : 'النظام');
       const self = other.reportId === report.reportId ? ' (هذا البلاغ)' : '';
       add(other.createdAt, `بلاغ «${other.category}»${by ? ` من ${by}` : ''}${self}`, 'report');
@@ -153,9 +158,14 @@ async function incidentFile(report) {
     .map(({ at, text, kind }) => ({ at, text, kind }))
     .sort((a, b) => new Date(a.at) - new Date(b.at));
 
+  // A contact is for whoever may open the person's own file, or the order he
+  // is in.
+  const hisPerson = await hisHere('account', people.map((person) => person.id));
+  const inOrder = (person) => !elsewhere && [order?.customerId, order?.providerId].some((id) => id && String(id) === person.id);
+
   return {
-    people,
-    order: order ? {
+    people: people.map((person) => (hisPerson(person.id) || inOrder(person) ? person : { ...withoutContacts(person), elsewhere: true })),
+    order: elsewhere ? orderElsewhere(order) : order ? {
       _id: String(order._id),
       number: String(order._id).slice(-8).toUpperCase(),
       type: TYPE_NAMES[order.type] || order.type,
@@ -174,6 +184,28 @@ async function incidentFile(report) {
   };
 }
 
+const withoutContacts = (person) => ({
+  ...person, phones: [], email: '', vehiclePlate: '', licenseType: '', lastPlace: null,
+});
+
+/** An order that is not his, in a report that is: which one it is and where it stands. */
+const orderElsewhere = (order) => ({
+  _id: '',
+  number: String(order._id).slice(-8).toUpperCase(),
+  type: TYPE_NAMES[order.type] || order.type,
+  status: STATUS_NAMES[order.status] || order.status,
+  description: '',
+  phone: '',
+  area: [order.area, order.governorate].filter(Boolean).join('، '),
+  location: '',
+  dropoff: null,
+  store: '',
+  price: 0,
+  createdAt: order.createdAt || null,
+  acceptedAt: order.acceptedAt || null,
+  elsewhere: true,
+});
+
 /**
  * The file as a staff member who may not see accounts sees it (the owner,
  * 2026-12-18): names, roles, the order and the times stay; phones, emails,
@@ -185,9 +217,7 @@ function incidentForStaff(incident, canSeeContacts) {
   return {
     ...incident,
     contactsHidden: true,
-    people: (incident.people || []).map((person) => ({
-      ...person, phones: [], email: '', vehiclePlate: '', licenseType: '', lastPlace: null,
-    })),
+    people: (incident.people || []).map(withoutContacts),
     order: incident.order
       ? { ...incident.order, phone: '', location: '', dropoff: null }
       : null,

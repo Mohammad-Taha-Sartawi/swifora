@@ -38,7 +38,7 @@ function storeRefusalsSection(user) {
       if (!res.ok || !data.success) throw new Error(data.message);
       const rows = data.refusals.map((refusal) => `<tr>
         <td>${escapeHtml(formatDisplayDateTime(refusal.at))}</td>
-        <td><bdi dir="ltr">#${escapeHtml(refusal.orderNumber)}</bdi></td>
+        <td>${refusal.orderNumber ? `<bdi dir="ltr">#${escapeHtml(refusal.orderNumber)}</bdi>` : '—'}</td>
         <td>${escapeHtml(refusal.storeName || '—')}</td>
         <td>${escapeHtml(refusal.reason)}</td>
         <td>${refusal.counted ? 'محسوبة' : 'قبل ما انبدأ العدّ من صفر'}</td>
