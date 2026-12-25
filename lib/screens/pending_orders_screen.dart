@@ -56,8 +56,13 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   final PollGate _poll = PollGate();
   bool _refreshing = false;
 
-  /// How many times the list was loaded (NewOrderSeenOnTouch).
-  int _loads = 0;
+  /// Asked for again during a load: that load may miss what came since.
+  bool _refreshAgain = false;
+
+  /// The loads are numbered: the last one sent, and the one on the screen
+  /// (NewOrderSeenOnTouch).
+  int _asked = 0;
+  int _loaded = 0;
   DateTime? _cooldownUntil;
 
   /// Orders of one store already with the driver, none picked up: the list
@@ -144,8 +149,12 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   Future<void> refreshLive() => _refreshOrders();
 
   Future<void> _refreshOrders({bool userInitiated = false}) async {
-    if (_refreshing) return;
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
     _refreshing = true;
+    final number = ++_asked;
 
     try {
       final orders = await _providerService.getPendingOrders(widget.token);
@@ -155,7 +164,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
         _orders
           ..clear()
           ..addAll(orders);
-        _loads++;
+        _loaded = number;
       });
     } catch (_) {
       // Keep the current list; the next refresh or pull-to-refresh retries.
@@ -167,6 +176,10 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
       }
     } finally {
       _refreshing = false;
+    }
+    if (_refreshAgain && mounted) {
+      _refreshAgain = false;
+      await _refreshOrders();
     }
   }
 
@@ -552,7 +565,8 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   @override
   Widget build(BuildContext context) => NewOrderSeenOnTouch(
     kind: 'order',
-    loads: () => _loads,
+    asked: () => _asked,
+    loaded: () => _loaded,
     child: _screen(context),
   );
 

@@ -797,6 +797,38 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a load older than the return to the app is not the fresh '
+        'list: it loads again, and only then does a touch count', (
+      tester,
+    ) async {
+      int asked() =>
+          harness.api.requests['GET /api/provider/pending-orders'] ?? 0;
+      harness.api.pendingOrders = const [];
+      await open(
+        tester,
+        const PendingOrdersScreen(orders: [], token: 'test-token'),
+      );
+      final before = asked();
+      harness.api.responseDelay = const Duration(milliseconds: 200);
+      SocketService.instance.debugConnected();
+      await tester.pump(const Duration(milliseconds: 50));
+      leave(tester);
+      comeBack(tester);
+      // The load from before the return is in; the next one is on its way
+      // (the test server counts a request when it answers it).
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(asked(), before + 1);
+      final middle = tester.getCenter(find.byType(Scaffold).first);
+      await tester.tapAt(middle);
+      expect(seen, isEmpty, reason: 'a new order may be missing from it');
+      await settle(tester);
+      expect(asked(), before + 2);
+      await tester.tapAt(middle);
+      expect(seen, ['order']);
+      await close(tester);
+    });
+
     testWidgets('opened from the list of notifications', (tester) async {
       Map<String, dynamic> notice(String id, String type) => {
         '_id': id,

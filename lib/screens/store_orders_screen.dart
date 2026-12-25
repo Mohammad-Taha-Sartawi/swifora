@@ -182,8 +182,8 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   /// newer one is dropped (a refresh crossing an accept or a refusal).
   final Map<StoreOrderTab, int> _rounds = {};
 
-  /// How many times the new orders were loaded (NewOrderSeenOnTouch).
-  int _newOrderLoads = 0;
+  /// The round of the new orders on the screen (NewOrderSeenOnTouch).
+  int _newOrdersLoaded = 0;
 
   Future<void> _load(StoreOrderTab tab) async {
     final round = _rounds[tab] = (_rounds[tab] ?? 0) + 1;
@@ -194,7 +194,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
           _lists[tab] = list;
           _times = list.times;
           _errors.remove(tab);
-          if (tab == StoreOrderTab.newOrders) _newOrderLoads++;
+          if (tab == StoreOrderTab.newOrders) _newOrdersLoaded = round;
           _readServerClock(list.serverNow);
         });
       }
@@ -729,7 +729,8 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   Widget build(BuildContext context) => NewOrderSeenOnTouch(
     kind: 'store_order',
     shown: () => !_drivers && _tabs.index == StoreOrderTab.newOrders.index,
-    loads: () => _newOrderLoads,
+    asked: () => _rounds[StoreOrderTab.newOrders] ?? 0,
+    loaded: () => _newOrdersLoaded,
     child: _screen(context),
   );
 

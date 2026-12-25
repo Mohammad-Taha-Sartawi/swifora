@@ -149,14 +149,16 @@ void main() {
       final reported = <String>[];
       NewOrderSound.seenReporter = reported.add;
       addTearDown(() => NewOrderSound.seenReporter = null);
-      var loads = 1;
+      var asked = 1;
+      var loaded = 1;
       var shown = true;
       await tester.pumpWidget(
         MaterialApp(
           home: NewOrderSeenOnTouch(
             kind: 'order',
             shown: () => shown,
-            loads: () => loads,
+            asked: () => asked,
+            loaded: () => loaded,
             child: const Scaffold(body: SizedBox.expand()),
           ),
         ),
@@ -180,7 +182,7 @@ void main() {
       expect(NewOrderSound.isRepeating, isFalse);
       await touch();
       expect(reported, isEmpty, reason: 'still the list from before');
-      loads++;
+      loaded = ++asked;
       shown = false;
       await touch();
       expect(reported, isEmpty, reason: 'the new orders are not on screen');
@@ -207,26 +209,29 @@ void main() {
       NewOrderSound.stopRepeating();
     });
 
-    test('the server ringing again is not shown twice in the open app', () async {
-      final received = <ForegroundPush>[];
-      final sub = service.onForeground.listen(received.add);
-      final repeat = ForegroundPush(
-        title: 'طلب جديد',
-        body: 'نابلس',
-        data: {'type': newOrderPushType, 'orderId': 'o1', 'ringRepeat': '1'},
-      );
-      NewOrderSound.playAndRepeat();
-      service.handleForeground(repeat);
-      await Future<void>.delayed(Duration.zero);
-      expect(played, 1, reason: 'the app already rings by itself');
-      NewOrderSound.stopRepeating();
-      service.handleForeground(repeat);
-      await Future<void>.delayed(Duration.zero);
-      expect(played, 2, reason: 'back in the app, it rings again');
-      expect(NewOrderSound.isRepeating, isTrue);
-      expect(received, isEmpty, reason: 'never a second notice');
-      await sub.cancel();
-    });
+    test(
+      'the server ringing again is not shown twice in the open app',
+      () async {
+        final received = <ForegroundPush>[];
+        final sub = service.onForeground.listen(received.add);
+        final repeat = ForegroundPush(
+          title: 'طلب جديد',
+          body: 'نابلس',
+          data: {'type': newOrderPushType, 'orderId': 'o1', 'ringRepeat': '1'},
+        );
+        NewOrderSound.playAndRepeat();
+        service.handleForeground(repeat);
+        await Future<void>.delayed(Duration.zero);
+        expect(played, 1, reason: 'the app already rings by itself');
+        NewOrderSound.stopRepeating();
+        service.handleForeground(repeat);
+        await Future<void>.delayed(Duration.zero);
+        expect(played, 2, reason: 'back in the app, it rings again');
+        expect(NewOrderSound.isRepeating, isTrue);
+        expect(received, isEmpty, reason: 'never a second notice');
+        await sub.cancel();
+      },
+    );
 
     test('a tapped new order is opened: it stops ringing', () {
       final reported = <String>[];

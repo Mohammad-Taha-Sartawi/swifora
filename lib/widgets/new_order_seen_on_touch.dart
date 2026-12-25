@@ -17,16 +17,20 @@ class NewOrderSeenOnTouch extends StatefulWidget {
   /// Whether the new orders are what the screen shows now.
   final bool Function()? shown;
 
-  /// How many times the list was loaded: back in the app, a touch counts
-  /// once it is loaded again, with what arrived meanwhile.
-  final int Function() loads;
+  /// The loads of the list are numbered: [asked] is the last one sent,
+  /// [loaded] the one on the screen. Back in the app, a touch counts once
+  /// the screen shows a load sent after the return: an older one may miss
+  /// what arrived meanwhile.
+  final int Function() asked;
+  final int Function() loaded;
   final Widget child;
 
   const NewOrderSeenOnTouch({
     super.key,
     required this.kind,
     this.shown,
-    required this.loads,
+    required this.asked,
+    required this.loaded,
     required this.child,
   });
 
@@ -37,14 +41,17 @@ class NewOrderSeenOnTouch extends StatefulWidget {
 class _NewOrderSeenOnTouchState extends State<NewOrderSeenOnTouch> {
   late final AppLifecycleListener _lifecycle;
 
-  /// The loads at the return to the app, until the touch after it.
-  int? _loadsAtReturn;
+  /// The last load sent before the return to the app, until the touch
+  /// after it.
+  int? _askedBeforeReturn;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => _loadsAtReturn = widget.loads(),
+      // The last state before «resumed» is «inactive»: by «resumed» itself
+      // the screen may have sent its new load already.
+      onInactive: () => _askedBeforeReturn = widget.asked(),
     );
   }
 
@@ -55,8 +62,8 @@ class _NewOrderSeenOnTouchState extends State<NewOrderSeenOnTouch> {
   }
 
   bool get _freshSinceReturn {
-    final before = _loadsAtReturn;
-    return before != null && widget.loads() != before;
+    final before = _askedBeforeReturn;
+    return before != null && widget.loaded() > before;
   }
 
   @override
@@ -65,7 +72,7 @@ class _NewOrderSeenOnTouchState extends State<NewOrderSeenOnTouch> {
     onPointerDown: (_) {
       if (!NewOrderSound.isRepeating && !_freshSinceReturn) return;
       if (!(widget.shown?.call() ?? true)) return;
-      _loadsAtReturn = null;
+      _askedBeforeReturn = null;
       NewOrderSound.seen(widget.kind);
     },
     child: widget.child,
