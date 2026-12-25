@@ -17,13 +17,11 @@ function cookieNames(namespace) {
   if (namespace !== undefined) env.ADMIN_COOKIE_NAMESPACE = namespace;
   const out = execFileSync(process.execPath, ['-e', `
     const s = require('./src/middleware/adminSession');
-    const fs = require('fs');
-    const auth = fs.readFileSync('./src/routes/adminAuth.js', 'utf8');
-    const device = auth.match(/const DEVICE_COOKIE = adminCookieName\\('([^']+)'\\);/);
+    const { DEVICE_COOKIE } = require('./src/services/adminDevices');
     console.log(JSON.stringify({
       session: s.ADMIN_SESSION_COOKIE,
       options: s.createAdminSessionOptions({ sessionSecret: 'x', store: {} }).name,
-      device: device && s.adminCookieName(device[1]),
+      device: DEVICE_COOKIE,
     }));
   `], { cwd: root, env, encoding: 'utf8' });
   return JSON.parse(out);

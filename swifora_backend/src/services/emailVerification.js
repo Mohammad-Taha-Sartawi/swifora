@@ -181,7 +181,7 @@ async function sendVerificationEmail({ email, name = '', req = null, mailer = nu
   } catch (err) {
     // Why (mail settings missing, the mail server refused…), for whoever
     // runs the server; the person is asked to try again.
-    logServerError(err, { source: 'email-verification' });
+    logServerError(err, { source: 'email-verification', problem: false });
     return {
       sent: false,
       code: 'EMAIL_VERIFICATION_SEND_FAILED',
@@ -236,7 +236,7 @@ async function messageLinkForAccount(userId, { req = null, anyUnconfirmed = fals
     role: { $in: ['customer', 'provider', 'store'] },
   }).select(`email ${EMAIL_STATE_FIELDS}`).lean();
   if (!user) return '';
-  const wanted = anyUnconfirmed ? emailStateOf(user) !== 'confirmed' : emailVerificationPending(user);
+  const wanted = anyUnconfirmed ? ['waiting', 'old'].includes(emailStateOf(user)) : emailVerificationPending(user);
   return wanted ? createMessageVerificationLink({ email: user.email, req }) : '';
 }
 

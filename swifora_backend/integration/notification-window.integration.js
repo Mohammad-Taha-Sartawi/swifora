@@ -147,12 +147,12 @@ test('every notification is deleted from the database 30 days after it is create
   const plain = await Notification.create({ userId: user._id, type: 'new_offer', title: 't', body: 'b' });
   assert.ok(Math.abs(daysLeft(plain) - 30) < 0.01, `model default: ${daysLeft(plain)}`);
 
-  const viaService = await createUserNotification({ userId: user._id, type: 'order_pending', title: 't', body: 'b', push: false });
+  const viaService = await createUserNotification({ userId: user._id, type: 'order_pending', notice: 'delivery_started', push: false });
   assert.ok(Math.abs(daysLeft(viaService) - 30) < 0.01, `service default: ${daysLeft(viaService)}`);
 
   // A deliberately shorter life (pinned broadcast, account notice) is kept.
   const pinned = await createUserNotification({
-    userId: user._id, type: 'broadcast', title: 't', body: 'b', pinned: true, push: false,
+    userId: user._id, type: 'account_status', notice: 'account_frozen', pinned: true, push: false,
     expireAt: new Date(Date.now() + 3 * DAY),
   });
   assert.ok(Math.abs(daysLeft(pinned) - 3) < 0.01);

@@ -20,7 +20,8 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'orders',
     label: 'الطلبات',
     permissions: [
-      ['orders.view', 'عرض الطلبات وتفاصيلها (ومنها طلبات كل سائق وكل زبون)'],
+      ['orders.view', 'عرض الطلبات وتفاصيلها (ومنها طلبات كل سائق وكل زبون)', 'بيشوف الطلب ومين فيه والسعر والعنوان، بدون ما يقرا شو حكى الزبون والسائق.'],
+      ['orders.chat', 'قراءة محادثة الزبون والسائق جوّا الطلب', 'بيقرا الكلام والصور اللي بين الزبون والسائق. كلام خاص، فاعطيها للي بيحل المشاكل بس.'],
       ['orders.cancel', 'إلغاء طلب'],
       ['orders.resend', 'إعادة إرسال طلب'],
       ['orders.complete', 'إكمال طلب لم يؤكده الزبون'],
@@ -43,10 +44,10 @@ const PERMISSION_GROUPS = Object.freeze([
       ['drivers.add', 'إضافة سائق'],
       ['drivers.edit', 'تعديل بيانات السائق (الاسم، الهاتف، البريد، المنطقة، الخدمات، الرخصة، ID)'],
       ['drivers.status', 'تجميد وتفعيل السائقين'],
-      ['drivers.restrict', 'منع سائق من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
+      ['drivers.restrict', 'منع سائق من إشي واحد (المحادثة أو التقييم أو الطلبات برّا محافظته) بدون تجميد، وإرجاعه'],
       ['drivers.signOut', 'تخريج سائق من كل أجهزته'],
       ['drivers.availability', 'تغيير حالة توفر السائق (متاح / غير متاح)'],
-      ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق'],
+      ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق، وتعليم شروطها'],
       ['drivers.password', 'تغيير كلمة مرور سائق'],
       ['drivers.documents', 'عرض وثائق السائقين وطلبات التسجيل (الهوية والرخصة والصور)'],
       ['drivers.documentsManage', 'إضافة وحذف وثائق السائقين (صور وملفات PDF)'],
@@ -60,7 +61,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['registrations.view', 'عرض طلبات التسجيل الجديدة'],
       ['registrations.approve', 'قبول طلب تسجيل سائق'],
-      ['registrations.reject', 'رفض طلب تسجيل سائق'],
+      ['registrations.reject', 'رفض طلب تسجيل سائق، وترجيعه بعد الرفض'],
     ],
   },
   {
@@ -68,6 +69,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'المستخدمون (الزبائن)',
     permissions: [
       ['users.view', 'عرض قائمة المستخدمين والبحث فيها'],
+      ['users.add', 'إضافة زبون من اللوحة'],
       ['users.edit', 'تعديل بيانات المستخدم'],
       ['users.status', 'تجميد وتفعيل المستخدمين'],
       ['users.restrict', 'منع زبون من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
@@ -83,7 +85,8 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'طلبات حذف الحسابات',
     permissions: [
       ['deletionRequests.view', 'عرض طلبات حذف الحسابات'],
-      ['deletionRequests.approve', 'الموافقة على طلب حذف حساب أو رفضه'],
+      ['deletionRequests.approve', 'الموافقة على طلب حذف حساب', 'الحساب بينحذف فوراً وبيضل بالحسابات المحذوفة 3 شهور.'],
+      ['deletionRequests.decline', 'رفض طلب حذف حساب', 'الحساب بيضل زي ما هو، وصاحبه بيوصله الرد.'],
     ],
   },
   {
@@ -91,7 +94,8 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'الحسابات المحذوفة',
     permissions: [
       ['deletedAccounts.view', 'عرض الحسابات المحذوفة ووثائقها'],
-      ['deletedAccounts.manage', 'استرجاع حساب محذوف أو حذفه نهائياً'],
+      ['deletedAccounts.restore', 'استرجاع حساب محذوف', 'الحساب بيرجع زي ما كان.'],
+      ['deletedAccounts.purge', 'حذف حساب نهائياً', 'بينمسح الاسم والرقم والوثائق للأبد. ما في رجعة.'],
     ],
   },
   {
@@ -100,7 +104,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['commissions.view', 'عرض صفحة العمولات ومستحقات السائقين'],
       ['commissions.billing', 'تشغيل التحصيل الدوري لسائق وتحديد دورته'],
-      ['commissions.settings', 'تغيير نسبة أو مبلغ عمولة المنصة'],
+      ['commissions.settings', 'تغيير نسبة أو مبلغ عمولة المنصة والاشتراك والضريبة', 'بيغيّر كم بتوخد المنصة من كل السائقين والمتاجر.'],
       ['paymentCodes.generate', 'توليد رموز تأكيد الدفع للسائقين'],
       ['customerRefunds.view', 'عرض المبالغ اللي رجّعناها للزبائن'],
       ['customerRefunds.manage', 'تسجيل مبلغ رجع لزبون أو إلغاؤه (بموافقة المدير)'],
@@ -123,6 +127,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['reports.reply', 'الرد على بلاغ'],
       ['reports.status', 'تغيير حالة بلاغ'],
       ['reports.delete', 'حذف بلاغ'],
+      ['reports.open', 'فتح بلاغ لشكوى وصلت بالتلفون أو واتساب'],
+      ['reports.assign', 'تسليم بلاغ لموظف أو أخذه منه'],
     ],
   },
   {
@@ -131,15 +137,20 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['chat.view', 'قراءة محادثات الدعم'],
       ['chat.send', 'الرد في محادثات الدعم'],
-      ['chat.resolve', 'حل مشكلة في محادثة دعم (تُنقل المحادثة إلى الأرشيف)'],
+      ['chat.resolve', 'حل مشكلة في محادثة دعم (تُنقل المحادثة إلى الأرشيف)', 'محادثة وحدة كل مرة.'],
+      ['chat.resolveAll', 'حل كل محادثات الدعم المفتوحة مرة وحدة', 'زر «تم الحل للكل»: بيسكّر كل المحادثات المفتوحة بكبسة.'],
       ['broadcast.view', 'عرض أرشيف الرسائل الجماعية'],
-      ['broadcast.drivers', 'إرسال رسالة جماعية لكل السائقين'],
-      ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين'],
-      ['broadcast.stores', 'إرسال رسالة جماعية لكل المتاجر'],
+      ['broadcast.drivers', 'إرسال رسالة جماعية لكل السائقين', 'بتوصل لكل السائقين مرة وحدة.'],
+      ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين', 'بتوصل لكل الزبائن مرة وحدة.'],
+      ['broadcast.stores', 'إرسال رسالة جماعية لكل المتاجر', 'بتوصل لكل المتاجر مرة وحدة.'],
+      ['broadcast.oneDriver', 'إرسال رسالة لسائق واحد من ملفه', 'بتوصل له لحاله.'],
+      ['broadcast.oneUser', 'إرسال رسالة لزبون واحد من ملفه', 'بتوصل له لحاله.'],
+      ['broadcast.oneStore', 'إرسال رسالة لمتجر واحد من ملفه', 'بتوصل له لحاله.'],
       ['appUpdate.view', 'عرض إشعارات تحديث التطبيق المرسلة'],
       ['appUpdate.send', 'إرسال إشعار تحديث التطبيق للزبائن والسائقين والمتاجر، وإلغاؤه'],
       ['feedback.view', 'قراءة الاقتراحات'],
       ['feedback.manage', 'تعليم الاقتراحات كمقروءة أو منفّذة'],
+      ['feedback.reply', 'الرد على اقتراح (بيوصل لصاحبه)'],
     ],
   },
   {
@@ -157,14 +168,16 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'stores',
     label: 'المتاجر',
     permissions: [
-      ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها'],
+      ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها', 'بيشوف المتجر وأصنافه وطلباته، بدون ما يقرا شو حكى الزبون والمتجر.'],
+      ['stores.chat', 'قراءة محادثة الزبون والمتجر عن الطلب', 'بيقرا الكلام والصور اللي بين الزبون والمتجر. كلام خاص، فاعطيها للي بيحل المشاكل بس.'],
       ['stores.add', 'إضافة متجر من اللوحة'],
       ['stores.approve', 'قبول طلب تسجيل متجر'],
-      ['stores.reject', 'رفض طلب تسجيل متجر'],
+      ['stores.reject', 'رفض طلب تسجيل متجر، وترجيعه بعد الرفض'],
       ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وترتيبها وحذفها'],
       ['stores.edit', 'تعديل بيانات متجر'],
       ['stores.items', 'إضافة وتعديل وحذف أصناف المتاجر وصورها'],
-      ['stores.status', 'تجميد المتاجر وتفعيلها وإغلاق متجر مفتوح'],
+      ['stores.status', 'تجميد المتاجر وتفعيلها', 'المتجر المجمّد بيوقف عن الشغل لحد ما يتفعّل.'],
+      ['stores.close', 'إغلاق متجر مفتوح هلأ', 'زي ما لو صاحبه سكّر: بيرجع يفتح لحاله متى بده.'],
       ['stores.restrict', 'منع متجر من إشي واحد (المحادثة أو التقييم) بدون تجميد، وإرجاعه'],
       ['stores.signOut', 'تخريج متجر من كل أجهزته'],
       ['stores.pin', 'تثبيت متجر أول القائمة عند الزبائن'],
@@ -208,8 +221,11 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['settings.view', 'عرض إعدادات المنصة (العمولة والنصوص القانونية)'],
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
-      ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته، ووقف المتاجر أو الطلبات الجديدة لحالها'],
-      ['settings.emailConfirmation', 'تأكيد بريد الحسابات القديمة: تحديد موعد الإلزام، وإرسال رابط التأكيد لحساب'],
+      ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته', 'بيوقّف التطبيق كله عن كل الناس.'],
+      ['settings.pause', 'وقف المتاجر أو الطلبات الجديدة لحالها', 'باقي التطبيق بيضل شغّال.'],
+      ['settings.emailConfirmation', 'تحديد موعد إلزام الحسابات القديمة بتأكيد البريد', 'من الموعد، كل حساب قديم ما أكّد بريده بيتصفّح بس.'],
+      ['settings.emailLink', 'إرسال رابط تأكيد البريد لحساب واحد', 'من ملف الحساب.'],
+      ['settings.company', 'تغيير بيانات الشركة على الفواتير', 'الاسم والعنوان ورقم المشتغل المرخّص، بدون الأسعار.'],
     ],
   },
   {
@@ -225,7 +241,8 @@ const PERMISSION_GROUPS = Object.freeze([
 ].map((group) => Object.freeze({
   key: group.key,
   label: group.label,
-  permissions: Object.freeze(group.permissions.map(([key, label]) => Object.freeze({ key, label }))),
+  // [key, label, help]: help says in plain words what comes with the tick.
+  permissions: Object.freeze(group.permissions.map(([key, label, help = '']) => Object.freeze({ key, label, help }))),
 })));
 
 const PERMISSION_LABELS = new Map(
@@ -252,6 +269,9 @@ function normalizePermissions(list) {
 // `log`: also log this GET (documents, statements, exports).
 // `quiet`: a change not worth a line in the log (marking a chat read).
 const R = (method, path, permission, action, extra = {}) => ({ method, path, permission, action, ...extra });
+
+/** What sending a group message to [target] needs, now or scheduled. */
+const broadcastPermission = ({ target }) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[target] || 'broadcast.users';
 
 const ROUTE_RULES = Object.freeze([
   // The dashboard page and the account's own settings.
@@ -303,9 +323,10 @@ const ROUTE_RULES = Object.freeze([
   // dashboard); switching it and its message need settings.maintenance.
   R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
   R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
-  R('PUT', '/admin/maintenance/stores', 'settings.maintenance', 'وقف أو تشغيل المتاجر مؤقتاً'),
-  R('PUT', '/admin/maintenance/orders', 'settings.maintenance', 'وقف أو تشغيل الطلبات الجديدة مؤقتاً'),
+  R('PUT', '/admin/maintenance/stores', 'settings.pause', 'وقف أو تشغيل المتاجر مؤقتاً'),
+  R('PUT', '/admin/maintenance/orders', 'settings.pause', 'وقف أو تشغيل الطلبات الجديدة مؤقتاً'),
   R('PUT', '/admin/maintenance/types/:type', 'owner', 'وقف أو تشغيل نوع طلبات'),
+  R('PUT', '/admin/maintenance/features/:feature', 'owner', 'وقف أو تشغيل ميزة بالتطبيق'),
   // The last day of the old driver apps (services/codeDeadlineSettings.js).
   R('GET', '/admin/code-deadline', 'owner', 'عرض موعد رمز الاستلام'),
   R('PUT', '/admin/code-deadline', 'owner', 'تغيير موعد رمز الاستلام'),
@@ -337,6 +358,8 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/store-times', 'owner', 'تغيير مهل طلبات المتاجر'),
   R('GET', '/admin/money-settings/support-hours', 'owner', 'عرض دوام الدعم'),
   R('PUT', '/admin/money-settings/support-hours', 'owner', 'تغيير دوام الدعم'),
+  R('GET', '/admin/money-settings/support-names', 'owner', 'عرض أسماء الدعم'),
+  R('PUT', '/admin/money-settings/support-names', 'owner', 'تغيير أسماء الدعم وجملة النهاية'),
   R('GET', '/admin/money-settings/contact-links', 'owner', 'عرض روابط «تواصل معنا»'),
   R('PUT', '/admin/money-settings/contact-links', 'owner', 'تغيير روابط «تواصل معنا»'),
   R('GET', '/admin/money-settings/order-times', 'owner', 'عرض مهل الطلب'),
@@ -345,14 +368,35 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/money-settings/late-orders', 'owner', 'تغيير متى الطلب بيعتبر طوّل'),
   R('GET', '/admin/money-settings/cannot-deliver-limit', 'owner', 'عرض حد «لا أستطيع التوصيل»'),
   R('PUT', '/admin/money-settings/cannot-deliver-limit', 'owner', 'تغيير حد «لا أستطيع التوصيل»'),
+  // The owner's texts (routes/adminTexts.js).
+  R('GET', '/admin/texts/notices', 'owner', 'عرض نصوص الإشعارات التلقائية'),
+  R('PUT', '/admin/texts/notices/:key', 'owner', 'تغيير نص إشعار تلقائي أو رنّته'),
+  R('GET', '/admin/texts/emails', 'owner', 'عرض نصوص الإيميلات'),
+  R('PUT', '/admin/texts/emails/:key', 'owner', 'تغيير نص إيميل'),
+  R('POST', '/admin/texts/emails/:key/try', 'owner', 'تجربة إيميل على بريده'),
+  // The ready reasons and messages (routes/adminReadyTexts.js).
+  R('GET', '/admin/ready-texts', 'self', 'الأسباب والرسائل الجاهزة', { quiet: true }),
+  R('GET', '/admin/ready-texts/manage', 'owner', 'عرض قوائم الأسباب والرسائل الجاهزة'),
+  R('PUT', '/admin/ready-texts/:list', 'owner', 'تغيير قائمة أسباب أو رسائل جاهزة'),
+  R('GET', '/admin/money-settings/ad-display', 'owner', 'عرض سرعة وعدد الإعلانات'),
+  R('PUT', '/admin/money-settings/ad-display', 'owner', 'تغيير سرعة وعدد الإعلانات'),
   R('GET', '/admin/server-health', 'owner', 'عرض مساحة السيرفر وموارده', { quiet: true }),
   R('GET', '/admin/server-health/alerts', 'owner', 'تنبيهات السيرفر', { quiet: true }),
+  R('GET', '/admin/server-health/backup', 'owner', 'حالة النسخ الاحتياطي', { quiet: true }),
+  R('GET', '/admin/problems', 'owner', 'عرض الأعطال', { quiet: true }),
+  R('POST', '/admin/problems/server/:id/solved', 'owner', 'تعليم عطل إنه انحلّ'),
+  R('POST', '/admin/problems/mails/:id/resend', 'owner', 'إعادة إرسال بريد ما وصل'),
+  R('GET', '/admin/legal-versions', 'owner', 'عرض نسخ الشروط والخصوصية', { quiet: true }),
+  R('GET', '/admin/legal-versions/:key/people', 'owner', 'عرض مين وافق على الشروط', { quiet: true }),
+  R('GET', '/admin/legal-versions/:key/:number', 'owner', 'قراءة نسخة من الشروط', { quiet: true }),
+  R('POST', '/admin/legal-versions/:key/ask', 'owner', 'طلب موافقة الكل على الشروط'),
+  R('POST', '/admin/legal-versions/:key/stop-asking', 'owner', 'وقف طلب الموافقة على الشروط'),
 
   // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),
   R('PUT', '/admin/email-confirmation', 'settings.emailConfirmation', 'تحديد موعد إلزام الحسابات القديمة بتأكيد البريد'),
-  R('POST', '/admin/email-confirmation/send/:id', 'settings.emailConfirmation', 'إرسال رابط تأكيد البريد إلى حساب', { target: ['account', 'id'] }),
-  R('POST', '/admin/email-confirmation/message-link/:id', 'settings.emailConfirmation', 'تجهيز رابط تأكيد البريد لإرساله برسالة (SMS أو واتساب)', { target: ['account', 'id'] }),
+  R('POST', '/admin/email-confirmation/send/:id', 'settings.emailLink', 'إرسال رابط تأكيد البريد إلى حساب', { target: ['account', 'id'] }),
+  R('POST', '/admin/email-confirmation/message-link/:id', 'settings.emailLink', 'تجهيز رابط تأكيد البريد لإرساله برسالة (SMS أو واتساب)', { target: ['account', 'id'] }),
   // «حساب عرض» (routes/adminDemoKits.js): the owner only.
   R('GET', '/admin/demo-kits', 'owner', 'عرض حسابات العرض'),
   R('POST', '/admin/demo-kits', 'owner', 'إنشاء حساب عرض'),
@@ -388,9 +432,9 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/api/commission-plan-settings', 'self', 'عرض خطط العمولة'),
   R('GET', '/admin/api/order-lookup', 'orders.view', 'البحث عن طلب برقمه'),
   R('PUT', '/admin/api/commission-plan-settings', 'commissions.settings', 'تغيير خطط العمولة والضريبة'),
-  // The company's tax details on invoices, beside the VAT.
+  // The company's tax details on invoices, beside the VAT (which moves money).
   R('GET', '/admin/api/company-details', 'self', 'عرض بيانات الشركة على الفواتير'),
-  R('PUT', '/admin/api/company-details', 'commissions.settings', 'تغيير بيانات الشركة على الفواتير'),
+  R('PUT', '/admin/api/company-details', 'settings.company', 'تغيير بيانات الشركة على الفواتير'),
   R('GET', '/admin/api/legal/:key', 'settings.view', 'عرض نص قانوني'),
   R('PUT', '/admin/api/legal/:key', 'settings.legal', 'تعديل نص قانوني'),
 
@@ -426,6 +470,15 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/:id/blocks/:blockId', 'stores.status', 'رفع حظر جهاز أو رقم عن متجر', { target: ['store', 'id'] }),
   // His app and notifications, one thing stopped for him, and signing him out
   // of every phone (services/accountAccessRoutes.js).
+  // The file's other parts (services/accountFileParts.js).
+  R('GET', '/admin/drivers/:id/parts', 'drivers.view', 'عرض أقسام ملف سائق'),
+  R('GET', '/admin/stores/:id/parts', 'stores.view', 'عرض أقسام ملف متجر'),
+  R('PUT', '/admin/drivers/:id/badge-conditions/:key', 'drivers.verify', 'تعليم شرط من شروط الشارة الزرقاء', { target: ['driver', 'id'] }),
+  R('POST', '/admin/drivers/:id/outside/off', 'drivers.restrict', 'تسكير الطلبات برّا المحافظة لسائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/outside/ban', 'drivers.restrict', 'منع سائق من الطلبات برّا محافظته', { target: ['driver', 'id'] }),
+  R('DELETE', '/admin/drivers/:id/outside/ban', 'drivers.restrict', 'السماح لسائق بالطلبات برّا محافظته', { target: ['driver', 'id'] }),
+  R('GET', '/admin/drivers/fake-places', 'drivers.view', 'عرض السائقين اللي بعتوا مكان وهمي'),
+  R('GET', '/admin/drivers/outside', 'drivers.view', 'عرض السائقين اللي بياخدوا طلبات برّا محافظتهم'),
   R('GET', '/admin/drivers/:id/access', 'drivers.view', 'عرض تطبيق سائق وإشعاراته'),
   R('POST', '/admin/drivers/:id/sign-out', 'drivers.signOut', 'تخريج سائق من كل أجهزته', { target: ['driver', 'id'] }),
   R('PUT', '/admin/drivers/:id/stops/chat', 'drivers.restrict', 'منع سائق من المحادثة أو إرجاعها', { target: ['driver', 'id'] }),
@@ -442,6 +495,20 @@ const ROUTE_RULES = Object.freeze([
   // account may see, and names money only to who may see it
   // (routes/adminStoppedAccounts.js).
   R('GET', '/admin/stopped-accounts', 'self', 'عرض المجمّدين والمحظورين'),
+  // Papers of drivers (routes/adminDriverPapers.js): the day and what is
+  // required are the owner's.
+  R('GET', '/admin/driver-papers', 'drivers.view', 'عرض وثائق السائقين الناقصة'),
+  R('GET', '/admin/driver-papers/required', 'drivers.view', 'عرض الوثائق المطلوبة'),
+  R('PUT', '/admin/driver-papers/required', 'owner', 'تغيير الوثائق المطلوبة من السائقين'),
+  R('GET', '/admin/driver-papers/due/preview', 'owner', 'معاينة موعد الوثائق'),
+  R('POST', '/admin/driver-papers/due', 'owner', 'تحديد موعد لوثائق السائقين'),
+  R('POST', '/admin/driver-papers/due/cancel', 'owner', 'إلغاء موعد وثائق السائقين'),
+  R('POST', '/admin/driver-papers/:id/seen', 'drivers.documents', 'مشاهدة وثائق رفعها سائق', { target: ['driver', 'id'] }),
+  // Refused sign-ups (routes/adminRefusedSignups.js): the page shows the kinds
+  // this account may see; who may refuse one may put it back.
+  R('GET', '/admin/refused-signups', 'self', 'عرض طلبات الانضمام المرفوضة'),
+  R('POST', '/admin/refused-signups/drivers/:id/return', 'registrations.reject', 'ترجيع طلب سائق مرفوض', { target: ['refusedSignup', 'id'] }),
+  R('POST', '/admin/refused-signups/stores/:id/return', 'stores.reject', 'ترجيع طلب متجر مرفوض', { target: ['refusedSignup', 'id'] }),
 
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),
@@ -497,8 +564,8 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/orders/:id/undo', 'orders.undo', 'عرض شو بيصير لو رجع طلب متجر', { quiet: true }),
   R('POST', '/admin/stores/orders/:id/undo', 'orders.undo', 'ترجيع طلب متجر انتهى بالغلط', { target: ['storeOrder', 'id'], approval: 'storeOrderUndo' }),
   R('POST', '/admin/stores/orders/:id/chat/:messageId/remove', 'orders.chat_remove', 'حذف رسالة من محادثة طلب متجر', { target: ['storeOrder', 'id'] }),
-  R('GET', '/admin/stores/orders/:id/chat', 'stores.view', 'قراءة محادثة طلب متجر', { log: true, view: true }),
-  R('GET', '/admin/stores/orders/:id/chat/images/:imageId', 'stores.view', 'فتح صورة من محادثة طلب متجر'),
+  R('GET', '/admin/stores/orders/:id/chat', 'stores.chat', 'قراءة محادثة طلب متجر', { log: true, view: true }),
+  R('GET', '/admin/stores/orders/:id/chat/images/:imageId', 'stores.chat', 'فتح صورة من محادثة طلب متجر'),
   R('GET', '/admin/stores/image-reviews', 'stores.view', 'عرض صور المتاجر بانتظار المراجعة'),
   R('GET', '/admin/stores/:id/image-reviews', 'stores.view', 'عرض صور متجر بانتظار المراجعة', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/:id/catalog', 'stores.view', 'عرض قائمة أصناف متجر', { target: ['store', 'id'] }),
@@ -525,7 +592,7 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/stores/:id/status', 'stores.status', 'تجميد أو تفعيل متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/freeze-end', 'stores.status', 'تغيير مدة تجميد متجر', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/:id/changes', 'stores.view', 'عرض أسماء صاحب متجر وأرقامه القديمة'),
-  R('PUT', '/admin/stores/:id/close', 'stores.status', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/close', 'stores.close', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/pin', 'stores.pin', 'تثبيت متجر أول القائمة', { target: ['store', 'id'] }),
   R('DELETE', '/admin/stores/:id/pin', 'stores.pin', 'إلغاء تثبيت متجر أول القائمة', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/direct-orders-block', 'stores.directOrders', 'منع متجر من طلب سائق مباشرة', { target: ['store', 'id'] }),
@@ -540,16 +607,27 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
 
   // Broadcast messages.
-  R('POST', '/admin/broadcast/:target', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة جماعية'),
+  R('POST', '/admin/broadcast/:target', broadcastPermission, 'إرسال رسالة جماعية', { approvalName: 'إرسال رسالة جماعية، هلأ أو بموعد' }),
+  // One with a day and a time (services/broadcastSchedule.js): as sending now,
+  // and on the owner's list of approvals with it (approvalWith), since it goes by itself.
+  R('GET', '/admin/broadcast/scheduled/:target', 'broadcast.view', 'عرض الرسائل الجماعية المجدولة'),
+  R('POST', '/admin/broadcast/:target/scheduled', broadcastPermission, 'جدولة رسالة جماعية', { approvalWith: 'POST /admin/broadcast/:target' }),
+  R('PUT', '/admin/broadcast/:target/scheduled/:id', broadcastPermission, 'تعديل رسالة جماعية مجدولة', { target: ['scheduledBroadcast', 'id'], approvalWith: 'POST /admin/broadcast/:target' }),
+  R('POST', '/admin/broadcast/:target/scheduled/:id/cancel', broadcastPermission, 'إلغاء رسالة جماعية مجدولة', { target: ['scheduledBroadcast', 'id'] }),
+  R('POST', '/admin/broadcast/:target/scheduled/:id/seen', 'owner', 'الاطلاع على رسالة مجدولة ما انبعتت', { target: ['scheduledBroadcast', 'id'] }),
+  // The names of those who did not read it yet: whoever may see that list of accounts.
+  R('GET', '/admin/broadcast/:target/messages/:id/unread', (params) => ({ drivers: 'drivers.view', stores: 'stores.view' })[params.target] || 'users.view', 'عرض مين لسا ما قرأ رسالة جماعية'),
   R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
   // Names only, for the lists of a message's and an ad's form.
   R('GET', '/admin/broadcast/places', 'self', 'قائمة المحافظات والقرى لاختيار المكان'),
   R('GET', '/admin/broadcast/counts/:target', 'broadcast.view', 'عدد الموثّقين وغير الموثّقين قبل الرسالة الجماعية'),
+  // The stores the button of a message can open, by name.
+  R('GET', '/admin/broadcast/stores', 'broadcast.view', 'قائمة المتاجر لزر الرسالة الجماعية'),
   // A sent message changed or taken back (2026-12-24): whoever may send it.
-  R('PUT', '/admin/broadcast/:target/messages/:id', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'تعديل نص رسالة جماعية', { target: ['broadcast', 'id'] }),
-  R('POST', '/admin/broadcast/:target/messages/:id/withdraw', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'سحب رسالة جماعية', { target: ['broadcast', 'id'] }),
+  R('PUT', '/admin/broadcast/:target/messages/:id', broadcastPermission, 'تعديل نص رسالة جماعية', { target: ['broadcast', 'id'] }),
+  R('POST', '/admin/broadcast/:target/messages/:id/withdraw', broadcastPermission, 'سحب رسالة جماعية', { target: ['broadcast', 'id'] }),
   // The same message to one account, from its page (owner 2026-12-16).
-  R('POST', '/admin/broadcast/:target/to/:userId', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة لحساب واحد', { target: ['account', 'userId'] }),
+  R('POST', '/admin/broadcast/:target/to/:userId', (params) => ({ drivers: 'broadcast.oneDriver', stores: 'broadcast.oneStore' })[params.target] || 'broadcast.oneUser', 'إرسال رسالة لحساب واحد', { target: ['account', 'userId'] }),
   R('GET', '/admin/broadcast/to/:userId', 'broadcast.view', 'عرض الرسائل المرسلة لحساب'),
   R('GET', '/admin/app-update', 'appUpdate.view', 'عرض إشعارات تحديث التطبيق'),
   R('GET', '/admin/app-update/old-apps', 'appUpdate.view', 'عرض مين لسا على نسخة قديمة من التطبيق'),
@@ -572,7 +650,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/api/chat/admin/lock/:userId/take', 'owner', 'استلام محادثة دعم من موظف', { target: ['account', 'userId'] }),
   R('POST', '/api/chat/admin/lock/:userId/release', 'chat.send', 'تسليم محادثة دعم ليرد عليها غيره', { target: ['account', 'userId'] }),
   R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'حل مشكلة ونقل المحادثة إلى الأرشيف', { target: ['account', 'userId'] }),
-  R('POST', '/api/chat/admin/resolve-all', 'chat.resolve', 'حل كل محادثات الدعم المفتوحة دفعة واحدة'),
+  R('POST', '/api/chat/admin/resolve-all', 'chat.resolveAll', 'حل كل محادثات الدعم المفتوحة دفعة واحدة'),
   R('GET', '/api/chat/admin/archive', 'chat.view', 'عرض أرشيف محادثات الدعم'),
   R('GET', '/api/chat/admin/archive/:key', 'chat.view', 'فتح محادثة مؤرشفة'),
   R('POST', '/admin/chat/send/:type/:id', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'id'] }),
@@ -608,7 +686,7 @@ const ROUTE_RULES = Object.freeze([
   // Account deletion requests.
   R('GET', '/admin/deletion-requests', 'deletionRequests.view', 'عرض طلبات حذف الحسابات'),
   R('POST', '/admin/deletion-requests/:id/approve', 'deletionRequests.approve', 'الموافقة على حذف حساب', { target: ['deletionRequest', 'id'] }),
-  R('POST', '/admin/deletion-requests/:id/decline', 'deletionRequests.approve', 'رفض طلب حذف حساب', { target: ['deletionRequest', 'id'] }),
+  R('POST', '/admin/deletion-requests/:id/decline', 'deletionRequests.decline', 'رفض طلب حذف حساب', { target: ['deletionRequest', 'id'] }),
 
   // Deleted accounts, kept three months (routes/adminDeletedAccounts.js).
   // Deleting for good names nobody in the log: it is written after the
@@ -617,8 +695,8 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/deleted-accounts/:id', 'deletedAccounts.view', 'فتح تفاصيل حساب محذوف', { log: true, view: true, target: ['deletedAccount', 'id'] }),
   R('GET', '/admin/deleted-accounts/:id/orders', 'deletedAccounts.view', 'عرض طلبات حساب محذوف'),
   R('GET', '/admin/deleted-accounts/:id/documents/:documentId', 'deletedAccounts.view', 'فتح وثيقة حساب محذوف', { log: true, view: true, target: ['deletedAccount', 'id'] }),
-  R('POST', '/admin/deleted-accounts/:id/restore', 'deletedAccounts.manage', 'استرجاع حساب محذوف', { target: ['deletedAccount', 'id'] }),
-  R('DELETE', '/admin/deleted-accounts/:id', 'deletedAccounts.manage', 'حذف حساب نهائياً'),
+  R('POST', '/admin/deleted-accounts/:id/restore', 'deletedAccounts.restore', 'استرجاع حساب محذوف', { target: ['deletedAccount', 'id'] }),
+  R('DELETE', '/admin/deleted-accounts/:id', 'deletedAccounts.purge', 'حذف حساب نهائياً'),
 
   // Drivers (same order as routes/adminDrivers.js).
   R('PUT', '/admin/drivers/:id/availability', 'drivers.availability', 'تغيير توفر سائق', { target: ['driver', 'id'] }),
@@ -659,6 +737,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/drivers/documents/:id/files/:documentId', 'drivers.documents', 'فتح وثيقة سائق', { log: true, target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/documents/:id/files/:documentId/preview', 'drivers.documents', 'معاينة صورة وثيقة سائق'),
   R('POST', '/admin/drivers/documents/:id', 'drivers.documentsManage', 'رفع وثيقة لسائق', { target: ['driver', 'id'] }),
+  R('POST', '/admin/drivers/documents/:id/files/:documentId/show', 'drivers.documentsManage', 'إظهار صورة سائق للزبون', { target: ['driver', 'id'] }),
   R('DELETE', '/admin/drivers/documents/:id/files/:documentId', 'drivers.documentsManage', 'حذف وثيقة سائق', { target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/pending', 'registrations.view', 'عرض طلبات التسجيل'),
   R('POST', '/admin/drivers/pending/:id', 'registrations.approve', 'إدخال وثائق طلب تسجيل (متوقف)'),
@@ -669,6 +748,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/feedback', 'feedback.view', 'عرض الاقتراحات'),
   R('PUT', '/admin/feedback/:id/read', 'feedback.manage', 'تعليم اقتراح كمقروء', { target: ['feedback', 'id'] }),
   R('PUT', '/admin/feedback/:id/implemented', 'feedback.manage', 'تعليم اقتراح كمنفّذ', { target: ['feedback', 'id'] }),
+  R('PUT', '/admin/feedback/:id/reply', 'feedback.reply', 'رد على اقتراح', { target: ['feedback', 'id'] }),
   R('POST', '/admin/feedback/read-all', 'feedback.manage', 'تعليم كل الاقتراحات كمقروءة'),
 
   // Orders.
@@ -692,7 +772,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/orders/:id/notes/archive', 'orders.view', 'عرض أرشيف ملاحظات طلب'),
   R('POST', '/admin/orders/:id/notes', 'orders.view', 'إضافة ملاحظة على طلب', { target: ['order', 'id'] }),
   R('DELETE', '/admin/orders/:id/notes/:noteId', 'orders.view', 'حذف ملاحظة من طلب', { target: ['order', 'id'] }),
-  R('GET', '/admin/orders/:id/chat-images/:imageId', 'orders.view', 'عرض صورة من محادثة طلب'),
+  R('GET', '/admin/orders/:id/chat-images/:imageId', 'orders.chat', 'عرض صورة من محادثة طلب'),
   R('GET', '/admin/orders/:id/delivery-photo', 'orders.view', 'عرض صورة التسليم لطلب'),
   R('POST', '/admin/orders/:id/cancel', 'orders.cancel', 'إلغاء طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/resend', 'orders.resend', 'إعادة إرسال طلب', { target: ['order', 'id'] }),
@@ -701,6 +781,15 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/orders/:id/offers/:offerId/reject', 'orders.rejectOffer', 'رفض عرض سعر', { target: ['order', 'id'] }),
 
   // Reports.
+  // One the team opens, and who on the team has it.
+  R('GET', '/admin/reports/find/kinds', 'reports.open', 'فتح نموذج بلاغ جديد'),
+  R('GET', '/admin/reports/find/people', 'reports.open', 'البحث عن حساب لفتح بلاغ'),
+  R('GET', '/admin/reports/find/staff', 'reports.assign', 'عرض الموظفين لتسليم بلاغ'),
+  R('POST', '/admin/reports', 'reports.open', 'فتح بلاغ', { target: ['report', 'created'] }),
+  R('PUT', '/admin/reports/:id/holder', 'reports.assign', 'تسليم بلاغ لموظف', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id/holder', 'reports.assign', 'أخذ بلاغ من موظف', { target: ['report', 'id'] }),
+  R('POST', '/admin/reports/:id/holder/mine', 'reports.view', 'استلام بلاغ لمتابعته', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id/holder/mine', 'reports.view', 'إرجاع بلاغ كان معه', { target: ['report', 'id'] }),
   R('GET', '/admin/reports/:type', 'reports.view', 'عرض الإبلاغات'),
   // Team notes on a report (services/accountNotes.js).
   R('GET', '/admin/reports/:id/notes', 'reports.view', 'عرض ملاحظات بلاغ'),
@@ -715,6 +804,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Users (customers).
   R('GET', '/admin/users', 'users.view', 'عرض المستخدمين'),
+  R('POST', '/admin/users', 'users.add', 'إضافة زبون', { target: ['user', 'created'] }),
   R('GET', '/admin/users/search', 'users.view', 'البحث عن مستخدم'),
   R('POST', '/admin/users/:id/profile-reports/clear', 'users.clearReports', 'مسح إبلاغات ملف مستخدم', { target: ['user', 'id'] }),
   R('PUT', '/admin/users/:id/profile', 'users.edit', 'تعديل بيانات مستخدم', { target: ['user', 'id'] }),
@@ -739,6 +829,18 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/staff/:id/unfreeze', 'owner', 'إلغاء تجميد حساب موظف', { target: ['staff', 'id'] }),
   R('POST', '/admin/staff/:id/reset-password', 'owner', 'إعادة تعيين كلمة مرور موظف', { target: ['staff', 'id'] }),
   R('DELETE', '/admin/staff/:id', 'owner', 'حذف حساب موظف', { target: ['staff', 'id'] }),
+  R('PUT', '/admin/staff-access/:id/work-time', 'owner', 'تغيير دوام موظف باللوحة', { target: ['staff', 'id'] }),
+  R('PUT', '/admin/staff-access/:id/alerts', 'owner', 'تغيير تنبيهات حساب باللوحة', { target: ['staff', 'id'] }),
+  R('GET', '/admin/staff-access/:id/devices', 'owner', 'عرض أجهزة موظف', { target: ['staff', 'id'], quiet: true }),
+  R('DELETE', '/admin/staff-access/:id/devices/:device', 'owner', 'تسجيل خروج جهاز من اللوحة', { target: ['staff', 'id'] }),
+  R('DELETE', '/admin/staff-access/:id/devices', 'owner', 'تسجيل خروج كل الأجهزة من اللوحة', { target: ['staff', 'id'] }),
+  R('POST', '/admin/staff-templates', 'owner', 'إضافة قالب صلاحيات'),
+  R('PUT', '/admin/staff-templates/:id', 'owner', 'تغيير قالب صلاحيات'),
+  R('DELETE', '/admin/staff-templates/:id', 'owner', 'حذف قالب صلاحيات'),
+  R('GET', '/admin/approval-rules', 'owner', 'عرض شو بده موافقة المدير'),
+  R('PUT', '/admin/approval-rules', 'owner', 'تغيير شو بده موافقة المدير'),
+  R('POST', '/admin/approval-rules/reset', 'owner', 'ترجيع قائمة الموافقات للعادي'),
+  R('PUT', '/admin/approval-rules/staff/:id', 'owner', 'استثناء موظف من موافقة المدير', { target: ['staff', 'id'] }),
 ].map((rule) => {
   const names = [];
   const pattern = rule.path
@@ -801,6 +903,7 @@ function adminCan(adminUser, permission) {
 
 module.exports = {
   ALL_PERMISSIONS,
+  broadcastPermission,
   MONEY_PERMISSIONS,
   PERMISSION_GROUPS,
   PERMISSION_LABELS,

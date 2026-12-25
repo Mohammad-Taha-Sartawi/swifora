@@ -30,12 +30,17 @@ test('money given back to a customer: the open order window reads it again', () 
   assert.ok(adminTopics.includes('orders') && adminTopics.includes('store-orders'), String(adminTopics));
 });
 
-test('ad changes reach customers and drivers', () => {
-  const { appEvents } = planLiveEffects(change('ads', 'update'));
-  assert.deepEqual(appEvents, [
-    { room: 'role:customer', event: 'ads_changed' },
-    { room: 'role:provider', event: 'ads_changed' },
-  ]);
+// The stores have ads too since 2026-12-24, and the owner's settings say how
+// they all show.
+test('ad changes, and how ads show, reach customers, drivers and stores', () => {
+  for (const collection of ['ads', 'ownersettings']) {
+    const { appEvents } = planLiveEffects(change(collection, 'update'));
+    assert.deepEqual(appEvents, [
+      { room: 'role:customer', event: 'ads_changed' },
+      { room: 'role:provider', event: 'ads_changed' },
+      { room: 'role:store', event: 'ads_changed' },
+    ]);
+  }
 });
 
 test('user changes: availability for customers, account for the user', () => {
@@ -61,6 +66,15 @@ test('user changes: availability for customers, account for the user', () => {
   }));
   assert.deepEqual(routine.appEvents, []);
   assert.ok(routine.adminTopics.includes('drivers'), 'the dashboard still refreshes');
+});
+
+test('a driver stopped for papers, or let go, changes who is available', () => {
+  for (const updateDescription of [
+    { updatedFields: { 'papersDue.frozenAt': new Date() }, removedFields: [] }, { updatedFields: {}, removedFields: ['papersDue'] },
+  ]) {
+    const { appEvents } = planLiveEffects(change('users', 'update', { updateDescription }));
+    assert.deepEqual(appEvents, [{ room: 'role:customer', event: 'drivers_changed' }]);
+  }
 });
 
 test('a phone reporting its place or that it is in use reloads no dashboard', () => {
@@ -108,7 +122,7 @@ test('bursts are merged into one message per room and event', () => {
     admin[0].payload.topics,
     [...new Set([...COLLECTION_TOPICS.orders, ...COLLECTION_TOPICS.offers, ...COLLECTION_TOPICS.ads])].sort(),
   );
-  assert.equal(sent.filter((item) => item.event === 'ads_changed').length, 2);
+  assert.equal(sent.filter((item) => item.event === 'ads_changed').length, 3);
 });
 
 test('the server starts live updates and puts sockets in their rooms', () => {

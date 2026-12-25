@@ -5,14 +5,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { AI, MANAGER, MODES, STAFF_NAMES, signatureOfVoice } = require('../src/services/supportVoice');
+const { DEFAULT } = require('../src/services/supportNames');
+const { MODES, signatureOfVoice } = require('../src/services/supportVoice');
 const { STAFF_TITLE, signatureFor } = require('../src/services/supportSignature');
 
 const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
 test('the owner\'s five names, by turn, and the three choices', () => {
-  assert.deepEqual(STAFF_NAMES, ['ريم', 'لانا', 'دانة', 'شهيناز', 'جنى']);
+  assert.deepEqual(DEFAULT.names, ['ريم', 'لانا', 'دانة', 'شهيناز', 'جنى']);
   assert.deepEqual(MODES, ['staff', 'manager', 'ai']);
 });
 
@@ -20,8 +21,6 @@ test('each choice signs its lines as the app shows them', () => {
   assert.deepEqual(signatureOfVoice({ mode: 'staff', staffName: 'شهيناز' }), { title: 'موظفة', name: 'شهيناز' });
   assert.deepEqual(signatureOfVoice({ mode: 'manager', staffName: 'ريم' }), { title: 'فريق سويفورا', name: 'المدير' });
   assert.deepEqual(signatureOfVoice({ mode: 'ai', staffName: 'ريم' }), { title: 'مساعدة ذكاء اصطناعي', name: 'ميرنا' });
-  assert.deepEqual(MANAGER, { title: 'فريق سويفورا', name: 'المدير' });
-  assert.deepEqual(AI, { title: 'مساعدة ذكاء اصطناعي', name: 'ميرنا' });
   // A copy each time: nobody can change the shared one.
   assert.notEqual(signatureOfVoice({ mode: 'ai' }), signatureOfVoice({ mode: 'ai' }));
 });

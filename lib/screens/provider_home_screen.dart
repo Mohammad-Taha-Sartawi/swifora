@@ -52,11 +52,13 @@ import '../widgets/ui/app_tour.dart';
 import '../widgets/ui/app_tour_steps.dart';
 import '../widgets/commission_billing_notice.dart';
 import '../services/ad_repository.dart';
+import '../services/app_link_opener.dart';
 import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
 import 'driver_dues_help_screen.dart';
 import 'driver_invoices_screen.dart';
+import 'driver_papers_screen.dart';
 import 'driver_work_hours_screen.dart';
 import 'earnings_history_screen.dart';
 import 'login_screen.dart';
@@ -77,6 +79,7 @@ import '../services/money.dart';
 import '../widgets/insurance_wallet_row.dart';
 import '../widgets/driver_dues_card.dart';
 import '../widgets/driver_home_parts.dart';
+import '../services/app_features.dart';
 
 /// The driver's pages behind the bottom navigation: the home, «الأرباح» and
 /// «إعدادات العمل» (opened from the home).
@@ -316,8 +319,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         'support': () => unawaited(_openSupport()),
         'notifications': () =>
             unawaited(openSwiforaNotifications(context, widget.token)),
+        'earnings': _openEarningsHistory,
+        'work_hours': () => unawaited(_openWorkHours()),
+        'insurance_wallet': () => openInsuranceWallet(context, widget.token),
       },
     );
+    AppLinkOpener.home = _adEvents.links;
     WidgetsBinding.instance.addObserver(this);
 
     _httpSessionRejectedSub = MobileSessionFailure.instance.onRejected.listen((
@@ -791,6 +798,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   void dispose() {
     // Signed out (or the driver's session ended): no more sharing.
     DeliveryLocationSharing.instance.stop();
+    if (AppLinkOpener.home == _adEvents.links) AppLinkOpener.home = null;
     _adEvents.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _pushOpenedSub?.cancel();
@@ -1188,6 +1196,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   Future<void> _promptCustomerRating(String orderId) async {
+    if (!AppFeatures.instance.isOn(AppFeature.ratings)) return;
     if (!_customerRatingAsked.add(orderId)) return;
     _customerRatingOpen = true;
     final int? rating;
@@ -1214,6 +1223,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       AppFeedback.error(context, ErrorText.of(error));
     }
   }
+
+  @override
+  AppLinkOpener get broadcastLinks => _adEvents.links;
 
   @override
   void onBroadcastsConfirmed() {
@@ -1478,6 +1490,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
             billing: s.commissionBilling,
             dueAmount: s.totalCommissionDue,
             onPay: () => _openCommissionPayment(s),
+          ),
+          gap,
+        ],
+        // The team's day for missing papers, or that orders stopped for them.
+        if (s.papersDue case final due?) ...[
+          SwiforaActionRow(
+            tapKey: const Key('driverPapersDue'),
+            icon: Icons.folder_shared_outlined,
+            tone: due.frozen ? AppTone.danger : AppTone.warning,
+            emphasized: true,
+            title: t('papers_due_title'),
+            subtitle: t(
+              due.frozen ? 'papers_due_frozen' : 'papers_due_day',
+            ).replaceFirst('{date}', due.dayText),
+            onTap: _openPapers,
           ),
           gap,
         ],
@@ -1852,6 +1879,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         CrossGovernorateCard(
           token: widget.token,
           initialEnabled: _crossGovOptIn,
+          forbiddenReason: _user.crossGovernorateForbidden,
           governorateName: LocationCatalog.localize(
             context,
             _user.governorate.trim().isNotEmpty
@@ -1977,6 +2005,17 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     if (mounted) {
       _loadSupportUnreadCount();
     }
+  }
+
+  /// «وثائقي»; a paper sent may end the stop, so the page is read again.
+  Future<void> _openPapers() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DriverPapersScreen(token: widget.token),
+      ),
+    );
+    if (!mounted) return;
+    context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
   }
 
   /// «مواعيد دوامي»; saved with auto on, the availability may have moved.

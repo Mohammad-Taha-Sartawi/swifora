@@ -12,8 +12,7 @@
 const Order = require('../models/Order');
 const Offer = require('../models/Offer');
 const StoreOrder = require('../models/StoreOrder');
-const User = require('../models/User');
-const { expiredLicenceFilter } = require('./driverLicence');
+const { stoppedDriverIds } = require('./driverStops');
 
 const MAX_STORE_BATCH = 3;
 const ACTIVE = ['accepted', 'fulfilling'];
@@ -163,11 +162,10 @@ async function driversWaitingAtStore(storeId) {
   const orders = await Order.find({ storeOrderId: { $in: storeOrderIds }, status: 'accepted', providerId: { $ne: null } })
     .select('_id providerId').lean();
   const result = [];
-  // Not one whose licence ran out since: he finishes what he has.
-  const expired = new Set((await User.find({ _id: { $in: orders.map((order) => order.providerId) }, ...expiredLicenceFilter() })
-    .select('_id').lean()).map((driver) => String(driver._id)));
+  // Not one stopped since (licence, papers): he finishes what he has.
+  const stopped = new Set(await stoppedDriverIds());
   for (const providerId of new Set(orders.map((order) => String(order.providerId)))) {
-    if (expired.has(providerId)) continue;
+    if (stopped.has(providerId)) continue;
     const own = orders.filter((order) => String(order.providerId) === providerId).map((order) => order._id);
     const newApp = await Offer.exists({ providerId, orderId: { $in: own }, status: 'accepted', multiOrder: true });
     if (!newApp) continue;

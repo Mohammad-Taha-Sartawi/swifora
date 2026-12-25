@@ -6,6 +6,7 @@ import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
 import '../bloc/notification/notification_state.dart';
 import '../services/responsive.dart';
+import '../services/app_link_opener.dart';
 import '../services/notification_router.dart';
 import '../services/localization_service.dart';
 import '../services/theme_service.dart';
@@ -15,6 +16,7 @@ import '../widgets/ui/app_stale_note.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_badge.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/broadcast_popup.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../services/list_screen_navigation.dart';
 
@@ -285,6 +287,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         return Icons.star_outline_rounded;
       case 'report_reply':
         return Icons.support_agent;
+      case 'feedback_reply':
+        return Icons.lightbulb_outline;
       case 'broadcast':
         return Icons.campaign;
       case 'order_cancelled':
@@ -314,6 +318,10 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   }
 
   void _showDetail(BuildContext context, dynamic n) {
+    // A group message's button, when this home can open it.
+    final links = AppLinkOpener.home;
+    final canOpen =
+        n.buttonLabel.isNotEmpty && (links?.canOpen(n.link) ?? false);
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -333,12 +341,22 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           ],
         ),
         content: SingleChildScrollView(
-          child: Text(
-            n.body,
+          child: BroadcastContent(
+            image: n.image,
+            body: n.body,
             style: const TextStyle(fontSize: 14, height: 1.6),
           ),
         ),
         actions: [
+          if (canOpen)
+            FilledButton(
+              key: const Key('broadcastOpenButton'),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                links!.open(n.link);
+              },
+              child: Text(n.buttonLabel),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(AppLocalization.get(context, 'ok')),

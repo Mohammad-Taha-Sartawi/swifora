@@ -10,7 +10,7 @@ router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'
 // How he reaches his account, what is stopped for him, signing him out.
 router.use(require('../services/accountAccessRoutes').accountAccessRoutes('user'));
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
-const { TimedFreezeError, backMessage, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { TimedFreezeError, backSentences, freezeInput, freezeOpenly } = require('../services/timedFreeze');
 const { ListFilterError, customerListConditions } = require('../services/accountListFilters');
 const { daysRefusal, freezeEndRoute, statusReason } = require('../services/freezeEndRoute');
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
@@ -76,6 +76,9 @@ const {
   otherPhonesOf,
   phoneListOf,
 } = require('../services/phoneNumbers');
+
+// «إضافة زبون» (services/addCustomer.js).
+router.post('/', require('../services/addCustomer').addCustomer);
 
 router.get('/', async (req, res) => {
   try {
@@ -169,7 +172,7 @@ router.get('/search', async (req, res) => {
       freeze: freezeView(user),
       publicId: user.publicId || '',
       accountVerified: user.accountVerified === true,
-      // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
+      // 'confirmed', 'waiting', 'old' or 'none' (services/oldAccountsEmail.js).
       emailState: emailStateOf(user),
       rating: ratingSummary,
       // The drivers' latest ratings of the customer, hidden ones too.
@@ -487,7 +490,7 @@ router.put('/:id/status', async (req, res) => {
           status: newStatus,
           reason: freeze.reason,
           until: freeze.until,
-          ...(newStatus === 'active' ? { activated: await backMessage({ ...user.toObject(), status: newStatus }) } : {}),
+          ...(newStatus === 'active' ? { back: await backSentences({ ...user.toObject(), status: newStatus }) } : {}),
         });
       }
     } finally {

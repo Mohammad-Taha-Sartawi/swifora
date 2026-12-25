@@ -154,6 +154,9 @@
       const data = await response.json();
       state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
       state.groups = Array.isArray(data.groups) ? data.groups : [];
+      state.permissionsVersion = data.permissionsVersion;
+      // For the parts of the page kept in files of their own (js/staff-*.js).
+      document.dispatchEvent(new CustomEvent('admin:staff-loaded', { detail: data }));
       renderAccounts();
       if (state.openId) {
         const account = accountById(state.openId);
@@ -165,6 +168,8 @@
       setStatus('staffStatus', 'تعذر تحميل الحسابات. حاول مرة أخرى.', 'error');
     }
   }
+
+  document.addEventListener('admin:staff-reload', loadStaff);
 
   function permissionSummary(account) {
     const owned = new Set(account.permissions || []);
@@ -181,6 +186,7 @@
       : '<p class="staff-muted">بلا صلاحيات: يرى الرئيسية وإعدادات حسابه فقط.</p>';
   }
 
+  const OUTSIDE_WORK = { hours: 'برّا دوامه هلأ', ended: 'خلصت مدته' };
   const PRESENCE_SHORT = { active: 'نشط الآن', idle: 'فاتح بلا حركة', hidden: 'الشاشة مصغّرة', offline: 'خارج اللوحة' };
 
   function initials(name) {
@@ -199,6 +205,7 @@
     let status;
     if (account.isOwner) status = chip('المدير', 'gold');
     else if (frozen) status = chip('مجمّد', 'danger');
+    else if (account.outsideWork) status = chip(OUTSIDE_WORK[account.outsideWork], 'warning');
     else {
       const presence = presenceState(account);
       status = `<span class="staff-tile-presence" data-state="${presence}"><span class="staff-presence-dot" aria-hidden="true"></span>${escapeHtml(PRESENCE_SHORT[presence])}</span>`;
@@ -257,6 +264,7 @@
     const chips = [];
     if (account.isOwner) chips.push(chip('المدير — كل الصلاحيات', 'gold'));
     else chips.push(account.status === 'active' ? chip('نشط', 'success') : chip('مجمّد', 'danger'));
+    if (account.outsideWork) chips.push(chip(OUTSIDE_WORK[account.outsideWork], 'warning'));
     if (account.mustChangePassword) chips.push(chip('لم يغيّر كلمة المرور المؤقتة بعد', 'warning'));
     if (account.twoFactor) chips.push(chip('المصادقة الثنائية مفعّلة', 'info'));
 
@@ -369,6 +377,8 @@
     document.getElementById('staffDetailHead').innerHTML = detailHead(account);
     renderDetailRequests(account);
     renderDetailPerms(account);
+    // Its devices, hours and alerts (js/staff-*.js).
+    document.dispatchEvent(new CustomEvent('admin:staff-detail', { detail: account }));
   }
 
   function openAccount(id) {
@@ -415,7 +425,7 @@
           <label class="staff-check staff-check-group"><input type="checkbox" data-staff-group="${escapeHtml(group.key)}"> <span>${escapeHtml(group.label)}</span> <small class="staff-group-count"></small></label>
         </legend>
         ${group.permissions.map((permission) => `
-          <label class="staff-check"><input type="checkbox" name="staffPermission" value="${escapeHtml(permission.key)}" data-group="${escapeHtml(group.key)}"${owned.has(permission.key) ? ' checked' : ''}> <span>${escapeHtml(permission.label)}</span></label>`).join('')}
+          <label class="staff-check"><input type="checkbox" name="staffPermission" value="${escapeHtml(permission.key)}" data-group="${escapeHtml(group.key)}"${owned.has(permission.key) ? ' checked' : ''}> <span>${escapeHtml(permission.label)}${permission.help ? `<small class="staff-perm-help">${escapeHtml(permission.help)}</small>` : ''}</span></label>`).join('')}
       </fieldset>`).join('');
     syncGroupBoxes();
   }
@@ -509,7 +519,7 @@
       const response = await adminFetch(editing ? `/admin/staff/${encodeURIComponent(editing)}` : '/admin/staff', {
         method: editing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editing ? { fullName, permissions } : { fullName, email, permissions }),
+        body: JSON.stringify({ fullName, permissions, permissionsVersion: state.permissionsVersion, ...(editing ? {} : { email }) }),
       });
       const data = await readJson(response);
       if (!response.ok || !data.success) return editorError(data.message || 'تعذر حفظ الحساب.');

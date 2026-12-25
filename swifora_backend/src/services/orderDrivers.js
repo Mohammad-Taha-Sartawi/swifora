@@ -29,9 +29,11 @@ const { getCommissionConfig, getPlanSettings } = require('./commissionSettings')
 const { feeForOrder } = require('./insurance');
 const { MAX_OFFER_PRICE, offerPricing } = require('./offerPricing');
 const { canProviderSeeOrder, orderResponderFilter, sameKit } = require('./orderVisibility');
+const { isForbidden } = require('./outsideRule');
 const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const { SEEN_WINDOW_MS } = require('./driverPresence');
 const { dayText, licenceExpired } = require('./driverLicence');
+const { papersFrozen } = require('./driverStops');
 const { reachableDriversFilter } = require('./driverReach');
 const { reasonTextsForAdmin } = require('./moneyVisibility');
 const { findAccounts } = require('./accountSearch');
@@ -85,6 +87,7 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   if (driver.deleted === true || driver.status !== 'active') block('NOT_ACTIVE', 'حسابه مجمّد أو مش مفعّل');
   if (driver.commissionBilling?.frozenAt) block('FROZEN', 'خدمته مجمّدة لأنه ما دفع المستحق عليه');
   if (licenceExpired(driver, now)) block('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}. سجّل تاريخ الرخصة الجديدة بملفه أول`);
+  if (papersFrozen(driver)) block('PAPERS_MISSING', 'ناقصه وثائق مطلوبة وخلص موعدها. ارفعوها بملفه أو غيّروا موعدها أول');
   if (!sameKit(driver, order)) block('OTHER_KIT', 'حساب العرض إله طلباته وسائقه بس');
   if (!vehicleAllows(driver.vehicleType, order)) block('WRONG_VEHICLE', 'مركبته مش من النوع اللي طلبه الزبون');
 
@@ -108,6 +111,10 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   // Its area only: the vehicle and the kit were looked at above.
   if (!canProviderSeeOrder({ ...driver, vehicleType: '' }, order) && sameKit(driver, order)) {
     warn('OUT_OF_AREA', 'الطلب برّا منطقة شغله');
+  }
+  if (isForbidden(driver) && governorateKey(driver) !== governorateKey(order)) {
+    const reason = driver.outsideBan.reason;
+    warn('OUTSIDE_FORBIDDEN', `ممنوع يشتغل برّا محافظته${reason ? `: ${reason}` : ''}`);
   }
   if (Array.isArray(driver.serviceTypes) && driver.serviceTypes.length > 0 && !driver.serviceTypes.includes(order.type)) {
     warn('OTHER_SERVICE', 'ما بيشتغل بهالنوع من الطلبات حسب ملفه');
@@ -219,8 +226,8 @@ async function afterRelease({ io, order, released, actor, reasonShown = '', repl
     userId: released.providerId,
     orderId: order._id,
     type: 'acceptance_revoked',
-    title: 'الطلب ما عاد معك',
-    body: `${replaced ? 'أعطى فريق سويفورا الطلب لسائق ثاني' : 'شالك فريق سويفورا عن الطلب'}${what(order)} قبل الاستلام.${reasonShown ? ` السبب: ${reasonShown}.` : ''} لا تروح تستلمه، وما عليك عمولة عنه.`,
+    notice: replaced ? 'driver_replaced' : 'driver_removed',
+    parts: { وصف_الطلب: what(order), السبب_بجملة: reasonShown ? `السبب: ${reasonShown}.` : '' },
     expireAt: notificationExpiry(),
   }).catch(() => {});
 }
@@ -269,8 +276,8 @@ async function removeDriver({ io, orderId, expectedDriverId, reason, showReason 
     orderId: order._id,
     // Opens the customer's open orders, as when a driver gives one back.
     type: 'delivery_returned',
-    title: 'بندوّر لطلبك على سائق ثاني',
-    body: `شال فريق سويفورا السائق عن طلبك${what(order)} قبل ما يستلمه.${showReason ? ` السبب: ${reason}.` : ''} طلبك رجع للسائقين وبتوصلك عروض أسعار جديدة.`,
+    notice: 'driver_removed_customer',
+    parts: { وصف_الطلب: what(order), السبب_بجملة: showReason ? `السبب: ${reason}.` : '' },
     expireAt: notificationExpiry(),
   }).catch(() => {});
   announceOrderToDrivers(io, released.order).catch(() => {});
@@ -395,8 +402,8 @@ async function assignDriver({
     userId: driver._id,
     orderId: order._id,
     type: 'offer_accepted',
-    title: 'أعطاك فريق سويفورا طلباً',
-    body: `عليك طلب توصيل${what(order)} بسعر ${priceText(price)} ₪. افتحه وشوف التفاصيل وبلّش.`,
+    notice: 'driver_assigned',
+    parts: { وصف_الطلب: what(order), السعر: priceText(price) },
     expireAt: notificationExpiry(),
   }).catch(() => {});
   await createUserNotification({
@@ -405,8 +412,13 @@ async function assignDriver({
     orderId: order._id,
     // Opens the customer's orders in progress.
     type: 'order_pending',
-    title: released ? 'تغيّر سائق طلبك' : 'صار لطلبك سائق',
-    body: `عيّن فريق سويفورا السائق ${driver.fullName || ''} لطلبك${what(order)}. أجرة التوصيل ${priceText(price)} ₪${insurance.fee > 0 ? ` وتأمين ${priceText(insurance.fee)} ₪` : ''}. إذا ما ناسبك بتقدر تلغي القبول قبل ما يبدأ التوصيل.`,
+    notice: released ? 'driver_replaced_customer' : 'driver_assigned_customer',
+    parts: {
+      السائق: driver.fullName || '',
+      وصف_الطلب: what(order),
+      السعر: priceText(price),
+      تأمين: insurance.fee > 0 ? `وتأمين ${priceText(insurance.fee)} ₪` : '',
+    },
     expireAt: notificationExpiry(),
   }).catch(() => {});
   await notifyLeftOut(io, accepted);

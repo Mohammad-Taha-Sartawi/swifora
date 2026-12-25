@@ -12,9 +12,9 @@
 // staff member and what they ask (the payload is encrypted for the owner's
 // browser; the push service cannot read it).
 const webPush = require('web-push');
-const Admin = require('../models/Admin');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
-const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
+const { recipientsOf } = require('./alertRecipients');
+const { permissionLabel } = require('./permissionVersions');
 
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
@@ -27,6 +27,10 @@ const KINDS = Object.freeze({
   'driver-name-change': { title: 'سائق بدّه يغيّر اسمه', body: 'كتب سائق اسم جديد بالتطبيق. بيضل اسمه القديم لحد ما توافق أو ترفض.', page: 'driver-changes' },
   'driver-phone-change': { title: 'سائق غيّر رقم تلفونه', body: 'غيّر سائق رقم تلفونه من التطبيق. شوف الرقم القديم والجديد.', page: 'driver-changes' },
   'driver-licence': { title: 'رخصة سائق خلصت أو قرّبت', body: 'في سائق رخصته خلصت أو بتخلص خلال شهر. افتح «رخص السائقين».', page: 'driver-licences' },
+  // A driver sent a paper from his app, without a sound (services/driverPapers.js).
+  'driver-paper': { title: 'سائق رفع وثيقة', body: 'رفع سائق وثيقة من تطبيقه، وصارت بملفه. افتح «وثائق السائقين».', page: 'driver-papers', quiet: true },
+  // A made-up place, once a day for a driver, without a sound (services/fakePlace.js).
+  'fake-place': { title: 'سائق بعت مكان وهمي', body: 'حاول تلفون سائق يبعت مكان مش حقيقي، وما انقبل. افتح «أماكن وهمية».', page: 'fake-places', quiet: true },
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   // «استلام من المحل» (services/storePickupFlow.js): a ready order nobody
   // closed for 24 hours, and one stuck at a store on an old app.
@@ -37,6 +41,8 @@ const KINDS = Object.freeze({
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
+  // Handed to one staff member (services/reportHolders.js), who alone is told.
+  'report-given': { title: 'بلاغ صار معك', body: 'زميلك سلّمك بلاغ لتتابعه.', page: 'driver-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
   // A customer signed up (routes/auth.js); the body names them.
@@ -57,9 +63,13 @@ const KINDS = Object.freeze({
   // A staff member asks the owner (services/permissionRequests.js,
   // services/staffRequests.js); the body says who and what (alertStaffRequest).
   'staff-request': { title: 'طلب من موظف بانتظار قرارك', body: 'طلب موظف إجراءً لا يملك صلاحيته. افتح «طلبات الموظفين» لتوافق أو ترفض.', page: 'staff-requests' },
+  // One that was scheduled (services/broadcastSchedule.js); the body says which and why.
+  'broadcast-missed': { title: 'رسالة مجدولة ما انبعتت', body: 'في رسالة جماعية كان إلها موعد وما انبعتت. افتح صفحة الرسائل.', page: 'dashboard' },
   // The disk, memory or processor is running out (services/serverHealth.js);
   // the body says which, and how much is left.
   'server-health': { title: 'تنبيه من السيرفر', body: 'أحد موارد السيرفر يقترب من الامتلاء. افتح المزيد ← السيرفر.', page: 'server-health' },
+  // The nightly backup failed or is late (services/backupStatus.js).
+  backup: { title: 'النسخة الاحتياطية بدها انتباهك', body: 'آخر نسخة احتياطية ما نجحت أو تأخرت. افتح المزيد ← النسخ الاحتياطي.', page: 'backup-status' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
 });
@@ -73,6 +83,8 @@ const KIND_PERMISSIONS = Object.freeze({
   'driver-name-change': 'drivers.view',
   'driver-phone-change': 'drivers.view',
   'driver-licence': 'drivers.view',
+  'driver-paper': 'drivers.view',
+  'fake-place': 'drivers.view',
   'store-no-driver': 'stores.view',
   'store-pickup-unconfirmed': 'stores.view',
   'store-pickup-old-app': 'stores.view',
@@ -80,6 +92,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
   'store-report': 'reports.view',
+  'report-given': 'reports.view',
   'deletion-request': 'deletionRequests.view',
   feedback: 'feedback.view',
   'new-customer': 'users.view',
@@ -93,6 +106,8 @@ const KIND_PERMISSIONS = Object.freeze({
   'staff-request': 'owner',
   'password-reset': 'owner',
   'server-health': 'owner',
+  'broadcast-missed': 'owner',
+  backup: 'owner',
   test: 'self',
 });
 
@@ -162,13 +177,13 @@ function defaultSender() {
 }
 
 /**
- * Tells every active admin's subscribed devices (or only [adminId]'s) that
- * an item of [kind] arrived. Never throws; callers do not wait for it.
+ * Tells the subscribed devices of whoever hears of [kind] now (or only
+ * [adminId]'s; services/alertRecipients.js) that an item of it arrived. Never throws; callers do not wait for it.
  */
-async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '' } = {}) {
+async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '', page = '' } = {}) {
   const base = KINDS[kind];
   if (!base) return { sent: 0 };
-  const message = body ? { ...base, body } : base;
+  const message = { ...base, ...(body ? { body } : {}), ...(page ? { page } : {}) };
   const send = sender || defaultSender();
   if (!send) return { sent: 0 };
   // A request names itself (tag): two requests close together are two alerts.
@@ -178,15 +193,7 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '',
   lastSentAt.set(cooldownKey, now);
 
   try {
-    const who = { role: 'admin', status: 'active', deleted: { $ne: true } };
-    if (adminId) who._id = adminId;
-    const admins = (await Admin.find(who)
-      .select('_id sessionVersion isOwner permissions')
-      .lean())
-      .filter((admin) => adminCan(
-        { isOwner: admin.isOwner === true, permissions: admin.permissions || [] },
-        KIND_PERMISSIONS[kind] || 'owner',
-      ));
+    const admins = await recipientsOf(kind, KIND_PERMISSIONS[kind] || 'owner', { adminId, now: new Date(now) });
     const versions = new Map(admins.map((admin) => [String(admin._id), Number(admin.sessionVersion) || 0]));
     const subscriptions = await AdminPushSubscription.find({ adminId: { $in: [...versions.keys()] } }).lean();
     const current = subscriptions.filter(
@@ -243,8 +250,8 @@ function staffRequestAlertText(request) {
   let text;
   if (request?.kind === 'view') {
     text = `${who} ما عنده صلاحية ${details.page ? `عرض «${details.page}»` : 'العرض'}، وبدو يشوفها.`;
-  } else if (request?.kind === 'action') {
-    const permission = PERMISSION_LABELS.get(request.permission) || request.permission || '';
+  } else if (request?.kind === 'action' && !request.byRule) {
+    const permission = permissionLabel(request.permission) || request.permission || '';
     text = `${who} ما عنده صلاحية «${permission}»، وبدو: ${details.action || 'إجراء'}${target}.`;
   } else {
     text = `${who} بدو موافقتك على: ${request?.summary || 'إجراء حساس'}`;

@@ -226,16 +226,6 @@ async function sendPushToUsers(userIds, payload) {
   await sendPushToTokens(tokens, payload);
 }
 
-/** Push for a support-team reply; the text is shortened for the tray. */
-function supportReplyPush(text) {
-  const value = String(text || '').trim();
-  return {
-    title: 'رد من فريق الدعم',
-    body: value.length > 180 ? `${value.slice(0, 177)}...` : value,
-    data: { type: 'support_reply' },
-  };
-}
-
 /** Test seam: replace the FCM client (and mark Firebase as ready). */
 function setMessagingClientForTesting(client) {
   messagingClient = client;
@@ -248,6 +238,5 @@ module.exports = {
   sendPushToUsers,
   sendDataPushToUsers,
   sendPushToTokens,
-  supportReplyPush,
   setMessagingClientForTesting,
 };

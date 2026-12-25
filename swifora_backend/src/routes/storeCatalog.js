@@ -12,6 +12,7 @@ const StoreSection = require('../models/StoreSection');
 const catalog = require('../services/storeCatalog');
 const sectionKinds = require('../services/sectionKinds');
 const deals = require('../services/storeDeals');
+const { refuseWhenOff } = require('../services/featureSwitches');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
 const { openStoreOrderOf } = require('../services/storeOrders');
 const { storesRefusal } = require('../services/orderGate');
@@ -114,7 +115,7 @@ router.put('/me/catalog/items/:itemId/status', ...onlyStore, forStore(async (req
 
 // «ضع في العروض» (the owner, 2026-12-17): { price, days }. It shows to
 // customers at once and ends by itself; DELETE stops it now.
-router.put('/me/catalog/items/:itemId/deal', ...onlyStore, forStore(async (req, res, store) => {
+router.put('/me/catalog/items/:itemId/deal', ...onlyStore, refuseWhenOff('deals'), forStore(async (req, res, store) => {
   const item = await deals.setDeal(store._id, req.params.itemId, req.body);
   res.json({ item: catalog.storeItemOut(item) });
 }));

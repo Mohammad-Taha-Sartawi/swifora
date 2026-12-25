@@ -64,6 +64,8 @@ function setUp(script, extra = {}) {
     formatDisplayDateTime: (value) => `[${value}]`,
     adminActionCapability: 'cap',
     loadBroadcastArchive: (target) => calls.push({ archive: target }),
+    // js/broadcast-form.js, without a picture.
+    broadcastRequest: async (method, fields) => ({ method, body: JSON.stringify(fields) }),
     ...extra,
   });
   vm.runInContext(main.match(/function escapeHtml\([\s\S]*?\n\}\n/)[0], context);

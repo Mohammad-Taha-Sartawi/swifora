@@ -20,7 +20,9 @@ const adSchema = new mongoose.Schema(
     },
     audience: {
       type: String,
-      enum: ['all', 'customers', 'providers'],
+      // 'all' is customers and drivers, as it was before the stores had ads
+      // (the owner, 2026-12-24): an ad never starts to show to stores by itself.
+      enum: ['all', 'customers', 'providers', 'stores'],
       default: 'all',
     },
     // Where it shows (the owner, 2026-12-24), by the names of

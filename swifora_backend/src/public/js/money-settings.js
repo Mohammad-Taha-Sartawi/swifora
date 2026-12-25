@@ -1,11 +1,11 @@
 // The owner's money settings, each a page of its own (2026-12-24): how to pay
 // the platform, the lowest delivery price and its buttons, the free days of
 // new accounts, the refusals before a freeze, the times of store orders,
-// support's hours, the addresses of the app's «تواصل معنا», and an order's
-// times and limits. The server
+// support's hours and names, the addresses of the app's «تواصل معنا», an
+// order's times and limits, and how the app's ads show. The server
 // (routes/adminMoneySettings.js) checks what is typed and says what is wrong.
 // Uses main.js: adminFetch, adminConfirm, minutesCount, renderHoursEditor,
-// readHoursEditor, STORE_WEEKDAYS.
+// readHoursEditor, STORE_WEEKDAYS, supportSignatureText.
 (function moneySettings() {
   const field = (id) => document.getElementById(id);
   const typed = (id) => String(field(id)?.value || '').trim();
@@ -24,6 +24,53 @@
     email: ['contactEmail', 'البريد'],
     website: ['contactWebsite', 'الموقع'],
   });
+
+  // ---- «أسماء الدعم» ----
+  const SUPPORT_NAMES = Object.freeze({
+    staffTitle: ['supportStaffTitle', 'صفة الموظفات'],
+    managerName: ['supportManagerName', 'اسم المدير'],
+    managerTitle: ['supportManagerTitle', 'صفة المدير'],
+    aiName: ['supportAiName', 'اسم المساعدة'],
+    aiMore: ['supportAiMore', 'إضافة على صفة المساعدة'],
+    endText: ['supportEndText', 'جملة النهاية'],
+  });
+
+  function supportNameRow(name) {
+    const row = document.createElement('div');
+    row.className = 'support-name';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 30;
+    input.dir = 'auto';
+    input.value = name;
+    input.setAttribute('aria-label', 'اسم موظفة');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'action-btn danger';
+    remove.textContent = 'احذفه';
+    remove.addEventListener('click', () => { row.remove(); previewSupportNames(); });
+    row.append(input, remove);
+    return row;
+  }
+
+  const supportNamesTyped = () => [...field('supportNamesList').querySelectorAll('input')].map((input) => input.value.trim()).filter(Boolean);
+
+  /** The names as the app writes them on a line. */
+  function previewSupportNames() {
+    const more = typed('supportAiMore');
+    field('supportNamesPreview').textContent = [
+      { name: supportNamesTyped()[0], title: typed('supportStaffTitle') },
+      { name: typed('supportManagerName'), title: typed('supportManagerTitle') },
+      { name: typed('supportAiName'), title: `مساعدة ذكاء اصطناعي${more ? ` ${more}` : ''}` },
+    ].map(supportSignatureText).filter(Boolean).join('، ');
+  }
+
+  field('supportNamesAdd')?.addEventListener('click', () => {
+    const row = supportNameRow('');
+    field('supportNamesList').append(row);
+    row.querySelector('input').focus();
+  });
+  field('supportNamesForm')?.addEventListener('input', previewSupportNames);
 
   /** A form of whole numbers: value's name -> [its box, its name, its unit]. */
   const numbersForm = (form, boxes) => ({
@@ -49,6 +96,10 @@
     'cannot-deliver-limit': numbersForm('cannotDeliverLimitForm', {
       times: ['cannotDeliverTimes', 'كم مرة مسموح', 'مرة'],
       days: ['cannotDeliverDays', 'خلال كم يوم', 'يوم'],
+    }),
+    'ad-display': numbersForm('adDisplayForm', {
+      seconds: ['adDisplaySeconds', 'كل إعلان بيضل', 'ثانية'],
+      count: ['adDisplayCount', 'كم إعلان بيظهر', 'إعلان'],
     }),
     'payment-contact': {
       form: 'paymentContactForm',
@@ -160,6 +211,22 @@
         ...STORE_WEEKDAYS.map((name, day) => [name, value.hours[day].map(({ from, to }) => `${from} - ${to}`).join('، ') || 'مسكّر']),
         ['نص الرسالة', value.text],
         ['النص الإنجليزي', value.textEn || EMPTY],
+      ],
+    },
+    'support-names': {
+      form: 'supportNamesForm',
+      fill(value) {
+        field('supportNamesList').replaceChildren(...value.names.map(supportNameRow));
+        Object.entries(SUPPORT_NAMES).forEach(([key, [id]]) => { field(id).value = value[key]; });
+        previewSupportNames();
+      },
+      read: () => ({
+        names: supportNamesTyped(),
+        ...Object.fromEntries(Object.entries(SUPPORT_NAMES).map(([key, [id]]) => [key, typed(id)])),
+      }),
+      parts: (value) => [
+        ['الأسماء', value.names.join('، ') || EMPTY],
+        ...Object.entries(SUPPORT_NAMES).map(([key, [, label]]) => [label, value[key] || EMPTY]),
       ],
     },
     'contact-links': {

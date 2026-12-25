@@ -126,18 +126,18 @@ test('the driver and store invoice views carry the details only when there are s
   assert.equal('company' in storeBilling.invoiceView(storeInvoice({ company: { name: '', dealerNumber: '', address: '' } })), false);
 });
 
-test('the details are seen with the settings and changed with commissions.settings, like the VAT', () => {
+test('the details are seen with the settings and changed with their own permission, apart from the VAT', () => {
   const read = ruleFor('GET', '/admin/api/company-details');
   const write = ruleFor('PUT', '/admin/api/company-details');
   assert.ok(read);
   assert.ok(write);
   assert.equal(requiredPermission(read), 'self');
-  assert.equal(requiredPermission(write), 'commissions.settings');
-  assert.equal(requiredPermission(write), requiredPermission(ruleFor('PUT', '/admin/api/commission-plan-settings')));
-  // The route checks settings.view or commissions.settings for the read.
+  assert.equal(requiredPermission(write), 'settings.company');
+  assert.notEqual(requiredPermission(write), requiredPermission(ruleFor('PUT', '/admin/api/commission-plan-settings')));
+  // The route checks settings.view or settings.company for the read.
   assert.match(
     source('src/routes/adminApi.js'),
-    /router\.get\('\/company-details'[\s\S]{0,200}adminCan\(req\.adminUser, 'settings\.view'\) && !adminCan\(req\.adminUser, 'commissions\.settings'\)/,
+    /router\.get\('\/company-details'[\s\S]{0,200}adminCan\(req\.adminUser, 'settings\.view'\) && !adminCan\(req\.adminUser, 'settings\.company'\)/,
   );
 });
 
@@ -180,7 +180,7 @@ test('«بيانات الفواتير» has the details form, saved without inli
   const page = source('src/views/admin/index.ejs');
   const settings = page.slice(page.indexOf('id="page-company-details"'), page.indexOf('id="page-maintenance"'));
   for (const id of ['companyName', 'companyDealerNumber', 'companyAddress']) {
-    assert.match(settings, new RegExp(`<input id="${id}"[^>]*data-perm-disable="commissions\\.settings"`));
+    assert.match(settings, new RegExp(`<input id="${id}"[^>]*data-perm-disable="settings\\.company"`));
   }
   assert.match(settings, /id="companyDetailsMessage" class="settings-message" role="status"/);
 
@@ -189,7 +189,7 @@ test('«بيانات الفواتير» has the details form, saved without inli
   assert.match(main, /adminFetch\('\/admin\/api\/company-details', \{\s*method: 'PUT'/);
   // Loaded with its own window, for either permission.
   assert.match(main, /if \(page === 'company-details'\) loadCompanyDetails\(\);/);
-  assert.match(main, /'company-details': \['settings\.view', 'commissions\.settings'\],/);
+  assert.match(main, /'company-details': \['settings\.view', 'settings\.company'\],/);
   // The store invoice in the dashboard shows them only when sent, escaped.
   assert.match(main, /const companyBlock = company\s*\?/);
   assert.match(main, /escapeHtml\(company\.dealerNumber\)/);

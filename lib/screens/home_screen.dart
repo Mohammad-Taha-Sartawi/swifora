@@ -37,6 +37,7 @@ import '../widgets/brand/swifora_home_chrome.dart';
 import '../widgets/ui/app_tour.dart';
 import '../widgets/ui/app_tour_steps.dart';
 import '../services/ad_repository.dart';
+import '../services/app_link_opener.dart';
 import 'create_order_screen.dart';
 import 'my_orders_screen.dart';
 import 'order_offers_screen.dart';
@@ -63,6 +64,8 @@ import '../widgets/driver_home_parts.dart';
 import '../widgets/order_card_parts.dart';
 import 'insurance_wallet_screen.dart';
 import 'order_tracking_screen.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
@@ -180,9 +183,13 @@ class _HomeScreenState extends State<HomeScreen>
         'support': () => unawaited(_openSupport()),
         'notifications': () =>
             unawaited(openSwiforaNotifications(context, widget.token)),
+        'shop': _openShop,
+        'deals': () => unawaited(_openDeals()),
+        'insurance_wallet': _openInsuranceWallet,
       },
       openStore: (storeId) => unawaited(_openAdStore(storeId)),
     );
+    AppLinkOpener.home = _adEvents.links;
     WidgetsBinding.instance.addObserver(this);
 
     _httpSessionRejectedSub = MobileSessionFailure.instance.onRejected.listen((
@@ -219,6 +226,8 @@ class _HomeScreenState extends State<HomeScreen>
     _loadOrderCounts();
     _loadAvailableDriversCount();
     _loadShop();
+    // The owner turned the offers or the favourites off or on.
+    AppFeatures.instance.off.addListener(_loadShop);
     // An offer started or ended, a store opened or closed: seen at once.
     _dealsSub = SocketService.instance.onStoreMenuChanged.listen(
       (_) => _loadDeals(),
@@ -581,6 +590,14 @@ class _HomeScreenState extends State<HomeScreen>
     await _openFavoriteStore(store);
   }
 
+  void _openInsuranceWallet() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          InsuranceWalletScreen(token: widget.token, customer: true),
+    ),
+  );
+
   Future<void> _openDeals() async {
     await Navigator.push(
       context,
@@ -771,6 +788,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    if (AppLinkOpener.home == _adEvents.links) AppLinkOpener.home = null;
     _adEvents.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _pushOpenedSub?.cancel();
@@ -792,6 +810,7 @@ class _HomeScreenState extends State<HomeScreen>
     _httpSessionRejectedSub?.cancel();
     _supportReplySub?.cancel();
     _storeOrdersSub?.cancel();
+    AppFeatures.instance.off.removeListener(_loadShop);
     _dealsSub?.cancel();
     super.dispose();
   }
@@ -1356,35 +1375,35 @@ class _HomeScreenState extends State<HomeScreen>
             onTap: _openStoreOrders,
           ),
         if (stores && _deals.count > 0)
-          CustomerListLine(
-            tapKey: const Key('dealsEntryRow'),
-            icon: Icons.local_offer_outlined,
-            title: t('deals_title'),
-            subtitle: storeDealsHomeText(context, _deals),
-            onTap: _openDeals,
+          FeatureOn(
+            AppFeature.deals,
+            child: CustomerListLine(
+              tapKey: const Key('dealsEntryRow'),
+              icon: Icons.local_offer_outlined,
+              title: t('deals_title'),
+              subtitle: storeDealsHomeText(context, _deals),
+              onTap: _openDeals,
+            ),
           ),
         if (stores && _favoriteStores.isNotEmpty)
-          CustomerListLine(
-            tapKey: const Key('favoriteStoresLine'),
-            icon: Icons.favorite_border_rounded,
-            title: t('store_favorites_title'),
-            subtitle: _favoriteStores
-                .take(3)
-                .map((store) => store.name)
-                .join('، '),
-            onTap: _openFavorites,
+          FeatureOn(
+            AppFeature.favorites,
+            child: CustomerListLine(
+              tapKey: const Key('favoriteStoresLine'),
+              icon: Icons.favorite_border_rounded,
+              title: t('store_favorites_title'),
+              subtitle: _favoriteStores
+                  .take(3)
+                  .map((store) => store.name)
+                  .join('، '),
+              onTap: _openFavorites,
+            ),
           ),
         CustomerListLine(
           tapKey: const Key('homeInsuranceWallet'),
           icon: Icons.shield_outlined,
           title: t('insurance_wallet_title'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  InsuranceWalletScreen(token: widget.token, customer: true),
-            ),
-          ),
+          onTap: _openInsuranceWallet,
         ),
       ],
     );
@@ -1508,6 +1527,9 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
   }
+
+  @override
+  AppLinkOpener get broadcastLinks => _adEvents.links;
 
   @override
   void onBroadcastsConfirmed() {

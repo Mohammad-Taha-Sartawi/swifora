@@ -8,6 +8,7 @@
 // are never locked out.
 const dns = require('dns').promises;
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
+const { isPhoneSignIn } = require('./phoneSignIn');
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -145,8 +146,9 @@ async function newAccountEmailProblem(value) {
   if (!isCompleteEmail(email)) {
     return { code: 'EMAIL_INVALID', error: EMAIL_INCOMPLETE_MESSAGE };
   }
-  // Kept for «حساب عرض» (services/demoKits.js).
-  if (require('./demoKits').isDemoEmail(email)) {
+  // Kept for «حساب عرض» (services/demoKits.js) and for customers without an
+  // email (services/phoneSignIn.js).
+  if (require('./demoKits').isDemoEmail(email) || isPhoneSignIn(email)) {
     return { code: 'EMAIL_INVALID', error: EMAIL_INCOMPLETE_MESSAGE };
   }
   const suggestion = suggestedEmailDomain(email);

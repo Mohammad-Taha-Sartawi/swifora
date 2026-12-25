@@ -37,7 +37,7 @@ const SIDES = Object.freeze({
     path: 'commissionBilling',
     missing: 'السائق غير موجود',
     find: (id) => User.findOne({ _id: id, role: 'provider', deleted: { $ne: true } })
-      .select('fullName commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable status licenseExpiresOn').lean(),
+      .select('fullName commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable status licenseExpiresOn papersDue.frozenAt').lean(),
     Model: User,
     stage: billing.billingStage,
     owed: billing.unpaidCommission,
@@ -141,11 +141,8 @@ async function postponeFreeze(kind, id, days, { admin = null, io = null, now = n
   const unfrozen = person?.status === 'active';
   const left = person ? remainingStops(person, now) : [];
   await side.tell(io, account, {
-    title: 'تأجّل موعد الدفع',
-    body: [
-      `${unfrozen ? 'فتحنا حسابك من جديد، و' : ''}تأجّل موعد دفع مستحقات المنصة لحد ${formatDeadline(until)}. ادفع قبلها حتى ما يتجمّد حسابك.`,
-      ...left,
-    ].join(' '),
+    notice: unfrozen ? 'freeze_postponed_open' : 'freeze_postponed',
+    parts: { الموعد: formatDeadline(until), شو_ضل: left.join(' ') },
   });
   return { name: side.nameOf(account), until, unfrozen };
 }
@@ -173,10 +170,8 @@ async function cancelPostponement(kind, id, { admin = null, io = null, now = new
   }
   const freezesNow = told && deadline <= now;
   await side.tell(io, account, {
-    title: 'انلغى تأجيل موعد الدفع',
-    body: freezesNow
-      ? 'انلغى تأجيل دفع مستحقات المنصة. ادفع هلأ حتى ما يتجمّد حسابك.'
-      : `انلغى تأجيل دفع مستحقات المنصة${told ? `: ادفع قبل ${formatDeadline(deadline)}` : ''}.`,
+    notice: freezesNow ? 'postponement_cancelled_now' : told ? 'postponement_cancelled' : 'postponement_cancelled_plain',
+    parts: { الموعد: formatDeadline(deadline) },
   });
   return { name: side.nameOf(account), freezesNow, deadline: told && !freezesNow ? deadline : null };
 }

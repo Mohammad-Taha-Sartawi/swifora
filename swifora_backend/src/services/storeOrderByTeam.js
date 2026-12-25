@@ -120,8 +120,8 @@ async function acceptForStore({ io, storeOrderId, goodsPrice, seenText, seenTota
     at: updated.pricedAt,
     price,
     told: {
-      title: 'فريق سويفورا قبل طلبية بدالك',
-      body: `بثمن بضاعة ${storeOrders.priceText(price)} ₪. ${waits ? 'بنستنى الزبون يوافق على السعر.' : 'بلّش التحضير.'} ${what(updated)}`,
+      notice: waits ? 'store_accepted_by_team' : 'store_accepted_by_team_start',
+      parts: { السعر: storeOrders.priceText(price), الطلبية: what(updated) },
     },
   });
   return { updated, price, waits };
@@ -142,7 +142,7 @@ async function refuseForStore({ io, storeOrderId, reason, actor }) {
     type: 'store_refused',
     at: updated.refusedAt,
     reason,
-    told: { title: 'فريق سويفورا رفض طلبية بدالك', body: `السبب: ${reason}. ${what(updated)}` },
+    told: { notice: 'store_refused_by_team', parts: { السبب: reason, الطلبية: what(updated) } },
   });
 }
 
@@ -172,8 +172,8 @@ async function readyForStore({ io, storeOrderId, actor }) {
     type: 'store_ready',
     at: updated.readyAt,
     told: {
-      title: 'فريق سويفورا كبس «جاهز» بدالك',
-      body: `${pickup ? 'انحكى للزبون ييجي يستلم الطلبية من عندك.' : 'انبعتت الطلبية للسائقين. رمز تسليمها للسائق بتلاقيه بتطبيقك.'} ${what(updated)}`,
+      notice: pickup ? 'store_ready_by_team_pickup' : 'store_ready_by_team',
+      parts: { الطلبية: what(updated) },
     },
   });
   return { updated, pickup };

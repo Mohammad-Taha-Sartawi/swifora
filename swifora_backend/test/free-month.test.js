@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+const { originalWords } = require('../src/services/noticeTexts');
 const freeMonth = require('../src/services/freeMonth');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -80,11 +81,12 @@ test('the owner extends from the free month\'s end, or from today when it is ove
 test('the notices name the end day and what is counted after it', () => {
   const soon = freeMonth.freeSoonNotice(at('2027-01-18T10:00:00Z'), 'provider');
   assert.equal(soon.type, 'account_status');
-  assert.match(soon.body, /18\/01\/2027/);
+  const bodyOf = ({ notice, parts }) => originalWords(notice, parts).body;
+  assert.match(bodyOf(soon), /18\/01\/2027/);
   // In Palestine time: 23:30 UTC is already the next day there.
-  assert.match(freeMonth.freeSoonNotice(at('2027-01-17T23:30:00Z'), 'provider').body, /18\/01\/2027/);
-  assert.match(soon.body, /عمولة المنصة/);
-  assert.match(freeMonth.freeEndedNotice('store').body, /خطة متجرك/);
+  assert.match(bodyOf(freeMonth.freeSoonNotice(at('2027-01-17T23:30:00Z'), 'provider')), /18\/01\/2027/);
+  assert.match(bodyOf(soon), /عمولة المنصة/);
+  assert.match(bodyOf(freeMonth.freeEndedNotice('store')), /خطة متجرك/);
 });
 
 test('the free month is extended, shortened or ended; only a running one can be cut', () => {

@@ -45,6 +45,15 @@ deployment/mongodb/swifora-mongo-backup`):
     sudo swifora-mongo-backup && sudo ls -la /var/backups/swifora-mongo
     journalctl -t swifora-mongo-backup      # the nightly runs
 
+At its end each run, good or failed, also writes
+`/var/lib/swifora-backup-status/status.json` (mode 0644, in a folder of mode
+0755 that the script makes): the time, whether it worked, and the time and
+size of the last good one. It is what «النسخ الاحتياطي» in the dashboard
+shows, and holds no path and no secret. At the first deploy with that page:
+install the script again (above) and run it once, or wait for the night;
+until then the page is grey, «ما في معلومات بعد». The backend's unit needs no
+change: it may already read `/var/lib`.
+
 These copies are on the server's own disk: they do not survive losing it.
 
 `deployment/backup` (not installed yet) backs up the database every night together with the

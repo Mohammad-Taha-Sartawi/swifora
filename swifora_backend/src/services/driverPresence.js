@@ -8,7 +8,8 @@
 // The app's requests mark the driver as seen (middleware/auth.js), written
 // at most every 10 minutes per driver.
 const User = require('../models/User');
-const { licenceValidFilter } = require('./driverLicence');
+const { notStoppedFilter } = require('./driverStops');
+const { noteProblem } = require('./serverProblems');
 
 const SEEN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SEEN_WRITE_EVERY_MS = 10 * 60 * 1000;
@@ -17,8 +18,6 @@ const SEEN_WRITE_EVERY_MS = 10 * 60 * 1000;
 const REMINDER_BEFORE_MS = 2 * 60 * 60 * 1000;
 const REMINDER_SWEEP_MS = 10 * 60 * 1000;
 const REMINDER_LIFE_MS = 24 * 60 * 60 * 1000;
-const REMINDER_TITLE = 'افتح التطبيق لتستمر الطلبات';
-const REMINDER_BODY = 'لم تستخدم التطبيق منذ قرابة 22 ساعة. إن لم تفتحه خلال ساعتين تقريباً، تتوقف الطلبات الجديدة عن الوصول إليك حتى تفتحه.';
 
 /** Drivers who used the app in the last 24 hours before [now]. */
 function recentlySeenFilter(now = new Date()) {
@@ -65,7 +64,7 @@ function reminderDueFilter(now = new Date()) {
     isAvailable: { $ne: false },
     'commissionBilling.frozenAt': null,
     // Opening the app would not bring his orders back.
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
     seenReminderAt: null,
     lastSeenAt: {
       $gt: new Date(now.getTime() - SEEN_WINDOW_MS),
@@ -95,8 +94,7 @@ async function sendSeenReminders({ now = new Date(), io = null, UserModel = User
         io,
         userId: driver._id,
         type: 'availability_expiring',
-        title: REMINDER_TITLE,
-        body: REMINDER_BODY,
+        notice: 'availability_expiring',
         expireAt: new Date(now.getTime() + REMINDER_LIFE_MS),
       });
       warned += 1;
@@ -117,6 +115,7 @@ function startSeenReminders({ isConnected = () => true, getIo = () => null } = {
     try {
       await sendSeenReminders({ io: getIo() });
     } catch (error) {
+      noteProblem(error, { source: 'driver reminders' });
       console.error('Driver reminders failed:', error.message);
     }
   }, REMINDER_SWEEP_MS);

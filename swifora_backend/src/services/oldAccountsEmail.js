@@ -21,6 +21,7 @@ const mongoose = require('mongoose');
 const AppFeature = require('../models/AppFeature');
 const User = require('../models/User');
 const { isEmailVerificationOn } = require('./emailVerification');
+const { PHONE_SIGN_IN_DOMAIN, isPhoneSignIn } = require('./phoneSignIn');
 
 const KEY = 'oldAccountsEmail';
 const CACHE_MS = 5000;
@@ -91,7 +92,9 @@ function isOldUnconfirmed(user) {
     && user.emailVerificationRequired !== true
     && user.verified !== true
     && !user.googleId
-    && !user.appleId;
+    && !user.appleId
+    // No email at all: a sign-in name the team made from his phone.
+    && !isPhoneSignIn(user.email);
 }
 
 /** Whether [user] is refused actions now because the owner's day has come (never while confirming is paused). */
@@ -126,15 +129,16 @@ function emailStateFields(user, now = Date.now()) {
   };
 }
 
-/** For the dashboard's account cards: 'confirmed', 'waiting' (a new account) or 'old'. */
+/** For the dashboard's account cards: 'confirmed', 'waiting' (a new account), 'old' or 'none' (no email). */
 function emailStateOf(user) {
+  if (isPhoneSignIn(user?.email)) return 'none';
   if (user?.emailVerificationRequired === true && user?.verified !== true) return 'waiting';
   if (isOldUnconfirmed(user)) return 'old';
   return 'confirmed';
 }
 
 /** The fields emailStateOf reads (for .select). */
-const EMAIL_STATE_FIELDS = 'role verified emailVerificationRequired googleId appleId';
+const EMAIL_STATE_FIELDS = 'role email verified emailVerificationRequired googleId appleId';
 
 /** The Mongo filter for old accounts that have not confirmed. */
 function oldUnconfirmedFilter() {
@@ -143,6 +147,7 @@ function oldUnconfirmedFilter() {
     deleted: { $ne: true },
     emailVerificationRequired: { $ne: true },
     verified: { $ne: true },
+    email: { $not: new RegExp(`@${PHONE_SIGN_IN_DOMAIN.replace(/\./g, '\\.')}$`) },
     $and: [
       { $or: [{ googleId: null }, { googleId: '' }] },
       { $or: [{ appleId: null }, { appleId: '' }] },

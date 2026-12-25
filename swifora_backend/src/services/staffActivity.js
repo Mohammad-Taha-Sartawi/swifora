@@ -3,8 +3,8 @@
 // from the dashboard (and a few sensitive reads), never throws.
 const mongoose = require('mongoose');
 const StaffActivity = require('../models/StaffActivity');
-const { formatDateTime } = require('./displayTime');
-const { PERMISSION_LABELS } = require('./adminPermissions');
+const { formatDateTime, palestineMoment } = require('./displayTime');
+const { permissionLabel } = require('./permissionVersions');
 const { describeActivity, detailsBesideChanges } = require('./activitySentence');
 const { PAY_VIA_LABELS } = require('./paymentMethods');
 
@@ -15,12 +15,14 @@ const MODELS = {
   order: 'Order',
   ad: 'Ad',
   broadcast: 'BroadcastMessage',
+  scheduledBroadcast: 'ScheduledBroadcast',
   report: 'Report',
   feedback: 'Feedback',
   deletionRequest: 'AccountDeletionRequest',
   deletedAccount: 'DeletedAccount',
   pendingProvider: 'PendingProvider',
   pendingStore: 'PendingStore',
+  refusedSignup: 'RejectedSignup',
   storeSection: 'StoreSection',
   store: 'Store',
   storeOrder: 'StoreOrder',
@@ -48,17 +50,26 @@ const IGNORED_FIELDS = new Set([
   'createdAt',
   'updatedAt',
   'sessionVersion',
+  'permissionsVersion',
+  'signedIn',
+  'signedOutBefore',
   'lastLoginAt',
   'providerDocuments',
   'lastLatitude',
   'lastLongitude',
   'lastLocationUpdate',
   'lastLocationMocked',
+  'fakePlace',
   'currentGovernorate',
   'currentGovernorateAt',
   // Told in their own words by their routes (services/accountAccessRoutes.js),
   // and a note the server makes on its own (services/pushResults.js).
   'partialStops',
+  'badgeTicks',
+  'outsideBan',
+  'papersDue',
+  'papersNewAt',
+  'papersAppAt',
   'signedOutAt',
   'signedOutByName',
   'pushDroppedAt',
@@ -77,6 +88,15 @@ const IGNORED_FIELDS = new Set([
   'editedByName',
   'withdrawnAt',
   'withdrawnByName',
+  // A scheduled message: who answers for it is who made the change.
+  'version',
+  'responsibleId',
+  'responsibleName',
+  'ownerApproved',
+  'messageId',
+  'closedAt',
+  'problemSeenAt',
+  'expireAt',
   // Which app a store's phones run (services/storePickup.js): stamped by the
   // store's own requests, and it holds the phones' keyed hashes, which stay
   // in the store's record only.
@@ -159,6 +179,12 @@ const FIELD_LABELS = {
   showCountdown: 'إظهار العدّاد',
   link: 'الرابط',
   sortOrder: 'الترتيب',
+  // Group messages, sent and scheduled.
+  image: 'الصورة',
+  buttonLabel: 'كلام الزر',
+  removePicture: 'شيل الصورة',
+  sendAt: 'موعد الإرسال',
+  state: 'الحالة',
   // Reports, feedback, requests
   category: 'التصنيف',
   content: 'المحتوى',
@@ -266,6 +292,11 @@ const VALUE_LABELS = {
   all: 'الكل',
   customers: 'الزبائن',
   providers: 'السائقين',
+  stores: 'أصحاب المتاجر',
+  waiting: 'بتستنى موعدها',
+  missed: 'ما انبعتت',
+  verified: 'الموثّقين',
+  unverified: 'غير الموثّقين',
   // Requests and reports.
   approved: 'تمت الموافقة',
   declined: 'مرفوض',
@@ -295,7 +326,7 @@ function display(value, field) {
   if (typeof value === 'number') return String(value);
   if (mongoose.isValidObjectId(value) && typeof value === 'object') return String(value);
   if (field === 'permissions' && Array.isArray(value)) {
-    return clip(value.map((key) => PERMISSION_LABELS.get(key) || key).join('، ')) || '—';
+    return clip(value.map((key) => permissionLabel(key) || key).join('، ')) || '—';
   }
   if (field === 'phoneNumbers' && Array.isArray(value)) {
     return clip(value.map((phone) => phone?.number || '').filter(Boolean).join('، ')) || '—';
@@ -312,7 +343,8 @@ function display(value, field) {
   if (typeof value === 'object') return clip(JSON.stringify(value, (key, part) => part ?? undefined));
   const text = String(value);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
-    const date = new Date(text);
+    // Without a zone it is what a form sent: Palestine's clock.
+    const date = palestineMoment(text) || new Date(text);
     if (!Number.isNaN(date.getTime())) return formatDateTime(date, '24h');
   }
   return clip(VALUE_LABELS[text] || text);
@@ -426,21 +458,22 @@ function targetLabel(kind, record, id) {
   if (kind === 'pendingStore') {
     return `طلب تسجيل متجر: ${record.storeName || ''}${record.ownerName ? ` (صاحبه ${record.ownerName})` : ''}`.trim();
   }
+  if (kind === 'refusedSignup') return `طلب مرفوض: ${record.storeName || record.name || record.email || ''}`.trim();
   if (kind === 'pendingProvider') return `طلب تسجيل سائق: ${record.fullName || record.email || ''}`.trim();
   if (kind === 'staff') return `${record.fullName || ''} (${record.originalEmail || record.email || ''})`;
   if (kind === 'order') return `طلب #${short}`;
   if (kind === 'invoice') return record.code || `#${short}`;
   if (kind === 'report') {
-    const about = record.reportType === 'driver' ? 'سائق' : 'زبون';
+    const about = { driver: 'سائق', store: 'متجر' }[record.reportType] || 'زبون';
     const from = record.reporter ? ` من ${record.reporter}` : '';
     const category = record.category ? ` (${record.category})` : '';
     return `بلاغ عن ${about}${from}${category}`;
   }
   if (kind === 'feedback') return `اقتراح من ${record.fullName || ''}`.trim();
   if (kind === 'ad') return record.title ? `إعلان: ${record.title}` : `إعلان #${short}`;
-  if (kind === 'broadcast') {
+  if (kind === 'broadcast' || kind === 'scheduledBroadcast') {
     const to = { drivers: 'للسائقين', users: 'للزبائن', stores: 'للمتاجر' }[record.target] || '';
-    return `رسالة جماعية ${to}: «${record.title || ''}»`;
+    return `رسالة جماعية${kind === 'broadcast' ? '' : ' مجدولة'} ${to}: «${record.title || ''}»`;
   }
   if (kind === 'store') return `متجر: ${record.name || ''}`.trim();
   const name = record.fullName || record.name || record.email || '';
@@ -637,9 +670,13 @@ function logOnFinish(req, res, {
     written = true;
     const cutOff = !res.writableFinished;
     const { rule, params } = matched || { rule: null, params: {} };
-    const [kind, param] = rule?.target || [];
+    const [ruleKind, param] = rule?.target || [];
+    let kind = ruleKind;
     let id = '';
     if (kind) id = param === 'created' ? createdId(responseBody) : String(params[param] || '');
+    // An address about one account or all of them: the route says which
+    // (routes/adminDriverPapers.js).
+    if (req.activityTarget) [kind, id] = req.activityTarget;
     const ok = res.statusCode < 400 && responseBody?.success !== false;
     let after = null;
     // After a change: the record as it is now. After a read: its name.
@@ -648,7 +685,7 @@ function logOnFinish(req, res, {
     // A deleted account's archive goes away when it is restored, and a
     // request to sign up when it is accepted or refused: not a change to list
     // (the line says what happened, «حُذف» on each field confused the owner).
-    const gone = !after && (kind === 'pendingStore' || kind === 'pendingProvider');
+    const gone = !after && ['pendingStore', 'pendingProvider', 'refusedSignup'].includes(kind);
     // A part of the record kept elsewhere (an item of a store): the route
     // says what changed, { changes, details } (routes/adminStoreItems.js).
     const story = ok && !denied ? req.activityStory : null;
@@ -883,7 +920,7 @@ function presentActivity(entry) {
   if (entry.denied) sentence = `حاول: ${action} — غير مخوّل`;
   else if (entry.success === false) sentence = `${action} — لم ينجح`;
   const needs = entry.denied && entry.permission
-    ? PERMISSION_LABELS.get(entry.permission) || ''
+    ? permissionLabel(entry.permission)
     : '';
   return {
     sentence,
@@ -936,6 +973,7 @@ async function applyStaffActivityRetention() {
 
 module.exports = {
   applyStaffActivityRetention,
+  createdId,
   staffActivityKeepSeconds,
   FIELD_LABELS,
   actorFields,

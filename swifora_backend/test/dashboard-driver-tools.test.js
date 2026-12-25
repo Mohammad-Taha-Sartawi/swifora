@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { frozenMessage } = require('../src/services/accountFreeze');
+const { NOTICES } = require('../src/services/noticeRegistry');
 const { formatDateTime } = require('../src/services/displayTime');
 
 const js = (name) => fs.readFileSync(path.join(__dirname, '../src/public/js', name), 'utf8');
@@ -361,7 +362,8 @@ test('the length of a freeze: open sends nothing, 1 to 365 days, anything else i
 
 test('the preview in the freeze window is the notice the server sends, open or for some days', () => {
   const start = main.indexOf('function frozenNoticeText(');
-  const context = vm.createContext({});
+  // The page carries the notice's text as it is now (src/index.js).
+  const context = vm.createContext({ document: { body: { dataset: { freezeNotice: NOTICES.account_frozen.body } } } });
   vm.runInContext(main.slice(start, main.indexOf('\n}\n', start) + 2), context);
   const until = new Date('2027-01-13T10:00:00Z');
   assert.equal(context.frozenNoticeText('سبب للتجربة'), frozenMessage('سبب للتجربة'));

@@ -143,38 +143,44 @@ async function sendRecoveryUnavailableResponse(
     );
 }
 
-function scheduleRecoveryCodeDelivery({
+/** Emails the code; throws when it did not go out (it stops working then). */
+async function deliverRecoveryCode({
   email,
   code,
   userId,
   nonce,
 }) {
-  setImmediate(
-    async () => {
-      try {
-        await getPasswordRecoveryMailer()
-          .sendRecoveryCode({
-            to: email,
-            code,
-          });
-      } catch (_err) {
-        try {
-          // Delete only the challenge whose delivery failed.
-          // A newer request is protected by its new nonce.
-          await PasswordRecoveryChallenge
-            .deleteOne({
-              _id: userId,
-              nonce,
-            });
-        } catch (_cleanupErr) {
-          // Deliberately hidden from the HTTP caller.
-        }
+  try {
+    await getPasswordRecoveryMailer()
+      .sendRecoveryCode({
+        to: email,
+        code,
+      });
+  } catch (err) {
+    try {
+      // Delete only the challenge whose delivery failed.
+      // A newer request is protected by its new nonce.
+      await PasswordRecoveryChallenge
+        .deleteOne({
+          _id: userId,
+          nonce,
+        });
+    } catch (_cleanupErr) {
+      // Deliberately hidden from the HTTP caller.
+    }
 
+    throw err;
+  }
+}
+
+function scheduleRecoveryCodeDelivery(delivery) {
+  setImmediate(
+    () => deliverRecoveryCode(delivery)
+      .catch(() => {
         console.error(
           'Password recovery delivery failed',
         );
-      }
-    },
+      }),
   );
 }
 
@@ -244,80 +250,18 @@ router.post(
         );
       }
 
-      const user =
-        await User
-          .findOne({
-            email,
-          })
-          .select(
-            '_id email role status deleted sessionVersion frozenUntil',
-          );
-      await settleTimedFreeze(user);
-
-      if (
-        !isActiveMobileAccount(user)
-      ) {
-        return sendGenericRecoveryRequestResponse(
-          res,
-          startedAt,
-        );
-      }
-
-      const sessionVersion =
-        mobileSessionVersion(user);
-
-      if (sessionVersion === null) {
-        return sendGenericRecoveryRequestResponse(
-          res,
-          startedAt,
-        );
-      }
-
-      const code =
-        generatePasswordRecoveryCode();
-
-      const nonce =
-        generatePasswordRecoveryNonce();
-
-      const codeDigest =
-        createPasswordRecoveryCodeDigest({
-          secret: recoverySecret,
-          userId: user._id,
+      const delivery =
+        await newRecoveryChallenge(
           email,
-          sessionVersion,
-          nonce,
-          code,
-        });
-
-      const expiresAt =
-        new Date(
-          Date.now()
-          + PASSWORD_RECOVERY_TTL_MS,
+          recoverySecret,
         );
 
-      await PasswordRecoveryChallenge
-        .findOneAndUpdate(
-          {
-            _id: user._id,
-          },
-          {
-            $set: {
-              email,
-              sessionVersion,
-              nonce,
-              codeDigest,
-              attemptsRemaining:
-                PASSWORD_RECOVERY_ATTEMPT_LIMIT,
-              expiresAt,
-            },
-          },
-          {
-            upsert: true,
-            returnDocument: 'after',
-            runValidators: true,
-            setDefaultsOnInsert: true,
-          },
+      if (!delivery) {
+        return sendGenericRecoveryRequestResponse(
+          res,
+          startedAt,
         );
+      }
 
       await sendGenericRecoveryRequestResponse(
         res,
@@ -327,12 +271,7 @@ router.post(
       // Delivery begins after the non-enumerating response.
       // The plaintext code exists only in process memory and
       // the outbound email payload.
-      scheduleRecoveryCodeDelivery({
-        email,
-        code,
-        userId: user._id,
-        nonce,
-      });
+      scheduleRecoveryCodeDelivery(delivery);
 
       return undefined;
     } catch (_err) {
@@ -347,6 +286,105 @@ router.post(
     }
   },
 );
+
+/**
+ * A new code for the active account of [email], in place of any before it:
+ * what deliverRecoveryCode sends, or null when there is no such account.
+ */
+async function newRecoveryChallenge(
+  email,
+  recoverySecret,
+) {
+  const user =
+    await User
+      .findOne({
+        email,
+      })
+      .select(
+        '_id email role status deleted sessionVersion frozenUntil',
+      );
+  await settleTimedFreeze(user);
+
+  const sessionVersion =
+    isActiveMobileAccount(user)
+      ? mobileSessionVersion(user)
+      : null;
+
+  if (sessionVersion === null) {
+    return null;
+  }
+
+  const code =
+    generatePasswordRecoveryCode();
+
+  const nonce =
+    generatePasswordRecoveryNonce();
+
+  const codeDigest =
+    createPasswordRecoveryCodeDigest({
+      secret: recoverySecret,
+      userId: user._id,
+      email,
+      sessionVersion,
+      nonce,
+      code,
+    });
+
+  const expiresAt =
+    new Date(
+      Date.now()
+      + PASSWORD_RECOVERY_TTL_MS,
+    );
+
+  await PasswordRecoveryChallenge
+    .findOneAndUpdate(
+      {
+        _id: user._id,
+      },
+      {
+        $set: {
+          email,
+          sessionVersion,
+          nonce,
+          codeDigest,
+          attemptsRemaining:
+            PASSWORD_RECOVERY_ATTEMPT_LIMIT,
+          expiresAt,
+        },
+      },
+      {
+        upsert: true,
+        returnDocument: 'after',
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
+    );
+
+  return {
+    email,
+    code,
+    userId: user._id,
+    nonce,
+  };
+}
+
+/**
+ * The owner sends a code that did not arrive again
+ * (services/failedMailResend.js): a new one, to the person only. False when
+ * the account is gone; throws when it did not go out.
+ */
+async function sendNewRecoveryCode(email) {
+  const { recoverySecret } =
+    loadPasswordRecoverySecurityConfig();
+  const delivery =
+    await newRecoveryChallenge(
+      email,
+      recoverySecret,
+    );
+  if (!delivery) return false;
+  await deliverRecoveryCode(delivery);
+  return true;
+}
 
 
 // ------------------------------------------------------------
@@ -701,3 +739,4 @@ router.post(
 );
 
 module.exports = router;
+module.exports.sendNewRecoveryCode = sendNewRecoveryCode;

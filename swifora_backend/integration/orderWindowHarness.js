@@ -67,7 +67,7 @@ function fakeIo() {
   });
   return {
     to: (room) => target([room]),
-    in: () => ({ disconnectSockets: () => {}, fetchSockets: async () => [] }),
+    in: () => ({ disconnectSockets: () => {}, socketsJoin: () => {}, socketsLeave: () => {}, fetchSockets: async () => [] }),
     sockets: { adapter: { rooms: new Map() } },
   };
 }
@@ -100,6 +100,8 @@ async function start(name) {
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
   app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/notifications', require('../src/routes/notifications'));
+  app.use('/api/reports', require('../src/routes/reports'));
+  app.use('/api/feedback', require('../src/routes/feedback'));
   app.use(cookieParser());
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
@@ -112,6 +114,13 @@ async function start(name) {
   app.use('/admin/maintenance', ...gate, require('../src/routes/adminMaintenance'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.use('/admin/ratings', ...gate, require('../src/routes/adminRatings'));
+  app.use('/admin/texts', ...gate, require('../src/routes/adminTexts'));
+  app.use('/admin/ready-texts', ...gate, require('../src/routes/adminReadyTexts'));
+  app.use('/admin/broadcast', ...gate, require('../src/routes/adminBroadcast'));
+  app.use('/admin/feedback', ...gate, require('../src/routes/adminFeedback'));
+  app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));
+  app.use('/admin/staff-requests', ...gate, require('../src/routes/adminStaffRequests'));
+  app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
       page: 'dashboard',
@@ -169,14 +178,16 @@ async function dashboard(permissions = null) {
     post: (url, body = {}) => call('post', url, body),
     put: (url, body = {}) => call('put', url, body),
     del: (url) => call('delete', url),
-    form: (url, fields, picture) => multipart(call('post', url), fields, picture),
+    form: (url, fields, picture, as) => multipart(call('post', url), fields, picture, as),
+    putForm: (url, fields, picture, as) => multipart(call('put', url), fields, picture, as),
   };
 }
 
-/** A request sent as a form: [fields], and [picture] as its `image`. */
-function multipart(req, fields, picture) {
+/** A request sent as a form: [fields], and [picture] as its `image`, or as [as] says: a field's name, or { field, name }. */
+function multipart(req, fields, picture, as = {}) {
+  const { field = 'image', name: file = 'picture.jpg' } = typeof as === 'string' ? { field: as } : as;
   for (const [name, value] of Object.entries(fields)) [].concat(value).forEach((item) => req.field(name, item));
-  return picture ? req.attach('image', picture, 'picture.jpg') : req;
+  return picture ? req.attach(field, picture, file) : req;
 }
 
 /** An account of the app, signed in. */
@@ -209,7 +220,7 @@ async function account(role, extra = {}) {
     get: (url) => as(request(world.app).get(url)),
     post: (url, body = {}) => as(request(world.app).post(url)).send(body),
     put: (url, body = {}) => as(request(world.app).put(url)).send(body),
-    form: (url, fields, picture) => multipart(as(request(world.app).post(url)), fields, picture),
+    form: (url, fields, picture, sentAs) => multipart(as(request(world.app).post(url)), fields, picture, sentAs),
   };
 }
 

@@ -143,8 +143,8 @@ async function recordStoreRefusal({ io = null, order, storeOrder, now = new Date
       userId: customer._id,
       orderId: order._id,
       type: 'account_status',
-      title: 'تحذير: رفض استلام طلبية',
-      body: `جهّز المتجر طلبيتك${what} خصيصاً لك ثم أعادها السائق إليه لأنك رفضت استلامها أو لم تردّ عليه. ${warningEnd(count, limit)}`.trim(),
+      notice: 'refusal_warning',
+      parts: { وصف_الطلب: what.trim(), التحذير: warningEnd(count, limit) },
     }).catch(() => {});
     return { count, frozen: false };
   }

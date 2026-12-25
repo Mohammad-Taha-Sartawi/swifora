@@ -114,9 +114,6 @@ async function notifyOldDriverApps({ io = null, now = new Date(), force = false 
     const key = String(token.userId);
     byDriver.set(key, [...(byDriver.get(key) || []), token]);
   }
-  const when = now < deadline
-    ? `حدّث التطبيق من المتجر قبل ${formatDate(deadline)}. بعدها ما بتقدر تقدّم عروض على طلبات جديدة حتى تحدّثه.`
-    : 'حدّث التطبيق من المتجر حتى تقدر تقدّم عروض على طلبات جديدة.';
   let told = 0;
   for (const driver of drivers) {
     if (appOfTokens(byDriver.get(String(driver._id)) || [], now) !== 'old') continue;
@@ -129,8 +126,8 @@ async function notifyOldDriverApps({ io = null, now = new Date(), force = false 
       io,
       userId: driver._id,
       type: 'account_status',
-      title: 'حدّث التطبيق: رمز الاستلام صار ضروري',
-      body: `صار تسليم الطلب برمز بيعطيك إياه الزبون، ونسختك القديمة ما فيها خانة الرمز. ${when} الطلب اللي معك كمّله عادي.`,
+      notice: now < deadline ? 'update_for_code' : 'update_for_code_now',
+      parts: { اليوم: formatDate(deadline) },
     });
     told += 1;
   }

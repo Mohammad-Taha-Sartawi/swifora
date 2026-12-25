@@ -20,9 +20,11 @@ const Order = require('../models/Order');
 const Offer = require('../models/Offer');
 const PushToken = require('../models/PushToken');
 const Notification = require('../models/Notification');
+const BroadcastRecipient = require('../models/BroadcastRecipient');
 const ChatMessage = require('../models/ChatMessage');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
+const RejectedSignup = require('../models/RejectedSignup');
 const Store = require('../models/Store');
 const StoreItem = require('../models/StoreItem');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
@@ -37,6 +39,7 @@ const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { storeDeletionBlock } = require('./storeDeletion');
 const { customerDebt } = require('./insurance');
 const { isWorthAsking } = require('./wholeShekels');
+const { forgetFailedMails } = require('./failedMails');
 
 const IN_PROGRESS_STATUSES = ['accepted', 'fulfilling'];
 const OPEN_ORDER_STATUSES = ['pending', 'offered'];
@@ -195,6 +198,8 @@ async function removeAccount(user, { io }) {
   await Promise.all([
     PushToken.deleteMany({ userId: user._id }),
     Notification.deleteMany({ userId: user._id }),
+    // He left: no longer among those who did not read a group message.
+    BroadcastRecipient.deleteMany({ userId: user._id }),
     ChatMessage.deleteMany({ userId: user._id }),
     // Who the owner spoke as in their open support chat (services/supportVoice.js).
     SupportVoice.deleteMany({ userId: user._id }),
@@ -202,10 +207,14 @@ async function removeAccount(user, { io }) {
     DriverNameRequest.deleteMany({ userId: user._id, status: 'pending' }),
     SupportAutoReply.deleteOne({ _id: String(user._id) }),
     PasswordRecoveryChallenge.deleteOne({ _id: user._id }),
+    // An email it was never sent (services/failedMails.js).
+    forgetFailedMails(user.email),
     RejectedOrder.deleteMany({ providerId: user._id }),
     // A leftover sign-up request with the same email would block a new one.
     PendingProvider.deleteMany({ email: user.email }),
     user.role === 'store' ? PendingStore.deleteMany({ email: user.email }) : null,
+    // An older refused sign-up of his keeps his name and phone.
+    RejectedSignup.deleteMany({ email: user.email }),
   ]);
   // The store leaves the customers' lists; its copy is in the archive.
   if (user.role === 'store') {

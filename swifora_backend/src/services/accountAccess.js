@@ -7,6 +7,7 @@ const PushToken = require('../models/PushToken');
 const User = require('../models/User');
 const { PLATFORMS } = require('./appUpdates');
 const { mobileSessionRotationFilter } = require('./mobileSession');
+const { personConsent } = require('./legalConsent');
 const { appState, newestBuilds } = require('./oldApps');
 const { stopsView } = require('./partialStops');
 const { forgetOtherPhones } = require('./pushDevices');
@@ -44,11 +45,12 @@ async function accountAccessView(userId, { seesMoney, now = new Date() }) {
   const user = await User.findById(userId)
     .select('role email googleId appleId lastSeenAt pushDroppedAt partialStops signedOutAt signedOutByName demoKitId').lean();
   if (!user) return null;
-  const [tokens, devices, builds, runningOrders] = await Promise.all([
+  const [tokens, devices, builds, runningOrders, legal] = await Promise.all([
     PushToken.find({ userId: user._id }).sort({ updatedAt: -1, _id: -1 }).select('platform appBuild updatedAt lastSentAt lastFailedAt').lean(),
     Device.find({ 'users.userId': user._id }).select('platform users').lean(),
     newestBuilds(),
     user.role === 'provider' ? Order.countDocuments({ providerId: user._id, status: { $in: RUNNING } }) : 0,
+    personConsent(user),
   ]);
   const seenOn = devices.map((device) => ({
     platform: device.platform,
@@ -65,6 +67,7 @@ async function accountAccessView(userId, { seesMoney, now = new Date() }) {
     stops: stopsView(user, { now, seesMoney }),
     signedOut: user.signedOutAt ? { at: user.signedOutAt, by: user.signedOutByName || '' } : null,
     runningOrders,
+    legal,
   };
 }
 

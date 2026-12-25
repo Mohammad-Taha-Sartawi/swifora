@@ -13,6 +13,9 @@ const { sendSupportMessage } = require('../services/supportMessage');
 const { assertMayWrite, sendLockedError } = require('../services/supportLock');
 const { sendImage } = require('../services/orderChat');
 const supportImages = require('../services/supportImages');
+const { wordsOf } = require('../services/readyTexts');
+const { CAME_BY, openTeamReport, peopleToChoose, readForm } = require('../services/teamReports');
+const { HolderError, hand, handBack, releaseIfGone, staffToChoose } = require('../services/reportHolders');
 const { accountNotesRoutes, removeNotesOf } = require('../services/accountNotes');
 
 // Team notes on a report, by its database id (services/accountNotes.js).
@@ -20,6 +23,90 @@ router.use(accountNotesRoutes('report'));
 
 // A reply opens with the report it answers (the support chat holds them all).
 const replyHeading = (reportId) => `بخصوص بلاغك #${reportId}:\n`;
+
+// ---- Opened by the team (services/teamReports.js) ----
+
+router.get('/find/kinds', async (_req, res) => {
+  res.json({ success: true, kinds: await wordsOf('report-kinds'), cameBy: CAME_BY });
+});
+
+router.get('/find/people', async (req, res) => {
+  try {
+    res.json({ success: true, people: await peopleToChoose(req.query.type, req.query.q) });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
+router.post('/', supportImages.readPictures, async (req, res) => {
+  try {
+    const { error, status, ...fields } = await readForm(req.body);
+    if (error) return res.status(status).json({ success: false, message: error });
+    const { report, existing } = await openTeamReport(fields, req.pictures || [], req.adminUser);
+    // The staff log knows it by its number.
+    req.activityTarget = ['report', report.reportId];
+    if (!existing && req.body.mine === '1') {
+      // The report is there whatever happens to this.
+      await hand(report.reportId, String(req.adminUser.id), { by: req.adminUser }).catch(() => {});
+    }
+    return res.status(existing ? 200 : 201).json({
+      success: true, reportId: report.reportId, message: `انفتح البلاغ ${report.reportId}.`,
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// ---- Who has it (services/reportHolders.js) ----
+
+function sendHolderError(res, err) {
+  if (err instanceof HolderError) return res.status(err.status).json({ success: false, message: err.message });
+  return sendInternalServerFailure(res, err);
+}
+
+router.get('/find/staff', async (_req, res) => {
+  try {
+    res.json({ success: true, staff: await staffToChoose() });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
+router.put('/:id/holder', async (req, res) => {
+  try {
+    const report = await hand(req.params.id, req.body?.to, { seen: req.body?.seen, by: req.adminUser });
+    res.json({ success: true, message: `صار البلاغ مع ${report.holderName}.` });
+  } catch (err) {
+    sendHolderError(res, err);
+  }
+});
+
+router.delete('/:id/holder', async (req, res) => {
+  try {
+    await handBack(req.params.id, { seen: req.body?.seen, by: req.adminUser });
+    res.json({ success: true, message: 'البلاغ صار مش مع حدا.' });
+  } catch (err) {
+    sendHolderError(res, err);
+  }
+});
+
+router.post('/:id/holder/mine', async (req, res) => {
+  try {
+    await hand(req.params.id, String(req.adminUser.id), { by: req.adminUser });
+    res.json({ success: true, message: 'صار البلاغ معك.' });
+  } catch (err) {
+    sendHolderError(res, err);
+  }
+});
+
+router.delete('/:id/holder/mine', async (req, res) => {
+  try {
+    await handBack(req.params.id, { by: req.adminUser, mine: true });
+    res.json({ success: true, message: 'رجع البلاغ، وصار مش مع حدا.' });
+  } catch (err) {
+    sendHolderError(res, err);
+  }
+});
 
 router.get('/:type', async (req, res) => {
   try {
@@ -171,6 +258,7 @@ router.put('/:id/status', async (req, res) => {
       report.expiresAt = null;
     }
     await report.save();
+    if (!report.closedAt) await releaseIfGone(report.holderId);
     await supportImages.keepReportPicturesUntil(report._id, report.expiresAt);
 
     const io = req.app.get('io');
@@ -185,8 +273,8 @@ router.put('/:id/status', async (req, res) => {
       io,
       userId: report.reporterId,
       type: 'report_reply',
-      title: 'تحديث حالة البلاغ',
-      body: `أصبحت حالة بلاغك: ${statusLabel}.`,
+      notice: 'report_status',
+      parts: { الحالة: statusLabel },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

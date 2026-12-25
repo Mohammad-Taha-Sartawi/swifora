@@ -21,9 +21,10 @@ const {
 } = require('./registrationLocation');
 const { getGovernorates, nearestGovernorate } = require('./locationCatalog');
 const { sendDataPushToUsers } = require('./pushNotifications');
-const { licenceValidFilter } = require('./driverLicence');
+const { notStoppedFilter } = require('./driverStops');
 const { recentlySeenFilter } = require('./driverPresence');
 const { driverVehicleFilter } = require('./vehicleMatch');
+const { NOT_FORBIDDEN } = require('./outsideRule');
 
 // Opted-in drivers send their location every 10 minutes, also when their app
 // is closed: the server wakes the app with a silent push.
@@ -63,8 +64,9 @@ function workingOptedInDrivers(now, homeGovernorate) {
     deleted: { $ne: true },
     isAvailable: { $ne: false },
     'commissionBilling.frozenAt': null,
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
     crossGovernorateOptIn: true,
+    ...NOT_FORBIDDEN,
     // Never a «حساب عرض» driver (services/demoKits.js).
     demoKitId: null,
     ...(homeGovernorate ? { governorate: { $in: governorateAliases(homeGovernorate) } } : {}),
@@ -90,8 +92,9 @@ function awayDriversFilter(homeGovernorate, now = new Date()) {
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
-    ...licenceValidFilter(now),
+    ...notStoppedFilter(now),
     crossGovernorateOptIn: true,
+    ...NOT_FORBIDDEN,
     demoKitId: null,
     governorate: { $in: governorateAliases(homeGovernorate) },
     currentGovernorate: { $nin: ['', null, homeGovernorate] },

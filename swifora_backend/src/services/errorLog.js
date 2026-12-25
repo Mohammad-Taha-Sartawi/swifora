@@ -8,10 +8,12 @@
 // hold passwords, codes or tokens).
 const crypto = require('crypto');
 const path = require('path');
+const { canWriteProblems, flushProblems, noteProblem } = require('./serverProblems');
 
 const ERROR_ID_HEADER = 'X-Error-Id';
 const MAX_MESSAGE_LENGTH = 1000;
 const MAX_STACK_FRAMES = 8;
+const EXIT_WAIT_MS = 1000;
 const backendRoot = path.resolve(__dirname, '..', '..');
 const ROOT_PREFIXES = [...new Set([backendRoot + path.sep, `${backendRoot.split(path.sep).join('/')}/`])];
 const fromBackend = (line) => ROOT_PREFIXES.reduce((text, prefix) => text.split(prefix).join(''), line);
@@ -86,10 +88,15 @@ function formatErrorLog({ id, source = 'request', req = null, err, site = null }
   return lines.map((line) => `[${id}] ${line}`);
 }
 
-/** Writes [err] to the log; returns its id. */
-function logServerError(err, { req = null, source = 'request', id = newErrorId(), write = console.error } = {}) {
+/**
+ * Writes [err] to the log, and counts it for the owner's «الأعطال» page
+ * unless it is on it another way ([problem] false: an email that failed);
+ * returns its id.
+ */
+function logServerError(err, { req = null, source = 'request', id = newErrorId(), write = console.error, problem = true } = {}) {
   const site = err instanceof Error ? null : new Error('reported').stack;
   write(formatErrorLog({ id, source, req, err, site }).join('\n'));
+  if (problem) noteProblem(err, { req, source });
   return id;
 }
 
@@ -97,7 +104,8 @@ function logServerError(err, { req = null, source = 'request', id = newErrorId()
  * Logs errors that escape every request handler. A rejected promise nobody
  * waited for is logged and the server keeps running; an uncaught exception
  * leaves the process in an unknown state, so it is logged and the process
- * exits for systemd to restart it.
+ * exits for systemd to restart it: at once, or at most EXIT_WAIT_MS later
+ * when what was counted for the «الأعطال» page is still to be written.
  */
 function installProcessErrorHandlers(proc = process, { exit = (code) => proc.exit(code), write = console.error } = {}) {
   proc.on('unhandledRejection', (reason) => {
@@ -105,7 +113,12 @@ function installProcessErrorHandlers(proc = process, { exit = (code) => proc.exi
   });
   proc.on('uncaughtException', (error) => {
     logServerError(error, { source: 'uncaught exception (restarting)', write });
-    exit(1);
+    if (!canWriteProblems()) {
+      exit(1);
+      return;
+    }
+    setTimeout(() => exit(1), EXIT_WAIT_MS);
+    flushProblems().finally(() => exit(1));
   });
 }
 

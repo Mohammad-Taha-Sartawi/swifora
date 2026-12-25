@@ -7,6 +7,8 @@ const { sendInternalServerFailure } = require('../security/errorResponse');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const Feedback = require('../models/Feedback');
 
+const { ReplyError, reply } = require('../services/feedbackReplies');
+
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
@@ -35,6 +37,10 @@ function feedbackView(item) {
     readAt: item.readAt || null,
     implemented: item.implemented === true,
     implementedAt: item.implementedAt || null,
+    canReply: Boolean(current),
+    reply: item.reply ? {
+      text: item.reply.text, byName: item.reply.byName, at: item.reply.at, firstAt: item.reply.firstAt, version: item.reply.version,
+    } : null,
   };
 }
 
@@ -102,6 +108,24 @@ router.put('/:id/implemented', async (req, res) => {
     res.json({ success: true, item: feedbackView(item) });
   } catch (err) {
     sendInternalServerFailure(res, err);
+  }
+});
+
+// The answer that reaches the writer: { text, seen: the version on the screen }.
+router.put('/:id/reply', async (req, res) => {
+  const now = async () => {
+    const item = await Feedback.findById(req.params.id).populate('userId', SENDER_FIELDS).lean();
+    return item ? { item: feedbackView(item) } : {};
+  };
+  try {
+    await reply(req.params.id, req.body || {}, { io: req.app.get('io'), admin: req.adminUser });
+    const seen = await now();
+    res.json({ success: true, message: seen.item?.reply?.version > 1 ? 'تعدّل الرد.' : 'انبعت الرد لصاحب الاقتراح.', ...seen });
+  } catch (err) {
+    if (err instanceof ReplyError) {
+      return res.status(err.status).json({ success: false, message: err.message, ...(err.status === 409 ? await now() : {}) });
+    }
+    return sendInternalServerFailure(res, err);
   }
 });
 

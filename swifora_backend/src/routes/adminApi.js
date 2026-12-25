@@ -13,6 +13,7 @@ const CommissionSetting = require('../models/CommissionSetting');
 const mongoose = require('mongoose');
 const LegalDocument = require('../models/LegalDocument');
 const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
+const { saveLegalText } = require('../services/legalVersions');
 const { adminCan } = require('../services/adminPermissions');
 const { isPickup, pickupStage } = require('../services/storePickup');
 const { attentionSummary } = require('../services/adminAttention');
@@ -358,10 +359,10 @@ router.put('/commission-plan-settings', async (req, res) => {
 
 // The company's tax details on every invoice (services/companyDetails.js):
 // name, licensed dealer number and address. Seen with the commission
-// settings; changed with commissions.settings, like the VAT beside them.
+// settings; changed with settings.company (it moves no money, as the VAT does).
 router.get('/company-details', async (req, res) => {
   try {
-    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
+    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'settings.company')) {
       return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
     }
     res.json({ success: true, details: await getCompanyDetails() });
@@ -448,17 +449,13 @@ router.put('/legal/:key', async (req, res) => {
       });
     }
     const adminId = req.session?.admin?.id;
-    const doc = await LegalDocument.findOneAndUpdate(
-      { key },
-      {
-        $set: {
-          content,
-          updatedAt: new Date(),
-          updatedBy: mongoose.isValidObjectId(adminId) ? adminId : null,
-        },
-      },
-      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
-    ).lean();
+    // Kept as a new version; nobody is asked by a save (adminLegalVersions.js).
+    const doc = await saveLegalText({
+      key,
+      content,
+      adminId: mongoose.isValidObjectId(adminId) ? adminId : null,
+      adminName: req.adminUser?.fullName,
+    });
     return res.json({ success: true, ...legalDocumentPayload(key, doc) });
   } catch (err) {
     return sendInternalServerError(res, err);

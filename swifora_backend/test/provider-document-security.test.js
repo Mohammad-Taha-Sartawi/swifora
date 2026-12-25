@@ -625,7 +625,7 @@ test(
 
     assert.match(
       approval,
-      /select\(\s*['"]\+password \+providerDocuments \+signupPush['"]\s*,?\s*\)/,
+      /select\(\s*['"]\+password \+providerDocuments \+signupPush \+legalAccepted['"]\s*,?\s*\)/,
     );
 
     assert.match(

@@ -542,6 +542,9 @@ function providerDocumentMetadata(document) {
       typeof document.uploadedBy?.name === 'string'
         ? document.uploadedBy.name
         : '',
+    // Sent by the driver from his app; [shown]: a photo of his the team lets
+    // customers see (services/driverIdentity.js).
+    ...(document.byDriver === true ? { byDriver: true, shown: document.shown === true } : {}),
   };
 }
 

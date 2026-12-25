@@ -150,6 +150,48 @@ test('a tap can open a store page by its id (2026-12-21)', () => {
   assert.equal(adStoreId(undefined), '');
 });
 
+test('an ad for all is for customers and drivers, never for stores; the stores have their own', () => {
+  const { AD_AUDIENCES } = require('../src/services/adPayload');
+  const seenBy = (role) => Object.keys(AD_AUDIENCES).filter((name) => AD_AUDIENCES[name].includes(role));
+  assert.deepEqual([seenBy('customer'), seenBy('provider'), seenBy('store')], [['all', 'customers'], ['all', 'providers'], ['stores']]);
+  assert.deepEqual([...Ad.schema.path('audience').options.enum].sort(), Object.keys(AD_AUDIENCES).sort());
+  assert.equal(Ad.schema.path('audience').options.default, 'all');
+});
+
+test('a screen is refused when none of the ad’s people have it', () => {
+  const { linkOpensFor, olderAppOpens } = require('../src/services/adPayload');
+  const ok = (audience, link) => normalizeAdPayload({ title: 'Ad', endsAt: '2027-11-20T10:00:00.000Z', audience, link }).ok;
+  for (const [audience, link, allowed] of [
+    ['all', 'app:shop', true], ['all', 'app:earnings', true], ['all', 'app:catalog', false],
+    ['providers', 'app:shop', false], ['stores', 'app:catalog', true], ['stores', 'app:deals', false],
+    ['stores', `store:${'a'.repeat(24)}`, false], ['providers', `store:${'a'.repeat(24)}`, true],
+    ['stores', 'https://swifora.com/', true], ['stores', '', true], ['all', 'app:toString', false],
+  ]) assert.equal(ok(audience, link), allowed, `${audience} ${link}`);
+  assert.equal(linkOpensFor('app:shop', 'provider'), false);
+  assert.equal(olderAppOpens('app:my_orders'), true);
+  assert.equal(olderAppOpens('app:shop'), false);
+});
+
+test('the form offers each screen to the people who have it, and names all of them', () => {
+  const { AD_APP_SCREENS } = require('../src/services/adPayload');
+  const names = { customer: 'customers', provider: 'providers', store: 'stores' };
+  const page = source('src/views/admin/index.ejs');
+  const list = page.slice(page.indexOf('<select id="adLinkScreen">'), page.indexOf('</select>', page.indexOf('<select id="adLinkScreen">')));
+  const options = Object.fromEntries([...list.matchAll(/<option value="(\w+)"(?: data-ad-for="([^"]+)")?>/g)].map((found) => [found[1], found[2] || 'customers providers stores']));
+  const wanted = Object.fromEntries(Object.entries(AD_APP_SCREENS).map(([screen, roles]) => [screen, roles.map((role) => names[role]).join(' ')]));
+  assert.deepEqual(options, wanted);
+  const labels = source('src/public/js/main.js').match(/const AD_SCREEN_LABELS = \{([\s\S]*?)\n\};/)[1];
+  assert.deepEqual([...labels.matchAll(/^ {2}(\w+):/gm)].map((found) => found[1]).sort(), Object.keys(wanted).sort());
+});
+
+test('the speed and number of ads: within their ends, five and five until the owner chooses', () => {
+  const { DEFAULT, changes, parse } = require('../src/services/adDisplay');
+  assert.deepEqual(DEFAULT, { seconds: 5, count: 5 });
+  assert.deepEqual(parse({ seconds: '20', count: '15' }).value, { seconds: 20, count: 15 });
+  for (const bad of [{ seconds: 2, count: 5 }, { seconds: 21, count: 5 }, { seconds: 5, count: 0 }, { seconds: 5, count: 16 }, { seconds: 5 }]) assert.ok(parse(bad).error);
+  assert.deepEqual(changes(DEFAULT, { seconds: 3, count: 1 }).map(({ to }) => to), ['3 ثواني', 'إعلان واحد']);
+});
+
 test('public ad payload exposes images and optional countdown dates', () => {
   const payload = publicAd({
     _id: { toString: () => 'ad-1' },
@@ -167,6 +209,13 @@ test('public ad payload exposes images and optional countdown dates', () => {
   ]);
   assert.ok(payload.startsAt);
   assert.ok(payload.endsAt);
+});
+
+test('every audience of an ad has its Arabic name in the staff log', () => {
+  const { display } = require('../src/services/staffActivity');
+  for (const audience of Ad.schema.path('audience').options.enum) {
+    assert.doesNotMatch(display(audience, 'audience'), /[a-z]/i, audience);
+  }
 });
 
 test('ad model and routes keep public previews limited to active ads', () => {
@@ -189,10 +238,12 @@ test('ad model and routes keep public previews limited to active ads', () => {
   const index = source('src/index.js');
 
   assert.match(publicRoute, /isActive: true/);
-  assert.match(publicRoute, /audience: \{ \$in: \['all', audience\] \}/);
+  assert.match(publicRoute, /audience: \{ \$in: audiences \}/);
   assert.match(publicRoute, /startsAt: \{ \$lte: now \}/);
   assert.match(publicRoute, /endsAt: \{ \$gte: now \}/);
-  assert.match(publicRoute, /limit\(5\)/);
+  // An app that does not ask how ads show gets five, as before 2026-12-24.
+  assert.match(publicRoute, /limit\(asks \? count : LEGACY_ADS\)/);
+  assert.equal(require('../src/services/adDisplay').LEGACY_ADS, 5);
 
   assert.match(adminRoute, /normalizeAdPayload/);
   assert.match(adminRoute, /adImageUpload/);

@@ -1,4 +1,5 @@
 const { sendInternalServerError } = require('../security/errorResponse');
+const { logServerError } = require('../services/errorLog');
 const express = require('express');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const bcrypt = require('bcryptjs');
@@ -28,6 +29,7 @@ const {
 } = require('../security/mobileEmail');
 const {
   isActiveMobileAccount,
+  outsideState,
   publicMobileUser,
   mobileSessionVersion,
   mobileSessionRotationFilter,
@@ -55,6 +57,7 @@ const {
 } = require('../services/accountBans');
 const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
 const { signupPushFrom } = require('../services/signupPush');
+const { acceptedAtSignUp, recordSignUp } = require('../services/legalConsent');
 const {
   isGoogleSignInConfigured,
   verifyGoogleIdToken,
@@ -97,6 +100,18 @@ const { noteDriverSeen } = require('../services/driverPresence');
 const demoKits = require('../services/demoKits');
 
 const router = express.Router();
+
+/**
+ * The account is made: a record that could not be written is logged, and does
+ * not answer him that the sign-up failed (his email would be taken next time).
+ */
+async function keepAcceptance(req, user, accepted) {
+  try {
+    await recordSignUp(user._id, accepted);
+  } catch (error) {
+    logServerError(error, { req });
+  }
+}
 
 // The two commission plans a driver or a store picks at sign-up, with the
 // values set in the dashboard (per-order fee, VAT, monthly subscription).
@@ -191,6 +206,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
         signupPush: signupPushFrom(req.body),
+        legalAccepted: privacyPolicy === true ? await acceptedAtSignUp() : null,
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
       await hold.release();
@@ -209,6 +225,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
     }
 
     // Customers register immediately
+    const accepted = privacyPolicy === true ? await acceptedAtSignUp() : null;
     const publicId = await generatePublicId();
     const user = await User.create({
       fullName: name,
@@ -225,6 +242,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
     });
     await hold.release();
+    await keepAcceptance(req, user, accepted);
     await noteDevices(user, device).catch(() => {});
     // The link that confirms the email; the account browses until it is opened.
     const emailVerification = user.emailVerificationRequired === true
@@ -389,7 +407,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLogin
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, vehicleType: user.vehicleType || '', appTourSeen: Boolean(user.appTourSeenAt), demo: user.demoKitId ? true : false, ...emailStateFields(user) },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, vehicleType: user.vehicleType || '', appTourSeen: Boolean(user.appTourSeenAt), demo: user.demoKitId ? true : false, ...outsideState(user), ...emailStateFields(user) },
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -729,6 +747,7 @@ function socialComplete(provider) {
           commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
           banMatch: holdRecord(blocks),
           signupPush: signupPushFrom(req.body),
+          legalAccepted: await acceptedAtSignUp(),
           // Google or Apple proved the email.
           emailVerified: true,
           emailVerifiedAt: new Date(),
@@ -741,6 +760,7 @@ function socialComplete(provider) {
         });
       }
 
+      const accepted = await acceptedAtSignUp();
       const user = await User.create({
         fullName,
         email,
@@ -757,6 +777,7 @@ function socialComplete(provider) {
         ...newAccountVerificationFields({ proved: true }),
         ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
       });
+      await keepAcceptance(req, user, accepted);
       await noteDevices(user, device).catch(() => {});
       if (blocks) {
         alertAdmins('account-review');

@@ -123,6 +123,7 @@ class AppLocalization {
     },
     // Home: availability, broadcast pop-up
     'broadcast_confirm': {'ar': 'تم', 'en': 'OK'},
+    'broadcast_picture': {'ar': 'صورة الرسالة', 'en': 'Message picture'},
     // A newer version of the app in Google Play or the App Store
     // (widgets/ui/app_update_gate.dart).
     'app_update_now': {'ar': 'تحديث الآن', 'en': 'Update now'},
@@ -2788,6 +2789,55 @@ class AppLocalization {
       'en': 'The store opens and closes by them',
     },
     'work_hours_title': {'ar': 'مواعيد دوامي', 'en': 'My working hours'},
+    // «وثائقي»: the driver's papers (driver_papers_screen.dart).
+    'papers_title': {'ar': 'وثائقي', 'en': 'My papers'},
+    'papers_row_hint': {
+      'ar': 'صوّر رخصتك ووثائقك وابعتها من هون',
+      'en': 'Take pictures of your papers and send them here',
+    },
+    'papers_note': {
+      'ar':
+          'صوّر الوثيقة كاملة وواضحة. بتشوفها إنت وفريق سويفورا بس، وصورتك الشخصية ما بتظهر للزبون إلا بعد ما يراجعها الفريق.',
+      'en':
+          'Take a clear picture of the whole paper. Only you and the Swifora team see it; your personal photo is shown to a customer only after the team checks it.',
+    },
+    'papers_kind_driver_license': {
+      'ar': 'رخصة القيادة',
+      'en': "Driver's licence",
+    },
+    'papers_kind_identity_document': {
+      'ar': 'الهوية الشخصية',
+      'en': 'Identity card',
+    },
+    'papers_kind_vehicle_license': {
+      'ar': 'رخصة المركبة',
+      'en': 'Vehicle licence',
+    },
+    'papers_kind_personal_photo': {'ar': 'صورة شخصية', 'en': 'Personal photo'},
+    'papers_kind_other': {'ar': 'وثيقة ثانية', 'en': 'Another paper'},
+    'papers_arrived': {'ar': 'وصلت', 'en': 'Arrived'},
+    'papers_missing': {'ar': 'ناقصة', 'en': 'Missing'},
+    'papers_expired': {'ar': 'منتهية', 'en': 'Expired'},
+    'papers_optional': {'ar': 'مش مبعوتة', 'en': 'Not sent'},
+    'papers_required': {'ar': 'مطلوبة', 'en': 'Required'},
+    'papers_send': {'ar': 'صوّرها وابعتها', 'en': 'Take a picture and send'},
+    'papers_replace': {'ar': 'بدّلها بصورة جديدة', 'en': 'Replace the picture'},
+    'papers_show': {'ar': 'شوفها', 'en': 'View'},
+    'papers_sent_at': {'ar': 'بعتها يوم {date}', 'en': 'You sent it on {date}'},
+    'papers_sent': {'ar': 'وصلت الصورة لفريقنا', 'en': 'The picture arrived'},
+    'papers_due_title': {'ar': 'ناقصك وثائق', 'en': 'Some papers are missing'},
+    'papers_due_day': {
+      'ar': 'آخر يوم لتبعت الناقص: {date}. بعده بتوقف عنك الطلبات الجديدة.',
+      'en':
+          'Last day to send what is missing: {date}. After it, new orders stop.',
+    },
+    'papers_due_frozen': {
+      'ar':
+          'وقفت عنك الطلبات الجديدة لأنه لسا ناقصك وثائق. أول ما تبعتها بترجع لحالها.',
+      'en':
+          'New orders are stopped because papers are missing. They come back as soon as you send them.',
+    },
+    'papers_due_missing': {'ar': 'الناقص: {names}', 'en': 'Missing: {names}'},
     'work_hours_row_hint': {
       'ar': 'حدّد أيام وساعات شغلك، وخلّي توفرك يشتغل ويطفى لحاله',
       'en': 'Set your days and hours, and let your availability switch itself',
@@ -4384,6 +4434,23 @@ class AppLocalization {
     // rendered explicitly RTL independent of the app locale.
     'legal_terms_title': {'ar': 'شروط الخدمة', 'en': 'Terms of Service'},
     'legal_privacy_title': {'ar': 'سياسة الخصوصية', 'en': 'Privacy Policy'},
+    'legal_consent_title': {'ar': 'غيّرنا الشروط', 'en': 'Our terms changed'},
+    'legal_consent_note': {
+      'ar':
+          'اقرأ النص الجديد ووافق عليه عشان تقدر تكمّل بطلبات جديدة. الطلبات اللي ماشية هلأ ما بتوقف.',
+      'en':
+          'Read the new text and agree to it to go on with new orders. Orders already running are not affected.',
+    },
+    'legal_consent_later': {'ar': 'مش هلأ', 'en': 'Not now'},
+    'legal_consent_line': {
+      'ar': 'وافق على الشروط الجديدة عشان ترجع للطلبات الجديدة. اضغط هون.',
+      'en': 'Agree to the new terms to get back to new orders. Tap here.',
+    },
+    'legal_consent_failed': {
+      'ar': 'ما انحفظت موافقتك. تأكد من الإنترنت وجرّب كمان مرة.',
+      'en':
+          'Your agreement was not saved. Check your connection and try again.',
+    },
     'reject_terms_title': {'ar': 'الشروط مطلوبة', 'en': 'Agreement Required'},
     'reject_terms_body': {
       'ar':
@@ -4666,6 +4733,16 @@ class AppLocalization {
     'cross_gov_failed': {
       'ar': 'تعذر حفظ الإعداد. حاول مرة أخرى.',
       'en': 'Could not save the setting. Try again.',
+    },
+    // The team forbids it for this driver (the owner, 2026-12-24).
+    'cross_gov_forbidden': {
+      'ar': 'ممنوع عنك من فريق سويفورا. طلبات منطقتك بتضل توصلك عادي.',
+      'en':
+          'Not allowed for you by the Swifora team. Orders in your area still reach you.',
+    },
+    'cross_gov_forbidden_reason': {
+      'ar': 'السبب: {reason}',
+      'en': 'Reason: {reason}',
     },
     'cross_gov_saving': {'ar': 'جارٍ الحفظ…', 'en': 'Saving…'},
     'cross_gov_permission_denied': {

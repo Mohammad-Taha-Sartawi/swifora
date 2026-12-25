@@ -753,7 +753,7 @@ test('all admin mutation boundaries are wired through CSRF protection', () => {
     "app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminBroadcastRoutes);",
     "app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminChatRoutes);",
     "app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes);",
-    "app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {",
+    "app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, async (req, res) => {",
   ]) {
     assert.ok(
       index.includes(marker),

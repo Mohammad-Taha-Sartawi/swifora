@@ -17,7 +17,7 @@ const OrderChatMessage = require('../models/OrderChatMessage');
 const OrderChatImage = require('../models/OrderChatImage');
 const { retentionEnd } = require('./dataRetention');
 const { publicMessage } = require('./chatMessageView');
-const { sendPushToUser } = require('./pushNotifications');
+const { pushNotice } = require('./noticePush');
 
 const CHAT_OPEN_STATUSES = Object.freeze(['accepted', 'fulfilling']);
 const MAX_TEXT_LENGTH = 1000;
@@ -138,9 +138,9 @@ async function sendMessage({ io = null, orderId, userId, role, text, image = nul
     io.to(`user:${userId}`).emit('order_chat_message', payload);
   }
   const preview = body ? (body.length > 120 ? `${body.slice(0, 117)}...` : body) : '📷 صورة';
-  sendPushToUser(otherId, {
-    title: role === 'provider' ? 'رسالة من السائق' : 'رسالة من الزبون',
-    body: preview,
+  pushNotice([otherId], {
+    notice: role === 'provider' ? 'chat_from_driver' : 'chat_to_driver',
+    parts: { الرسالة: preview },
     data: { type: 'order_chat', orderId: String(order._id) },
   }).catch(() => {});
 

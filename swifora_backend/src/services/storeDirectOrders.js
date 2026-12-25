@@ -6,6 +6,7 @@
 // byName }); a store without it is not blocked.
 const Store = require('../models/Store');
 const { createUserNotification } = require('./mobileNotifications');
+const { originalWords } = require('./noticeTexts');
 const { reasonForStaff } = require('./moneyVisibility');
 
 const REASON_MIN = 3;
@@ -31,7 +32,7 @@ function blockReason(value) {
 
 /** What the store reads: in its notice, on its page and when it tries. */
 function blockedMessage(block) {
-  return `طلب السائق مباشرة موقوف لمتجرك. السبب: ${block.reason}. طلبات زبائنك وتوصيلها شغّالة عادي. للاستفسار تواصل مع فريق الدعم.`;
+  return originalWords('store_direct_stopped', { السبب: block.reason }).body;
 }
 
 /** For the store's own app: { reason, message }, or null. */
@@ -98,8 +99,8 @@ function tellStore(io, store) {
     userId: store.userId,
     type: 'account_status',
     ...(block
-      ? { title: 'طلب السائق مباشرة موقوف', body: blockedMessage(block) }
-      : { title: 'رجع طلب السائق مباشرة', body: 'بتقدر هلأ تطلب سائق مباشرة لمتجرك زي قبل.' }),
+      ? { notice: 'store_direct_stopped', parts: { السبب: block.reason } }
+      : { notice: 'store_direct_back' }),
   });
 }
 

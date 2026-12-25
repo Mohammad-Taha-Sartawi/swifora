@@ -6,7 +6,8 @@
 const express = require('express');
 const { getGovernorates } = require('../services/locationCatalog');
 const { PlaceError, addPlace, fixPlace, governorateCounts, isMainCity, wantedGovernorate } = require('../services/placeChanges');
-const { openPlace, stopArea, stopPlace, stoppablePlaces, stoppedList } = require('../services/placeStops');
+const { openPlace, stopPlace, stoppablePlaces, stoppedList } = require('../services/placeStops');
+const { townKey } = require('../services/registrationLocation');
 const { canonicalGovernorate } = require('../services/registrationLocation');
 const { BOUNDS } = require('../services/storeFields');
 const { sendInternalServerFailure } = require('../security/errorResponse');
@@ -72,7 +73,7 @@ router.get('/', answered(async (req, res) => {
         main: isMainCity(place.name),
         fixable: place.itself !== true,
         located: Number.isFinite(place.latitude) && Number.isFinite(place.longitude),
-        stopped: own.has(stopArea(governorate, place.name)),
+        stopped: own.has(townKey(governorate, place.name)),
       }))
       .sort((a, b) => Number(b.main) - Number(a.main) || a.name.localeCompare(b.name, 'ar')),
   });

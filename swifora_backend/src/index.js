@@ -39,6 +39,9 @@ const { alertUnansweredReturns } = require('./services/storeReturns');
 const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
+const adminDevices = require('./services/adminDevices');
+const { dashboardAlertsOf } = require('./services/staffAlertSettings');
+const { outsideWork, runWorkTimeSweep } = require('./services/staffWorkTime');
 const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
 const { VIEW_PERMISSIONS } = require('./services/permissionRequests');
@@ -56,7 +59,7 @@ const {
   mobileSessionVersionMatches,
 } = require('./services/mobileSession');
 const { settleTimedFreeze } = require('./services/timedFreeze');
-const { governorateKey } = require('./services/registrationLocation');
+const { driverOrderRooms } = require('./services/driverRooms');
 const { createOriginGuard, corsOptionsForRequest, socketOriginAllowed } = require('./security/originPolicy');
 const {
   isSafeUploadExtension,
@@ -115,6 +118,9 @@ const adminCustomerRefundRoutes = require('./routes/adminCustomerRefunds');
 const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
+const adminStaffTemplateRoutes = require('./routes/adminStaffTemplates');
+const adminApprovalRuleRoutes = require('./routes/adminApprovalRules');
+const adminStaffAccessRoutes = require('./routes/adminStaffAccess');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminCodeDeadlineRoutes = require('./routes/adminCodeDeadline');
@@ -122,13 +128,18 @@ const adminPlaceRoutes = require('./routes/adminPlaces');
 const adminMoneySettingsRoutes = require('./routes/adminMoneySettings');
 const adminMoneyAccountRoutes = require('./routes/adminMoneyAccount');
 const adminServerHealthRoutes = require('./routes/adminServerHealth');
+const adminProblemsRoutes = require('./routes/adminProblems');
+const adminLegalVersionsRoutes = require('./routes/adminLegalVersions');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
 const adminDemoKitRoutes = require('./routes/adminDemoKits');
 const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
+const { templateOf } = require('./services/noticeTexts');
+const { offered: readyTextsOffered } = require('./services/readyTexts');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
+const { startBroadcastSchedule, stopBroadcastSchedule } = require('./services/broadcastSchedule');
 const { startServerHealthChecks, stopServerHealthChecks } = require('./services/serverHealth');
 const {
   startDeletedAccountsPurge,
@@ -321,6 +332,8 @@ const OrderEvent = require('./models/OrderEvent');
 const OrderPriceChange = require('./models/OrderPriceChange');
 const AccountChange = require('./models/AccountChange');
 const DriverNameRequest = require('./models/DriverNameRequest');
+const BroadcastRecipient = require('./models/BroadcastRecipient');
+const ScheduledBroadcast = require('./models/ScheduledBroadcast');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
@@ -329,6 +342,8 @@ const {
   startSeenReminders,
   stopSeenReminders,
 } = require('./services/driverPresence');
+const { keepVersionsInForce } = require('./services/legalVersions');
+const { startLegalNotices, stopLegalNotices } = require('./services/legalNotices');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
   5000,
@@ -381,6 +396,14 @@ async function ensureMongoIndexes() {
     OrderPriceChange.createIndexes(),
     AccountChange.createIndexes(),
     DriverNameRequest.createIndexes(),
+    BroadcastRecipient.createIndexes(),
+    ScheduledBroadcast.createIndexes(),
+    // The owner's «الأعطال» page (routes/adminProblems.js).
+    require('./models/ServerProblem').createIndexes(),
+    require('./models/FailedMail').createIndexes(),
+    require('./models/LegalVersion').createIndexes(),
+    require('./models/LegalAcceptance').createIndexes(),
+    require('./models/LegalAppSeen').createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -435,6 +458,8 @@ function startOfferCleanup() {
     ['store order money', () => repairStoreOrderMoney()],
     // Goods on their way back 30 minutes with no answer from the store.
     ['store returns with no answer', () => alertUnansweredReturns({ io })],
+    // A staff member's hours are over, or his last day (services/staffWorkTime.js).
+    ['staff work hours', () => runWorkTimeSweep({ io })],
     // Store billing: cycles, notices, freezing (services/storeBilling.js).
     ['store billing', () => runStoreBillingSweep({ io })],
     // The free month: told 3 days before it ends and on the day (services/freeMonth.js).
@@ -443,6 +468,8 @@ function startOfferCleanup() {
     ['end timed freezes', () => require('./services/timedFreeze').endTimedFreezes({ io })],
     // Drivers whose licence runs out: a month, a week, the day (services/driverLicence.js).
     ['licence reminders', () => require('./services/driverLicence').runLicenceReminders({ io })],
+    // The owner's day for papers drivers miss (services/papersDue.js).
+    ['driver papers', () => require('./services/papersDue').runPapersRound({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
     // «مصاريف كل شهر»: each month's entry on its day (services/moneyRules.js).
@@ -522,6 +549,11 @@ async function connectMongo() {
     isConnected: () => mongoose.connection.readyState === 1,
     getIo: () => app.get('io') || null,
   });
+  // Group messages with a day and a time, sent when it comes.
+  startBroadcastSchedule({
+    isConnected: () => mongoose.connection.readyState === 1,
+    getIo: () => app.get('io') || null,
+  });
   // Drivers about to drop out after 24 hours without the app: warned.
   startSeenReminders({
     isConnected: () => mongoose.connection.readyState === 1,
@@ -533,6 +565,15 @@ async function connectMongo() {
   } catch (err) {
     console.error('MongoDB index initialization failed:', String(err?.message || err).split('\n')[0]);
   }
+
+  // Today's terms and privacy policy are kept as their first version, and a
+  // notice about a new one that a stopped server did not finish goes on.
+  try {
+    await keepVersionsInForce();
+  } catch (err) {
+    console.error('Legal versions not kept:', String(err?.message || err).split('\n')[0]);
+  }
+  startLegalNotices(() => app.get('io') || null);
 
   // Administrators live in their own "admins" collection; move any left in
   // "users" (older installs) once, keeping ids, passwords and 2FA.
@@ -644,7 +685,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion isOwner permissions mustChangePassword adminTotpEnabled',
+          'role status deleted sessionVersion isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay',
         );
 
       if (
@@ -662,6 +703,15 @@ io.use(async (socket, next) => {
       // The session's own limits apply to its live connection too: 12
       // hours from sign-in and 30 minutes without use.
       if (adminSessionProblem(socket.request?.session?.admin)) {
+        throw new Error(
+          'Invalid authentication',
+        );
+      }
+      // Signed out from the list of its devices, or not its hours now.
+      if (
+        adminDevices.wasSignedOut(admin, socket.request.session.admin, socket.request.sessionID)
+        || outsideWork(admin)
+      ) {
         throw new Error(
           'Invalid authentication',
         );
@@ -715,6 +765,8 @@ io.on('connection', async (socket) => {
     if (socket.adminCanReadChat) socket.join('support');
     socket.join('admins');
     socket.join(`admin:${socket.userId}`);
+    // One browser of the account: signing it out cuts it alone.
+    socket.join(adminDevices.roomOf(adminDevices.sessionKey(socket.request.sessionID)));
     // The owner hears about staff activity and who is in the dashboard.
     if (socket.adminIsOwner) socket.join('owners');
     adminPresence.connect(socket.userId, socket.id);
@@ -730,32 +782,19 @@ io.on('connection', async (socket) => {
     // Only the driver's registered area decides which new orders they hear
     // about. An area sent by the client is never trusted: it would let a
     // driver listen to another area's orders.
-    let area = '';
-    let governorate = '';
-    let governorateLevel = false;
     try {
       const u = await User.findById(
         socket.userId,
         'area governorate governorateLevel demoKitId',
       );
-      // «حساب عرض» (services/demoKits.js): its driver hears only its kit's
-      // orders, sent to the driver's own room; never the area's.
-      area = u?.demoKitId ? '' : typeof u?.area === 'string' ? u.area : '';
-      governorate = u?.demoKitId ? '' : governorateKey(u || {});
-      governorateLevel = u?.governorateLevel === true;
+      for (const room of driverOrderRooms(u || {})) socket.join(room);
     } catch {
-      area = '';
-    }
-    if (area) {
-      socket.join(`area:${area}`);
-    }
-    if (governorate && governorateLevel) {
-      socket.join(`governorate:${governorate}`);
+      // Without the account's place: its own room only.
     }
   }
   socket.join(`user:${socket.userId}`);
-  if (socket.userRole === 'customer' || socket.userRole === 'provider') {
-    // Audience-wide live events (ads changed, available drivers changed).
+  if (['customer', 'provider', 'store'].includes(socket.userRole)) {
+    // Audience-wide live events (ads changed, a feature turned off).
     socket.join(`role:${socket.userRole}`);
   }
 });
@@ -851,6 +890,8 @@ app.use('/api/store-order-chat', storeOrderChatRoutes);
 // Whether a newer version of the app is in the store (public).
 app.use('/api/app', appUpdateRoutes);
 // Privacy policy and terms of use (public, read-only).
+// The new texts a signed-in person is asked to accept: before the public ones.
+app.use('/api/legal/consent', require('./routes/legalConsent'));
 app.use('/api/legal', legalRoutes);
 app.use('/api/contact-links', require('./routes/contactLinks'));
 app.get('/privacy', legalRoutes.legalPage('privacy'));
@@ -866,6 +907,8 @@ app.use('/admin', adminAuthRoutes);
 app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDriverRoutes);
 app.use('/admin/users', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminUserRoutes);
 // Everybody who is stopped: frozen, blocked, stopped from one thing.
+app.use('/admin/driver-papers', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminDriverPapers'));
+app.use('/admin/refused-signups', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminRefusedSignups'));
 app.use('/admin/stopped-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminStoppedAccounts'));
 app.use('/admin/reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminReportRoutes);
 app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionRoutes);
@@ -888,6 +931,9 @@ app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPerm
 // Staff accounts and their activity log (the owner only).
 app.use('/admin/staff-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRequestRoutes);
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
+app.use('/admin/staff-access', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffAccessRoutes);
+app.use('/admin/staff-templates', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffTemplateRoutes);
+app.use('/admin/approval-rules', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApprovalRuleRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // The places list, and stopping the work in a place (services/placeStops.js).
 app.use('/admin/places', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPlaceRoutes);
@@ -899,8 +945,15 @@ app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireA
 app.use('/admin/money-settings', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneySettingsRoutes);
 // «حساب المصاري»: the owner's page (services/moneyAccount.js).
 app.use('/admin/money-account', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMoneyAccountRoutes);
+// The owner's texts: the automatic notices (services/noticeTexts.js) and the
+// emails (services/emailTexts.js).
+app.use('/admin/texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminTexts'));
+// The dashboard's ready reasons and messages (services/readyTexts.js).
+app.use('/admin/ready-texts', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminReadyTexts'));
 // The server's disk, memory and processor (services/serverHealth.js).
 app.use('/admin/server-health', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminServerHealthRoutes);
+app.use('/admin/problems', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminProblemsRoutes);
+app.use('/admin/legal-versions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminLegalVersionsRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
@@ -908,13 +961,20 @@ app.use('/admin/commission-exemptions', requireAdminSession, adminCsrfProtection
 app.use('/admin/customer-refunds', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCustomerRefundRoutes);
 app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDemoKitRoutes);
 
-app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
+app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, async (req, res) => {
+  // As the owner worded it, for the preview in the freeze window.
+  const [freezeNotice, readyTexts] = await Promise.all([templateOf('account_frozen'), readyTextsOffered()]);
   res.render('index', {
+    freezeNotice,
+    // What the refusal, freeze and cancel windows offer (js/ready-texts.js).
+    readyTexts: JSON.stringify(readyTexts),
     page: 'dashboard',
     adminTimeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
     // A saved device, and when this session ends: the page signs itself
     // out then (main.js).
     adminSession: requireAdminSession.adminSessionView(req.session.admin),
+    // Which new things make a sound in it (js/alert-wishes.js).
+    adminAlertWishes: dashboardAlertsOf(req.adminUser),
     // What this account may see and do: the page hides the rest (the
     // server refuses it anyway, middleware/requireAdminPermission.js).
     adminAccount: {
@@ -1021,7 +1081,11 @@ const shutdown = createGracefulShutdown({
     { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
     { name: 'driver reminders', stop: stopSeenReminders },
     { name: 'work hours', stop: stopWorkHoursSweep },
+    { name: 'scheduled messages', stop: stopBroadcastSchedule },
+    { name: 'legal notices', stop: stopLegalNotices },
     { name: 'server health', stop: stopServerHealthChecks },
+    // What was counted in the last seconds (services/serverProblems.js).
+    { name: 'server problems', stop: () => require('./services/serverProblems').flushProblems() },
     {
       name: 'live updates',
       stop: async () => {

@@ -29,7 +29,7 @@ const { primaryPhoneOf } = require('./phoneNumbers');
 
 const ROLES = Object.freeze({ provider: 'drivers.view', customer: 'users.view', store: 'stores.view' });
 // What the page filters by. 'held' is 'dues' for who may not see money.
-const KINDS = Object.freeze(['open', 'timed', 'dues', 'held', 'blocked', 'partial', 'licence']);
+const KINDS = Object.freeze(['open', 'timed', 'dues', 'held', 'blocked', 'partial', 'licence', 'papers']);
 const REAL = Object.freeze({ deleted: { $ne: true }, demoKitId: null });
 const FROZEN = Object.freeze({ $gt: 'active', $lt: 'pending' });
 const EVER = new Date(0);
@@ -92,7 +92,7 @@ async function duesRows(roles, seesMoney) {
   ];
 }
 
-/** The chat or the ratings alone. */
+/** One thing alone: the chat, the ratings, or orders outside his governorate. */
 async function partialRows(roles, now) {
   const perThing = await Promise.all(STOP_KEYS.map(async (what) => {
     const users = await User.find({ [`partialStops.${what}.at`]: { $exists: true }, role: { $in: roles }, ...REAL })
@@ -104,7 +104,13 @@ async function partialRows(roles, now) {
       });
     });
   }));
-  return perThing.flat();
+  // Orders outside his governorate, forbidden to a driver (services/outsideGovernorate.js).
+  const outside = roles.includes('provider')
+    ? await User.find({ 'outsideBan.at': { $exists: true }, role: 'provider', ...REAL }).select('outsideBan').lean()
+    : [];
+  return [...perThing.flat(), ...outside.map(({ _id, outsideBan: ban }) => row(_id, 'provider', 'partial', ban.at, {
+    what: 'الطلبات برّا محافظته', until: null, why: ban.reason, by: ban.byName,
+  }))];
 }
 
 /** Drivers whose licence ran out: since the day after its last. */
@@ -113,6 +119,15 @@ async function licenceRows(roles, now) {
   const users = await User.find({ ...expiredLicenceFilter(now), role: 'provider', ...REAL }).select('licenseExpiresOn').lean();
   return users.map((user) => row(user._id, 'provider', 'licence', dayEnd(user.licenseExpiresOn), {
     why: `رخصته خلصت يوم ${dayText(user.licenseExpiresOn)}`, by: AUTOMATIC,
+  }));
+}
+
+/** Drivers whose day for missing papers is over (services/papersDue.js). */
+async function papersRows(roles) {
+  if (!roles.includes('provider')) return [];
+  const users = await User.find({ 'papersDue.frozenAt': { $gt: EVER }, role: 'provider', ...REAL }).select('papersDue').lean();
+  return users.map(({ _id, papersDue: due }) => row(_id, 'provider', 'papers', due.frozenAt, {
+    why: `ناقصه وثائق، وكان آخر يوم ${dayText(due.day)}`, by: due.byName || AUTOMATIC,
   }));
 }
 
@@ -195,6 +210,7 @@ async function stoppedAccountsPage({ roles, kind = '', search = '', seesMoney = 
     duesRows(roles, seesMoney),
     partialRows(roles, now),
     licenceRows(roles, now),
+    papersRows(roles),
     blockedRows(roles),
   ])).flat();
   const found = search ? await matching(all, search) : all;

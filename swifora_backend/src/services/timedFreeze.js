@@ -18,11 +18,9 @@ const User = require('../models/User');
 const { formatDateTime } = require('./displayTime');
 const { accountStatusLabel, recordActivity } = require('./accountActivity');
 const {
-  ACTIVATED_MESSAGE,
-  FROZEN_TITLE,
-  REACTIVATED,
+  ALL_BACK,
   freezeFields,
-  frozenMessage,
+  frozenParts,
   normalizeFreezeReason,
   notifyAccountStatus,
   settleFreezeNotices,
@@ -108,12 +106,12 @@ function recordStatus(user, entry) {
 }
 
 /**
- * What somebody reads when his account is open again, after his days or by
+ * What somebody reads after «تم إعادة تفعيل حسابك» when his account is open again, after his days or by
  * hand: «بشكل طبيعي» only when nothing else still stops him. [user]: its role,
- * status, commissionBilling.frozenAt, licenseExpiresOn and partialStops as
+ * status, commissionBilling.frozenAt, licenseExpiresOn, papersDue and partialStops as
  * they are now.
  */
-async function backMessage(user, now = new Date()) {
+async function backSentences(user, now = new Date()) {
   const store = user.role === 'store'
     ? await Store.findOne({ userId: user._id }).select('open billing.frozenAt autoOpen.enabled').lean()
     : null;
@@ -121,15 +119,16 @@ async function backMessage(user, now = new Date()) {
     status: user.status,
     duesFrozenAt: store ? store.billing?.frozenAt : user.commissionBilling?.frozenAt,
     licenseExpiresOn: user.licenseExpiresOn,
+    papersDue: user.papersDue,
   }, now);
   // The chat or the ratings alone (services/partialStops.js): the rest works.
   const partly = partialStopSentences(user, now);
-  if (left.length > 0) return [REACTIVATED, ...left, ...partly].join(' ');
+  if (left.length > 0) return [...left, ...partly].join(' ');
   // The freeze closed it, and without automatic hours nothing opens it (but
   // «أجّل التجميد» of its dues, pressed meanwhile).
   const closed = store && store.open !== true && store.autoOpen?.enabled !== true
     && 'متجرك لسا مسكّر: افتحه من التطبيق حتى ترجع توصلك الطلبات.';
-  return [partly.length > 0 ? REACTIVATED : ACTIVATED_MESSAGE, closed, ...partly].filter(Boolean).join(' ');
+  return [partly.length > 0 ? '' : ALL_BACK, closed, ...partly].filter(Boolean).join(' ');
 }
 
 /** One round: every freeze whose time is over. Returns how many came back. */
@@ -147,7 +146,7 @@ async function endTimedFreezes({ io = null, now = new Date() } = {}) {
     const claimed = await User.findOneAndUpdate(
       { _id: user._id, status: { $ne: 'blocked' }, frozenUntil: user.frozenUntil },
       { $set: { frozenUntil: null } },
-    ).select('role status commissionBilling.frozenAt licenseExpiresOn partialStops').lean();
+    ).select('role status commissionBilling.frozenAt licenseExpiresOn papersDue.frozenAt partialStops').lean();
     if (!claimed) continue;
     await liftAccountBlocks(user._id, { fullName: BACK_BY_ITSELF }, now);
     await recordStatus(user, {
@@ -159,7 +158,7 @@ async function endTimedFreezes({ io = null, now = new Date() } = {}) {
     // stopped «حساب عرض» closed meanwhile.
     if (claimed.status === 'active') {
       await resumeWorkHours(claimed, { now });
-      await notifyAccountStatus({ io, userId: user._id, status: 'active', activated: await backMessage(claimed, now) })
+      await notifyAccountStatus({ io, userId: user._id, status: 'active', back: await backSentences(claimed, now) })
         .catch((error) => console.error('Freeze end notice failed:', error.message));
     }
     back += 1;
@@ -244,8 +243,8 @@ async function changeFreezeEnd({ io = null, userId, role, days, seen, admin = nu
     io,
     userId: user._id,
     type: 'account_status',
-    title: FROZEN_TITLE,
-    body: frozenMessage(user.freezeReason, until),
+    notice: 'account_frozen',
+    parts: frozenParts(user.freezeReason, until),
   }).catch((err) => console.error('Freeze change notice failed:', err.message));
   return { name: user.fullName || '', until };
 }
@@ -253,7 +252,7 @@ async function changeFreezeEnd({ io = null, userId, role, days, seen, admin = nu
 module.exports = {
   MAX_FREEZE_DAYS,
   TimedFreezeError,
-  backMessage,
+  backSentences,
   changeFreezeEnd,
   endTimedFreezes,
   freezeEnd,

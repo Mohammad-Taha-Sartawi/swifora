@@ -21,6 +21,20 @@ const feedbackSchema = new mongoose.Schema({
   // Ticked in the dashboard once the suggestion has been carried out.
   implemented: { type: Boolean, default: false },
   implementedAt: { type: Date, default: null },
+  // The team's answer (services/feedbackReplies.js), and the notice it
+  // reached the writer with.
+  reply: {
+    type: new mongoose.Schema({
+      text: { type: String, required: true },
+      byId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin' },
+      byName: { type: String, default: '' },
+      at: { type: Date, required: true },
+      firstAt: { type: Date, required: true },
+      version: { type: Number, required: true },
+      noticeId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    }, { _id: false }),
+    default: undefined,
+  },
   createdAt: { type: Date, default: Date.now },
 });
 

@@ -48,7 +48,7 @@ const { newAccountEmailProblem } = require('../services/emailCheck');
 const { alertAdmins } = require('../services/adminAlerts');
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
 const { WAITS_MESSAGE, requestName } = require('../services/driverNameRequests');
-const { licenceValidFilter } = require('../services/driverLicence');
+const { notStoppedFilter } = require('../services/driverStops');
 const { recentlySeenFilter } = require('../services/driverPresence');
 const {
   normalizeMobileEmail,
@@ -66,6 +66,9 @@ const {
   governorateAt,
   awayDriversSummary,
 } = require('../services/crossGovernorate');
+const { isFake, noteFakePlace } = require('../services/fakePlace');
+const { refuseSwitch } = require('../services/outsideGovernorate');
+const { NOT_FORBIDDEN } = require('../services/outsideRule');
 const {
   isValidAreaForGovernorate,
   canonicalArea,
@@ -148,6 +151,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
             : 'unknown',
           appBuild,
           soundSet: req.body?.soundSet === 2 ? 2 : 1,
+          legalWindow: req.body?.legalWindow === true,
           device: pushDeviceOf(req),
           updatedAt: new Date(),
         },
@@ -195,7 +199,7 @@ router.get('/available-providers', requireRole('customer'), async (req, res) => 
       isAvailable: { $ne: false },
       // Used the app in the last 24 hours: not a driver who left it.
       ...recentlySeenFilter(now),
-      ...licenceValidFilter(now),
+      ...notStoppedFilter(now),
       $and: [
         {
           $or: [
@@ -241,7 +245,10 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
     // stays (the owner, 2026-12-20: the map showed a driver in Bangladesh).
     const sent = [req.body?.latitude, req.body?.longitude]
       .map((value) => (typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN));
+    const rejectMocked = process.env.NODE_ENV === 'production'
+      && process.env.ALLOW_MOCK_LOCATION !== 'true';
     if (sent.every(Number.isFinite) && !inPalestine(req.body?.latitude, req.body?.longitude)) {
+      if (rejectMocked && isFake(req.body)) await noteFakePlace(user);
       return res.status(400).json({
         error: 'Location update rejected',
         code: 'OUTSIDE_SERVICE_AREA',
@@ -256,12 +263,11 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
       previousUpdatedAt: user.lastLocationUpdate,
       isMocked: req.body?.isMocked,
       accuracy: req.body?.accuracy,
-      rejectMocked:
-        process.env.NODE_ENV === 'production'
-        && process.env.ALLOW_MOCK_LOCATION !== 'true',
+      rejectMocked,
     });
 
     if (!validation.ok) {
+      if (validation.code === 'MOCK_LOCATION') await noteFakePlace(user);
       return res.status(400).json({
         error: 'Location update rejected',
         code: validation.code,
@@ -303,6 +309,9 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
   }
 });
 
+// «وثائقي»: the driver's own papers.
+router.use('/papers', require('./driverPapers'));
+
 // A driver turns "receive orders while in other governorates" on or off.
 // Turning it on needs the driver's consent to the GPS use (battery).
 router.put('/cross-governorate', async (req, res) => {
@@ -314,8 +323,7 @@ router.put('/cross-governorate', async (req, res) => {
         code: 'CONSENT_REQUIRED',
       });
     }
-    const user = await User.findById(req.userId);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    const user = req.authUser;
     if (user.role !== 'provider') {
       return res.status(403).json({
         error: 'Only drivers can change this setting',
@@ -323,17 +331,23 @@ router.put('/cross-governorate', async (req, res) => {
       });
     }
 
-    user.crossGovernorateOptIn = enabled;
-    if (enabled) {
-      user.crossGovernorateConsentAt = new Date();
-    } else {
-      // Stop counting the driver elsewhere at once.
-      user.currentGovernorate = '';
-      user.currentGovernorateAt = null;
+    // Off: stop counting the driver elsewhere at once. On: not while the team
+    // forbids it (services/outsideRule.js), also when it does so this moment.
+    const saved = await User.findOneAndUpdate(
+      { _id: req.userId, ...(enabled ? NOT_FORBIDDEN : {}) },
+      {
+        $set: enabled
+          ? { crossGovernorateOptIn: true, crossGovernorateConsentAt: new Date() }
+          : { crossGovernorateOptIn: false, currentGovernorate: '', currentGovernorateAt: null },
+      },
+      { returnDocument: 'after' },
+    ).select('crossGovernorateOptIn').lean();
+    if (!saved) {
+      const text = await refuseSwitch({ io: req.app.get('io'), id: req.userId });
+      return res.status(403).json({ error: text, message: text, code: 'OUTSIDE_FORBIDDEN', enabled: false });
     }
-    await user.save();
 
-    res.json({ success: true, enabled: user.crossGovernorateOptIn === true });
+    res.json({ success: true, enabled: saved.crossGovernorateOptIn === true });
   } catch (err) {
     sendInternalServerError(res, err);
   }

@@ -9,7 +9,7 @@
 // [checkbox]: a prompt with a tick box under its field; it then answers
 // { text, checked }.
 // [multiline]: a prompt with a box for a few lines (Enter adds a line).
-function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '' }) {
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '', ready = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -34,6 +34,9 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
       input.className = 'admin-dialog-input';
       input.autocomplete = password ? 'new-password' : 'off';
       input.setAttribute('aria-label', String(message ?? ''));
+      // Ready reasons to press instead of typing (ready-texts.js).
+      const reasons = ready ? readyReasonButtons(ready, input) : null;
+      if (reasons) box.append(reasons);
       box.append(input);
     }
 
@@ -106,7 +109,8 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
         event.preventDefault();
         close(cancelValue);
       } else if (event.key === 'Enter' && document.activeElement !== cancel
-        && !(multiline && document.activeElement === input)) {
+        && !(multiline && document.activeElement === input)
+        && !(ready && document.activeElement?.closest('.ready-reasons'))) {
         event.preventDefault();
         close(okValue());
       }
@@ -175,8 +179,8 @@ function adminSelect(message, options, selected = '') {
   return adminDialog({ message, kind: 'select', options, selected });
 }
 
-function adminPrompt(message, { password = false, checkbox = '', multiline = false } = {}) {
-  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline });
+function adminPrompt(message, { password = false, checkbox = '', multiline = false, ready = '' } = {}) {
+  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline, ready });
 }
 
 const adminCsrfToken =
@@ -253,7 +257,7 @@ async function signOutForIdle(reason = 'idle') {
   } catch {
     // The server signs the session out on its own as well.
   }
-  window.location.href = `/admin/login?reason=${reason === 'expired' ? 'expired' : 'idle'}`;
+  window.location.href = `/admin/login?reason=${['expired', 'hours', 'ended'].includes(reason) ? reason : 'idle'}`;
 }
 
 function checkAdminIdle() {
@@ -547,6 +551,10 @@ const pages = {
   ads: document.getElementById('page-ads'),
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
+  'refused-signups': document.getElementById('page-refused-signups'),
+  'outside-drivers': document.getElementById('page-outside-drivers'),
+  'fake-places': document.getElementById('page-fake-places'),
+  'driver-papers': document.getElementById('page-driver-papers'),
   'store-changes': document.getElementById('page-store-changes'),
   'driver-changes': document.getElementById('page-driver-changes'),
   'driver-licences': document.getElementById('page-driver-licences'),
@@ -576,9 +584,15 @@ const pages = {
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
   'staff-requests': document.getElementById('page-staff-requests'),
+  'staff-approvals': document.getElementById('page-staff-approvals'),
   'demo-kits': document.getElementById('page-demo-kits'),
   'server-health': document.getElementById('page-server-health'),
   'money-account': document.getElementById('page-money-account'),
+  'legal-versions': document.getElementById('page-legal-versions'),
+  'ad-display': document.getElementById('page-ad-display'),
+  'app-features': document.getElementById('page-app-features'),
+  'problems': document.getElementById('page-problems'),
+  'backup-status': document.getElementById('page-backup-status'),
   'code-deadline': document.getElementById('page-code-deadline'),
   'payment-contact': document.getElementById('page-payment-contact'),
   'offer-pricing': document.getElementById('page-offer-pricing'),
@@ -587,11 +601,15 @@ const pages = {
   'refusal-limit': document.getElementById('page-refusal-limit'),
   'store-times': document.getElementById('page-store-times'),
   'support-hours': document.getElementById('page-support-hours'),
+  'support-names': document.getElementById('page-support-names'),
   'contact-links': document.getElementById('page-contact-links'),
   'order-times': document.getElementById('page-order-times'),
   'order-types': document.getElementById('page-order-types'),
   'late-orders': document.getElementById('page-late-orders'),
   'cannot-deliver-limit': document.getElementById('page-cannot-deliver-limit'),
+  'notice-texts': document.getElementById('page-notice-texts'),
+  'email-texts': document.getElementById('page-email-texts'),
+  'ready-texts': document.getElementById('page-ready-texts'),
 };
 
 // Addresses from before 2026-12-23 (a bookmark, an old notification).
@@ -843,6 +861,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'pending-providers': ['registrations.view'],
   'add-driver': ['drivers.add'],
   'add-store': ['stores.add'],
+  'add-customer': ['users.add'],
   'driver-reports': ['reports.view'],
   'user-reports': ['reports.view'],
   'broadcast-drivers': ['broadcast.drivers', 'broadcast.view'],
@@ -857,6 +876,10 @@ const PAGE_PERMISSIONS = Object.freeze({
   ads: ['ads.view'],
   stores: ['stores.view'],
   'store-requests': ['stores.view'],
+  'refused-signups': ['registrations.view', 'stores.view'],
+  'outside-drivers': ['drivers.view'],
+  'fake-places': ['drivers.view'],
+  'driver-papers': ['drivers.view'],
   'store-changes': ['stores.view'],
   'driver-changes': ['drivers.view'],
   'driver-licences': ['drivers.view'],
@@ -872,9 +895,10 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-pickup': ['stores.view'],
   'commission-amount': ['settings.view', 'commissions.settings'],
   subscription: ['settings.view', 'commissions.settings'],
-  'company-details': ['settings.view', 'commissions.settings'],
-  // Read by everyone who may see the settings, switched with settings.maintenance.
-  maintenance: ['settings.view', 'settings.maintenance'],
+  'company-details': ['settings.view', 'settings.company'],
+  // Read by everyone who may see the settings; the whole app, or one part of
+  // it (settings.pause), is stopped on the same page.
+  maintenance: ['settings.view', 'settings.maintenance', 'settings.pause'],
   'email-confirm': ['settings.view'],
   'insurance-cases': ['insurance.view'],
   'insurance-wallets': ['insurance.view'],
@@ -885,9 +909,15 @@ const PAGE_PERMISSIONS = Object.freeze({
   staff: ['owner'],
   'staff-activity': ['owner'],
   'staff-requests': ['owner'],
+  'staff-approvals': ['owner'],
   'demo-kits': ['owner'],
   'server-health': ['owner'],
   'money-account': ['owner'],
+  'legal-versions': ['owner'],
+  'ad-display': ['owner'],
+  'app-features': ['owner'],
+  'problems': ['owner'],
+  'backup-status': ['owner'],
   'code-deadline': ['owner'],
   'payment-contact': ['owner'],
   'offer-pricing': ['owner'],
@@ -896,11 +926,15 @@ const PAGE_PERMISSIONS = Object.freeze({
   'refusal-limit': ['owner'],
   'store-times': ['owner'],
   'support-hours': ['owner'],
+  'support-names': ['owner'],
   'contact-links': ['owner'],
   'order-times': ['owner'],
   'order-types': ['owner'],
   'late-orders': ['owner'],
   'cannot-deliver-limit': ['owner'],
+  'notice-texts': ['owner'],
+  'email-texts': ['owner'],
+  'ready-texts': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -932,6 +966,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'driver-licences': 'drivers.view',
   'store-reports': 'reports.view',
   'insurance-cases': 'insurance.view',
+  'broadcasts-missed': 'owner',
 });
 
 // The pager of each paged list needs what the list itself needs.
@@ -949,6 +984,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'broadcast-stores': 'broadcast.view',
   'app-update': 'appUpdate.view',
   'old-apps': 'appUpdate.view',
+  'legal-people': 'owner',
   chat: 'chat.view',
   stores: 'stores.view',
   'store-orders': 'stores.view',
@@ -997,7 +1033,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   selectStoreFromList: 'stores.view',
   viewStoreOrders: 'stores.view',
   showAllStoreOrders: 'stores.view',
-  viewStoreOrderChat: 'stores.view',
+  viewStoreOrderChat: 'stores.chat',
   openStoreBilling: 'storeBilling.view',
   openStoreItems: 'stores.view',
   hideStoreItem: 'stores.catalog',
@@ -1022,7 +1058,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   stopAccountThing: (kind) => ({ driver: 'drivers.restrict', user: 'users.restrict', store: 'stores.restrict' })[kind] || 'owner',
   giveBackAccountThing: (kind) => ({ driver: 'drivers.restrict', user: 'users.restrict', store: 'stores.restrict' })[kind] || 'owner',
   signOutAccount: (kind) => ({ driver: 'drivers.signOut', user: 'users.signOut', store: 'stores.signOut' })[kind] || 'owner',
-  closeStoreNow: 'stores.status',
+  closeStoreNow: 'stores.close',
   pinStore: 'stores.pin',
   unpinStore: 'stores.pin',
   blockStoreDirectOrders: 'stores.directOrders',
@@ -1056,14 +1092,15 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendChatMessage: 'chat.send',
   openAccountStatement: 'statements.view',
   openAccountActivity: 'owner',
-  sendEmailConfirmation: 'settings.emailConfirmation',
-  sendMessageConfirmation: 'settings.emailConfirmation',
+  sendEmailConfirmation: 'settings.emailLink',
+  sendMessageConfirmation: 'settings.emailLink',
   openDriverInvoices: 'invoices.view',
   openDriverReports: 'reports.view',
   viewReportDetail: 'reports.view',
   openInlineDriverEdit: 'drivers.edit',
   openEditUser: 'users.edit',
   openOrderDetails: 'orders.view',
+  readOrderChat: 'orders.chat',
   viewDriverOrdersViaDB: 'orders.view',
   viewUserOrdersViaDB: 'orders.view',
   openReplyModal: 'reports.reply',
@@ -1072,16 +1109,22 @@ const ACTION_PERMISSIONS = Object.freeze({
   resolveReport: 'reports.status',
   rejectReport: 'reports.status',
   reopenReport: 'reports.status',
+  openNewReport: 'reports.open',
+  takeReport: 'reports.view',
+  handBackMyReport: 'reports.view',
+  freeReport: 'reports.assign',
+  chooseReportHolder: 'reports.assign',
   approveDeletionRequest: 'deletionRequests.approve',
-  declineDeletionRequest: 'deletionRequests.approve',
+  declineDeletionRequest: 'deletionRequests.decline',
   openDeletedAccount: 'deletedAccounts.view',
   loadMoreDeletedAccounts: 'deletedAccounts.view',
   loadMoreDeletedAccountOrders: 'deletedAccounts.view',
-  restoreDeletedAccount: 'deletedAccounts.manage',
-  purgeDeletedAccount: 'deletedAccounts.manage',
+  restoreDeletedAccount: 'deletedAccounts.restore',
+  purgeDeletedAccount: 'deletedAccounts.purge',
   openFeedbackDetail: 'feedback.view',
   toggleFeedbackImplemented: 'feedback.manage',
   markAllFeedbackRead: 'feedback.manage',
+  sendFeedbackReply: 'feedback.reply',
   adminCancelOrder: 'orders.cancel',
   adminCompleteOrder: 'orders.complete',
   adminEndSuspension: 'orders.endSuspension',
@@ -1092,6 +1135,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   viewPendingProviderDocuments: 'drivers.documents',
   uploadDriverDocument: 'drivers.documentsManage',
   deleteDriverDocument: 'drivers.documentsManage',
+  showDriverPhoto: 'drivers.documentsManage',
   selectDriverFromList: 'drivers.view',
   selectUserFromList: 'users.view',
   selectGovernorate: 'areas.view',
@@ -1100,6 +1144,11 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   editBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   withdrawBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  editScheduledBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  cancelScheduledBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
+  seenScheduledBroadcast: 'owner',
+  showBroadcastUnread: (target) => ({ users: 'users.view', stores: 'stores.view' })[target] || 'drivers.view',
+  openMissedBroadcast: 'owner',
   sendAppUpdate: 'appUpdate.send',
   withdrawAppUpdate: 'appUpdate.send',
   downloadCommissionCsv: 'dashboard.money',
@@ -1250,6 +1299,7 @@ const ALERT_SOURCES = [
   { badge: 'feedbackBadge', label: 'اقتراحات المستخدمين', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
   { badge: 'staffActivityBadge', label: 'حركات الموظفين', text: 'حركة جديدة لموظف', page: 'staff-activity' },
   { badge: 'staffRequestsBadge', label: 'طلبات الموظفين', text: 'طلب جديد من موظف ينتظر موافقتك', page: 'staff-requests' },
+  { badge: 'backupBadge', label: 'النسخة الاحتياطية بدها انتباهك', text: 'النسخة الاحتياطية ما نجحت', page: 'backup-status' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;
@@ -1494,7 +1544,10 @@ function showLocalAlertNotification(source, { body = 'اضغط لفتح الصف
   } catch (_) {}
 }
 
-function announceAlerts(fresh) {
+function announceAlerts(arrived) {
+  // Only the kinds this account hears, and not in its quiet hours (js/alert-wishes.js).
+  const fresh = arrived.filter((source) => alertRings(source.page));
+  if (!fresh.length) return;
   const settings = readAlertSettings();
   const away = document.hidden || !document.hasFocus();
   if (settings.sound) playAlertSound();
@@ -1918,6 +1971,18 @@ function navigateTo(pageId, { push = true } = {}) {
     openAddStorePanel();
     return;
   }
+  // إضافة زبون, a popup over الزبائن (add-customer.js).
+  if (pageId === 'add-customer') {
+    if (!adminCanOpenPage('add-customer') && !(push && adminCanAskOwner('users.add'))) {
+      if (push) refuseAdminAttempt('page', 'add-customer');
+      else navigateTo('home', { push: false });
+      return;
+    }
+    if (!pages.users.classList.contains('active-page')) navigateTo('users', { push });
+    if (!pages.users.classList.contains('active-page')) return;
+    openAddCustomer();
+    return;
+  }
   // A page this account may not open: a click stays where it is and says
   // so; an address (reload, back button) goes to the home page.
   // A staff member may ask the owner to see it.
@@ -2040,13 +2105,15 @@ function globalSearchAccounts(kind, data) {
   };
 }
 
-/** The dashboard's own pages whose name or line says [query]. */
+/** The dashboard's own pages and adding windows whose name or line says [query]. */
 function globalSearchOptions(query) {
   const wanted = normalizeAreaSearch(query);
   if (!wanted) return [];
-  return [...document.querySelectorAll('.subject-tab[data-page]')]
-    .filter((tab) => !tab.classList.contains('perm-hidden'))
-    .map((tab) => ({ page: tab.dataset.page, name: pageNameOf(tab.dataset.page), about: tab.dataset.about || '' }))
+  const shown = (selector) => [...document.querySelectorAll(selector)].filter((element) => !element.classList.contains('perm-hidden'));
+  return [
+    ...shown('.subject-tab[data-page]').map((tab) => ({ page: tab.dataset.page, name: pageNameOf(tab.dataset.page), about: tab.dataset.about || '' })),
+    ...shown('.option-tile-add[data-subject-action]').map((tile) => ({ page: tile.dataset.subjectAction, name: tile.textContent.trim(), about: '' })),
+  ]
     .map((option) => ({ ...option, inName: normalizeAreaSearch(option.name).includes(wanted) }))
     .filter((option) => option.inName || (wanted.length > 3 && normalizeAreaSearch(option.about).includes(wanted)))
     .sort((a, b) => Number(b.inName) - Number(a.inName))
@@ -2617,7 +2684,7 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     return;
   }
   const initial = (location.hash || '').slice(1);
-  if (initial === 'add-driver' || initial === 'add-store' || MOVED_PAGES[initial]) {
+  if (initial === 'add-driver' || initial === 'add-store' || initial === 'add-customer' || MOVED_PAGES[initial]) {
     navigateTo(initial, { push: false });
   } else if (initial && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
@@ -2853,6 +2920,7 @@ const adminActionHandlers = Object.freeze({
   openFollowUpList,
   openListModal,
   openOrderDetails,
+  readOrderChat,
   selectDriverFromList,
   selectUserFromList,
   openReplyModal,
@@ -2861,6 +2929,11 @@ const adminActionHandlers = Object.freeze({
   resolveReport,
   rejectReport,
   reopenReport,
+  openNewReport,
+  takeReport,
+  handBackMyReport,
+  freeReport,
+  chooseReportHolder,
   approveDeletionRequest,
   declineDeletionRequest,
   openDeletedAccount,
@@ -2874,10 +2947,16 @@ const adminActionHandlers = Object.freeze({
   closeFeedbackDetail,
   toggleFeedbackImplemented,
   markAllFeedbackRead,
+  sendFeedbackReply,
   selectGovernorate,
   sendBroadcast,
   editBroadcast,
   withdrawBroadcast,
+  editScheduledBroadcast,
+  cancelScheduledBroadcast,
+  seenScheduledBroadcast,
+  showBroadcastUnread,
+  openMissedBroadcast,
   sendAppUpdate,
   withdrawAppUpdate,
   downloadCommissionCsv,
@@ -2896,6 +2975,7 @@ const adminActionHandlers = Object.freeze({
   viewPendingProviderDocuments,
   uploadDriverDocument,
   deleteDriverDocument,
+  showDriverPhoto,
   viewDriverOrdersViaDB,
   viewReportDetail,
   viewUserOrdersViaDB,
@@ -3772,8 +3852,8 @@ function accountPageQuick(kind, userId, buttons, phone = '') {
   const jumps = [];
   if (typeof accountJumpButton === 'function' && userId) {
     if (adminCan('chat.view')) jumps.push(accountJumpButton('support', 'مراسلة', 'comments', 'chat'));
-    const target = { driver: 'drivers', user: 'users', store: 'stores' }[kind];
-    if (adminCan(`broadcast.${target}`)) jumps.push(accountJumpButton('direct', 'رسالة له وحده', 'bullhorn'));
+    const permission = { driver: 'broadcast.oneDriver', user: 'broadcast.oneUser', store: 'broadcast.oneStore' }[kind];
+    if (adminCan(permission)) jumps.push(accountJumpButton('direct', 'رسالة له وحده', 'bullhorn'));
   }
   const number = String(phone || '').replace(/[^\d+]/g, '');
   const call = number
@@ -3794,6 +3874,11 @@ function freezeEndAction(kind, id, account) {
 /** «تطبيقه وإشعاراته» and «منع من إشي واحد» (account-access.js), or nothing without it. */
 function accountAccessParts(kind, id, name) {
   return typeof accountAccessSections === 'function' ? accountAccessSections(kind, id, name) : '';
+}
+
+/** The file's parts of account-parts.js, or nothing without it. */
+function accountMoreParts(kind, id, name) {
+  return typeof accountFileParts === 'function' ? accountFileParts(kind, id, name) : '';
 }
 
 /** «الأسماء والأرقام القديمة» (account-changes.js), or nothing without it. */
@@ -3845,6 +3930,7 @@ function accountPageLoaded(container) {
   loadAccountNotes(container);
   if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
   if (typeof loadAccountAccess === 'function') loadAccountAccess(container);
+  if (typeof loadAccountParts === 'function') loadAccountParts(container);
   if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
   if (typeof loadCannotDeliver === 'function') loadCannotDeliver(container);
   if (typeof accountPageReady === 'function') accountPageReady(container);
@@ -4374,6 +4460,7 @@ function renderDriverResultFromDB(data) {
       }),
       accountChangesPart('driver', id),
       accountAccessParts('driver', id, driver.name),
+      accountMoreParts('driver', id, driver.name),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -5287,6 +5374,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'driver-licences': { title: 'رخص السائقين', hint: 'خلصت أو بتخلص خلال شهر', icon: 'fa-id-card', tone: 'tone-warning', page: 'driver-licences' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
   'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
+  'broadcasts-missed': { title: 'رسائل مجدولة ما انبعتت', hint: 'كان إلها موعد وما انبعتت: اختر لها وقت جديد أو ألغيها', icon: 'fa-clock', tone: 'tone-danger', page: 'broadcast-users' },
 });
 
 /** A small action button on a waiting item (قبول، رفض…). */
@@ -5325,6 +5413,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'insurance-cases') {
     action = 'openOrderDetails';
     args = [item.orderId];
+  } else if (key === 'broadcasts-missed') {
+    action = 'openMissedBroadcast';
+    args = [item.target];
   }
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
@@ -6025,15 +6116,21 @@ async function askForEmailApproval(data, targetId, to) {
 
 /** This staff member's latest request for this driver or store (or action). */
 async function myApprovalFor(kind, match) {
+  return (await myApprovalNow(kind, match)).request;
+}
+
+/** The same, and whether the owner lets this staff member do it without asking (free). */
+async function myApprovalNow(kind, match) {
   try {
     const res = await adminFetch('/admin/staff-requests/mine');
     const data = await res.json();
+    const free = (data.free || []).includes(kind);
     const latest = (data.requests || []).find((request) => request.kind === kind
       && request.target?.id === String(match.targetId)
       && (!match.actionId || request.details?.actionId === String(match.actionId)));
-    return latest && ['pending', 'approved', 'rejected'].includes(latest.status) ? latest : null;
+    return { free, request: latest && ['pending', 'approved', 'rejected'].includes(latest.status) ? latest : null };
   } catch (_) {
-    return null;
+    return { free: false, request: null };
   }
 }
 
@@ -6078,17 +6175,18 @@ async function requestOwnerApproval(kind, match, what, previous = null) {
 }
 
 /**
- * Before a sensitive action. false: go on (the owner, or a staff member the
- * owner approved). true: stop here (the request was sent, or still waits).
+ * Before a sensitive action. false: go on (the owner, a staff member the
+ * owner approved, or one who need not ask: «شو بده موافقتك»). true: stop here (the request was sent, or still waits).
  */
 async function askOwnerFirst(kind, match, what) {
   if (adminAccount.isOwner) return false;
-  const latest = await myApprovalFor(kind, match);
+  const { free, request: latest } = await myApprovalNow(kind, match);
   if (latest?.status === 'approved') return false;
   if (latest?.status === 'pending') {
     await offerWithdrawMyRequest(latest);
     return true;
   }
+  if (free) return false;
   await requestOwnerApproval(kind, match, what, latest);
   return true;
 }
@@ -6430,7 +6528,9 @@ async function selectGovernorate(gov) {
 /** Who sent a report; a store's report says so (2026-12-08). */
 function reportReporterName(report) {
   const name = report.reporterId?.fullName || report.reporter || 'غير معروف';
-  return report.reporterId?.role === 'store' ? `${name} (متجر)` : name;
+  // The team wrote it for him (js/team-reports.js).
+  const byTeam = report.madeByTeam ? ' (سجّله فريقنا)' : '';
+  return `${name}${report.reporterId?.role === 'store' ? ' (متجر)' : ''}${byTeam}`;
 }
 
 /** The reporter's name, opening its file (a store's owner: the store). */
@@ -6467,6 +6567,7 @@ const REPORT_CHIPS = Object.freeze([
   ['open', 'مفتوحة', (status) => REPORT_OPEN_STATUSES.has(status)],
   ['resolved', 'انحلّت', (status) => status === 'resolved'],
   ['rejected', 'مرفوضة', (status) => status === 'rejected'],
+  ['mine', 'بلاغاتي', (status, mine) => mine && REPORT_OPEN_STATUSES.has(status)],
   ['all', 'الكل', () => true],
 ]);
 
@@ -6479,15 +6580,14 @@ function sortReportsForAttention(reports) {
 }
 
 function reportRowOpen(report) {
-  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}">`;
+  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}"${isMyReport(report) ? ' data-report-mine' : ''}>`;
 }
 
 function addReportChips(container, reports) {
   const table = container?.querySelector('table');
   if (!table || !Array.isArray(reports)) return;
-  const statuses = reports.map((report) => report.status);
   const chips = REPORT_CHIPS.map(([key, label, test]) => {
-    const count = statuses.filter(test).length;
+    const count = reports.filter((report) => test(report.status, isMyReport(report))).length;
     return `<button type="button" class="status-chip${key === 'open' && count > 0 ? ' is-alert' : ''}" data-report-chip="${key}" aria-pressed="false">${escapeHtml(label)} <span class="status-chip-count">${escapeHtml(String(count))}</span></button>`;
   }).join('');
   const bar = document.createElement('div');
@@ -6500,7 +6600,7 @@ function addReportChips(container, reports) {
 }
 
 function applyReportChip(container, key) {
-  const chip = REPORT_CHIPS.find(([name]) => name === key) || REPORT_CHIPS[3];
+  const chip = REPORT_CHIPS.find(([name]) => name === key) || REPORT_CHIPS.at(-1);
   container.dataset.reportChip = chip[0];
   container.querySelectorAll('[data-report-chip]').forEach((button) => {
     const on = button.dataset.reportChip === chip[0];
@@ -6508,7 +6608,7 @@ function applyReportChip(container, key) {
     button.setAttribute('aria-pressed', String(on));
   });
   container.querySelectorAll('tbody tr[data-report-status]').forEach((row) => {
-    row.hidden = !chip[2](row.dataset.reportStatus);
+    row.hidden = !chip[2](row.dataset.reportStatus, row.dataset.reportMine !== undefined);
   });
 }
 
@@ -6529,9 +6629,9 @@ async function loadStoreReports() {
     const rows = reports.map((report) => {
       const replyCount = report.replies ? report.replies.length : 0;
       const content = String(report.content || '');
-      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
+      return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
     }).join('');
-    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
+    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
     addReportChips(document.getElementById(list.content), reports);
   } catch (err) {
     console.error('Error loading store reports:', err);
@@ -6555,9 +6655,9 @@ async function loadDriverReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('driverReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading driver reports:', err);
@@ -6576,9 +6676,9 @@ async function loadUserReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('userReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading user reports:', err);
@@ -6598,10 +6698,10 @@ async function openReplyModal(type, reportId) {
 
     document.getElementById('reportDetailTitle').textContent = `إبلاغ رقم ${report.reportId} - ${report.category}`;
     const content = document.getElementById('reportDetailContent');
-    content.innerHTML = incidentHtml(report, data.incident || {}, type) + accountNotesSection('report', report._id);
+    content.innerHTML = reportTeamHtml(report, type) + incidentHtml(report, data.incident || {}, type) + accountNotesSection('report', report._id);
     loadAccountNotes(content);
     renderChatThread(report);
-    renderReplyTo(data.people || []);
+    renderReplyTo(data.people || [], report.madeByTeam);
     document.getElementById('reportDetailModal').classList.add('show');
     document.getElementById('replyInput').value = '';
     document.getElementById('replyPicture').innerHTML = adminCan('reports.reply') ? supportPicturePickerHtml() : '';
@@ -6721,7 +6821,7 @@ function printIncident() {
  * the order's customer and driver), each a box; the reporter ticked.
  * The reply reaches them as a notification in their app.
  */
-function renderReplyTo(people) {
+function renderReplyTo(people, byTeam = false) {
   const box = document.getElementById('replyTo');
   box.replaceChildren();
   if (people.length === 0) return;
@@ -6735,7 +6835,9 @@ function renderReplyTo(people) {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.value = person.id;
-    check.checked = person.reporter || (!people.some((p) => p.reporter) && person === people[0]);
+    // One the team wrote for somebody without an account: nobody is ticked,
+    // or the answer would go to the one it is about.
+    check.checked = person.reporter || (!byTeam && !people.some((p) => p.reporter) && person === people[0]);
     const text = document.createElement('span');
     const role = person.roleName ? ` (${person.roleName})` : '';
     text.textContent = `${person.name}${role} — ${person.as.join('، ')}`;
@@ -6832,6 +6934,13 @@ async function changeReport(type, path, options, done) {
     adminAlert(done);
   } catch (err) { adminAlert('ما في اتصال بالسيرفر، والبلاغ ضل زي ما هو. جرّب كمان مرة.'); }
 }
+
+// js/team-reports.js
+function openNewReport(type) { return openReportForm(type); }
+function takeReport(type, id) { takeThisReport(type, id); }
+function handBackMyReport(type, id) { handThisBack(type, id); }
+function freeReport(type, id, seen) { freeThisReport(type, id, seen); }
+function chooseReportHolder(type, id, seen) { openHolderChoice(type, id, seen); }
 
 function setReportStatus(type, reportId, status, done) {
   return changeReport(type, `/admin/reports/${encodeURIComponent(reportId)}/status`, {
@@ -7069,7 +7178,7 @@ async function loadFeedback(page) {
       if (item.status === 'new') classes.push('feedback-new');
       if (item.implemented) classes.push('feedback-implemented');
       // The whole row opens the details; the checkbox only ticks.
-      return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}</td></tr>`;
+      return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}${item.reply ? ' <span class="report-status-badge resolved">انرد عليه</span>' : ''}</td></tr>`;
     }).join('');
     // Carried out among all the suggestions this filter matches (every page).
     const doneCount = Number(data.implementedCount) || 0;
@@ -7088,7 +7197,8 @@ function renderFeedbackDetail(item) {
     <div class="row"><span class="label">تاريخ الإرسال</span><span class="value">${escapeHtml(formatDisplayDateTime(item.createdAt))}</span></div>
     <div class="row"><span class="label">الحالة</span><span class="value">${feedbackStatusBadge(item.status)}</span></div>
     <div class="row"><span class="label">تم التنفيذ</span><span class="value feedback-done-detail">${feedbackDoneCheckbox(item)} ${item.implemented ? `<span class="report-status-badge resolved">منفّذ${item.implementedAt ? ` — ${escapeHtml(formatDisplayDateTime(item.implementedAt))}` : ''}</span>` : '<span class="report-status-badge in-review">لم يُنفّذ بعد</span>'}</span></div>
-    <div class="feedback-detail-message">${escapeHtml(item.message || '')}</div>`;
+    <div class="feedback-detail-message">${escapeHtml(item.message || '')}</div>
+    ${feedbackReplyHtml(item)}`;
 }
 
 async function openFeedbackDetail(id) {
@@ -7138,6 +7248,9 @@ async function toggleFeedbackImplemented(id, current) {
   loadFeedback();
   loadDashboardStats();
 }
+
+// js/feedback-reply.js
+function sendFeedbackReply(id, seen) { saveFeedbackReply(id, seen); }
 
 async function markAllFeedbackRead() {
   try {
@@ -7456,7 +7569,8 @@ function renderDeletedAccount(account) {
         const meta = [
           driverDocumentTypeText(entry.contentType),
           formatProviderDocumentBytes(entry.size),
-          uploader ? formatProviderDocumentDate(entry.uploadedAt) : 'رُفعت عند التسجيل',
+          uploader || entry.byDriver ? formatProviderDocumentDate(entry.uploadedAt) : 'رُفعت عند التسجيل',
+          ...(entry.byDriver ? ['رفعها السائق'] : []),
         ].join(' · ');
         html += '<div class="ddoc-row">'
           + `<div class="ddoc-thumb" data-type="${isPdf ? 'pdf' : 'image'}"><i class="fas fa-${isPdf ? 'file-pdf' : 'image'}" aria-hidden="true"></i></div>`
@@ -7699,6 +7813,14 @@ async function sendBroadcast(target) {
     return;
   }
 
+  // The picture, the button and the time (js/broadcast-form.js).
+  const extras = broadcastExtras(target);
+  if (extras.error) {
+    resultDiv.className = 'broadcast-result error';
+    resultDiv.textContent = extras.error;
+    return;
+  }
+
   const audience = selectedBroadcastAudience(target);
   // Where (js/place-picks.js): everywhere unless a place was chosen.
   const place = broadcastPlace(target);
@@ -7713,15 +7835,19 @@ async function sendBroadcast(target) {
     await loadBroadcastCounts(target);
     const count = broadcastCounts[target]?.[audience];
     const howMany = count === undefined ? 'العدد ما قدرنا نعرفه هلّق' : broadcastCountText(target, count);
-    if (!await adminConfirm(`بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n«${title}»\n${body}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
+    const text = `«${title}»\n${body}${broadcastExtrasText(extras, target)}`;
+    if (!await adminConfirm(extras.sendAt
+      ? `بتنبعت هالرسالة لحالها ${broadcastMomentText(extras.sendAt)} إلى: ${groupName} (هلأ ${howMany}، والعدد بينحسب وقتها).\n\n${text}\n\nبتقدر تعدّلها أو تلغيها لحد وقتها. أحفظها؟`
+      : `بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n${text}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 72 ساعة، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
 
-    const res = await adminFetch(`/admin/broadcast/${target}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body, audience, ...place })
-    });
+    const res = await adminFetch(...await broadcastCall(target, { title, body, audience, ...place }, extras));
     const data = await res.json();
-    if (data.success) {
+    if (data.success && extras.sendAt) {
+      resultDiv.className = 'broadcast-result success';
+      resultDiv.textContent = data.message;
+      clearBroadcastForm(target);
+      loadScheduledBroadcasts(target);
+    } else if (data.success) {
       resultDiv.className = 'broadcast-result success';
       resultDiv.innerHTML = `تم إرسال الرسالة إلى <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(broadcastPeople(target, data.count))}</strong>.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
       // The new message is at the top of the first page.
@@ -7730,10 +7856,13 @@ async function sendBroadcast(target) {
     } else {
       resultDiv.className = 'broadcast-result error';
       resultDiv.textContent = data.message;
+      // Changed or sent meanwhile: the list says what is so.
+      if (extras.sendAt) loadScheduledBroadcasts(target);
     }
   } catch (err) {
     resultDiv.className = 'broadcast-result error';
-    resultDiv.textContent = 'حدث خطأ في الإرسال';
+    // A picture that does not fit says so itself.
+    resultDiv.textContent = extras.file && /صورة/.test(err?.message) ? err.message : 'حدث خطأ في الإرسال';
   } finally {
     broadcastsSending.delete(target);
     setBroadcastButtonBusy(target, false);
@@ -7744,6 +7873,13 @@ async function sendBroadcast(target) {
 // file).
 function editBroadcast(_target, id) { openBroadcastEdit(id); }
 function withdrawBroadcast(_target, id) { confirmBroadcastWithdraw(id); }
+// Of a message waiting for its time (js/broadcast-form.js), and who did not
+// read one that was sent (js/broadcast-reads.js).
+function editScheduledBroadcast(target, id) { openScheduledEdit(target, id); }
+function cancelScheduledBroadcast(target, id) { confirmScheduledCancel(target, id); }
+function seenScheduledBroadcast(target, id) { changeScheduled(target, id, 'seen'); }
+function showBroadcastUnread(target, id) { openBroadcastUnread(target, id); }
+function openMissedBroadcast(target) { navigateTo(`broadcast-${target}`); }
 
 async function loadBroadcastArchive(target, page) {
   const fields = BROADCAST_TARGETS[target];
@@ -7754,6 +7890,7 @@ async function loadBroadcastArchive(target, page) {
   try {
     const res = await adminFetch(`/admin/broadcast/archive/${target}?page=${listPageToLoad(list, page)}`);
     const data = await res.json();
+    loadScheduledBroadcasts(target);
     const messages = data && Array.isArray(data.messages) ? data.messages : [];
 
     if (listPagePastEnd(data, messages)) {
@@ -7776,6 +7913,8 @@ async function loadBroadcastArchive(target, page) {
         return `<div class="archive-item${message.withdrawnAt ? ' is-withdrawn' : ''}">
           <div class="archive-title">${escapeHtml(message.title)}</div>
           <div class="archive-body">${escapeHtml(message.body)}</div>
+          ${broadcastExtrasLine(message)?.outerHTML || ''}
+          ${broadcastReadsHtml(target, message)}
           ${broadcastChangesHtml(target, message)}
           <div class="archive-meta">
             <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(broadcastPeople(target, message.recipientCount))} · ${escapeHtml(message.where || 'كل المحافظات')}</span>
@@ -7922,44 +8061,23 @@ async function loadAppUpdates(page) {
 // Freezing: a window with an optional reason (typed, or one of the
 // suggestions), shown to the account owner in the notice and at sign-in.
 const FREEZE_REASON_MAX = 300;
-const FREEZE_REASONS = [
-  'كثرة البلاغات',
-  'مخالفة شروط الاستخدام',
-  'سلوك غير لائق مع الزبائن',
-  'معلومات أو وثائق غير صحيحة',
-  'نشاط مشبوه',
-  'عدم دفع عمولة المنصة',
-  'بطلب من صاحب الحساب',
-];
 const FREEZE_KINDS = {
   driver: {
     path: 'drivers',
     title: 'تجميد حساب السائق',
     done: 'تم تجميد حساب السائق.',
-    reasons: FREEZE_REASONS,
     refresh: (id) => searchDriverById(id),
   },
   user: {
     path: 'users',
     title: 'تجميد حساب الزبون',
     done: 'تم تجميد حساب الزبون.',
-    reasons: FREEZE_REASONS.filter((reason) => reason !== 'عدم دفع عمولة المنصة')
-      .map((reason) => (reason === 'سلوك غير لائق مع الزبائن' ? 'سلوك غير لائق مع السائقين' : reason)),
     refresh: (id) => searchUserById(id),
   },
   store: {
     path: 'stores',
     title: 'تجميد المتجر',
     done: 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.',
-    reasons: [
-      'كثرة البلاغات',
-      'مخالفة شروط الاستخدام',
-      'سلوك غير لائق مع الزبائن',
-      'معلومات غير صحيحة عن المتجر',
-      'لا يرد على الطلبات',
-      'نشاط مشبوه',
-      'بطلب من صاحب المتجر',
-    ],
     refresh: (id) => afterStoreChange(id),
   },
 };
@@ -7967,10 +8085,13 @@ const FREEZE_KINDS = {
 /** The notice the owner receives (the server words it the same way). [until]: when it ends by itself. */
 function frozenNoticeText(reason, until = '') {
   const text = String(reason || '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
-  const frozen = until ? `تم تجميد حسابك لحد ${until}، وبعدها بيرجع يشتغل لحاله.` : 'تم تجميد حسابك.';
-  return text
-    ? `${frozen} السبب: ${text}. للاستفسار تواصل مع فريق الدعم.`
-    : `${frozen} للاستفسار تواصل مع فريق الدعم.`;
+  const parts = {
+    لحد_متى: until ? `لحد ${until}، وبعدها بيرجع يشتغل لحاله` : '',
+    السبب_بجملة: text ? `السبب: ${text}.` : '',
+  };
+  // The owner's words of this notice, or the usual ones (services/noticeTexts.js).
+  return document.body.dataset.freezeNotice
+    .replace(/( *)\{([^{}]*)\}/g, (_, space, name) => (parts[name] ? space + parts[name] : '')).trim();
 }
 
 function openFreezeWindow(kind, id, who) {
@@ -7978,17 +8099,19 @@ function openFreezeWindow(kind, id, who) {
   const modal = document.getElementById('listModal');
   const content = document.getElementById('listModalContent');
   if (!config || !modal || !content) return;
+  // The owner's ready reasons (ready-texts.js); the reason is optional, so there may be none.
+  const reasons = readyTexts(kind === 'user' ? 'freeze-customer' : `freeze-${kind}`);
   document.getElementById('listModalTitle').textContent = config.title;
   document.getElementById('listModalSub').textContent = who || '';
   content.innerHTML = `
     <form class="freeze-form" id="freezeForm" novalidate>
       <p class="freeze-hint">يخرج صاحب الحساب من التطبيق ولا يستطيع الدخول لحد ما يرجع حسابه. تصله رسالة في الإشعارات وعلى هاتفه.</p>
-      <div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
+      ${reasons.length === 0 ? '' : `<div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
         <span class="freeze-label" id="freezeSuggestLabel">أسباب مقترحة</span>
         <div class="freeze-chips">
-          ${config.reasons.map((reason) => `<button type="button" class="freeze-chip" aria-pressed="false" data-reason="${escapeHtml(reason)}">${escapeHtml(reason)}</button>`).join('')}
+          ${reasons.map(({ text }) => `<button type="button" class="freeze-chip" aria-pressed="false" data-reason="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}
         </div>
-      </div>
+      </div>`}
       <div class="form-group">
         <label class="freeze-label" for="freezeReasonInput">سبب التجميد <span class="freeze-optional">(اختياري)</span></label>
         <textarea id="freezeReasonInput" rows="3" maxlength="${FREEZE_REASON_MAX}" placeholder="اكتب السبب أو اختر من المقترحات"></textarea>
@@ -8403,8 +8526,9 @@ function renderDriverDocuments(data, driverId) {
       driverDocumentTypeText(entry.contentType),
       formatProviderDocumentBytes(entry.size),
       formatProviderDocumentDate(entry.uploadedAt),
-      uploader ? `رفعها: ${uploader}` : 'رُفعت عند التسجيل',
-    ].join(' · ');
+      entry.byDriver ? 'رفعها السائق' : uploader ? `رفعها: ${uploader}` : 'رُفعت عند التسجيل',
+      entry.byDriver && entry.kind === 'personal_photo' ? (entry.shown ? 'ظاهرة لزبون الطلب' : 'مش ظاهرة للزبون لسا') : '',
+    ].filter(Boolean).join(' · ');
     const viewUrl = driverDocumentFileUrl(driverId, entry.id);
     const thumb = isPdf
       ? '<i class="fas fa-file-pdf" aria-hidden="true"></i>'
@@ -8420,6 +8544,8 @@ function renderDriverDocuments(data, driverId) {
       + '<div class="ddoc-acts">'
       + `<a class="ddoc-btn" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-eye" aria-hidden="true"></i> عرض</a>`
       + `<a class="ddoc-btn" href="${escapeHtml(`${viewUrl}?download=1`)}" download><i class="fas fa-download" aria-hidden="true"></i> تنزيل</a>`
+      + (entry.byDriver && entry.kind === 'personal_photo' && !entry.shown
+        ? `<button type="button" class="ddoc-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="showDriverPhoto" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(entry.id)}"><i class="fas fa-user-check" aria-hidden="true"></i> خليها تبيّن للزبون</button>` : '')
       + `<button type="button" class="ddoc-btn" data-tone="danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteDriverDocument" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(entry.id)}" data-admin-arg-2="${escapeHtml(driverDocumentLabel(entry))}"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button>`
       + '</div>'
       + '</div>';
@@ -8495,11 +8621,29 @@ async function uploadDriverDocument() {
     }
     resetDriverDocumentForm();
     setDriverDocumentStatus(data.message || 'تم رفع الوثيقة.', 'ok');
+    papersChanged(providerId);
     await reloadDriverDocuments();
   } catch (_) {
     setDriverDocumentStatus('تعذر رفع الوثيقة. تحقق من الاتصال وحاول مرة أخرى.', 'error');
   } finally {
     button.disabled = false;
+  }
+}
+
+// A personal photo he sent from his app: the customer of his order sees it only
+// after the team says so.
+async function showDriverPhoto(documentId) {
+  if (!driverDocumentsContext || driverDocumentsContext.scope !== 'active') return;
+  const { providerId, providerName } = driverDocumentsContext;
+  if (!await adminConfirm(`نخلي صورة ${providerName} تبيّن لزبون الطلب اللي معه؟ تأكد إنها صورته الشخصية وواضحة.`)) return;
+  try {
+    const res = await adminFetch(driverDocumentFileUrl(providerId, documentId, '/show'), { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    adminAlert(data.message || 'ما زبط. جرّب كمان مرة.');
+    papersChanged(providerId);
+    await reloadDriverDocuments();
+  } catch (_) {
+    adminAlert('انقطع الاتصال. جرّب كمان مرة.');
   }
 }
 
@@ -8517,6 +8661,7 @@ async function deleteDriverDocument(documentId, label) {
       return;
     }
     setDriverDocumentStatus(data.message || 'تم حذف الوثيقة.', 'ok');
+    papersChanged(providerId);
     await reloadDriverDocuments();
   } catch (_) {
     adminAlert('تعذر حذف الوثيقة. تحقق من الاتصال وحاول مرة أخرى.');
@@ -8991,6 +9136,7 @@ const LIST_PAGER_LOADERS = Object.freeze({
   'broadcast-stores': (page) => loadBroadcastArchive('stores', page),
   'app-update': (page) => loadAppUpdates(page),
   'old-apps': (page) => loadOldApps(page),
+  'legal-people': (page) => loadLegalPeople(page),
   chat: (page) => refreshLegacyChat(page),
   stores: (page) => loadStoresList(page),
   'store-orders': (page) => loadStoreOrders(page),
@@ -9374,6 +9520,11 @@ async function openOrderDetails(orderId, stillWanted = null) {
       html += '</div>';
     }
 
+    // Not for this account to read: it may ask the owner to see it.
+    if (data.chatHidden) {
+      html += `<div class="order-section-title">المحادثة</div><p class="order-chat-hidden">قراءة محادثة الزبون والسائق مش من صلاحياتك. ${accountActionButton('readOrderChat', [order._id], 'اقرا المحادثة', 'comments')}</p>`;
+    }
+
     // Drivers who turned it down, or whose offer time ran out.
     if (rejections.length > 0) {
       html += `<div class="order-section-title">سائقون رفضوا أو انتهت مهلتهم <span class="order-chip" data-tone="neutral">${rejections.length}</span></div>`;
@@ -9410,6 +9561,9 @@ async function openOrderDetails(orderId, stillWanted = null) {
   }
 }
 
+// The order again, now that its chat may be read (ACTION_PERMISSIONS asks first).
+function readOrderChat(id) { openOrderDetails(id); }
+
 // The money tools (js/money-extras.js, js/insurance.js), loaded after this file.
 function undoStoreBillingPayment(...args) { moneyExtraActions.undoStorePayment(...args); }
 function unlockPaymentCode(...args) { moneyExtraActions.unlockCode(...args); }
@@ -9436,6 +9590,7 @@ async function adminCancelOrder(orderId) {
   // the box is ticked (the owner, 2026-12-10).
   const answer = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء:', {
     checkbox: 'أظهر السبب للزبون والسائق في إشعار الإلغاء (وإلا يبقى للإدارة فقط)',
+    ready: 'order-cancel',
   });
   if (answer === null || answer === undefined) return;
   const reason = String(answer.text).replace(/\s+/g, ' ').trim();
@@ -9448,7 +9603,7 @@ async function adminCancelOrder(orderId) {
 
 async function adminCompleteOrder(orderId) {
   // Typing the reason is the confirmation; it is kept for the team only.
-  const typed = await adminPrompt('تأكد أولاً من الزبون أنه استلم. لإكمال الطلب دون تأكيده اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:');
+  const typed = await adminPrompt('تأكد أولاً من الزبون أنه استلم. لإكمال الطلب دون تأكيده اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:', { ready: 'order-complete' });
   if (typed === null || typed === undefined) return;
   const reason = String(typed).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -9560,6 +9715,7 @@ function accountVerifiedButton(kind, account) {
 async function toggleAccountVerified(kind, id, currentVerified) {
   const next = String(currentVerified) !== 'true';
   const base = { driver: '/admin/drivers', store: '/admin/stores' }[kind] || '/admin/users';
+  if (next && (kind === 'driver' || kind === 'store') && !await badgeMayBeGiven(kind, id)) return;
   try {
     const res = await adminFetch(`${base}/${encodeURIComponent(id)}/account-verified`, {
       method: 'PUT',
@@ -10290,12 +10446,14 @@ function openAccountStatement(kind, accountId) {
 }
 
 // Whether the account's email is confirmed (services/oldAccountsEmail.js):
-// 'confirmed', 'waiting' (a new account that has not opened its link) or
-// 'old' (made before confirming was asked, never confirmed).
+// 'confirmed', 'waiting' (a new account that has not opened its link),
+// 'old' (made before confirming was asked, never confirmed) or 'none' (the
+// team added him without an email).
 function emailStateChip(state) {
   if (state === 'old') return accountChip('البريد غير مؤكَّد (حساب قديم)', 'warn', 'envelope');
   if (state === 'waiting') return accountChip('لم يفتح رابط تأكيد البريد بعد', 'warn', 'envelope');
   if (state === 'confirmed') return accountChip('البريد مؤكَّد', 'ok', 'envelope-open-text');
+  if (state === 'none') return accountChip('بدون إيميل: بيدخل باسم من رقمه', '', 'envelope');
   return '';
 }
 
@@ -10645,8 +10803,10 @@ function adAudienceLabel(audience) {
       return 'الزبائن';
     case 'providers':
       return 'السائقون';
+    case 'stores':
+      return 'أصحاب المتاجر';
     default:
-      return 'الجميع';
+      return 'الزبائن والسائقون';
   }
 }
 
@@ -10772,16 +10932,44 @@ function resetAdForm() {
   document.getElementById('adIsActive').value = 'true';
   document.getElementById('adShowCountdown').value = 'false';
   setAdLinkForm('');
+  syncAdAudience();
   setAdFormMessage('');
 }
 
 // ---- What a tap on the ad opens: '' | 'app:<screen>' | 'https://...' ----
 const AD_SCREEN_LABELS = {
   create_order: 'إنشاء طلب جديد',
-  my_orders: 'طلباتي',
+  my_orders: 'الطلبات',
   support: 'التواصل مع الدعم',
   notifications: 'الإشعارات',
+  insurance_wallet: 'محفظة التأمين',
+  shop: 'التسوّق من المتاجر',
+  deals: 'خصومات وعروض المتاجر',
+  earnings: 'سجل الأرباح',
+  work_hours: 'مواعيد دوامي',
+  catalog: 'قائمتي',
+  store_hours: 'ساعات عمل المتجر',
+  store_sales: 'مبيعاتي',
 };
+
+/** Offers only what the chosen people can open (services/adPayload.js). */
+function syncAdAudience() {
+  const audience = document.getElementById('adAudience').value;
+  const people = audience === 'all' ? ['customers', 'providers'] : [audience];
+  for (const id of ['adLinkType', 'adLinkScreen']) {
+    const select = document.getElementById(id);
+    for (const option of select.options) {
+      const forWhom = option.dataset.adFor;
+      const fits = !forWhom || forWhom.split(' ').some((name) => people.includes(name));
+      option.hidden = !fits;
+      option.disabled = !fits;
+    }
+    if (select.selectedOptions[0]?.disabled) {
+      select.value = [...select.options].find((option) => !option.disabled).value;
+    }
+  }
+  syncAdLinkFields();
+}
 
 function syncAdLinkFields() {
   const type = document.getElementById('adLinkType')?.value || '';
@@ -11134,6 +11322,7 @@ function editAd(id) {
   document.getElementById('adIsActive').value = ad.isActive ? 'true' : 'false';
   document.getElementById('adShowCountdown').value = ad.showCountdown ? 'true' : 'false';
   setAdLinkForm(ad.link, ad.storeName);
+  syncAdAudience();
 
   setAdFormMessage(
     `أنت تعدّل إعلاناً موجوداً${Array.isArray(ad.images) && ad.images.length > 0 ? ` (${ad.images.length} صورة حالية)` : ''}. اضغط حفظ الإعلان لتحديثه.`,
@@ -11337,6 +11526,8 @@ if (adForm) {
 const adLinkTypeInput = document.getElementById('adLinkType');
 if (adLinkTypeInput) {
   adLinkTypeInput.addEventListener('change', syncAdLinkFields);
+  document.getElementById('adAudience').addEventListener('change', syncAdAudience);
+  syncAdAudience();
 }
 
 const adStatsDaysInput = document.getElementById('adStatsDays');
@@ -11782,6 +11973,7 @@ function renderStoreFile(store) {
       }),
       accountChangesPart('store', id),
       accountAccessParts('store', id, store.name),
+      accountMoreParts('store', id, store.name),
       accountSection({
         key: 'manage',
         icon: 'sliders',
@@ -11934,7 +12126,7 @@ async function clearStoreOldPhones(id) {
 }
 
 async function cancelStoreOrderByAdmin(id) {
-  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):');
+  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):', { ready: 'store-order-cancel' });
   if (reason === null || reason === undefined) return;
   if (reason.trim().length < 3) { adminAlert('اكتب سبب الإلغاء (3 أحرف على الأقل).'); return; }
   try {
@@ -12020,7 +12212,7 @@ async function setStoreItemHidden(storeId, itemId, body) {
 }
 
 async function hideStoreItem(storeId, itemId) {
-  const answer = await adminPrompt('ليش بدك تخفي هالصنف؟ (السبب بيوصل للمتجر)');
+  const answer = await adminPrompt('ليش بدك تخفي هالصنف؟ (السبب بيوصل للمتجر)', { ready: 'item-hide' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) { adminAlert('ما أخفيناه: اكتب السبب (3 أحرف على الأقل).'); return; }
@@ -12705,7 +12897,7 @@ function renderMoneyDue() {
     const receive = row.kind === 'driver'
       ? (adminCan('paymentCodes.generate') ? followUpQuickButton('openPaymentCodeWindow', [row.id], 'استلام', 'ok') : '')
       : `<button type="button" class="follow-up-quick ok" data-open-account="billing:${escapeHtml(row.id)}">استلام</button>`;
-    const remind = row.userId && row.owed > 0 && adminCan(row.kind === 'driver' ? 'broadcast.drivers' : 'broadcast.stores')
+    const remind = row.userId && row.owed > 0 && adminCan(row.kind === 'driver' ? 'broadcast.oneDriver' : 'broadcast.oneStore')
       ? `<button type="button" class="follow-up-quick no" data-money-remind="${escapeHtml(`${row.kind}:${row.id}`)}">تذكير</button>`
       : '';
     const byHand = row.kind === 'driver' && adminCan('commissions.view') ? followUpQuickButton('markPaid', [row.id, row.name, row.owed], 'سجّل دفعة', 'ok') : '';
@@ -13161,7 +13353,7 @@ async function loadStoreRequests() {
     }
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
     const rows = list.map((request) => `<tr>
-        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}${banMatchNote(request.banMatch)}</td>
+        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}${banMatchNote(request.banMatch)}${request.returned ? returnedRequestNote(request.returned) : ''}</td>
         <td>${request.sectionName ? escapeHtml(request.sectionName) : '<strong>بدون قسم</strong>'}${request.sectionNote ? `<br><small>يبيع: ${escapeHtml(request.sectionNote)}</small>` : ''}</td>
         <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small>${emailConfirmNote(request)}</td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
@@ -13238,7 +13430,7 @@ async function refreshDriverWaitingBadges() {
     const res = await adminFetch('/admin/drivers/waiting');
     const data = await res.json();
     if (!res.ok || !data.success) return;
-    for (const [id, count] of [['driverChangesBadge', data.changes], ['driverLicencesBadge', data.licences]]) {
+    for (const [id, count] of [['driverChangesBadge', data.changes], ['driverLicencesBadge', data.licences], ['driverPapersBadge', data.papers || 0]]) {
       const badge = document.getElementById(id);
       if (!badge) continue;
       badge.textContent = count;
@@ -13260,7 +13452,7 @@ function approveStoreChange(storeId) {
 }
 
 async function rejectStoreChange(storeId, requestId) {
-  const answer = await adminPrompt('سبب رفض طلب تغيير البيانات (يصل للمتجر):');
+  const answer = await adminPrompt('سبب رفض طلب تغيير البيانات (يصل للمتجر):', { ready: 'store-change' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13527,7 +13719,7 @@ async function approveStoreImage(storeId, kind, itemId, pendingUrl) {
 }
 
 async function rejectStoreImage(storeId, kind, itemId, pendingUrl) {
-  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):');
+  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):', { ready: 'picture' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13571,7 +13763,7 @@ async function loadStoreDeals() {
 }
 
 async function removeStoreDeal(storeId, itemId) {
-  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):');
+  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):', { ready: 'deal-remove' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13805,6 +13997,10 @@ const LIVE_PAGE_LOADERS = {
   'driver-changes': () => loadDriverChanges(),
   'driver-licences': () => loadDriverLicences(),
   'stopped-accounts': () => loadStoppedAccounts(),
+  'refused-signups': () => loadRefusedSignups(),
+  'outside-drivers': () => loadOutsideDrivers(),
+  'fake-places': () => loadFakePlaces(),
+  'driver-papers': () => loadDriverPapers(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),
@@ -14019,7 +14215,9 @@ function permissionRequestFacts(request) {
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
     ['يطلب', request.kind === 'view' ? 'أن يرى (قراءة فقط، لمدة 24 ساعة)' : (details.action || request.kindLabel)],
-    ['الصلاحية التي لا يملكها', request.permissionLabel || request.permission],
+    request.byRule
+      ? ['ليش بيستنى', 'إنت حاطه بقائمة «شو بده موافقتك»']
+      : ['الصلاحية التي لا يملكها', request.permissionLabel || request.permission],
   ];
   if (request.target?.label) rows.push(['على', request.target.label]);
   if (details.page) rows.push(['الصفحة', details.page]);
@@ -14216,7 +14414,7 @@ document.querySelectorAll('.staff-requests-filter').forEach((button) => {
 let staffRequestsTimer = null;
 function onStaffRequests(data) {
   // A new request: the owner hears it now (the phone gets its own alert).
-  if (data?.created && adminAccount.isOwner && readAlertSettings().sound) playAlertSound();
+  if (data?.created && adminAccount.isOwner && alertRings('staff-requests') && readAlertSettings().sound) playAlertSound();
   clearTimeout(staffRequestsTimer);
   staffRequestsTimer = setTimeout(() => {
     loadStaffRequestsBadge();
@@ -14345,6 +14543,13 @@ function connectSupportSocket() {
   supportSocket.on('staff_requests', onStaffRequests);
   // A staff member: the owner decided on one of their requests.
   supportSocket.on('staff_request_decided', onMyRequestDecided);
+  supportSocket.on('admin_alert_wishes', (wishes) => {
+    document.dispatchEvent(new CustomEvent('admin:alert-wishes', { detail: wishes }));
+  });
+  // The account's hours in the dashboard end soon, or are over (js/work-time.js).
+  supportSocket.on('admin_work_time', (time) => {
+    document.dispatchEvent(new CustomEvent('admin:work-time', { detail: time }));
+  });
   supportSocket.on('staff_presence', (presence) => {
     document.dispatchEvent(new CustomEvent('admin:staff-presence', { detail: presence }));
   });
@@ -15121,20 +15326,20 @@ async function resolveChat(userId) {
 }
 
 // «تم الحل للكل» (the owner, 2026-12-21): above the open conversations, for
-// whoever may solve them; every open one at once, each with «تم إنهاء
+// whoever may solve them all (chat.resolveAll); every open one at once, each with «تم إنهاء
 // المحادثة». One that gets a new line meanwhile stays open (the server).
 function updateResolveAllButton() {
   const bulk = document.getElementById('supportBulk');
   if (!bulk) return;
   const count = (conversations || []).length;
-  bulk.hidden = supportChatView === 'archive' || !count || !adminCan('chat.resolve');
+  bulk.hidden = supportChatView === 'archive' || !count || !adminCan('chat.resolveAll');
   const label = document.getElementById('resolveAllChatsLabel');
   if (label) label.textContent = `تم الحل للكل (${count})`;
 }
 
 async function resolveAllChats() {
   const ids = (conversations || []).map((conversation) => conversation.userId);
-  if (!ids.length || !adminCan('chat.resolve')) return;
+  if (!ids.length || !adminCan('chat.resolveAll')) return;
   if (!await adminConfirm(`بدك تحل كل المحادثات المفتوحة (${ids.length}) دفعة وحدة؟ كل واحد بتوصله «تم إنهاء المحادثة»، والمحادثات بتنتقل للأرشيف وبتضل محفوظة سنة. المحادثة اللي بتوصلها رسالة جديدة هلّق بتضل مفتوحة.`)) return;
   const button = document.getElementById('resolveAllChatsButton');
   if (button) button.disabled = true;
@@ -15270,7 +15475,7 @@ async function loadPendingProviders() {
 
         rows +=
           `<tr>`
-          + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}</td>`
+          + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}${provider.returned ? returnedRequestNote(provider.returned) : ''}</td>`
           + `<td>${escapeHtml(provider.email)}${emailConfirmNote(provider)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
           + `<td>${escapeHtml(provider.governorate || 'غير محدد')}</td>`

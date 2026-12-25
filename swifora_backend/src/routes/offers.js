@@ -22,6 +22,7 @@ const {
 } = require('../security/actionRateLimit');
 const { ORDER_OWNER_ROLES } = require('../services/storeRequester');
 const { directOrderRefusalFor } = require('../services/storeDirectOrders');
+const { consentRefusal } = require('../services/legalConsent');
 const {
   boundedTrimmedString,
   boundedFiniteNumber,
@@ -29,9 +30,11 @@ const {
 const {
   resolveRegistrationLocation,
 } = require('../services/registrationLocation');
+const { sameTown } = require('../services/samePlace');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
+const { quotedText } = require('../services/noticeTexts');
 const {
   getCommissionConfig,
   getPlanSettings,
@@ -52,7 +55,7 @@ const {
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { storeDeliveryEvent } = require('../services/storeHandover');
-const { LICENCE_EXPIRED, licenceExpired, licenceExpiredMessage } = require('../services/driverLicence');
+const { driverStop } = require('../services/driverStops');
 const { changeOfferPrice } = require('../services/orderPriceChange');
 const { feeForOrder } = require('../services/insurance');
 const { notifyDriverTaken, notifyLeftOut } = require('../services/acceptanceNotices');
@@ -61,6 +64,10 @@ rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
 router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateIpLimiter, async (req, res) => {
   try {
+    // The owner asked for a new acceptance of the terms: no new work before it.
+    const notAccepted = await consentRefusal(req);
+    if (notAccepted) return res.status(notAccepted.status).json(notAccepted.body);
+
     const orderId = boundedTrimmedString(req.body?.orderId, 50);
     const rawPrice = boundedFiniteNumber(req.body?.price, {
       min: 0.01,
@@ -142,8 +149,8 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
       userId: result.customerId,
       orderId,
       type: 'new_offer',
-      title: 'عرض سعر جديد',
-      body: `قدم ${result.providerName} عرض سعر بقيمة ${Number(price).toFixed(2)} ₪.`,
+      notice: 'new_offer',
+      parts: { السائق: result.providerName ?? '', السعر: Number(price).toFixed(2) },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -171,18 +178,15 @@ router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, asyn
       });
     }
     // A new price is a new offer to the customer.
-    if (licenceExpired(req.authUser)) {
-      return res.status(409).json({
-        error: licenceExpiredMessage(req.authUser.licenseExpiresOn),
-        code: LICENCE_EXPIRED,
-      });
-    }
+    const stop = driverStop(req.authUser);
+    if (stop) return res.status(409).json({ error: stop.message, code: stop.code });
     const result = await changeOfferPrice({
       io: req.app.get('io'),
       providerId: req.userId,
       offerId: req.params.id,
       price: Math.round(price * 100) / 100,
     });
+    if (result?.forbidden) return res.status(409).json({ error: result.forbidden, code: 'OUTSIDE_FORBIDDEN' });
     if (result?.samePrice) {
       return res.status(400).json({ error: 'هذا هو سعر عرضك الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
     }
@@ -245,8 +249,8 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole(...ORDER_OWNER_ROLE
         userId: driverId,
         orderId: result.orderId,
         type: 'acceptance_revoked',
-        title: 'ألغى الزبون قبول عرض السعر',
-        body: `ألغى الزبون قبول عرض سعرك (${Number(result.price).toFixed(2)} ₪) لهذا الطلب قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك. عاد الطلب مفتوحاً ويمكنك تقديم عرض جديد عليه.`,
+        notice: 'acceptance_revoked',
+        parts: { السعر: Number(result.price).toFixed(2) },
         expireAt: notificationExpiry(),
       }).catch(() => {});
     }
@@ -293,7 +297,7 @@ router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (
     });
 
     const io = req.app.get('io');
-    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
+    const parts = { وصف_الطلب: quotedText(order.description) };
     const notices = [];
     if (assignedProviderId) {
       // The driver whose offer was accepted: free again, nothing to deliver.
@@ -306,8 +310,8 @@ router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (
         userId: assignedProviderId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'ألغى الزبون الطلب',
-        body: `ألغى الزبون الطلب${what} قبل بدء التوصيل. لا حاجة لتوصيله، ويمكنك استقبال طلبات جديدة.`,
+        notice: 'cancelled_by_customer_driver',
+        parts,
         expireAt: notificationExpiry(),
       }));
     }
@@ -319,8 +323,8 @@ router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (
         userId: providerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'أُلغي طلب قدّمت عليه عرضاً',
-        body: `ألغى الزبون الطلب${what}، فأُغلق عرض سعرك عليه.`,
+        notice: 'offered_order_cancelled',
+        parts,
         expireAt: notificationExpiry(),
       }));
     }
@@ -349,25 +353,26 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
     const order = await Order.findOne({
       _id: req.params.orderId,
       customerId: req.userId,
-    }).select('_id area governorate customerId providerId status completedAt storeOrderId').lean();
+    }).select('_id area governorate crossGovernorate customerId providerId status completedAt storeOrderId').lean();
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
     await lifecycle.expireStaleOffers({ orderId: order._id });
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const allOffers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt licenseExpiresOn')
+      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt licenseExpiresOn papersDue.frozenAt outsideBan.at')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
-    // An open offer of a driver who switched off or was frozen since is
+    // An open offer of a driver who switched off, was frozen or may not take
+    // this order since is
     // not shown (it cannot be accepted); it shows again if they come back.
     const offers = allOffers
-      .filter((offer) => offer.status !== 'pending' || lifecycle.driverTakesOrders(offer.providerId))
+      .filter((offer) => offer.status !== 'pending' || lifecycle.offerStands(offer.providerId, order))
       .map((offer) => {
         if (!offer.providerId) return offer;
         const {
-          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, licenseExpiresOn: _licence,
+          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, licenseExpiresOn: _licence, papersDue: _papers, outsideBan: _outside,
           phoneNumbers: _phoneNumbers, ...provider
         } = offer.providerId;
         // The driver's main number: in full once the customer accepted this
@@ -442,12 +447,12 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
       )
       : new Map();
 
-    const orderArea = (order.area || '').trim();
     // The insurance the customer pays on top of each price, if accepted now.
     const { fee: insuranceFee } = await feeForOrder(order);
     res.json(offers.map((offer) => {
       const provider = offer.providerId || {};
       const providerArea = (provider.area || '').trim();
+      const orderArea = (order.area || '').trim();
       const providerLocation = resolveRegistrationLocation(provider);
       const rating = ratingByProvider.get(
         provider._id?.toString() || '',
@@ -462,7 +467,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
         outsideArea: Boolean(
           orderArea
           && providerArea
-          && orderArea !== providerArea,
+          && !sameTown(order, provider),
         ),
         providerArea,
         providerCity: providerLocation.city,
@@ -526,8 +531,7 @@ router.post('/:id/accept', auth, requireRole(...ORDER_OWNER_ROLES), async (req, 
       userId: result.providerId,
       orderId: result.orderId,
       type: 'offer_accepted',
-      title: 'تم قبول عرضك',
-      body: 'قبل الزبون عرض السعر الخاص بك. يمكنك بدء تنفيذ الطلب.',
+      notice: 'offer_accepted',
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

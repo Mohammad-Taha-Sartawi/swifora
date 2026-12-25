@@ -231,10 +231,11 @@ test('a refused button says "غير مخوّل" and reports the attempt with its
 test('every dashboard page has a name and the same permissions on the server', () => {
   const { api } = dashboard();
   const dashboardPages = [...slice('const pages = {', '\n};').matchAll(/^\s+'?([a-z-]+)'?: document\.getElementById/gm)].map((m) => m[1]);
-  // إضافة سائق and إضافة متجر are side panels over their lists, not pages.
+  // إضافة سائق, إضافة متجر and إضافة زبون open over their lists, not as pages.
   assert.match(main, /if \(pageId === 'add-driver'\) \{/);
   assert.match(main, /if \(pageId === 'add-store'\) \{/);
-  assert.deepEqual([...dashboardPages, 'add-driver', 'add-store'].sort(), Object.keys(PAGES).sort());
+  assert.match(main, /if \(pageId === 'add-customer'\) \{/);
+  assert.deepEqual([...dashboardPages, 'add-driver', 'add-store', 'add-customer'].sort(), Object.keys(PAGES).sort());
   for (const [page, [name, permissions]] of Object.entries(PAGES)) {
     assert.match(name, /[؀-ۿ]/, page);
     if (permissions.length === 0) assert.equal(api.PAGE_PERMISSIONS[page], undefined, page);

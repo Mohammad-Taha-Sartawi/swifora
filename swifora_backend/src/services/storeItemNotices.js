@@ -7,6 +7,7 @@
 // that notification (its text says it all) without ringing again.
 const Notification = require('../models/Notification');
 const { createUserNotification, emitUnreadNotificationCount } = require('./mobileNotifications');
+const { noticeWords } = require('./noticeTexts');
 
 const GROUP_MS = 10 * 60 * 1000;
 
@@ -105,8 +106,8 @@ function pictureWords(facts) {
   ].filter(Boolean);
 }
 
-/** The notification for [facts] of the item now called [name]. */
-function noticeWords(facts, name) {
+/** The notification for [facts] of the item now called [name]: { notice, parts }. */
+function noticeOf(facts, name) {
   const folded = foldedFacts(facts);
   const pictures = pictureWords(facts);
   const created = folded.get('created');
@@ -115,17 +116,15 @@ function noticeWords(facts, name) {
     const state = folded.get('status');
     const more = [...(state ? [CHANGE_WORDS.status(state)] : []), ...pictures];
     return {
-      title: 'أضفنا صنفاً لقائمتك',
-      body: `أضاف فريق Swifora «${name}» لقسم «${now('category')}» بسعر ${now('price')}${more.length ? `، و${more.join('، و')}` : ''}.`,
+      notice: 'store_item_added',
+      parts: { الصنف: name, القسم: now('category') ?? '', السعر: now('price'), تفاصيل_زيادة: more.length ? `، و${more.join('، و')}` : '' },
     };
   }
   const shown = folded.get('name')?.from || name;
   const words = [...FIELDS.map(([field]) => folded.get(field)).filter(Boolean).map((fact) => CHANGE_WORDS[fact.field](fact)), ...pictures];
   return {
-    title: 'عدّلنا صنفاً في قائمتك',
-    body: words.length
-      ? `عدّل فريق Swifora «${shown}»: ${words.join('، و')}.`
-      : `رجّع فريق Swifora «${shown}» زي ما كان.`,
+    notice: words.length ? 'store_item_changed' : 'store_item_restored',
+    parts: { الصنف: shown, التغييرات: words.join('، و') },
   };
 }
 
@@ -139,13 +138,15 @@ async function tellStoreOfItem({ io, userId, itemId, name, facts }) {
     { sort: { createdAt: -1 }, returnDocument: 'after' },
   ).select('+groupFacts').lean();
   if (!open) {
-    await createUserNotification({ io, userId, type: 'store_catalog', ...noticeWords(facts, name), group: { key, facts } });
+    await createUserNotification({ io, userId, type: 'store_catalog', ...noticeOf(facts, name), group: { key, facts } });
     return;
   }
+  const { notice, parts } = noticeOf(open.groupFacts, name);
+  const { title, body } = await noticeWords(notice, parts);
   // Written only while no newer change was added (that one writes it all).
   await Notification.updateOne(
     { _id: open._id, groupFacts: { $size: open.groupFacts.length } },
-    { $set: noticeWords(open.groupFacts, name) },
+    { $set: { title, body, noticeKey: notice } },
   );
   await emitUnreadNotificationCount(io, userId);
 }
@@ -154,7 +155,7 @@ module.exports = {
   itemFacts,
   logChanges,
   newItemChanges,
-  noticeWords,
+  noticeOf,
   shekels,
   tellStoreOfItem,
 };

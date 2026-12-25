@@ -39,6 +39,7 @@ const {
   isValidAreaForGovernorate,
   resolveRegistrationLocation,
 } = require('../services/registrationLocation');
+const { inDriversWords, sameTown } = require('../services/samePlace');
 const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
@@ -75,6 +76,8 @@ const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 const { normalizeVehicleKind } = require('../services/vehicleMatch');
 const { newOrderRefusal } = require('../services/orderGate');
+const { consentRefusal } = require('../services/legalConsent');
+const { refuseWhenOff } = require('../services/featureSwitches');
 const { refuseStopped } = require('../services/partialStops');
 const { directOrderRefusal } = require('../services/storeDirectOrders');
 
@@ -198,6 +201,10 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
       const existing = await Order.findOne({ customerId: req.userId, clientRequestId }).lean();
       if (existing) return res.status(200).json(existing);
     }
+
+    // The owner asked for a new acceptance of the terms.
+    const notAccepted = await consentRefusal(req);
+    if (notAccepted) return res.status(notAccepted.status).json(notAccepted.body);
 
     // A store ordering a driver for itself (the owner, 2026-12-17): its
     // store's place sends the order, and drivers see the store.
@@ -344,7 +351,7 @@ const NOT_EDITABLE = {
   code: 'ORDER_NOT_EDITABLE',
 };
 
-router.put('/:id/content', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
+router.put('/:id/content', auth, requireRole(...ORDER_OWNER_ROLES), refuseWhenOff('orderEdit'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Order not found' });
     const current = await Order.findOne({ _id: req.params.id, customerId: req.userId }).lean();
@@ -609,8 +616,9 @@ router.get('/:id', auth, async (req, res) => {
       order.outsideArea = Boolean(
         order.area
         && req.authUser.area
-        && order.area !== req.authUser.area,
+        && !sameTown(req.authUser, order),
       );
+      order.area = inDriversWords(req.authUser, order).area;
       order.providerArea = req.authUser.area || '';
       order.providerCity = providerLocation.city;
       order.providerGovernorate = providerLocation.governorate;
@@ -748,7 +756,7 @@ router.get('/:id/driver-photo', auth, requireRole(...ORDER_OWNER_ROLES), async (
   }
 });
 
-router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStopped('rating'), async (req, res) => {
+router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStopped('rating'), refuseWhenOff('ratings'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });
@@ -821,8 +829,8 @@ router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStoppe
       userId: order.providerId,
       orderId: order._id,
       type: 'new_rating',
-      title: 'تقييم جديد',
-      body: `قيّم الزبون خدمتك بـ ${rating} من 5.`,
+      notice: 'new_rating',
+      parts: { النجوم: rating },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -838,7 +846,7 @@ router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), refuseStoppe
 
 // The driver rates the customer once the order is completed (the mirror of
 // POST /:id/rating, where the customer rates the driver).
-router.post('/:id/customer-rating', auth, requireRole('provider'), refuseStopped('rating'), async (req, res) => {
+router.post('/:id/customer-rating', auth, requireRole('provider'), refuseStopped('rating'), refuseWhenOff('ratings'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });
@@ -894,8 +902,8 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), refuseStopped
       orderId: order._id,
       // The customer's own type: new_rating opens the driver's order screen.
       type: 'customer_rated',
-      title: 'تقييم جديد',
-      body: `قيّمك السائق بـ ${rating} من 5 على طلبك.`,
+      notice: 'customer_rated',
+      parts: { النجوم: rating },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1030,10 +1038,8 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), codeEntryLimiter, a
       userId: order.customerId,
       orderId: order._id,
       type: 'order_pending',
-      title: deliveryCode ? 'السائق في الطريق إليك' : 'طلبك قيد التنفيذ',
-      body: deliveryCode
-        ? `رمز الاستلام: ${deliveryCode}. أعطِه للسائق فقط بعد ما تستلم طلبك وتتأكد منه.`
-        : 'بدأ السائق العمل على طلبك.',
+      notice: deliveryCode ? 'delivery_started_code' : 'delivery_started',
+      parts: { الرمز: deliveryCode },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1086,8 +1092,7 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
         userId: order.customerId,
         orderId: order._id,
         type: 'order_completed',
-        title: 'اكتمل طلبك',
-        body: 'سلّمك السائق الطلب وأكّده برمز الاستلام. شكراً لك!',
+        notice: 'delivered_by_code',
         expireAt: notificationExpiry(),
       }).catch(() => {});
       return res.json(order);
@@ -1115,12 +1120,8 @@ router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, asy
       userId: order.customerId,
       orderId: order._id,
       type: 'delivery_confirmation',
-      title: 'السائق يطلب تأكيد التسليم',
-      body: mustConfirm
-        ? 'قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. الطلب ما بيكتمل بدون تأكيدك.'
-        : withoutCode
-        ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} يكتمل الطلب تلقائياً.`
-        : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} يكتمل الطلب تلقائياً.`,
+      notice: mustConfirm ? 'confirm_delivery_must' : withoutCode ? 'confirm_delivery_no_code' : 'confirm_delivery',
+      parts: { المدة: minutes },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1160,8 +1161,7 @@ router.put('/:id/confirm-delivery', auth, requireRole(...ORDER_OWNER_ROLES), asy
       userId: order.providerId,
       orderId: order._id,
       type: 'delivery_confirmed',
-      title: 'تم تأكيد التسليم',
-      body: 'أكد الزبون استلام الطلب وتم إكماله بنجاح.',
+      notice: 'delivery_confirmed',
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
@@ -1195,10 +1195,8 @@ router.put('/:id/reject-delivery', auth, requireRole(...ORDER_OWNER_ROLES), asyn
       userId: order.providerId,
       orderId: order._id,
       type: 'delivery_rejected',
-      title: 'الزبون لم يوافق على التسليم',
-      body: order.deliveryRejectionReason
-        ? `سبب الرفض: ${order.deliveryRejectionReason}`
-        : 'يرجى التواصل مع الزبون وإعادة تأكيد التسليم.',
+      notice: order.deliveryRejectionReason ? 'delivery_rejected_why' : 'delivery_rejected',
+      parts: { السبب: order.deliveryRejectionReason },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

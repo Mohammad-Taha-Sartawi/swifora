@@ -158,7 +158,7 @@ const adsFor = async (token) => (await request(app).get('/api/ads').set('Authori
 
 test('the owner links an ad to a store; customers get the link, drivers do not', async () => {
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /<option value="store">فتح صفحة متجر \(للزبائن\)<\/option>/);
+  assert.match(owner.html, /<option value="store" data-ad-for="customers providers">فتح صفحة متجر \(للزبائن\)<\/option>/);
   assert.match(owner.html, /id="adLinkStore"/);
 
   const pizza = await makeStore('بيتزا ومعجنات الشام');

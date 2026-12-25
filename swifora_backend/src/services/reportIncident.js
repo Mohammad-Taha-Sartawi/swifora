@@ -8,7 +8,7 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const Report = require('../models/Report');
 const { eventsOf } = require('./orderEvents');
-const { endedMoments, eventMoment, makerOf, orderMoments, reportsOf, returnMoments, shortText, withoutRepeats } = require('./orderTimeline');
+const { endedMoments, eventMoment, makerOf, orderMoments, reportsOf, returnMoments, shortText, teamReporter, withoutRepeats } = require('./orderTimeline');
 const { previewOf } = require('./supportImages');
 
 const PERSON_FIELDS = 'fullName publicId role email phoneNumbers area governorate vehiclePlate licenseType lastLatitude lastLongitude lastLocationUpdate';
@@ -136,12 +136,12 @@ async function incidentFile(report) {
     // Every report on this order, this one too.
     const reports = await reportsOf(order._id);
     for (const other of reports) {
-      const by = nameOf(other.reporterId) || (other.reporterId ? '' : 'النظام');
+      const by = nameOf(other.reporterId) || teamReporter(other) || (other.reporterId ? '' : 'النظام');
       const self = other.reportId === report.reportId ? ' (هذا البلاغ)' : '';
       add(other.createdAt, `بلاغ «${other.category}»${by ? ` من ${by}` : ''}${self}`, 'report');
     }
   } else {
-    add(report.createdAt, `بلاغ «${report.category}»${nameOf(report.reporterId) ? ` من ${nameOf(report.reporterId)}` : ''} (هذا البلاغ)`, 'report');
+    add(report.createdAt, `بلاغ «${report.category}»${nameOf(report.reporterId) || teamReporter(report) ? ` من ${nameOf(report.reporterId) || teamReporter(report)}` : ''} (هذا البلاغ)`, 'report');
   }
   for (const reply of report.replies || []) {
     if (reply.sender !== 'admin') continue;

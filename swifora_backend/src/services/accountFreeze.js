@@ -1,5 +1,6 @@
 const Notification = require('../models/Notification');
 const { createUserNotification } = require('./mobileNotifications');
+const { noticeWords, originalWords } = require('./noticeTexts');
 const { formatDateTime } = require('./displayTime');
 
 /**
@@ -24,10 +25,7 @@ const { formatDateTime } = require('./displayTime');
 
 const FREEZE_REASON_MAX = 300;
 const FROZEN_TITLE = 'تم تجميد حسابك';
-const ACTIVATED_TITLE = 'تم تفعيل حسابك';
-const REACTIVATED = 'تم إعادة تفعيل حسابك.';
-const ACTIVATED_MESSAGE = `${REACTIVATED} يمكنك الآن استخدام التطبيق بشكل طبيعي.`;
-const SUPPORT_SENTENCE = 'للاستفسار تواصل مع فريق الدعم.';
+const ALL_BACK = 'يمكنك الآن استخدام التطبيق بشكل طبيعي.';
 
 /** The reason as stored: one line, trimmed; `error` when it is too long. */
 function normalizeFreezeReason(value) {
@@ -40,15 +38,18 @@ function normalizeFreezeReason(value) {
   return { reason };
 }
 
-/** What the user reads: in the notice and when a login is refused. [until]: when it ends by itself. */
-function frozenMessage(reason, until = null) {
+/** What the notice of a freeze names. [until]: when it ends by itself. */
+function frozenParts(reason, until = null) {
   const text = String(reason || '').trim();
-  const frozen = until
-    ? `تم تجميد حسابك لحد ${formatDateTime(until)}، وبعدها بيرجع يشتغل لحاله.`
-    : 'تم تجميد حسابك.';
-  return text
-    ? `${frozen} السبب: ${text.replace(/[.。]+$/, '')}. ${SUPPORT_SENTENCE}`
-    : `${frozen} ${SUPPORT_SENTENCE}`;
+  return {
+    لحد_متى: until ? `لحد ${formatDateTime(until)}، وبعدها بيرجع يشتغل لحاله` : '',
+    السبب_بجملة: text ? `السبب: ${text.replace(/[.。]+$/, '')}.` : '',
+  };
+}
+
+/** Why a sign-in is refused: the usual words of the freeze's notice. */
+function frozenMessage(reason, until = null) {
+  return originalWords('account_frozen', frozenParts(reason, until)).body;
 }
 
 /** Why a login is refused: deleted, frozen (with the reason) or else. */
@@ -109,7 +110,8 @@ async function settleFreezeNotices(userId, now = new Date()) {
   await Notification.updateMany(
     {
       userId,
-      title: FROZEN_TITLE,
+      // By its key; the ones from before keys by their title.
+      $or: [{ noticeKey: 'account_frozen' }, { title: FROZEN_TITLE }],
       type: { $in: ['account_status', 'broadcast'] },
     },
     [{
@@ -126,41 +128,42 @@ async function settleFreezeNotices(userId, now = new Date()) {
 
 /**
  * Tells the user: the notice in the list, a push and the unread count.
- * [activated]: what he reads when his account is open again.
+ * [back]: what he reads after «تم إعادة تفعيل حسابك» when his account is
+ * open again (services/timedFreeze.js backSentences).
  */
-async function notifyAccountStatus({ io, userId, status, reason = '', until = null, activated = ACTIVATED_MESSAGE }) {
+async function notifyAccountStatus({ io, userId, status, reason = '', until = null, back = ALL_BACK }) {
   if (status === 'active') {
     await settleFreezeNotices(userId);
     return createUserNotification({
       io,
       userId,
       type: 'account_status',
-      title: ACTIVATED_TITLE,
-      body: activated,
+      notice: 'account_open',
+      parts: { تكملة: back },
     });
   }
+  const parts = frozenParts(reason, until);
   // The open app: why, before the dashboard closes the connection.
   if (io && userId) {
-    io.to(`user:${userId}`).emit('account_frozen', { title: FROZEN_TITLE, message: frozenMessage(reason, until) });
+    const { title, body } = await noticeWords('account_frozen', parts);
+    io.to(`user:${userId}`).emit('account_frozen', { title, message: body });
   }
   return createUserNotification({
     io,
     userId,
     type: 'account_status',
-    title: FROZEN_TITLE,
-    body: frozenMessage(reason, until),
+    notice: 'account_frozen',
+    parts,
   });
 }
 
 module.exports = {
-  ACTIVATED_MESSAGE,
-  ACTIVATED_TITLE,
+  ALL_BACK,
   FREEZE_REASON_MAX,
-  FROZEN_TITLE,
-  REACTIVATED,
   freezeFields,
   freezeView,
   frozenMessage,
+  frozenParts,
   inactiveAccountMessage,
   inactiveAccountState,
   normalizeFreezeReason,

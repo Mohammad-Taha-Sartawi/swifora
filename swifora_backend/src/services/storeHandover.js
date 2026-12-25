@@ -194,71 +194,38 @@ function priceText(price) {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
-function notifyUser(io, userId, orderId, type, title, body) {
+function notifyUser(io, userId, orderId, type, notice, parts) {
   if (!userId) return Promise.resolve();
-  return createUserNotification({ io, userId, orderId, type, title, body, expireAt: notificationExpiry() })
+  return createUserNotification({ io, userId, orderId, type, notice, parts, expireAt: notificationExpiry() })
     .catch((error) => console.error('Store hand-over notification failed:', error.message));
 }
 
 // The store's notification for each step of the delivery.
 const STORE_NOTICES = {
   driver_accepted: ({ driver }) => ({
-    type: 'store_driver_accepted',
-    title: 'سائق في الطريق إليك',
-    body: `قبل الزبون عرض السائق${driver?.name ? ` ${driver.name}` : ''}، وهو في الطريق لاستلام الطلبية. أعطه رمز التسليم الظاهر على الطلب عند الاستلام.`,
+    type: 'store_driver_accepted', notice: 'store_driver_accepted', parts: { السائق: driver?.name || '' },
   }),
-  driver_changed: () => ({
-    type: 'store_driver_released',
-    title: 'تغيّر السائق',
-    body: 'ألغى الزبون اختيار السائق قبل الاستلام. نبحث عن سائق آخر، لا تسلّم الطلبية إلا لمن يعطيك رمز التسليم.',
-  }),
-  driver_released: () => ({
-    type: 'store_driver_released',
-    title: 'اعتذر السائق',
-    body: 'اعتذر السائق عن توصيل الطلبية قبل استلامها، ونبحث عن سائق آخر.',
-  }),
+  driver_changed: () => ({ type: 'store_driver_released', notice: 'store_driver_changed' }),
+  driver_released: () => ({ type: 'store_driver_released', notice: 'store_driver_released' }),
   // The dashboard's «شيل السائق» and «عيّن سائق» (services/orderDrivers.js).
-  team_released: () => ({
-    type: 'store_driver_released',
-    title: 'تغيّر السائق',
-    body: 'شال فريق سويفورا السائق عن الطلبية قبل الاستلام. نبحث عن سائق آخر، فلا تعطِ الطلبية ولا رمز التسليم للسائق السابق.',
-  }),
+  team_released: () => ({ type: 'store_driver_released', notice: 'store_driver_removed' }),
   team_assigned: ({ driver }) => ({
-    type: 'store_driver_accepted',
-    title: 'سائق في الطريق إليك',
-    body: `عيّن فريق سويفورا السائق${driver?.name ? ` ${driver.name}` : ''} لهذه الطلبية، وهو في الطريق لاستلامها. أعطه وحده رمز التسليم الظاهر على الطلب عند الاستلام.`,
+    type: 'store_driver_accepted', notice: 'store_driver_assigned', parts: { السائق: driver?.name || '' },
   }),
   picked_up: ({ storeOrder }) => ({
-    type: 'store_order_picked_up',
-    title: 'استلم السائق الطلبية',
-    body: `استلم السائق الطلبية بعد إدخال رمز التسليم، وعليه أن يدفع لك ثمن البضاعة ${priceText(storeOrder.goodsPrice)} ₪.`,
+    type: 'store_order_picked_up', notice: 'store_picked_up', parts: { السعر: priceText(storeOrder.goodsPrice) },
   }),
-  delivered: () => ({
-    type: 'store_order_delivered',
-    title: 'وصلت الطلبية للزبون',
-    body: 'سلّم السائق الطلبية للزبون واكتمل الطلب.',
-  }),
+  delivered: () => ({ type: 'store_order_delivered', notice: 'store_delivered' }),
   customer_cancelled: ({ reasonText }) => ({
     type: 'store_delivery_cancelled',
-    title: 'ألغى الزبون الطلبية',
-    body: `ألغى الزبون الطلبية بعد تجهيزها${reasonText ? ` (السبب: ${reasonText})` : ''}. سُجّل الإلغاء على حسابه.`,
+    notice: 'store_delivery_cancelled_by_customer',
+    parts: { شو_السبب: reasonText ? `(السبب: ${reasonText})` : '' },
   }),
-  admin_cancelled: () => ({
-    type: 'store_delivery_cancelled',
-    title: 'أُلغي توصيل الطلبية',
-    body: 'ألغت إدارة سويفورا توصيل الطلبية. للاستفسار تواصل مع الدعم.',
-  }),
-  expired: () => ({
-    type: 'store_delivery_cancelled',
-    title: 'لم يقبل أي سائق التوصيل',
-    body: 'انتهت مدة طلب التوصيل دون سائق، فأُغلق الطلب ولا عمولة عليك فيه. للاستفسار تواصل مع الدعم.',
-  }),
+  admin_cancelled: () => ({ type: 'store_delivery_cancelled', notice: 'store_delivery_cancelled_by_team' }),
+  expired: () => ({ type: 'store_delivery_cancelled', notice: 'store_delivery_expired' }),
   returning: ({ storeOrder }) => ({
     type: 'store_goods_returning',
-    title: 'السائق سيعيد البضاعة',
-    body: storeOrder.returnCode
-      ? 'لم يستطع السائق إكمال التوصيل، وهو في طريقه لإعادة البضاعة إليك. عند وصولها أعد له ثمنها، واضغط «تأكيد الاسترجاع» وأعطه الرمز. إن لم تُرد استرجاعها اضغط «رفض الاسترجاع». إن لم يظهر لك الزران حدّث التطبيق.'
-      : 'أبلغ السائق أنه لا يستطيع إكمال التوصيل، وسيعيد البضاعة إليك. عند وصولها اضغط «استلمت البضاعة المرتجعة» وأعد له ثمنها.',
+    notice: storeOrder.returnCode ? 'store_goods_returning_code' : 'store_goods_returning',
   }),
 };
 
@@ -307,13 +274,13 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
     if (event === 'expired') await voidStoreCommission(storeOrder._id, 'delivery_closed');
 
     await emitStoreDeliveryChanged(io, { _id: delivery._id, storeOrderId: delivery.storeOrderId });
-    const notice = STORE_NOTICES[event];
-    if (!notice) return;
+    const noticeOf = STORE_NOTICES[event];
+    if (!noticeOf) return;
     const driver = event === 'driver_accepted' || event === 'team_assigned'
       ? (await driversOfOrders([delivery])).get(String(delivery._id))
       : null;
-    const { type, title, body } = notice({ storeOrder, driver, reasonText });
-    await notifyUser(io, storeOrder.storeUserId, delivery._id, type, title, body);
+    const { type, notice, parts } = noticeOf({ storeOrder, driver, reasonText });
+    await notifyUser(io, storeOrder.storeUserId, delivery._id, type, notice, parts);
   } catch (error) {
     console.error('Store hand-over update failed:', error.message);
   }
@@ -432,10 +399,9 @@ async function confirmGoodsReturned({
       }
     }
     await Promise.all([
-      notifyUser(io, order.providerId, order._id, 'order_cancelled', 'أكد المتجر استلام البضاعة',
-        `أكد المتجر أنه استلم البضاعة المرتجعة وأعاد لك ثمنها ${priceText(storeOrder.goodsPrice)} ₪، فأُغلق الطلب ويمكنك استقبال طلبات جديدة.`),
-      notifyUser(io, order.customerId, order._id, 'order_cancelled', 'أُلغي طلبك من المتجر',
-        'تعذّر على السائق إكمال توصيل طلبيتك فأعاد البضاعة للمتجر، وأُلغي الطلب. يمكنك الطلب من جديد.'),
+      notifyUser(io, order.providerId, order._id, 'order_cancelled', 'goods_returned_driver',
+        { السعر: priceText(storeOrder.goodsPrice) }),
+      notifyUser(io, order.customerId, order._id, 'order_cancelled', 'goods_returned_customer'),
     ]);
   }
   if (order) {
@@ -505,10 +471,10 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
       });
     }
     await Promise.all([
-      notifyUser(io, storeOrder.customerId, order._id, 'store_order_waiting_driver', 'نبحث عن سائق لطلبيتك',
-        `لم يصل عرض توصيل لطلبيتك خلال ${NO_DRIVER_MINUTES} دقائق، فأرسلناها لسائقين أكثر في المحافظة. ستصلك العروض هنا.`),
-      notifyUser(io, storeOrder.storeUserId, order._id, 'store_order_no_driver', 'لم يتقدم سائق بعد',
-        `لم يتقدم سائق لتوصيل الطلبية خلال ${NO_DRIVER_MINUTES} دقائق، فأرسلناها لسائقين أكثر. أبقِها جاهزة.`),
+      notifyUser(io, storeOrder.customerId, order._id, 'store_order_waiting_driver', 'store_order_more_drivers',
+        { الدقائق: NO_DRIVER_MINUTES }),
+      notifyUser(io, storeOrder.storeUserId, order._id, 'store_order_no_driver', 'store_no_driver_yet',
+        { الدقائق: NO_DRIVER_MINUTES }),
     ]);
     await emitStoreDeliveryChanged(io, { _id: order._id, storeOrderId: storeOrder._id });
   }

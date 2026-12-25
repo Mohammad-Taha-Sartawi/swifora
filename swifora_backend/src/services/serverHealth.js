@@ -13,6 +13,8 @@ const mongoose = require('mongoose');
 const ServerHealthSample = require('../models/ServerHealthSample');
 const ServerHealthAlert = require('../models/ServerHealthAlert');
 const { notifyAdmins } = require('./adminAlerts');
+const { checkBackup } = require('./backupStatus');
+const { noteProblem } = require('./serverProblems');
 
 const FIRST_CHECK_MS = 60 * 1000;
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -262,7 +264,7 @@ async function serverHealth({ now = Date.now(), read = readServer } = {}) {
 
 /** The resources above their line now, the worst first (the banner). */
 async function serverAlerts() {
-  const rows = await ServerHealthAlert.find({ level: { $ne: 'ok' } }).select('resource level percent').lean();
+  const rows = await ServerHealthAlert.find({ resource: { $in: RESOURCES }, level: { $ne: 'ok' } }).select('resource level percent').lean();
   return rows
     .map(({ resource, level, percent }) => ({ resource, level, percent }))
     .sort((a, b) => RANK[b.level] - RANK[a.level]
@@ -272,20 +274,20 @@ async function serverAlerts() {
 let firstTimer = null;
 let checkTimer = null;
 
-/** Checks soon after the start, then every five minutes while connected. */
+/** Checks (the backup too) soon after the start, then every five minutes while connected. */
 function startServerHealthChecks({ isConnected = () => true } = {}) {
   if (checkTimer) return;
   let running = false;
+  const step = (name, run) => run().catch((err) => {
+    noteProblem(err, { source: 'server check' });
+    console.error(`${name} check failed:`, String(err?.message || err).split('\n')[0]);
+  });
   const tick = async () => {
     if (running || !isConnected()) return;
     running = true;
-    try {
-      await runServerHealthCheck();
-    } catch (err) {
-      console.error('Server health check failed:', String(err?.message || err).split('\n')[0]);
-    } finally {
-      running = false;
-    }
+    await step('Server health', runServerHealthCheck);
+    await step('Backup', checkBackup);
+    running = false;
   };
   firstTimer = setTimeout(tick, FIRST_CHECK_MS);
   firstTimer.unref?.();

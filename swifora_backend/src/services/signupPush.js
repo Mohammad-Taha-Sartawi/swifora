@@ -9,7 +9,7 @@
 //   * on refusal the device alone is told; the reason is shown on signing in.
 // Apps from before this send no token: nothing changes for them.
 const PushToken = require('../models/PushToken');
-const { sendPushToTokens, sendPushToUser } = require('./pushNotifications');
+const { pushNotice, pushNoticeToTokens } = require('./noticePush');
 
 const PLATFORMS = Object.freeze(['android', 'ios', 'web']);
 const MAX_TOKEN = 4096;
@@ -27,23 +27,13 @@ function signupPushFrom(body) {
   };
 }
 
-function approvedPayload(role) {
-  return {
-    title: 'تمت الموافقة على حسابك ✅',
-    body: role === 'store'
-      ? 'أهلاً بك في سويفورا! ادخل للتطبيق وافتح متجرك لتستقبل الطلبات.'
-      : 'أهلاً بك في سويفورا! ادخل للتطبيق وشغّل «استقبال الطلبات» لتبدأ.',
-    data: { type: 'signup_approved' },
-  };
-}
+const approvedNotice = (role) => ({
+  notice: role === 'store' ? 'signup_approved_store' : 'signup_approved_driver', data: { type: 'signup_approved' },
+});
 
-function rejectedPayload(role) {
-  return {
-    title: role === 'store' ? 'طلب تسجيل متجرك' : 'طلب تسجيلك كسائق',
-    body: 'لم تتم الموافقة على طلبك. افتح التطبيق وسجّل الدخول لتعرف السبب.',
-    data: { type: 'signup_rejected' },
-  };
-}
+const rejectedNotice = (role) => ({
+  notice: role === 'store' ? 'signup_refused_store' : 'signup_refused_driver', data: { type: 'signup_rejected' },
+});
 
 /**
  * The accepted sign-up's device becomes the new account's, and is told.
@@ -66,7 +56,7 @@ async function tellApprovedByPush({ userId, signupPush, role }) {
       },
       { upsert: true },
     );
-    await sendPushToUser(userId, approvedPayload(role));
+    await pushNotice([userId], approvedNotice(role));
     return true;
   } catch (error) {
     console.error('Signup approval push failed:', String(error?.message || error).split('\n')[0]);
@@ -78,7 +68,7 @@ async function tellApprovedByPush({ userId, signupPush, role }) {
 async function tellRejectedByPush({ signupPush, role }) {
   try {
     if (!signupPush?.token) return false;
-    await sendPushToTokens([signupPush.token], rejectedPayload(role));
+    await pushNoticeToTokens([signupPush.token], rejectedNotice(role));
     return true;
   } catch (error) {
     console.error('Signup refusal push failed:', String(error?.message || error).split('\n')[0]);
@@ -87,8 +77,6 @@ async function tellRejectedByPush({ signupPush, role }) {
 }
 
 module.exports = {
-  approvedPayload,
-  rejectedPayload,
   signupPushFrom,
   tellApprovedByPush,
   tellRejectedByPush,

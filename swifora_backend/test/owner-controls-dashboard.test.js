@@ -31,8 +31,8 @@ test('who may do what: the owner alone moves the deadline and stops a place', ()
   assert.equal(need('GET', '/admin/places'), 'areas.view');
   assert.equal(need('POST', '/admin/places'), 'areas.places');
   assert.equal(need('PUT', '/admin/places'), 'areas.places');
-  assert.equal(need('PUT', '/admin/maintenance/stores'), 'settings.maintenance');
-  assert.equal(need('PUT', '/admin/maintenance/orders'), 'settings.maintenance');
+  assert.equal(need('PUT', '/admin/maintenance/stores'), 'settings.pause');
+  assert.equal(need('PUT', '/admin/maintenance/orders'), 'settings.pause');
   assert.equal(need('GET', '/admin/app-update/old-apps'), 'appUpdate.view');
 });
 

@@ -29,6 +29,8 @@ import 'order_edit_screen.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/driver_photo_avatar.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/app_features.dart';
+import '../widgets/ui/feature_on.dart';
 
 class OrderOffersScreen extends StatefulWidget {
   final String token, orderId;
@@ -449,20 +451,22 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                   children: [
                     if (order != null) ...[
                       _orderSummary(context, order),
-                      if (_canEdit) ...[
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            key: const Key('offersEditOrder'),
-                            onPressed: _openEdit,
-                            icon: const Icon(Icons.edit_outlined),
-                            label: Text(
-                              AppLocalization.get(context, 'order_edit'),
+                      if (_canEdit)
+                        FeatureOn(
+                          AppFeature.orderEdit,
+                          child: Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(top: 10),
+                            child: OutlinedButton.icon(
+                              key: const Key('offersEditOrder'),
+                              onPressed: _openEdit,
+                              icon: const Icon(Icons.edit_outlined),
+                              label: Text(
+                                AppLocalization.get(context, 'order_edit'),
+                              ),
                             ),
                           ),
                         ),
-                      ],
                       const SizedBox(height: 24),
                     ],
                     Text(

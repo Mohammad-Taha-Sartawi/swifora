@@ -38,8 +38,8 @@ async function afterEmailChange(req, user, email) {
     io,
     userId: user._id,
     type: 'account_status',
-    title: 'تغيّر إيميل حسابك',
-    body: `غيّر فريق Swifora إيميل حسابك إلى ${email}. سجّل دخولك فيه من جديد. إذا ما طلبت هالتغيير، احكي مع الدعم.`,
+    notice: 'email_changed',
+    parts: { الإيميل: email },
     // The phones are forgotten right after: the push goes out first.
     push: 'wait',
   }).catch(() => {});

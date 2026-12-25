@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 // المحل» for store orders, key 'storePickup', services/storePickup.js). A
 // feature with no document is off. A stopped part of the app has its own
 // document: keys 'pauseStores' and 'pauseOrders' (services/appPauses.js),
+// 'offOrderChat' and its like for one feature (services/featureSwitches.js),
 // and 'stopTypePeople' and its like for one kind of order
 // (services/typeStops.js).
 const appFeatureSchema = new mongoose.Schema({

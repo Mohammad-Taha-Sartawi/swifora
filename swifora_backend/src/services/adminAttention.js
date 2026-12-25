@@ -25,6 +25,8 @@
 //   driver-licences   licences that ran out, or will within a month
 //                     (services/driverWaiting.js, both)
 //   store-reports     reports about stores still in review or in progress
+//   broadcasts-missed the owner only: scheduled group messages that were not
+//                     sent (services/broadcastSchedule.js)
 //   insurance-cases   orders a customer did not take, waiting for the team's
 //                     decision (services/insurance.js; «التأمين ← القضايا»)
 //
@@ -48,6 +50,7 @@ const { lateHours, overdueOrdersFilter, overdueSince } = require('./overdueOrder
 const { counted } = require('./arabicCount');
 const { adminCan } = require('./adminPermissions');
 const { lastWrittenLine } = require('./supportHours');
+const { missedWaiting } = require('./broadcastSchedule');
 const { PREVIEW_EXPRESSION } = require('./supportImages');
 
 // The newest items shown under each kind; the full list is on its page.
@@ -343,6 +346,7 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'driver-licences', permission: 'drivers.view', load: driverLicencesWaiting },
   { key: 'store-reports', permission: 'reports.view', load: reports('store') },
   { key: 'insurance-cases', permission: 'insurance.view', load: insuranceCases },
+  { key: 'broadcasts-missed', permission: 'owner', load: () => missedWaiting(ITEMS_PER_GROUP) },
 ].map((group) => Object.freeze(group)));
 
 /**

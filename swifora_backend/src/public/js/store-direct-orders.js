@@ -24,6 +24,8 @@ function openStoreDirectOrdersBlock(id, name) {
       <button type="submit" class="action-btn danger"><i class="fas fa-ban" aria-hidden="true"></i> امنعه</button>
     </form>`);
   const form = popup.content.querySelector('form');
+  const reasons = readyReasonButtons('direct-orders', form.elements.reason);
+  if (reasons) form.prepend(reasons);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = form.querySelector('button');

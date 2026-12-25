@@ -15,6 +15,9 @@ months. Every Sunday 5% of the stored data is read back and checked.
 
 The owner is emailed (with the backend's SMTP settings) when a run fails,
 and when no backup has succeeded for 26 hours (server off, timer stopped).
+Every run also leaves its result for «النسخ الاحتياطي» in the dashboard, in
+`/var/lib/swifora-backup-status/status.json` (readable by all, only times,
+size and result; see `deployment/mongodb/README.md`).
 
 Until it is installed the nightly copy is `swifora-mongo-backup`
 (deployment/mongodb): the database, uploads and drivers' documents, not

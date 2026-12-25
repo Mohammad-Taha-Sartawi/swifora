@@ -158,8 +158,8 @@ async function recordRefund({ io = null, input, admin = {}, now = new Date() }) 
       userId: customer._id,
       orderId: order?.orderId || null,
       type: 'account_status',
-      title: `رجّعنالك ${amount} ₪`,
-      body: `سجّل فريق سويفورا إنه رجّعلك ${amount} ₪ (${PAY_VIA_LABELS[payVia]})${order ? ` عن طلبك رقم ${order.number}` : ''}. إذا ما وصلك المبلغ احكي مع الدعم.`,
+      notice: 'money_given_back',
+      parts: { المبلغ: amount, طريقة_الدفع: PAY_VIA_LABELS[payVia], عن_الطلب: order ? `عن طلبك رقم ${order.number}` : '' },
     }).catch(() => {});
   }
   return {

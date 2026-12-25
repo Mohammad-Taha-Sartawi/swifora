@@ -77,6 +77,12 @@ function changedAreas(governorate) {
   return group ? [...group.keys, ...group.aliases.keys()] : [];
 }
 
+/** The old names of the changed place [key] of [governorate]; of whichever has it without one. */
+function oldNames(governorate, key) {
+  const groups = governorate ? [byGovernorate.get(governorate)].filter(Boolean) : [...byGovernorate.values()];
+  return groups.flatMap((group) => [...group.aliases].filter(([, today]) => today === key).map(([name]) => name));
+}
+
 /** The governorate of a stored place that carries none; '' when unknown. */
 function governorateOfArea(area) {
   if (CITY_TO_GOVERNORATE[area]) return CITY_TO_GOVERNORATE[area];
@@ -127,6 +133,7 @@ module.exports = {
   foldPlaceName,
   governorateOfArea,
   isChangedPlace,
+  oldNames,
   registryVersion,
   setPlaceChanges,
   startReading,

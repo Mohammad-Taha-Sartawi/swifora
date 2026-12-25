@@ -44,6 +44,7 @@ function page(files, { elements = {}, ...globals } = {}) {
     quickAccountLink: (kind, id, name) => `<a ${kind}:${escapeHtml(id)}>${escapeHtml(name)}</a>`,
     listPageToLoad: (list, asked) => asked || 1,
     listPagePastEnd: () => false,
+    readyTexts: (list) => [{ text: `سبب من ${list}` }],
     rememberListPage: (list, data) => data,
     ...globals,
   });
@@ -99,6 +100,10 @@ test('«تطبيقه وإشعاراته»: plain words, and what to tell him', a
     signIn: { password: true, google: false, apple: true, demo: false },
     push: { state: 'dropped', at: AT },
     signedOut: { at: AT, by: 'سعاد <i>' },
+    legal: [
+      { title: 'شروط الاستخدام', accepted: { number: 1, at: AT, via: 'signup' }, owes: 2 },
+      { title: 'سياسة الخصوصية', accepted: null, owes: null },
+    ],
   })));
   await context.loadAccountAccess(file);
   assert.deepEqual(calls[0].slice(0, 2), ['GET', '/admin/drivers/d1/access']);
@@ -110,6 +115,8 @@ test('«تطبيقه وإشعاراته»: plain words, and what to tell him', a
   assert.match(text, /خليه يحدّث التطبيق من App Store/);
   assert.match(text, /خليه يشغّل الإشعارات/);
   assert.match(text, /آخر مرة خرّجناه من كل أجهزته/);
+  assert.match(text, /لسا ما وافق على نسخة 2[\s\S]*وافق على نسخة 1 [\s\S]*لما فتح حسابه/);
+  assert.match(text, /ما في موافقة مسجّلة/);
   assert.doesNotMatch(text, /<i>/);
 
   // Every state the server may send has its words.
@@ -145,6 +152,7 @@ test('stopping: a reason and the days are asked for; the open file shows it afte
     : reply(access())), { elements });
   context.openStopWindow('driver', 'd1', 'سامي', 'chat', '');
   assert.match(elements.listModalContent.innerHTML, /محادثة الدعم ما بتتأثر/);
+  assert.match(elements.listModalContent.innerHTML, /data-stop-reason="سبب من stop-chat"/);
   await form.fire('submit');
   assert.match(elements.stopThingError.textContent, /اكتب السبب/);
   elements.stopThingReason.value = '  كلام   غير لائق ';

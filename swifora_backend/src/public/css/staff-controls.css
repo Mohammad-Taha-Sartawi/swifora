@@ -1,0 +1,38 @@
+/* The owner's controls of staff accounts (js/staff-*.js, js/approval-rules.js). */
+.staff-templates { border-top: 1px solid var(--border-subtle); padding: 12px 0; }
+.staff-templates h3 { margin: 0 0 8px; font-size: 17px; color: var(--text-strong); }
+.staff-template-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-template small { color: var(--text-muted); }
+.staff-template-more { margin-top: 10px; }
+.staff-template-more summary { min-height: 44px; display: flex; align-items: center; color: var(--primary-text); font-weight: 700; cursor: pointer; }
+.staff-template-own { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.staff-template-own b { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; color: var(--text-strong); }
+.staff-template-more > .staff-btn { margin-top: 10px; }
+.staff-devices { list-style: none; margin: 0; padding: 0; }
+.staff-device { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.staff-device > div { flex: 1 1 200px; min-width: 0; }
+.staff-device b { display: block; color: var(--text-strong); }
+.staff-device small { color: var(--text-muted); font-size: 13px; }
+.staff-hours { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 20px; }
+.staff-hours li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.staff-alert-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 12px; margin-bottom: 12px; }
+.staff-quiet { border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.staff-quiet-times { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
+.staff-quiet-times[hidden] { display: none; }
+.staff-quiet-times small { flex-basis: 100%; color: var(--text-muted); }
+.approval-group { border-bottom: 1px solid var(--border-subtle); }
+.approval-group summary { min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-strong); font-weight: 700; cursor: pointer; }
+.approval-group summary small, .approval-save small { color: var(--text-muted); font-weight: 400; }
+.approval-row[data-locked] { color: var(--text-muted); cursor: default; }
+.approval-owner { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 12px; color: var(--text-muted); }
+/* It sticks to the window's own edge, over the space under what it holds
+   (.option-box), or the rows show in a strip beneath it. */
+.approval-save { position: sticky; bottom: -28px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--border-subtle); }
+@media (max-width: 760px) {
+  .approval-save { bottom: calc(-24px - env(safe-area-inset-bottom)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+.approval-title { margin: 18px 0 4px; font-size: 17px; color: var(--text-strong); }
+.approval-staff { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.approval-staff > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.approval-staff b { display: block; color: var(--text-strong); }
+.approval-staff small { color: var(--text-muted); font-size: 13px; }

@@ -12,6 +12,8 @@ import '../bloc/notification/notification_event.dart';
 import '../models/user_model.dart';
 import '../widgets/demo_switch_bar.dart';
 import 'store_mirror_screen.dart';
+import '../services/app_link_opener.dart';
+import '../services/ad_repository.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/list_screen_navigation.dart';
@@ -34,6 +36,7 @@ import '../widgets/new_order_ring_card.dart';
 import '../widgets/store_hours_view.dart';
 import '../widgets/store_report.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
+import '../widgets/ui/ad_banner_carousel.dart';
 import '../widgets/ui/app_tour.dart';
 import '../widgets/ui/app_tour_steps.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
@@ -116,9 +119,28 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   final List<StreamSubscription<dynamic>> _subs = [];
   bool _sessionExitStarted = false;
 
+  int _adRefreshTick = 0;
+
+  /// Ads for the store owners (the owner, 2026-12-24): what a tap opens, on
+  /// an ad or on a group message's button.
+  late final ApiAdEvents _adEvents = ApiAdEvents(
+    token: widget.token,
+    screens: {
+      'create_order': () => unawaited(_openDirectOrder()),
+      'my_orders': () => unawaited(_openOrders(StoreOrderTab.newOrders)),
+      'support': () => unawaited(_openSupport()),
+      'notifications': () => openSwiforaNotifications(context, widget.token),
+      'catalog': () => unawaited(_openCatalog()),
+      'store_hours': () => unawaited(_openHours()),
+      'store_sales': () => unawaited(_openSales()),
+      'insurance_wallet': () => openInsuranceWallet(context, widget.token),
+    },
+  );
+
   @override
   void initState() {
     super.initState();
+    AppLinkOpener.home = _adEvents.links;
     _load();
     _loadCounts();
     // The tour of this screen's buttons, once per account (the owner,
@@ -148,6 +170,11 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       socket.onBroadcast.listen((_) {
         _loadNotifications();
         unawaited(showPendingBroadcasts(widget.token));
+      }),
+    );
+    _subs.add(
+      socket.onAdsChanged.listen((_) {
+        if (mounted) setState(() => _adRefreshTick += 1);
       }),
     );
     _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
@@ -187,10 +214,12 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
 
   @override
   void dispose() {
+    if (AppLinkOpener.home == _adEvents.links) AppLinkOpener.home = null;
     for (final sub in _subs) {
       sub.cancel();
     }
     if (widget.live) WidgetsBinding.instance.removeObserver(this);
+    _adEvents.dispose();
     super.dispose();
   }
 
@@ -206,8 +235,17 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   /// Back in the app, or the live connection came back: the orders of each
   /// step, the store itself (open, frozen, verified) and support's badge.
   @override
-  Future<void> refreshLive() =>
-      Future.wait([_loadCounts(), _load(silent: true), _loadSupportUnread()]);
+  Future<void> refreshLive() {
+    if (mounted) setState(() => _adRefreshTick += 1);
+    return Future.wait([
+      _loadCounts(),
+      _load(silent: true),
+      _loadSupportUnread(),
+    ]);
+  }
+
+  @override
+  AppLinkOpener get broadcastLinks => _adEvents.links;
 
   @override
   void onBroadcastsConfirmed() => _loadNotifications();
@@ -751,8 +789,10 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
 
     final newCount = _counts?.pending ?? 0;
     return RefreshIndicator(
-      onRefresh: () =>
-          Future.wait([_load(), _loadCounts(), _loadSupportUnread()]),
+      onRefresh: () {
+        setState(() => _adRefreshTick += 1);
+        return Future.wait([_load(), _loadCounts(), _loadSupportUnread()]);
+      },
       child: ListView(
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
         children: [
@@ -778,6 +818,15 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             const SizedBox(height: AppSpacing.sm),
           ],
           _ordersCounts(context),
+          // After what the store works with (the switch, new orders and their
+          // counts), so they stay on a small phone's first screen. No ads, no
+          // room taken.
+          if (widget.live)
+            AdBannerCarousel(
+              token: widget.token,
+              refreshTick: _adRefreshTick,
+              events: _adEvents,
+            ),
           const SizedBox(height: AppSpacing.md),
           if ((_counts?.monthOrders ?? 0) > 0) ...[
             _monthCard(context, _counts!),

@@ -24,8 +24,8 @@ test('every setting is an option of its own, open to whoever may read or change 
   const settings = {
     'commission-amount': ['settings.view', 'commissions.settings'],
     subscription: ['settings.view', 'commissions.settings'],
-    'company-details': ['settings.view', 'commissions.settings'],
-    maintenance: ['settings.view', 'settings.maintenance'],
+    'company-details': ['settings.view', 'settings.company'],
+    maintenance: ['settings.view', 'settings.maintenance', 'settings.pause'],
     'email-confirm': ['settings.view'],
     legal: ['settings.view'],
     'store-pickup': ['stores.view'],
@@ -64,6 +64,6 @@ test('store pages refresh live when their records change', () => {
 test('an address ending in #add-store opens the add-store panel', () => {
   assert.match(
     read('src/public/js/main.js'),
-    /if \(initial === 'add-driver' \|\| initial === 'add-store' \|\| MOVED_PAGES\[initial\]\) \{\s*navigateTo\(initial, \{ push: false \}\);/,
+    /if \(initial === 'add-driver' \|\| initial === 'add-store' \|\| initial === 'add-customer' \|\| MOVED_PAGES\[initial\]\) \{\s*navigateTo\(initial, \{ push: false \}\);/,
   );
 });

@@ -32,9 +32,9 @@ const main = read('src/public/js/main.js');
 // ------------------------------------------------------------------
 test('the runner knows every dashboard route src/index.js mounts', () => {
   const index = read('src/index.js');
-  const mounted = [...index.matchAll(/app\.use\('([^']+)', requireAdminSession, adminCsrfProtection, requireAdminPermission, (\w+)\);/g)]
-    .map(([, base, variable]) => {
-      const file = index.match(new RegExp(`const ${variable} = require\\('\\./routes/(\\w+)'\\);`))[1];
+  const mounted = [...index.matchAll(/app\.use\('([^']+)', requireAdminSession, adminCsrfProtection, requireAdminPermission, (?:require\('\.\/routes\/(\w+)'\)|(\w+))\);/g)]
+    .map(([, base, inPlace, variable]) => {
+      const file = inPlace || index.match(new RegExp(`const ${variable} = require\\('\\./routes/(\\w+)'\\);`))[1];
       return [base, file];
     });
   assert.ok(mounted.length > 20, `found ${mounted.length}`);

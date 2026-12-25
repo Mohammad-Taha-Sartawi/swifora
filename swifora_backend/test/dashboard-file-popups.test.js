@@ -51,7 +51,7 @@ function dashboard({ files = [], functions = [], overlays = [], activePage = '',
   const elements = { ...popups };
   const document = Object.assign(new Element(), {
     readyState: 'complete',
-    body: new Element(),
+    body: Object.assign(new Element(), { dataset: { freezeNotice: 'تم تجميد حسابك {لحد_متى}. {السبب_بجملة}' } }),
     createElement: () => new Element(),
     querySelectorAll: (selector) => {
       if (selector === '.modal-overlay') return Object.values(popups);
@@ -77,7 +77,7 @@ function dashboard({ files = [], functions = [], overlays = [], activePage = '',
     adminCan: () => true, askOwnerFirst: async () => false,
     adminConfirm: async () => true, adminPrompt: async () => '5', adminAlert: async () => {},
     adminFetch: async () => reply({ success: true, message: 'تم', driverRows: [], refusals: [], names: [], phones: [], expired: [], soon: [] }),
-    PAYMENT_PARTIAL_MAX_DAYS: 30, FREEZE_REASON_MAX: 300, accountActionButton: () => '',
+    PAYMENT_PARTIAL_MAX_DAYS: 30, FREEZE_REASON_MAX: 300, accountActionButton: () => '', readyTexts: () => [],
     ...globals,
   });
   vm.runInContext(['popup-close.js'].map(js).join('\n')
@@ -96,7 +96,7 @@ const layer = (popup) => Number(popup.style.zIndex);
 // ------------------------------------------------------------------
 // On top of the file
 // ------------------------------------------------------------------
-const FREEZE_KINDS = { driver: { path: 'drivers', title: '', reasons: [], refresh() {} } };
+const FREEZE_KINDS = { driver: { path: 'drivers', title: '', refresh() {} } };
 const OPENERS = [
   ['«سجّل دفعة منه»', { files: ['record-payment.js'] }, ({ context }) => context.openDriverPayment('d1')],
   ['a customer\'s refusals', { files: ['store-refusals.js'] }, ({ click }) => click('[data-refusals]', { refusals: 'list', id: 'c1' })],

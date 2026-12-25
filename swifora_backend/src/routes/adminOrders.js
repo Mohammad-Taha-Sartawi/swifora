@@ -16,14 +16,17 @@ const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
 const deliveryPhoto = require('../services/deliveryPhoto');
 const { recordActivity } = require('../services/accountActivity');
+const { townFilter } = require('../services/samePlace');
 const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { quotedText } = require('../services/noticeTexts');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
+const { adminCan } = require('../services/adminPermissions');
 const { orderForAdmin } = require('../services/moneyVisibility');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
 const { storeDeliveryEvent } = require('../services/storeHandover');
@@ -81,9 +84,9 @@ router.get('/', async (req, res) => {
       filter.type = type;
     }
 
-    if (area) {
-      filter.area = area;
-    }
+    // One town by any of its names («نابلس» and «Nablus»).
+    const inTown = townFilter({ area });
+    if (inTown) Object.assign(filter, inTown);
 
     // Full or short order number, the customer's or driver's ID, a phone
     // number or text in the description (services/orderSearch.js).
@@ -95,7 +98,7 @@ router.get('/', async (req, res) => {
     // above the list (the owner, 2026-12-18), «طوّلت» among them.
     const base = {};
     if (type && type !== 'all') base.type = type;
-    if (area) base.area = area;
+    if (inTown) Object.assign(base, inTown);
     if (search) Object.assign(base, search);
     const overdue = await overdueOrdersFilter();
     const countsPromise = Promise.all([
@@ -153,9 +156,13 @@ router.get('/:id', async (req, res) => {
 
     // Times a driver said they could not deliver it, with the customer's answer.
     const deliveryReturns = await returnsOfOrder(order._id);
-    // The customer's chat with the order's drivers (kept a year).
-    const chat = await orderChat.chatOfOrder(order._id);
-    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat });
+    // The customer's chat with the order's drivers (kept a year), for whoever
+    // may read it; anyone else is told there is one to ask for.
+    const mayRead = adminCan(req.adminUser, 'orders.chat');
+    const chat = mayRead ? await orderChat.chatOfOrder(order._id) : [];
+    res.json({
+      order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat, chatHidden: !mayRead,
+    });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -314,17 +321,15 @@ router.post('/:id/cancel', async (req, res) => {
       }
     }
     await storeDeliveryEvent(io, order._id, 'admin_cancelled');
-    // " «description»", or nothing for an order without one.
-    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
-    const why = showReason ? ` السبب: ${reason}.` : '';
+    const parts = { وصف_الطلب: quotedText(order.description), السبب_بجملة: showReason ? `السبب: ${reason}.` : '' };
     const notices = [
       createUserNotification({
         io,
         userId: order.customerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'تم إلغاء طلبك',
-        body: `ألغت إدارة سويفورا طلبك${what}.${why} للاستفسار تواصل مع الدعم.`,
+        notice: 'cancelled_by_team_customer',
+        parts,
       }),
     ];
     if (order.providerId) {
@@ -333,8 +338,8 @@ router.post('/:id/cancel', async (req, res) => {
         userId: order.providerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'تم إلغاء طلب',
-        body: `ألغت إدارة سويفورا الطلب${what}.${why} لا حاجة لتوصيله.`,
+        notice: 'cancelled_by_team_driver',
+        parts,
       }));
     }
     const offered = new Set(openOffers.map((offer) => String(offer.providerId)));
@@ -346,8 +351,8 @@ router.post('/:id/cancel', async (req, res) => {
         userId: providerId,
         orderId: order._id,
         type: 'order_cancelled',
-        title: 'أُغلق عرضك',
-        body: `ألغت إدارة سويفورا طلباً قدّمت عليه عرضاً${what}، فأُغلق عرض سعرك عليه.`,
+        notice: 'offered_order_cancelled_by_team',
+        parts,
       }));
     }
     await Promise.allSettled(notices);
@@ -553,8 +558,8 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       userId: offer.providerId,
       orderId: offer.orderId,
       type: 'offer_not_selected',
-      title: 'رفض فريق Swifora عرض السعر',
-      body: `رفض فريق الدعم عرضك على هذا الطلب (${Number(offer.price).toFixed(2)} ₪). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
+      notice: 'offer_refused_by_team',
+      parts: { السعر: Number(offer.price).toFixed(2) },
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

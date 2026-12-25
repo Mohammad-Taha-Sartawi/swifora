@@ -34,7 +34,7 @@ const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, freezeView, notifyAccountStatus } = require('../services/accountFreeze');
 const { recordAccountChanges, snapshotOf } = require('../services/accountChanges');
-const { TimedFreezeError, backMessage, freezeInput, freezeOpenly } = require('../services/timedFreeze');
+const { TimedFreezeError, backSentences, freezeInput, freezeOpenly } = require('../services/timedFreeze');
 const { resumeWorkHours } = require('../services/workHours');
 const { ListFilterError, storeListConditions } = require('../services/accountListFilters');
 const { daysRefusal, freezeEndRoute } = require('../services/freezeEndRoute');
@@ -43,6 +43,7 @@ const { identityHold, identityProblem, newPhonesFor } = require('../services/acc
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
+const { recordSignUp } = require('../services/legalConsent');
 const { approvedAccountVerificationFields, messageLinkForAccount } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const { emailStateOf } = require('../services/oldAccountsEmail');
@@ -120,6 +121,8 @@ router.use('/orders', require('./adminStoreOrderSteps'));
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('store'));
 // How its owner reaches the account, what is stopped for it, signing it out.
 router.use(require('../services/accountAccessRoutes').accountAccessRoutes('store'));
+// The file's other parts: the blue badge's conditions.
+router.use(require('../services/accountFileParts').storeFileParts());
 rejectInvalidObjectIdParams(router, ['id']);
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
@@ -257,6 +260,8 @@ router.get('/requests', async (req, res) => {
       area: request.area,
       location: request.location,
       banMatch: request.banMatch || null,
+      // Refused before, and put back (services/refusedSignups.js).
+      returned: request.returned || null,
       emailVerificationRequired: request.emailVerificationRequired === true,
       emailVerified: request.emailVerified === true,
       createdAt: request.createdAt,
@@ -299,7 +304,7 @@ router.post('/requests/:id/approve', async (req, res) => {
     const result = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
-        const pending = await PendingStore.findById(req.params.id).select('+password +signupPush').session(session);
+        const pending = await PendingStore.findById(req.params.id).select('+password +signupPush +legalAccepted').session(session);
         if (!pending) return { outcome: 'not_found' };
         const [user] = await User.create([{
           fullName: pending.ownerName,
@@ -330,6 +335,7 @@ router.post('/requests/:id/approve', async (req, res) => {
           // The free days from today (services/freeMonth.js).
           ...freeMonth.newAccountFreeFields(new Date(), freeDays),
         }], { session });
+        await recordSignUp(user._id, pending.legalAccepted, session);
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
         return {
@@ -378,10 +384,10 @@ router.delete('/requests/:id/reject', async (req, res) => {
     // The reason reaches the owner (signing in and email).
     const { reason, error } = rejectionReasonFrom(req.body);
     if (error) return fail(res, 400, error);
-    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password +signupPush').lean();
+    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password +signupPush +legalAccepted').lean();
     if (!pending) return fail(res, 404, 'طلب التسجيل غير موجود');
     await deleteStoreImage(pending.logoUrl);
-    const { emailed } = await recordRejection({ pending, role: 'store', reason });
+    const { emailed } = await recordRejection({ pending, role: 'store', reason, admin: req.adminUser });
     tellRejectedByPush({ signupPush: pending.signupPush, role: 'store' });
     return res.json({
       success: true,
@@ -910,8 +916,7 @@ router.put('/:id/billing', async (req, res) => {
     const store = await storeBilling.configureStoreBilling(req.params.id, req.body || {});
     await tellStore(req.app.get('io'), store.userId, {
       type: 'store_billing_changed',
-      title: 'تغيّر حساب متجرك',
-      body: 'عدّل فريق Swifora طريقة حساب متجرك مع المنصة (الاشتراك أو العمولة). افتح «حساب المتجر» لترى التفاصيل.',
+      notice: 'store_billing_changed',
     });
     return res.json({ success: true, billing: await teamBilling(store) });
   } catch (err) {
@@ -1176,8 +1181,8 @@ router.post('/:id/change-requests/:requestId/reject', async (req, res) => {
     const request = await changeRequests.rejectRequest(store._id, req.params.requestId, req.body?.reason, req.adminUser?._id);
     await tellStore(req.app.get('io'), store.userId, {
       type: 'store_change_request',
-      title: 'لم يُقبل طلب تغيير بياناتك',
-      body: `${request.rejectReason}. تقدر تبعث طلب جديد من «حسابي».`,
+      notice: 'store_details_refused',
+      parts: { السبب: request.rejectReason },
     });
     return res.json({ success: true, request: changeRequests.requestOut(request) });
   } catch (err) {
@@ -1258,8 +1263,8 @@ router.post('/:id/images/review', async (req, res) => {
     if (approve === false) {
       await tellStore(req.app.get('io'), store.userId, {
         type: 'store_catalog',
-        title: 'لم تُقبل صورة',
-        body: `لم يقبل فريق Swifora ${IMAGE_KIND_NAMES[kind] || 'صورة'}: ${String(reason).trim().slice(0, 200)}. افتح «قائمتي» لترفع صورة أخرى.`,
+        notice: 'store_picture_refused',
+        parts: { الصورة: IMAGE_KIND_NAMES[kind] || 'صورة', السبب: String(reason).trim().slice(0, 200) },
       });
     }
     return res.json({ success: true });
@@ -1277,8 +1282,8 @@ router.put('/:id/catalog/items/:itemId/hidden', async (req, res) => {
     if (!store) return fail(res, 404, STORE_NOT_FOUND);
     const item = await catalog.setAdminHidden(store._id, req.params.itemId, req.body || {});
     await tellStore(req.app.get('io'), store.userId, item.adminHidden
-      ? { type: 'store_catalog', title: 'أخفينا صنفاً من قائمتك', body: `أخفى فريق Swifora «${item.name}» عن الزبائن: ${item.adminHiddenReason}.` }
-      : { type: 'store_catalog', title: 'رجع صنف لقائمتك', body: `«${item.name}» ظاهر للزبائن من جديد.` });
+      ? { type: 'store_catalog', notice: 'store_item_hidden', parts: { الصنف: item.name, السبب: item.adminHiddenReason } }
+      : { type: 'store_catalog', notice: 'store_item_shown', parts: { الصنف: item.name } });
     return res.json({ success: true, item: catalog.storeItemOut(item) });
   } catch (err) {
     if (catalog.sendCatalogError(res, err)) return undefined;
@@ -1299,8 +1304,8 @@ router.delete('/:id/catalog/items/:itemId/deal', async (req, res) => {
     if (!store) return res.json({ success: true, item: catalog.storeItemOut(item) });
     await tellStore(req.app.get('io'), store.userId, {
       type: 'store_catalog',
-      title: 'أزلنا عرضاً من قائمتك',
-      body: `أزال فريق Swifora عرض «${item.name}» من خصومات وعروض المتاجر: ${reason}. رجع الصنف لسعره.`,
+      notice: 'store_deal_removed',
+      parts: { الصنف: item.name, السبب: reason },
     });
     return res.json({ success: true, item: catalog.storeItemOut(item) });
   } catch (err) {
@@ -1543,8 +1548,7 @@ router.put('/:id/profile', async (req, res) => {
       await changeRequests.completeRequest(store._id, changeRequestId, req.adminUser?._id).catch(() => {});
       await tellStore(req.app.get('io'), owner._id, {
         type: 'store_change_request',
-        title: 'تم تعديل بياناتك',
-        body: 'عدّل فريق Swifora بيانات متجرك حسب طلبك. افتح «حسابي» لتشوفها.',
+        notice: 'store_details_changed',
       });
     }
     return res.json({ success: true, message: 'تم تحديث بيانات المتجر.' });
@@ -1622,7 +1626,7 @@ router.put('/:id/status', async (req, res) => {
           status,
           reason: freeze.reason,
           until: freeze.until,
-          ...(status === 'active' ? { activated: await backMessage({ ...owner.toObject(), status }) } : {}),
+          ...(status === 'active' ? { back: await backSentences({ ...owner.toObject(), status }) } : {}),
         });
       } finally {
         if (status === 'blocked') signOut(io, owner._id);
@@ -1698,8 +1702,7 @@ router.put('/:id/close', async (req, res) => {
     await Store.updateOne({ _id: found.store._id }, { $set: { open: false } });
     await tellStore(req.app.get('io'), found.owner._id, {
       type: 'store_closed',
-      title: 'أُغلق متجرك',
-      body: 'أغلق فريق Swifora متجرك. تقدر تفتحه من جديد من التطبيق لما تكون جاهزاً لاستقبال الطلبات.',
+      notice: 'store_closed',
     });
     return res.json({ success: true, message: 'تم إغلاق المتجر، ووصل إشعار لصاحبه. يستطيع فتحه من جديد من التطبيق.' });
   } catch (err) {

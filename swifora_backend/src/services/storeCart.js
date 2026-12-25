@@ -11,6 +11,7 @@ const StoreItem = require('../models/StoreItem');
 const StoreOrder = require('../models/StoreOrder');
 const Store = require('../models/Store');
 const { storeText } = require('./storeFields');
+const { withDealsAsAllowed } = require('./featureSwitches');
 const { activeDeal, priceNow } = require('./storeDealPrice');
 const { bookAgreedOrder } = require('./storeBilling');
 const { SOLD_STORE_ORDER, STORE_ORDER_NOT_COMPLETED } = require('./storeOrderSales');
@@ -85,7 +86,7 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
   if (cart.length > MAX_LINES) throw bad(`السلة تقبل ${MAX_LINES} سطراً على الأكثر.`);
   const ids = cart.map((entry) => entry?.itemId);
   if (ids.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) throw bad('صنف غير موجود.', 'ITEM_NOT_FOUND');
-  const items = await StoreItem.find({ _id: { $in: ids }, storeId }).lean();
+  const items = await withDealsAsAllowed(await StoreItem.find({ _id: { $in: ids }, storeId }).lean());
   const byId = new Map(items.map((item) => [String(item._id), item]));
   return cart.map((entry) => {
     const item = byId.get(entry.itemId);
@@ -243,21 +244,26 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
   const store = await Store.findById(updated.storeId).select('name').lean();
   const storeName = store?.name || 'المتجر';
   const price = storeOrders.priceText(goodsPrice);
-  const fee = insuranceFee > 0 ? ` وتأمين ${storeOrders.priceText(insuranceFee)} ₪` : '';
-  const discount = updated.discount > 0 ? ` (خصم ${storeOrders.priceText(updated.discount)} ₪ من المتجر)` : '';
+  const parts = {
+    المتجر: storeName,
+    السعر: price,
+    تأمين: insuranceFee > 0 ? `وتأمين ${storeOrders.priceText(insuranceFee)} ₪` : '',
+    الخصم: updated.discount > 0 ? `(خصم ${storeOrders.priceText(updated.discount)} ₪ من المتجر)` : '',
+    موعد_الجاهزية: prepMinutes ? `، جاهز تقريباً خلال ${prepMinutes} دقيقة` : '',
+  };
   storeOrders.emitChanged(io, updated);
   storeOrders.notify(io, straight ? {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_confirmed',
-    title: `${storeName} أكّد طلبك`,
-    body: `ثمن البضاعة ${price} ₪${fee}${discount}. المتجر بيحضّره الآن${prepMinutes ? `، جاهز تقريباً خلال ${prepMinutes} دقيقة` : ''}.`,
+    notice: 'store_order_confirmed',
+    parts,
   } : {
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_priced',
-    title: `${storeName} عدّل طلبك`,
-    body: `صار ثمن البضاعة ${price} ₪${fee}. وافق على السعر ليبدأ المتجر بالتحضير.`,
+    notice: 'store_cart_priced',
+    parts,
   });
   return updated;
 }
@@ -317,8 +323,8 @@ async function editCartOrder({ io, storeUserId = null, customerId = null, storeO
       userId: updated.storeUserId,
       storeOrder: updated,
       type: 'store_order_customer_edited',
-      title: `الزبون عدّل طلبه • ${storeOrders.priceText(listTotal)} ₪`,
-      body: updated.description.slice(0, 300),
+      notice: 'store_order_customer_edited_list',
+      parts: { المبلغ: storeOrders.priceText(listTotal), الطلبية: updated.description },
     });
     return updated;
   }
@@ -327,8 +333,12 @@ async function editCartOrder({ io, storeUserId = null, customerId = null, storeO
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_edited',
-    title: `${store?.name || 'المتجر'} عدّل أصناف طلبك`,
-    body: `المجموع الآن ${storeOrders.priceText(listTotal)} ₪.${listTotal > updated.customerTotal ? ' إذا أكّده المتجر بهذا السعر بنطلب موافقتك.' : ''}`,
+    notice: 'store_list_edited',
+    parts: {
+      المتجر: store?.name || 'المتجر',
+      المبلغ: storeOrders.priceText(listTotal),
+      بنطلب_موافقتك: listTotal > updated.customerTotal ? 'إذا أكّده المتجر بهذا السعر بنطلب موافقتك.' : '',
+    },
   });
   return updated;
 }

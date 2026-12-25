@@ -21,6 +21,7 @@ const crypto = require('node:crypto');
 const IdentityLock = require('../models/IdentityLock');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
+const Store = require('../models/Store');
 const User = require('../models/User');
 const { normalizeMobileEmail } = require('../security/mobileEmail');
 const { findActiveAccountByEmail } = require('./accountRelease');
@@ -98,22 +99,22 @@ const not = (id) => (id ? { _id: { $ne: id } } : {});
 
 async function pendingHolder(query, exceptPendingId) {
   const driver = await PendingProvider.findOne({ ...query, ...not(exceptPendingId) }).select('email').lean();
-  if (driver) return { pending: true, role: 'provider', email: driver.email };
+  if (driver) return { pending: true, role: 'provider', email: driver.email, id: driver._id };
   const store = await PendingStore.findOne({ ...query, ...not(exceptPendingId) }).select('email').lean();
-  return store ? { pending: true, role: 'store', email: store.email } : null;
+  return store ? { pending: true, role: 'store', email: store.email, id: store._id } : null;
 }
 
 async function accountHolder(query, exceptUserId) {
   const user = await User.findOne({ deleted: { $ne: true }, demoKitId: null, ...query, ...not(exceptUserId) })
     .select('role publicId email').lean();
   return user
-    ? { pending: false, role: user.role, publicId: user.publicId || '', email: user.email }
+    ? { pending: false, role: user.role, publicId: user.publicId || '', email: user.email, id: user._id }
     : null;
 }
 
 /**
  * The account or waiting sign-up that has [phone], or null when it is free:
- * { pending, role, publicId, email }. [exceptUserId], [exceptPendingId]: the
+ * { pending, role, publicId, email, id }. [exceptUserId], [exceptPendingId]: the
  * account or sign-up asking.
  */
 async function phoneHolder(phone, { exceptUserId = null, exceptPendingId = null } = {}) {
@@ -129,7 +130,7 @@ async function emailHolder(email, { exceptUserId = null, exceptPendingId = null 
   if (!clean) return null;
   const exact = await findActiveAccountByEmail(clean);
   if (exact && String(exact._id) !== String(exceptUserId)) {
-    return { pending: false, role: exact.role, publicId: exact.publicId || '', email: exact.email };
+    return { pending: false, role: exact.role, publicId: exact.publicId || '', email: exact.email, id: exact._id };
   }
   const match = emailMatch(clean);
   return await accountHolder({ email: match }, exceptUserId)
@@ -153,19 +154,43 @@ const phoneTakenMessage = (phone, holder) => `الرقم ${phone} مستخدم �
 const emailTakenMessage = (holder) => `البريد الإلكتروني مستخدم في ${holderText(holder)}. لكل بريد حساب واحد فقط.`;
 
 /**
- * Why the team cannot give an account [email] and [phones], or '' when it
- * can. [email] undefined: not changed.
+ * Who stops the team from giving an account [email] and [phones], with the
+ * sentence that says it: { message, holder }, or null when it can. [email]
+ * undefined: not changed.
  */
-async function identityProblem({ email, phones = [] }, except = {}) {
+async function identityConflict({ email, phones = [] }, except = {}) {
   if (email !== undefined) {
     const holder = await emailHolder(email, except);
-    if (holder) return emailTakenMessage(holder);
+    if (holder) return { message: emailTakenMessage(holder), holder };
   }
   for (const phone of phones) {
     const holder = await phoneHolder(phone, except);
-    if (holder) return phoneTakenMessage(phone, holder);
+    if (holder) return { message: phoneTakenMessage(phone, holder), holder };
   }
-  return '';
+  return null;
+}
+
+/** Only the sentence: '' when the account can have them. */
+async function identityProblem(identity, except = {}) {
+  return (await identityConflict(identity, except))?.message || '';
+}
+
+const FILE_KINDS = { customer: 'user', provider: 'driver', store: 'store' };
+
+/**
+ * [holder] for a link in the dashboard: { kind, fileId, publicId, pending }.
+ * A store's file opens by the store's id, not its owner's account.
+ */
+async function existingAccount(holder) {
+  const store = holder.role === 'store' && !holder.pending
+    ? await Store.findOne({ userId: holder.id }).select('_id').lean()
+    : null;
+  return {
+    kind: FILE_KINDS[holder.role],
+    fileId: String(store?._id || holder.id),
+    publicId: holder.publicId || '',
+    pending: holder.pending,
+  };
 }
 
 /** Those of [phones] that [user] does not have yet, however written. */
@@ -260,7 +285,9 @@ module.exports = {
   emailKey,
   emailMatch,
   emailTakenMessage,
+  existingAccount,
   holderText,
+  identityConflict,
   identityHold,
   identityProblem,
   newPhonesFor,

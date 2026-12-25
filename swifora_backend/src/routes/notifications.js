@@ -3,6 +3,7 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
+const { noteRead } = require('../services/broadcastReads');
 const {
   visibleNotifications,
   visibleUnreadCount,
@@ -30,6 +31,8 @@ router.put('/:id/read', async (req, res) => {
       userId: req.userId,
     });
     if (!notif) return res.status(404).json({ error: 'Not found' });
+    // Opened from the list: a dashboard message is read (services/broadcastReads.js).
+    if (notif.type === 'broadcast') await noteRead(notif._id, req.userId);
     // Pinned notifications disappear immediately when read
     if (notif.pinned) {
       await Notification.findByIdAndDelete(req.params.id);
@@ -56,6 +59,7 @@ router.put('/:id/ack', async (req, res) => {
       { returnDocument: 'after' },
     ).lean();
     if (!notif) return res.status(404).json({ error: 'Not found' });
+    await noteRead(notif._id, req.userId);
     res.json({ acknowledgedAt: notif.acknowledgedAt });
   } catch (err) {
     sendInternalServerError(res, err);

@@ -3,7 +3,7 @@
 // the name of the driver who has it.
 const Offer = require('../models/Offer');
 const User = require('../models/User');
-const { TAKES_ORDERS_FIELDS, driverTakesOrders } = require('./driverReach');
+const { TAKES_ORDERS_FIELDS, offerStands } = require('./driverReach');
 
 /** Adds offersCount to the orders with prices, providerName to those taken. */
 async function attachOrderSummary(orders) {
@@ -17,10 +17,11 @@ async function attachOrderSummary(orders) {
       .populate('providerId', TAKES_ORDERS_FIELDS)
       .lean();
     const counts = new Map();
+    const byId = new Map(offered.map((order) => [String(order._id), order]));
     // As the offers screen lists them: not a driver who switched off since.
     for (const offer of offers) {
-      if (!driverTakesOrders(offer.providerId)) continue;
       const id = String(offer.orderId);
+      if (!offerStands(offer.providerId, byId.get(id))) continue;
       counts.set(id, (counts.get(id) || 0) + 1);
     }
     for (const order of offered) order.offersCount = counts.get(String(order._id)) || 0;

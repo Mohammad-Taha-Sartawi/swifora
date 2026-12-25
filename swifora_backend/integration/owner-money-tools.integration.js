@@ -34,6 +34,7 @@ const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
 const { commissionStateFilter, snapshot } = require('../src/services/commissionActions');
 const { exemptOrder, undoExemption } = require('../src/services/commissionExemptions');
 const { commissionDueAt } = require('../src/services/commissionLedger');
+const { isoDay } = require('../src/services/displayTime');
 const { insuranceSettings, openCaseFromReturn, setInsuranceSettings } = require('../src/services/insurance');
 const { revokeAcceptance } = require('../src/services/orderLifecycle');
 const { balanceOf, overdueOf, runStoreBillingSweep } = require('../src/services/storeBilling');
@@ -293,7 +294,7 @@ test('an unpaid order is let off its commission once, undone once, and the repor
   assert.deepEqual([side.side, side.can, side.active.reason, side.active.amount], ['driver', false, REASON, 1.16]);
   const report = (await owner.get('/admin/api/commission-report?period=today').expect(200)).body;
   assert.equal(report.exempted, 1.16);
-  const today = isoDay(new Date()); // in Palestine, as the reports
+  const today = isoDay(new Date()); // the day in Palestine, also after its midnight
   const platform = (await owner.get(`/admin/api/platform-report?from=${today}&to=${today}`).expect(200)).body;
   assert.equal(platform.now.commission.exempted, 1.16);
   assert.ok(await AccountActivity.exists({ type: 'commission_exempted', providerId: driver.id }), 'his statement has the line');
@@ -730,7 +731,7 @@ test('money given back to a customer is a record: counted in the reports, cancel
   const file = (await owner.get(`/admin/orders/${order._id}/file`).expect(200)).body.file;
   assert.equal(file.refunds.length, 2);
 
-  const today = isoDay(new Date()); // in Palestine, as the reports
+  const today = isoDay(new Date()); // the day in Palestine, also after its midnight
   const platform = async () => {
     const { body } = await owner.get(`/admin/api/platform-report?from=${today}&to=${today}`).expect(200);
     return body.now.commission;

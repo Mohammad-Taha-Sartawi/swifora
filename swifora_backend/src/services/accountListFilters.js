@@ -12,6 +12,7 @@ const { unreachedDriverIds } = require('./driverReach');
 const {
   canonicalArea, canonicalGovernorate, governorateAliases, isValidAreaForGovernorate, legacyAreasForGovernorate,
 } = require('./registrationLocation');
+const { townNames } = require('./samePlace');
 const { VEHICLE_TYPES } = require('./vehicleMatch');
 
 const WRONG_VALUE = 'في فلتر مش مزبوط. اضغط «شيل الفلترة» وجرّب مرة ثانية.';
@@ -55,10 +56,7 @@ function placeCondition(query) {
   if (!area) return inGovernorate;
   const place = canonicalArea(governorate, area);
   if (!isValidAreaForGovernorate(governorate, place)) throw new ListFilterError(WRONG_VALUE);
-  // The governorate's own city is stored by two names («نابلس» and «Nablus»),
-  // one place here as in the group messages and the stops.
-  const stored = canonicalGovernorate(place) === governorate ? { $in: names } : place;
-  return { $and: [inGovernorate, { area: stored }] };
+  return { $and: [inGovernorate, { area: { $in: townNames(governorate, place) } }] };
 }
 
 const ACCOUNT_STATES = Object.freeze({

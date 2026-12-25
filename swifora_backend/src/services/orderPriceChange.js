@@ -14,6 +14,7 @@ const { isCommissionDue } = require('./commissionLedger');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { priceChangeAsked, priceChangeAnswered } = require('./orderPriceHistory');
+const { forbiddenText, heldOutside } = require('./outsideRule');
 const { minutesFrom, orderTimes } = require('./orderTimes');
 
 const ANSWER_MINUTES = 30;
@@ -58,14 +59,14 @@ function attachPriceChanges(orders, now = new Date()) {
   return orders;
 }
 
-function notify(io, { userId, orderId, type, title, body }) {
+function notify(io, { userId, orderId, type, notice, parts }) {
   return createUserNotification({
     io,
     userId,
     orderId,
     type,
-    title,
-    body,
+    notice,
+    parts,
     expireAt: notificationExpiry(),
   }).catch((error) => {
     console.error('Price change notification failed:', error.message);
@@ -89,9 +90,13 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
   if (!current) return null;
   if (Number(current.price) === price) return { samePrice: true };
   const order = await Order.findOne({ _id: current.orderId, status: { $in: ['pending', 'offered'] } })
-    .select('customerId')
+    .select('customerId crossGovernorate governorate area')
     .lean();
   if (!order) return null;
+  const driver = await User.findById(providerId).select('fullName governorate area outsideBan').lean();
+  // Forbidden to work outside his governorate since: the customer does not
+  // see this offer any more.
+  if (heldOutside(driver, order)) return { forbidden: forbiddenText(driver) };
   const updated = await Offer.findOneAndUpdate(
     { _id: current._id, providerId, status: 'pending', price: current.price },
     { $set: { price, expiresAt: minutesFrom(now, (await orderTimes()).offerMinutes) } },
@@ -110,7 +115,6 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
     answer: 'direct',
   });
 
-  const driver = await User.findById(providerId).select('fullName').lean();
   const name = driver?.fullName || 'السائق';
   if (io) {
     // The offers screen reloads (and opens) as for a new offer.
@@ -127,8 +131,8 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
     userId: order.customerId,
     orderId: order._id,
     type: 'offer_price_changed',
-    title: `${name} عدّل عرضه`,
-    body: `السعر الجديد ${priceText(price)} ₪ بدل ${priceText(current.price)} ₪.`,
+    notice: 'offer_price_changed',
+    parts: { السائق: name, السعر: priceText(price), السعر_القديم: priceText(current.price) },
   });
   return updated;
 }
@@ -166,14 +170,19 @@ async function requestOrderPriceChange({ io, providerId, orderId, price, note = 
     answer: 'waiting',
   });
 
-  const change = `من ${priceText(current.price)} إلى ${priceText(price)} ₪${note ? ` (${note})` : ''}`;
   if (io) io.to(`user:${updated.customerId}`).emit('order_status_changed', { orderId: updated._id, status: 'accepted' });
   await notify(io, {
     userId: updated.customerId,
     orderId: updated._id,
     type: 'order_price_change',
-    title: `${driver?.fullName || 'السائق'} غيّر سعر التوصيل`,
-    body: `${change}. وافق على السعر الجديد أو ناقشه مع السائق خلال ${ANSWER_MINUTES} دقيقة، وإلا بقي السعر القديم.`,
+    notice: 'order_price_change',
+    parts: {
+      السائق: driver?.fullName || 'السائق',
+      السعر_القديم: priceText(current.price),
+      السعر: priceText(price),
+      ملاحظة: note ? `(${note})` : '',
+      الدقائق: ANSWER_MINUTES,
+    },
   });
   return updated;
 }
@@ -245,14 +254,14 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPri
     userId: updated.providerId,
     orderId: updated._id,
     type: 'order_price_accepted',
-    title: 'وافق الزبون على السعر الجديد',
-    body: `سعر التوصيل الآن ${priceText(updated.price)} ₪.`,
+    notice: 'order_price_accepted',
+    parts: { السعر: priceText(updated.price) },
   } : {
     userId: updated.providerId,
     orderId: updated._id,
     type: 'order_price_refused',
-    title: 'بقي سعر التوصيل كما هو',
-    body: `يبقى السعر ${priceText(updated.price)} ₪ كما قُبل.`,
+    notice: 'order_price_refused',
+    parts: { السعر: priceText(updated.price) },
   });
   return updated;
 }

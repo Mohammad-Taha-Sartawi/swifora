@@ -17,6 +17,11 @@ const Admin = require('../models/Admin');
 const { requestFiles } = require('./permissionRequests');
 const emptyBody = require('../middleware/emptyBody');
 const requireAdminPermission = require('../middleware/requireAdminPermission');
+const { ruleFor } = require('./adminPermissions');
+const { createdId } = require('./staffActivity');
+const { staleBecause } = require('./staleRequests');
+const { outsideWork } = require('./staffWorkTime');
+const { expandPermissions, permissionsOf } = require('./permissionVersions');
 
 const RUN_HEADER = 'x-staff-run';
 const RUN_TIMEOUT_MS = 30 * 1000;
@@ -27,6 +32,9 @@ const RUN_TIMEOUT_MS = 30 * 1000;
 const ADMIN_ROUTES = Object.freeze([
   ['/admin/drivers', 'adminDrivers'],
   ['/admin/users', 'adminUsers'],
+  ['/admin/driver-papers', 'adminDriverPapers'],
+  ['/admin/refused-signups', 'adminRefusedSignups'],
+  ['/admin/stopped-accounts', 'adminStoppedAccounts'],
   ['/admin/reports', 'adminReports'],
   ['/admin/commissions', 'adminCommissions'],
   ['/admin/payment-confirmation', 'adminPaymentConfirmation'],
@@ -48,12 +56,19 @@ const ADMIN_ROUTES = Object.freeze([
   ['/admin/api', 'adminApi'],
   ['/admin/staff-requests', 'adminStaffRequests'],
   ['/admin/staff', 'adminStaff'],
+  ['/admin/staff-access', 'adminStaffAccess'],
+  ['/admin/staff-templates', 'adminStaffTemplates'],
+  ['/admin/approval-rules', 'adminApprovalRules'],
   ['/admin/activity', 'adminActivity'],
   ['/admin/maintenance', 'adminMaintenance'],
   ['/admin/code-deadline', 'adminCodeDeadline'],
   ['/admin/money-settings', 'adminMoneySettings'],
   ['/admin/money-account', 'adminMoneyAccount'],
+  ['/admin/texts', 'adminTexts'],
+  ['/admin/ready-texts', 'adminReadyTexts'],
   ['/admin/server-health', 'adminServerHealth'],
+  ['/admin/problems', 'adminProblems'],
+  ['/admin/legal-versions', 'adminLegalVersions'],
   ['/admin/email-confirmation', 'adminEmailConfirmation'],
   ['/admin/insurance', 'adminInsurance'],
   ['/admin/commission-exemptions', 'adminCommissionExemptions'],
@@ -101,7 +116,7 @@ function runnerApp(app, { key, staff, request }) {
       sessionVersion: staff.sessionVersion,
       timeFormat: staff.timeFormat === '24h' ? '24h' : '12h',
       isOwner: false,
-      permissions: [...new Set([...(Array.isArray(staff.permissions) ? staff.permissions : []), request.permission])],
+      permissions: [...new Set([...permissionsOf(staff), ...expandPermissions([request.permission], request.permissionsVersion)])],
       mustChangePassword: false,
       mustSetupTwoFactor: false,
     };
@@ -209,19 +224,25 @@ async function sendForm({ port, method, path, form, key }) {
 
 /**
  * Runs an approved action ([request], status 'using') as its staff member:
- * { ok, statusCode, message }.
+ * { ok, statusCode, message, made }. [made]: { kind, id } of the record it
+ * created, or null.
  */
 async function runApprovedAction(app, request) {
   const staff = await Admin.findOne({
     _id: request.adminId, role: 'admin', status: 'active', deleted: { $ne: true },
-  }).select('_id email fullName isOwner permissions timeFormat sessionVersion').lean();
-  if (!staff) {
+  }).select('_id email fullName isOwner permissions permissionsVersion timeFormat sessionVersion workHours lastWorkDay').lean();
+  // After his last day too; outside his hours the owner's yes still counts.
+  if (!staff || outsideWork(staff) === 'ended') {
     return { ok: false, statusCode: 0, message: 'حساب الموظف لم يعد فعّالاً، فلم يُنفَّذ الإجراء.' };
   }
   const method = String(request.call?.method || '').toUpperCase();
   const path = String(request.call?.path || '');
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || !/^\/(admin|api\/chat\/admin)\//.test(path)) {
     return { ok: false, statusCode: 0, message: 'لا يمكن تنفيذ هذا الطلب.' };
+  }
+  if (request.byRule) {
+    const stale = await staleBecause(request, ruleFor(method, path));
+    if (stale) return { ok: false, statusCode: 409, message: stale };
   }
   let form = null;
   if (request.details?.upload === true) {
@@ -246,7 +267,9 @@ async function runApprovedAction(app, request) {
     const ok = statusCode < 400 && json?.success !== false;
     const message = typeof json?.message === 'string' ? json.message
       : typeof json?.error === 'string' ? json.error : '';
-    return { ok, statusCode, message: message || (ok ? 'تم التنفيذ.' : 'تعذّر التنفيذ.') };
+    const [kind, param] = ruleFor(method, path)?.rule.target || [];
+    const id = ok && param === 'created' ? createdId(json) : '';
+    return { ok, statusCode, message: message || (ok ? 'تم التنفيذ.' : 'تعذّر التنفيذ.'), made: id ? { kind, id } : null };
   } catch (error) {
     console.error('Approved staff request failed:', String(error?.message || error).split('\n')[0]);
     return { ok: false, statusCode: 0, message: 'تعذّر الوصول إلى الإجراء لتنفيذه.' };

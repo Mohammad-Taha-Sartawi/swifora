@@ -1,5 +1,5 @@
 const ChatMessage = require('../models/ChatMessage');
-const { sendPushToUser, supportReplyPush } = require('./pushNotifications');
+const { pushNotice } = require('./noticePush');
 const { signatureFor } = require('./supportSignature');
 const { pictureFields, pictureView, previewOf, withPicture } = require('./supportImages');
 
@@ -58,7 +58,13 @@ async function sendSupportMessage({ io, userId, text, adminUser, kind, picture =
     _id: msg._id, text: msg.text, createdAt: msg.createdAt, kind, signature, imageId: msg.imageId, caption: msg.caption,
   });
 
-  sendPushToUser(String(userId), supportReplyPush(previewOf(msg))).catch(() => {});
+  // Shortened for the tray.
+  const preview = String(previewOf(msg) || '').trim();
+  pushNotice([String(userId)], {
+    notice: 'support_reply',
+    parts: { الرسالة: preview.length > 180 ? `${preview.slice(0, 177)}...` : preview },
+    data: { type: 'support_reply' },
+  }).catch(() => {});
   return msg;
 }
 

@@ -11,6 +11,12 @@ class NotificationModel {
   final bool acknowledged;
   final String createdAt;
 
+  /// A group message's picture, and its button: what it opens and its words
+  /// (the owner, 2026-12-24). Empty when it has none.
+  final String image;
+  final String link;
+  final String buttonLabel;
+
   NotificationModel({
     required this.id,
     required this.orderId,
@@ -21,6 +27,9 @@ class NotificationModel {
     required this.createdAt,
     this.pinned = false,
     this.acknowledged = false,
+    this.image = '',
+    this.link = '',
+    this.buttonLabel = '',
   });
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
@@ -34,6 +43,9 @@ class NotificationModel {
       pinned: json['pinned'] ?? false,
       acknowledged: json['acknowledgedAt'] != null,
       createdAt: json['createdAt']?.toString() ?? '',
+      image: json['image']?.toString() ?? '',
+      link: json['link']?.toString() ?? '',
+      buttonLabel: json['buttonLabel']?.toString() ?? '',
     );
   }
 }

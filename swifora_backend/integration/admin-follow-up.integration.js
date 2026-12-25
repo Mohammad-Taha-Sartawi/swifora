@@ -40,7 +40,7 @@ const { ensureAdminOwner } = require('../src/services/adminOwner');
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'driver-changes', 'driver-licences', 'store-reports', 'insurance-cases'];
+const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'driver-changes', 'driver-licences', 'store-reports', 'insurance-cases', 'broadcasts-missed'];
 
 let mongoServer;
 let app;

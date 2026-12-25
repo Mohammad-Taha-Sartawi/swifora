@@ -5,11 +5,13 @@ const RejectedOrder = require('../models/RejectedOrder');
 const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { governorateKey } = require('./registrationLocation');
-const { sendPushToUsers } = require('./pushNotifications');
+const { townFilter, townRooms } = require('./samePlace');
+const { pushNotice } = require('./noticePush');
 const { recordActivity } = require('./accountActivity');
-const { expiredDriverIds } = require('./driverLicence');
+const { stoppedDriverIds } = require('./driverStops');
 const { reachableDriversFilter } = require('./driverReach');
 const { excludedDriverFilter } = require('./vehicleMatch');
+const { heldOutside } = require('./outsideRule');
 
 function maskedPhone(phone) {
   const value = String(phone || '');
@@ -85,7 +87,9 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       ...(edited ? { edited: true } : {}),
       ...orderPayload(value),
     };
-    const areaRoom = `area:${value.area || ''}`;
+    const areaRooms = townRooms(value);
+    const inTown = () => areaRooms.reduce((target, room) => target.to(room), io);
+    const governorate = governorateKey(value);
     // A people order: the cars the customer did not ask for never hear of it
     // (services/vehicleMatch.js); their own rooms are left out.
     const excluded = [
@@ -93,8 +97,10 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       // An edit only makes the apps read their lists again, which leave the
       // order out for these drivers already.
       ...(edited ? [] : (await releasedDriverIds(value._id)).map((id) => `user:${id}`)),
-      // Nor for these: their licence ran out (services/driverLicence.js).
-      ...(edited ? [] : (await expiredDriverIds()).map((id) => `user:${id}`)),
+      // Nor for these: a licence that ran out, papers overdue (services/driverStops.js).
+      ...(edited ? [] : (await stoppedDriverIds()).map((id) => `user:${id}`)),
+      // Nor these: the team forbids them to work outside their governorate.
+      ...(value.crossGovernorate === true ? await heldOutsideRooms(value) : []),
     ];
     if (value.demoKitId) {
       const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();
@@ -107,15 +113,17 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
         if (excluded.includes(`user:${driverId}`)) continue;
         io.to(`user:${driverId}`).emit('new_order', payload);
       }
-    } else if (value.governorate) {
+    } else if (governorate) {
       // Governorate-level drivers sit in the governorate room; reach them
       // too, without sending the same-village drivers a duplicate.
-      const governorateRoom = `governorate:${value.governorate}`;
-      io.to(areaRoom).except(excluded.length > 0 ? [governorateRoom, ...excluded] : governorateRoom).emit('new_order', payload);
+      const governorateRoom = `governorate:${governorate}`;
+      if (areaRooms.length > 0) {
+        inTown().except(excluded.length > 0 ? [governorateRoom, ...excluded] : governorateRoom).emit('new_order', payload);
+      }
       const governorateDrivers = io.to(governorateRoom);
       (excluded.length > 0 ? governorateDrivers.except(excluded) : governorateDrivers).emit('new_order', payload);
-    } else {
-      const areaDrivers = io.to(areaRoom);
+    } else if (areaRooms.length > 0) {
+      const areaDrivers = inTown();
       (excluded.length > 0 ? areaDrivers.except(excluded) : areaDrivers).emit('new_order', payload);
     }
   }
@@ -137,12 +145,19 @@ async function releasedDriverIds(orderId) {
   }
 }
 
+/** The `user:<id>` rooms of the drivers chosen for [value] who may not work outside (services/outsideRule.js). */
+async function heldOutsideRooms(value) {
+  const chosen = await User.find({ _id: { $in: value.targetProviderIds || [] }, 'outsideBan.at': { $exists: true } })
+    .select('governorate area outsideBan').lean();
+  return chosen.filter((driver) => heldOutside(driver, value)).map((driver) => `user:${driver._id}`);
+}
+
 /** The `user:<id>` rooms of drivers whose vehicle may not take [value]. */
 async function vehicleExcludedRooms(value) {
   const excluded = excludedDriverFilter(value);
   if (!excluded) return [];
   const or = [];
-  if (value.area) or.push({ area: value.area });
+  if (value.area) or.push(townFilter(value));
   if (value.governorate) or.push({ governorate: value.governorate });
   if (value.crossGovernorate === true) or.push({ _id: { $in: value.targetProviderIds || [] } });
   const drivers = await User.find({
@@ -190,11 +205,15 @@ async function pushToDrivers(value, eligibleDrivers) {
     providerId: driver._id,
   })));
 
-  await sendPushToUsers(
+  await pushNotice(
     eligibleDrivers.map((driver) => driver._id),
     {
-      title: value.byStore?.name ? `طلب جديد من متجر ${value.byStore.name}` : 'طلب جديد',
-      body: `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area, { governorate: governorateKey(value) })}`.trim(),
+      notice: value.byStore?.name ? 'new_order_from_store' : 'new_order',
+      parts: {
+        المتجر: value.byStore?.name || '',
+        الطلبية: value.description || 'طلب جديد',
+        المكان: await arabicAreaName(value.area, { governorate: governorateKey(value) }) ?? '',
+      },
       data: {
         type: 'new_order',
         orderId: value._id.toString(),

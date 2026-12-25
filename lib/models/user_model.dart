@@ -19,6 +19,9 @@ class UserModel {
   /// minutes while the app runs).
   final bool crossGovernorateOptIn;
 
+  /// Why the team forbids it for this driver; null while it may be used.
+  final String? crossGovernorateForbidden;
+
   /// Signed up but has not opened the link in the confirmation email yet:
   /// the account may only browse until then.
   final bool emailVerificationPending;
@@ -56,6 +59,7 @@ class UserModel {
     this.mustChangePassword = false,
     this.accountVerified = false,
     this.crossGovernorateOptIn = false,
+    this.crossGovernorateForbidden,
     this.emailVerificationPending = false,
     this.emailConfirmationSuggested = false,
     this.emailConfirmationDeadline,
@@ -80,6 +84,7 @@ class UserModel {
       mustChangePassword: json['mustChangePassword'] == true,
       accountVerified: json['accountVerified'] == true,
       crossGovernorateOptIn: json['crossGovernorateOptIn'] == true,
+      crossGovernorateForbidden: json['crossGovernorateForbidden']?.toString(),
       emailVerificationPending: json['emailVerificationPending'] == true,
       emailConfirmationSuggested: json['emailConfirmationSuggested'] == true,
       emailConfirmationDeadline: DateTime.tryParse(
@@ -104,6 +109,7 @@ class UserModel {
     'mustChangePassword': mustChangePassword,
     'accountVerified': accountVerified,
     'crossGovernorateOptIn': crossGovernorateOptIn,
+    'crossGovernorateForbidden': ?crossGovernorateForbidden,
     'emailVerificationPending': emailVerificationPending,
     'emailConfirmationSuggested': emailConfirmationSuggested,
     'emailConfirmationDeadline': emailConfirmationDeadline?.toIso8601String(),

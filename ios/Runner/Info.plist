@@ -69,9 +69,9 @@
 		<key>ITSAppUsesNonExemptEncryption</key>
 		<false/>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>Swifora uses your photo library to add the pictures you choose: identity and driver-license documents when you register, pictures in an order's chat, the support chat and reports, and your store's photos and item pictures.</string>
+		<string>Swifora uses your photo library to add the pictures you choose: your identity, license and other papers as a driver, pictures in an order's chat, the support chat and reports, and your store's photos and item pictures.</string>
 		<key>NSCameraUsageDescription</key>
-		<string>Swifora uses the camera when you take a picture: for an order's chat, the support chat or a report, a photo of a delivered order, or your store's photos and item pictures.</string>
+		<string>Swifora uses the camera when you take a picture: for an order's chat, the support chat or a report, a photo of a delivered order, your papers as a driver, or your store's photos and item pictures.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 		<string>Drivers who choose to receive orders while in other governorates share their location every 10 minutes, also when the app is closed. This increases battery use.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>

@@ -1,3 +1,4 @@
+import '../services/driver_papers_service.dart';
 import '../services/money.dart';
 import 'driver_dues.dart';
 
@@ -30,6 +31,9 @@ class ProviderStats {
   /// Periodic commission collection set for this driver from the dashboard.
   final CommissionBilling commissionBilling;
 
+  /// The team's last day for papers this driver still misses, or null.
+  final PapersDue? papersDue;
+
   ProviderStats({
     required this.dailyEarnings,
     required this.monthlyEarnings,
@@ -51,6 +55,7 @@ class ProviderStats {
     this.isAvailable = true,
     this.storeBatch,
     this.commissionBilling = const CommissionBilling(),
+    this.papersDue,
   });
 
   factory ProviderStats.fromJson(Map<String, dynamic> json) {
@@ -75,6 +80,7 @@ class ProviderStats {
       isAvailable: json['isAvailable'] != false,
       storeBatch: StoreBatch.fromJson(json['storeBatch']),
       commissionBilling: CommissionBilling.fromJson(json['commissionBilling']),
+      papersDue: PapersDue.fromJson(json['papersDue']),
     );
   }
 }

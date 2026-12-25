@@ -29,6 +29,8 @@ const pushTokenSchema = new mongoose.Schema({
     type: Number,
     default: 1,
   },
+  // The app on it can show the window of the new terms (services/legalConsent.js).
+  legalWindow: { type: Boolean, default: false },
   // The phone it belongs to (services/pushDevices.js), hashed; empty for
   // an app that does not send it.
   device: {

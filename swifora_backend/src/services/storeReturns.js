@@ -60,9 +60,9 @@ function waitUntilFor(reason, now) {
   return reason === 'customer_unreachable' ? new Date(now.getTime() + RETURN_WAIT_MS) : null;
 }
 
-function notify(io, userId, orderId, type, title, body) {
+function notify(io, userId, orderId, type, notice) {
   if (!userId) return Promise.resolve();
-  return createUserNotification({ io, userId, orderId, type, title, body, expireAt: notificationExpiry() })
+  return createUserNotification({ io, userId, orderId, type, notice, expireAt: notificationExpiry() })
     .catch((error) => console.error('Store return notification failed:', error.message));
 }
 
@@ -338,12 +338,8 @@ async function refuseReturn({ io = null, storeUserId, storeOrderId, now = new Da
     }
   }
   await Promise.all([
-    notify(io, order.providerId, order._id, 'order_cancelled', 'رفض المتجر استرجاع البضاعة', customersDoing
-      ? 'رفض المتجر استرجاع البضاعة، فتبقى معك. أُغلق الطلب ويمكنك استقبال طلبات جديدة، وفريق سويفورا يراجع تعويضك عن ثمنها والمشوار.'
-      : 'رفض المتجر استرجاع البضاعة، فتبقى معك. أُغلق الطلب ويمكنك استقبال طلبات جديدة، وفريق سويفورا يراجع الأمر ويتواصل معك.'),
-    notify(io, order.customerId, order._id, 'order_cancelled', 'أُلغي طلبك', customersDoing
-      ? 'تعذّر على السائق توصيل طلبيتك، ولم يسترجعها المتجر، فأُلغي الطلب. قد تُسجَّل عليك قيمة البضاعة والمشوار بقرار من فريق سويفورا.'
-      : 'تعذّر على السائق إكمال توصيل طلبيتك، فأُلغي الطلب. يمكنك الطلب من جديد.'),
+    notify(io, order.providerId, order._id, 'order_cancelled', customersDoing ? 'goods_kept_driver_fault' : 'goods_kept_driver'),
+    notify(io, order.customerId, order._id, 'order_cancelled', customersDoing ? 'goods_kept_customer_fault' : 'goods_kept_customer'),
   ]);
 
   // The customer's doing: counted as when the store takes them back.
@@ -416,8 +412,7 @@ async function alertUnansweredReturns({ io = null, now = new Date() } = {}) {
     if (!order || order.status !== 'fulfilling') continue;
     alerted += 1;
     await reportForTeam({ order, storeOrder, kind: 'unanswered' });
-    await notify(io, storeOrder.storeUserId, order._id, 'store_goods_returning', 'السائق ينتظر ردك',
-      'السائق في طريقه لإرجاع البضاعة منذ أكثر من 30 دقيقة. اضغط «تأكيد الاسترجاع» وأعطه الرمز، أو «رفض الاسترجاع». إن لم يظهر لك الزران حدّث التطبيق.');
+    await notify(io, storeOrder.storeUserId, order._id, 'store_goods_returning', 'store_return_waits');
   }
   return alerted;
 }

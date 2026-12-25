@@ -17,12 +17,13 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   // What the team did on an order: the open order window reads it again.
   orderevents: ['orders', 'store-orders'],
-  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts'],
+  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts', 'outside-drivers', 'driver-papers'],
   // A phone or a number blocked, or let go.
   accountbans: ['stopped-accounts'],
   // Names and phones changed, and new names of drivers waiting.
   accountchanges: ['dashboard', 'driver-changes'],
   drivernamerequests: ['dashboard', 'driver-changes', 'drivers'],
+  rejectedsignups: ['refused-signups'],
   pendingproviders: ['dashboard', 'pending-providers'],
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   // A store opening or closing changes the home page's stores row.
@@ -43,6 +44,7 @@ const COLLECTION_TOPICS = Object.freeze({
   reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
   commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests'],
   commissionsettings: ['commissions'],
+  ownersettings: [],
   // Money given back to a customer: the open order window reads it again.
   customerrefunds: ['orders', 'store-orders'],
   // «ابدأ العدّ من صفر» on the commissions page.
@@ -54,6 +56,8 @@ const COLLECTION_TOPICS = Object.freeze({
   // Who is answering a conversation (services/supportLock.js).
   supportlocks: ['support-chat'],
   broadcastmessages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
+  // A message waiting for its time: changed, sent, or missed.
+  scheduledbroadcasts: ['dashboard', 'broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
   appupdatenotices: ['app-update'],
   ads: ['ads'],
   // The insurance section (js/insurance.js).
@@ -68,7 +72,7 @@ const COLLECTION_TOPICS = Object.freeze({
 // User fields that change who can take orders (the customers' "drivers
 // available now" figure).
 const AVAILABILITY_FIELDS = Object.freeze([
-  'isAvailable', 'blockedUntil', 'status', 'deleted', 'licenseExpiresOn',
+  'isAvailable', 'blockedUntil', 'status', 'deleted', 'licenseExpiresOn', 'papersDue',
   'area', 'governorate', 'governorateLevel',
   // Drivers working in other governorates (the customers' card).
   'crossGovernorateOptIn', 'currentGovernorate',
@@ -79,7 +83,7 @@ const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
   'governorateLevel', 'licenseNotAvailable',
   'isAvailable', 'status', 'publicId', 'accountVerified',
-  'crossGovernorateOptIn',
+  'crossGovernorateOptIn', 'outsideBan',
   // The email was confirmed: the app drops its "confirm your email" notice.
   'verified',
 ]);
@@ -93,6 +97,8 @@ const PHONE_REPORT_FIELDS = Object.freeze([
   'updatedAt', '__v',
   // Nor with a dead notifications address (services/pushResults.js).
   'pushDroppedAt',
+  // Nor with a refused made-up place: read when its page or a file opens.
+  'fakePlace',
 ]);
 
 // Store fields customers see in the stores lists and on a store's page
@@ -112,6 +118,7 @@ const APP_DELAY_MS = Object.freeze({
   earnings_changed: 1000,
   stores_changed: 1000,
   store_menu_changed: 1500,
+  features_changed: 1000,
 });
 
 function changedFields(change) {
@@ -137,9 +144,12 @@ function planLiveEffects(change) {
   const appEvents = [];
   const id = change?.documentKey?._id?.toString?.() || '';
 
-  if (collection === 'ads') {
-    appEvents.push({ room: 'role:customer', event: 'ads_changed' });
-    appEvents.push({ room: 'role:provider', event: 'ads_changed' });
+  // The owner's settings too: one of them is how the ads show
+  // (services/adDisplay.js), and an update does not say which it was.
+  if (collection === 'ads' || collection === 'ownersettings') {
+    for (const role of ['customer', 'provider', 'store']) {
+      appEvents.push({ room: `role:${role}`, event: 'ads_changed' });
+    }
   }
 
   if (collection === 'users') {
@@ -165,6 +175,14 @@ function planLiveEffects(change) {
   // that store, if open, reads it again.
   if (collection === 'storeitems' || collection === 'storecategories') {
     appEvents.push({ room: 'role:customer', event: 'store_menu_changed' });
+  }
+
+  // The owner turned a feature off or on (services/featureSwitches.js): the
+  // apps ask which are off now.
+  if (collection === 'appfeatures') {
+    for (const role of ['customer', 'provider', 'store']) {
+      appEvents.push({ room: `role:${role}`, event: 'features_changed' });
+    }
   }
 
   if (collection === 'commissionsettings') {

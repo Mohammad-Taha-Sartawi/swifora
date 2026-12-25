@@ -24,26 +24,34 @@ const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const Report = require('../models/Report');
 const Feedback = require('../models/Feedback');
+const InsuranceCase = require('../models/InsuranceCase');
 const AdEventUser = require('../models/AdEventUser');
 const DriverInvoice = require('../models/DriverInvoice');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
+const StaffRequest = require('../models/StaffRequest');
 const AccountChange = require('../models/AccountChange');
+const LegalAcceptance = require('../models/LegalAcceptance');
+const LegalAppSeen = require('../models/LegalAppSeen');
 const DriverNameRequest = require('../models/DriverNameRequest');
+const { forgetFailedMails } = require('./failedMails');
 const { forgetTeamRecordsOf } = require('./orderTeamPurge');
+const { forgetFormLines, forgetStaffRequestsAbout } = require('./staffRequestPurge');
 const { removeOrphanReportNotes } = require('./accountNotes');
 const { forgetPicturesOf } = require('./supportImages');
-const { emailHolder, identityHold, phoneInUse } = require('./accountIdentity');
+const { emailHolder, identityHold, phoneForms, phoneInUse, phoneKey } = require('./accountIdentity');
 const { splitCommission } = require('./commissionLedger');
 const { MONTH_DAYS, openPeriod } = require('./billingMonth');
 const { canonicalArea } = require('./registrationLocation');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
 const Store = require('../models/Store');
 const PendingStore = require('../models/PendingStore');
+const RejectedSignup = require('../models/RejectedSignup');
 const StoreOrder = require('../models/StoreOrder');
 const StoreRating = require('../models/StoreRating');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreOrderChatImage = require('../models/StoreOrderChatImage');
+const { noteProblem } = require('./serverProblems');
 
 const DELETED_ACCOUNT_RETENTION_DAYS = 90;
 const DELETED_ACCOUNT_RETENTION_MS = DELETED_ACCOUNT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
@@ -130,6 +138,34 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', reas
 }
 
 /**
+ * The log's lines about its application, refused, put back or accepted. The
+ * application is gone and had another id: found by the name on the line,
+ * up to the moment the account was opened. Returns the ids of what staff
+ * asked the owner about by the same name, for those requests.
+ */
+async function forgetApplicationLines(archive) {
+  const kept = await DeletedAccount.findById(archive._id).select('account.createdAt storeName fullName').lean();
+  const opened = kept?.account?.createdAt;
+  const names = [kept?.fullName, kept?.storeName].filter(Boolean);
+  if (!opened || !names.length) return [];
+  const { targetLabel } = require('./staffActivity');
+  const labels = names.flatMap((name) => [
+    targetLabel('refusedSignup', { name }), targetLabel('pendingProvider', { fullName: name }), targetLabel('pendingStore', { storeName: name }),
+    ...names.map((ownerName) => targetLabel('pendingStore', { storeName: name, ownerName })),
+  ]);
+  // (The line of its approval is written a moment after.)
+  const until = { $lte: new Date(new Date(opened).getTime() + 60 * 1000) };
+  await StaffActivity.updateMany(
+    { 'target.label': { $in: labels }, at: until },
+    { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
+  );
+  const asked = await StaffRequest.distinct('target.id', { 'target.label': { $in: labels }, createdAt: until });
+  // An application that is still there is another person's of the same name.
+  const others = (await Promise.all([PendingProvider, PendingStore, RejectedSignup].map((Model) => Model.distinct('_id', { _id: { $in: asked } })))).flat().map(String);
+  return asked.filter((id) => id && !others.includes(String(id)));
+}
+
+/**
  * Removes everything personal left of [archive] (a DeletedAccount, lean or
  * not) and then the archive itself. Safe to run again after a failure: the
  * archive goes last, so the next sweep finishes the job.
@@ -149,17 +185,43 @@ async function purgeDeletedAccount(archive) {
   }
 
   // Log entries about the account, its archive and its deletion request.
-  const logTargets = [
-    String(userId),
-    String(archive._id),
-    ...(await AccountDeletionRequest.distinct('_id', { userId })).map(String),
-  ];
+  const deletionRequests = await AccountDeletionRequest.distinct('_id', { userId });
+  const logTargets = [userId, archive._id, ...deletionRequests].map(String);
+
+  // Applications of the same person the team refused (30 days at most), and
+  // the names in the log's lines about the one it was accepted with.
+  const refusals = await RejectedSignup.distinct('_id', {
+    $or: [{ email: archive.email || null }, { phone: { $in: (archive.phones || []).flatMap((phone) => phoneForms(phoneKey(phone))) } }],
+  });
+  logTargets.push(...refusals.map(String));
+  const applications = await forgetApplicationLines(archive);
+
+  // The reports about it and the ones it sent, its suggestions and its
+  // insurance cases: what the team did and asked about those names it as
+  // well. (The log knows a report by its number.)
+  const [reports, suggestions, cases] = await Promise.all([
+    Report.find({ $or: [{ reportedUserId: userId }, { reporterId: userId }] }).select('reportId').lean(),
+    Feedback.distinct('_id', { userId }),
+    InsuranceCase.distinct('_id', { $or: [{ customerId: userId }, { providerId: userId }, { storeUserId: userId }] }),
+  ]);
+  const sent = [...reports.map((report) => report._id), ...suggestions].map(String);
+  logTargets.push(...sent, ...reports.map((report) => report.reportId));
 
   // Its shop, when it is a store's account.
   const stores = archive.role === 'store' ? await DeletedAccount.distinct('storeId', { _id: archive._id }) : [];
 
-  // Before the reports about it go: their pictures are found through them.
-  await forgetPicturesOf(userId);
+  // Before the reports about it go: their pictures, and what the team did
+  // and asked about them, are found through them.
+  await Promise.all([
+    forgetPicturesOf(userId),
+    forgetStaffRequestsAbout([...sent, ...cases, ...refusals, ...applications], [archive.email, ...(archive.phones || [])]),
+    forgetFormLines(userId, archive),
+    // The staff log keeps what was done, not to whom.
+    StaffActivity.updateMany(
+      { 'target.id': { $in: logTargets } },
+      { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
+    ),
+  ]);
 
   const steps = [
     // Orders stay for the platform's figures, without who and where.
@@ -183,8 +245,14 @@ async function purgeDeletedAccount(archive) {
     Feedback.deleteMany({ userId }),
     // The names and phones it had before (services/accountChanges.js).
     AccountChange.deleteMany({ userId }),
+    // Which terms it accepted, and when (services/legalConsent.js).
+    LegalAcceptance.deleteMany({ userId }),
+    LegalAppSeen.deleteMany({ userId }),
     DriverNameRequest.deleteMany({ userId }),
     AdEventUser.deleteMany({ userId }),
+    RejectedSignup.deleteMany({ _id: { $in: refusals } }),
+    // A mail that did not reach it after it was deleted (services/failedMails.js).
+    forgetFailedMails(archive.email),
     DriverInvoice.updateMany(
       { driverId: userId },
       {
@@ -200,11 +268,6 @@ async function purgeDeletedAccount(archive) {
     AccountDeletionRequest.updateMany(
       { userId },
       { $set: { fullName: DELETED_LABEL, email: '', publicId: '' } },
-    ),
-    // The staff log keeps what was done, not to whom.
-    StaffActivity.updateMany(
-      { 'target.id': { $in: logTargets } },
-      { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
     ),
   ];
   if (archive.role === 'store') {
@@ -235,7 +298,7 @@ async function purgeDeletedAccount(archive) {
   await Promise.all(steps);
   // The team's notes and actions on its orders, and what staff asked the
   // owner about it (services/orderTeamPurge.js).
-  await forgetTeamRecordsOf(userId, stores);
+  await forgetTeamRecordsOf(userId, { stores, records: [archive._id, ...deletionRequests] });
 
   if (archive.role === 'store') {
     // A store approved before pictures were dropped may still have one.
@@ -258,7 +321,7 @@ async function purgeDeletedAccount(archive) {
 /** Purges every archive past its date. Returns how many were purged. */
 async function purgeExpiredDeletedAccounts({ now = new Date() } = {}) {
   const due = await DeletedAccount.find({ purgeAt: { $lte: now } })
-    .select('userId role publicId documents')
+    .select('userId role publicId documents email phones')
     .lean();
   let purged = 0;
   for (const archive of due) {
@@ -266,6 +329,7 @@ async function purgeExpiredDeletedAccounts({ now = new Date() } = {}) {
       await purgeDeletedAccount(archive);
       purged += 1;
     } catch (error) {
+      noteProblem(error, { source: 'deleted accounts' });
       console.error('Deleted account not purged:', error.message);
     }
   }
@@ -286,6 +350,7 @@ function startDeletedAccountsPurge({ isConnected = () => true } = {}) {
       // Reports past their year are removed by MongoDB; their notes here.
       await removeOrphanReportNotes();
     } catch (error) {
+      noteProblem(error, { source: 'deleted accounts round' });
       console.error('Deleted accounts purge failed:', error.message);
     }
   };

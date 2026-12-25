@@ -214,6 +214,10 @@ test('the documents window lists every file and offers upload, view, download an
   assert.match(uploadFn, /method: 'POST'/);
   assert.match(uploadFn, /DRIVER_DOCUMENT_MAX_BYTES/);
 
+  // Each change of the papers reaches «وثائقه» in the open file too.
+  const showFn = main.match(/async function showDriverPhoto\([\s\S]*?\n\}/)[0];
+  for (const change of [uploadFn, deleteFn, showFn]) assert.match(change, /papersChanged\(providerId\);\s+await reloadDriverDocuments/);
+
   // Pictures show small, PDF files show an icon; everything opens in a new tab.
   const renderFn = main.match(/function renderDriverDocuments\([\s\S]*?\n\}/)[0];
   assert.match(renderFn, /'\/preview'/);

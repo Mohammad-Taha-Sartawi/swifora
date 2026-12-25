@@ -284,7 +284,7 @@ test('the owner saves the details with the CSRF token; they are read back trimme
   const entry = await lastLog('تغيير بيانات الشركة على الفواتير');
   assert.ok(entry, 'the change is in the staff log');
   assert.equal(entry.success, true);
-  assert.equal(entry.permission, 'commissions.settings');
+  assert.equal(entry.permission, 'settings.company');
   assert.match(entry.message, /اسم الشركة من «—» إلى «شركة سويفورا م\.خ\.م»/);
   assert.match(entry.message, /رقم المشتغل المرخص من «—» إلى «562345678»/);
   const labels = entry.details.map((detail) => detail.label);
@@ -318,7 +318,7 @@ test('a wrong dealer number or a too long name or address is refused and nothing
   assert.deepEqual((await boss.get('/admin/api/company-details').expect(200)).body.details, SHOWN);
 });
 
-test('settings.view reads the details; only commissions.settings changes them', async () => {
+test('settings.view reads the details; only settings.company changes them', async () => {
   const boss = await owner();
   await boss.put('/admin/api/company-details', DETAILS).expect(200);
 
@@ -330,7 +330,7 @@ test('settings.view reads the details; only commissions.settings changes them', 
   const attempt = await lastLog('تغيير بيانات الشركة على الفواتير');
   assert.ok(attempt);
 
-  const editor = await staffWith(boss, ['commissions.settings']);
+  const editor = await staffWith(boss, ['settings.company']);
   await editor.get('/admin/api/company-details').expect(200);
   const changed = await editor.put('/admin/api/company-details', { ...DETAILS, companyName: 'شركة أخرى' }).expect(200);
   assert.equal(changed.body.details.name, 'شركة أخرى');

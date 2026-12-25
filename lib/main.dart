@@ -17,11 +17,14 @@ import 'services/theme_preferences.dart';
 import 'services/locale_preferences.dart';
 import 'package:swifora/services/api_config.dart';
 import 'services/location_service.dart';
+import 'services/legal_consent_service.dart';
 import 'services/maintenance_service.dart';
 import 'services/push_notification_service.dart';
 import 'screens/login_screen.dart';
 import 'widgets/ui/app_update_gate.dart';
+import 'widgets/ui/legal_consent_gate.dart';
 import 'widgets/ui/maintenance_gate.dart';
+import 'widgets/ui/feature_on.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +56,7 @@ void main() async {
   // Before the app's navigator: Android's back button does nothing while
   // the maintenance screen shows.
   MaintenanceService.instance.installBackGuard();
+  LegalConsentService.instance.installBackGuard();
   // Location permission, the GPS fix (up to 10 s) and the nearest-area
   // lookup run in the background instead of delaying the first frame. The
   // detected area is advisory: the server uses the account's saved area.
@@ -116,12 +120,21 @@ class SwiforaApp extends StatelessWidget {
                   auth.add(CheckAuthEvent());
                 }
               },
-              child: BlocBuilder<AuthBloc, AuthState>(
-                buildWhen: (previous, current) =>
-                    (previous is AuthRestoring) != (current is AuthRestoring),
-                builder: (context, auth) => AppUpdateGate(
-                  holdOptional: auth is AuthRestoring,
-                  child: child ?? const SizedBox.shrink(),
+              child: FeatureWatcher(
+                child: BlocSelector<AuthBloc, AuthState, String?>(
+                  selector: (auth) => auth is AuthSuccess ? auth.token : null,
+                  builder: (context, token) => LegalConsentGate(
+                    token: token,
+                    child: BlocBuilder<AuthBloc, AuthState>(
+                      buildWhen: (previous, current) =>
+                          (previous is AuthRestoring) !=
+                          (current is AuthRestoring),
+                      builder: (context, auth) => AppUpdateGate(
+                        holdOptional: auth is AuthRestoring,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),

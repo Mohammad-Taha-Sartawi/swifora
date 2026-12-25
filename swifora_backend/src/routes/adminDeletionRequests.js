@@ -271,8 +271,8 @@ router.post('/:id/decline', async (req, res) => {
       io,
       userId: request.userId,
       type: 'account_deletion_declined',
-      title: 'طلب حذف حسابك',
-      body: `لم تتم الموافقة على طلب حذف حسابك. السبب: ${reason}. حسابك ما زال فعّالاً، ويمكنك إرسال طلب جديد بعد معالجة السبب أو التواصل مع الدعم.`,
+      notice: 'deletion_refused',
+      parts: { السبب: reason },
       expireAt: notificationExpiry(),
     }).catch(() => {});
     io?.to(`user:${request.userId}`).emit('account_changed', {});
