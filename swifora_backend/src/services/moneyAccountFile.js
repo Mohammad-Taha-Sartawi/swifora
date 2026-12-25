@@ -133,6 +133,8 @@ function changes(report) {
 function entryLines(entries) {
   return {
     title: 'المصاريف والسحوبات والزيادات',
+    // Typed by a person: the purpose and the note, which may hold a long link.
+    typed: [2, 6],
     heads: ['اليوم', 'النوع', 'لشو', 'المبلغ (₪)', 'المحسوب بالصافي (₪)', 'كيف', 'ملاحظة', 'الحالة'],
     rows: entries.map((entry) => ({
       tone: entry.cancelledAt ? 'muted' : 'plain',
@@ -153,8 +155,8 @@ function entryLines(entries) {
 
 /**
  * What the file and the printed page show of [answer]: { title, period,
- * status, issued, parts, entries }. A part: { title, heads, rows, notes }; a
- * note is a text, or [text, amount].
+ * status, issued, parts, entries }. A part: { title, heads, rows, notes }, and
+ * [typed], its columns that a person wrote; a note is a text, or [text, amount].
  */
 function moneyDocument(answer, { now = new Date(), timeFormat = '12h' } = {}) {
   const { report, share, entries } = answer;

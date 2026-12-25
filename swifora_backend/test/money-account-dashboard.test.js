@@ -519,6 +519,47 @@ test('«مصاريف كل شهر»: listed with the next day, edited with its ve
   assert.equal(page.said(), 'وقف.');
 });
 
+test('a monthly expense changed on another screen meanwhile: what he typed stays, and saving again is over the new one', async () => {
+  const refused = { status: 409, success: false, code: 'RULE_CHANGED', message: 'تغيّر من شاشة ثانية.' };
+  const boxes = { amount: '400', purpose: 'other', purposeText: 'أجار', payVia: '', note: 'كتبها هلأ', dayOfMonth: '5' };
+  const page = load([answer({ rules: [rule()] }), refused, answer({ rules: [rule({ version: 4, amount: 350, dayOfMonth: 7 })] }), { success: true, message: 'تعدّل.' }, answer()]);
+  await page.open();
+  await page.press({ maAction: 'edit-rule', maId: 'r1' });
+  const { popup } = page.seen;
+  await popup.save(boxes);
+  assert.deepEqual([popup.closed, popup.overlay.dataset.dirty, page.seen.alerts], [false, '1', []]);
+  assert.match(popup.error.textContent, /شاشة ثانية، وصار 350\.00 ₪ · أجار <b> · يوم 7 من كل شهر.*«احفظ»/);
+  await popup.save(boxes);
+  assert.deepEqual(page.seen.sent[3], ['PUT', '/admin/money-account/rules/r1', { ...boxes, version: 4 }]);
+  assert.deepEqual([popup.closed, page.said()], [true, 'تعدّل.']);
+
+  // Stopped right after, or the new one could not be read: said, and the text stays.
+  for (const [read, said] of [[answer({ rules: [] }), /وقف من شاشة ثانية/], ['offline', /ما قدرنا نجيب آخر نسخة/]]) {
+    const other = load([answer({ rules: [rule()] }), refused, read]);
+    await other.open();
+    await other.press({ maAction: 'edit-rule', maId: 'r1' });
+    await other.seen.popup.save(boxes);
+    assert.equal(other.seen.popup.closed, false);
+    assert.match(other.seen.popup.error.textContent, said);
+  }
+  // Already stopped: there is nothing left to save it on.
+  const gone = load([answer({ rules: [rule()] }), { ...refused, code: 'RULE_STOPPED', message: 'وقف من قبل.' }, answer()]);
+  await gone.open();
+  await gone.press({ maAction: 'edit-rule', maId: 'r1' });
+  await gone.seen.popup.save(boxes);
+  assert.deepEqual([gone.seen.popup.closed, gone.seen.alerts], [true, ['وقف من قبل.']]);
+});
+
+test('«افتح الشهر» is still sent when the page behind its question could not be read again', async () => {
+  const page = load([shutMonth(), 'offline', { success: true, message: 'انفتح.' }, overMonth()]);
+  await page.open();
+  page.seen.yes = page.refresh().then(() => true);
+  await page.press({ maAction: 'open-month' });
+  await settle();
+  assert.deepEqual(page.seen.sent[2], ['POST', '/admin/money-account/months/2026-11/open', { version: 5 }]);
+  assert.equal(page.said(), 'انفتح.');
+});
+
 test('the file and the print are of the period on the screen; a refusal is said', async () => {
   const page = load([overMonth(), { status: 500, success: false, message: 'صار خلل.' }, answer({ report: { range: { key: 'all', fromDay: '', toDay: '2026-12-24' } } })]);
   await page.open();

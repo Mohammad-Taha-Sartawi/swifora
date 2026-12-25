@@ -181,6 +181,24 @@ test('nothing for the months before the rule was made; only an expense repeats',
   const again = await post(owner, '/entries', expense({ day: '2035-03-20', requestId: 'press-cut-off-1', monthly: true }));
   assert.equal(again.body.code, 'ALREADY_RECORDED');
   assert.equal(await MoneyRule.countDocuments(), 2);
+  assert.match(again.body.message, /انسجّل من قبل.*وبيتكرر كل شهر/);
+});
+
+test('saved to repeat and the answer lost, then the tick taken off: he is told it repeats, and where to stop it', async (t) => {
+  const at = clock(t);
+  const owner = await at('2035-03-20T10:00:00Z');
+  const body = expense({ day: '2035-03-20', requestId: 'press-lost-answer-1' });
+  await post(owner, '/entries', { ...body, monthly: true }).expect(200);
+  for (const [change, code] of [[{}, 'ALREADY_RECORDED'], [{ amount: 5 }, 'RECORDED_DIFFERENT']]) {
+    const res = await post(owner, '/entries', { ...body, ...change, monthly: false });
+    assert.deepEqual([res.status, res.body.code], [409, code]);
+    assert.match(res.body.message, /وبيتكرر كل شهر.*وقّفه من «مصاريف كل شهر»/);
+  }
+  const [rule] = (await read(owner)).rules;
+  await post(owner, `/rules/${rule.id}/stop`, { version: rule.version }).expect(200);
+  const stopped = await post(owner, '/entries', body);
+  assert.equal(stopped.body.code, 'ALREADY_RECORDED');
+  assert.doesNotMatch(stopped.body.message, /بيتكرر/);
 });
 
 test('a closed month: an order cancelled and a payment undone after it are counted once, in the first open month', async (t) => {
@@ -263,6 +281,44 @@ test('a closed month: an order cancelled and a payment undone after it are count
   await post(owner, `/entries/${later.id}/cancel`, { version: later.version }).expect(200);
   assert.equal((await close(owner, '2035-02')).status, 200, 'and closed again');
   await addsUp(owner, 'closed again');
+});
+
+test('entries that change while the month is closing: it is not closed on a list its figures are not of', async (t) => {
+  const at = clock(t);
+  let owner = await at('2035-01-10T10:00:00Z');
+  const addition = (amount) => ({ kind: 'addition', amount, purposeText: 'رأس مال', day: '2035-01-10' });
+  await post(owner, '/entries', addition(100)).expect(200);
+  const { entry } = (await post(owner, '/entries', addition(7)).expect(200)).body;
+  owner = await at('2035-02-03T10:00:00Z');
+  const seen = (await read(owner, 'month=2035-01')).report.month.check;
+
+  // The second screen's changes land after the figures were read, right before the list is.
+  const { find } = MoneyEntry;
+  let meanwhile = async () => {
+    await post(owner, `/entries/${entry.id}/cancel`, { version: entry.version }).expect(200);
+    await post(owner, '/entries', { kind: 'withdrawal', amount: 9, purposeText: 'سلفة', day: '2035-01-07' }).expect(200);
+  };
+  const mocked = t.mock.method(MoneyEntry, 'find', function wrapped(filter, ...rest) {
+    const query = find.call(this, filter, ...rest);
+    if (!filter?.day || !meanwhile) return query;
+    const change = meanwhile;
+    meanwhile = null;
+    const { lean } = query;
+    query.lean = async () => { await change(); return lean.call(query); };
+    return query;
+  });
+  const res = await post(owner, '/months/2035-01/close', { check: seen });
+  mocked.mock.restore();
+  assert.equal(meanwhile, null, 'they did change');
+  assert.deepEqual([res.status, res.body.code], [409, 'FIGURES_CHANGED']);
+  assert.deepEqual([await MoneyMonths.countDocuments(), await MoneyClosing.countDocuments()], [0, 0]);
+
+  // Closed again on what he sees now: the list kept adds up to the net kept.
+  assert.equal((await close(owner, '2035-01')).status, 200);
+  const { report, entries } = await read(owner, 'month=2035-01');
+  const listed = entries.filter((row) => !row.cancelledAt).reduce((sum, { kind, amount }) => sum + (kind === 'addition' ? amount : -amount), 0);
+  assert.deepEqual([report.net.total, listed, entries.length, report.changed], [91, 91, 3, null]);
+  await addsUp(owner, 'closed after the change');
 });
 
 test('closing goes in order, and writes first what the server was off for', async (t) => {

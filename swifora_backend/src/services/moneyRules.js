@@ -104,19 +104,35 @@ const nextText = async (id, now) => {
   return rule ? ` المرة الجاية ${dateText(rule.nextDay)}.` : '';
 };
 
-/** «سجّل مصروف» with «بيتكرر كل شهر»: this one now, and the next ones by themselves. */
-async function addMonthlyExpense({ input = {}, admin = {}, now = new Date() }) {
+/**
+ * What is said to a press sent again after its answer was lost: the entry is
+ * there, and it may repeat though the tick was taken off since.
+ */
+async function sentBefore(error, { input, monthly, admin, now }) {
+  const stored = await MoneyEntry.findOne({ requestId: String(input.requestId) }).lean();
+  if (!stored) return error;
+  // The rule may have been cut off.
+  if (monthly && error.code === 'ALREADY_RECORDED') await makeRule(stored, admin, stored.at);
+  const running = (await listRules(now)).some((rule) => rule.id === String(stored._id));
+  return running
+    ? refuse(409, error.code, `${error.message} وبيتكرر كل شهر. إذا ما بدك ياه يتكرر، وقّفه من «مصاريف كل شهر».`)
+    : error;
+}
+
+/**
+ * «سجّل مصروف»، «سجّل سحب»، «زيد مصاري». An expense ticked «بيتكرر كل شهر»:
+ * this one now, and the next ones by themselves.
+ */
+async function recordEntry({ input = {}, admin = {}, now = new Date() }) {
+  const monthly = input.monthly === true && input.kind === 'expense';
   let done;
   try {
-    done = await addEntry({ input: { ...input, kind: 'expense' }, admin, now });
+    done = await addEntry({ input, admin, now });
   } catch (error) {
-    // Pressed again after its answer was lost: the entry is there, and the
-    // rule may have been cut off.
-    if (error?.code !== 'ALREADY_RECORDED') throw error;
-    const stored = await MoneyEntry.findOne({ requestId: String(input.requestId) }).lean();
-    if (stored) await makeRule(stored, admin, stored.at);
-    throw error;
+    if (!['ALREADY_RECORDED', 'RECORDED_DIFFERENT'].includes(error?.code)) throw error;
+    throw await sentBefore(error, { input, monthly, admin, now });
   }
+  if (!monthly) return done;
   await makeRule(done.entry, admin, now);
   const days = await writeDueEntries({ now, ruleId: done.entry.id });
   return { ...done, message: `${done.message} وبيتكرر لحاله كل شهر.${alsoWritten(days)}${await nextText(done.entry.id, now)}` };
@@ -175,5 +191,5 @@ async function stopRule({ id, version, admin = {}, now = new Date() }) {
 }
 
 module.exports = {
-  addMonthlyExpense, editRule, listRules, stopRule, writeDueEntries,
+  editRule, listRules, recordEntry, stopRule, writeDueEntries,
 };

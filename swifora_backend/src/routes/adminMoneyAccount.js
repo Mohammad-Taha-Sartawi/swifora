@@ -21,10 +21,10 @@ const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const time = require('../services/displayTime');
 const { moneyAccount } = require('../services/moneyAccount');
 const { fileName, moneyDocument, moneyWorkbook } = require('../services/moneyAccountFile');
-const { addEntry, editEntry, setCancelled } = require('../services/moneyEntries');
+const { editEntry, setCancelled } = require('../services/moneyEntries');
 const { sendMoneyFailure } = require('../services/moneyFailure');
 const { closeMonth, openMonth } = require('../services/moneyMonths');
-const { addMonthlyExpense, editRule, stopRule } = require('../services/moneyRules');
+const { editRule, recordEntry, stopRule } = require('../services/moneyRules');
 const { saveShare } = require('../services/moneyShare');
 const { actorOf } = require('../services/orderEvents');
 
@@ -74,8 +74,7 @@ router.get('/export.xlsx', paper((res, doc, answer) => {
 }));
 router.get('/print', paper((res, doc) => res.render('money-account-print', { doc, time })));
 
-router.post('/entries', change((req, admin) => (
-  (req.body?.monthly === true && req.body.kind === 'expense' ? addMonthlyExpense : addEntry)({ input: req.body, admin }))));
+router.post('/entries', change((req, admin) => recordEntry({ input: req.body, admin })));
 router.put('/entries/:id', change((req, admin) => editEntry({ id: req.params.id, input: req.body, admin })));
 router.post('/entries/:id/cancel', change((req, admin) => (
   setCancelled({ id: req.params.id, version: req.body?.version, cancelled: true, admin }))));

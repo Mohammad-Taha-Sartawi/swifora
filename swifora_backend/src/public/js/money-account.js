@@ -513,19 +513,25 @@
 
   /** «عدّل» of «مصاريف كل شهر»: it counts from the next one. */
   function openRule(rule) {
+    let { version } = rule;
     const day = field('أي يوم من الشهر؟', 'dayOfMonth', textBox('dayOfMonth', rule.dayOfMonth, 'inputmode="numeric" dir="ltr" maxlength="2"'), 'من 1 إلى 31. وإذا الشهر أقصر، بينكتب بآخر يوم فيه.');
     const { form } = openForm('عدّل مصروف كل شهر', `${amountBoxes('expense', rule, day)}
       <p class="ma-note">التغيير بينحسب من المرة الجاية. اللي انكتب من قبل بيضل زي ما هو.</p>`, async (values) => {
       const problem = amountProblem('expense', values);
       if (problem) return problem;
       if (!/^\d{1,2}$/.test(values.dayOfMonth) || Number(values.dayOfMonth) < 1 || Number(values.dayOfMonth) > 31) return 'اكتب يوم الشهر من 1 إلى 31.';
-      const answer = await send(`/rules/${encodeURIComponent(rule.id)}`, 'PUT', { ...values, version: rule.version });
+      const answer = await send(`/rules/${encodeURIComponent(rule.id)}`, 'PUT', { ...values, version });
       if (answer.ok) { done(answer.message); return ''; }
       if (!answer.code.startsWith('RULE_')) return answer.message;
-      // Changed or stopped on another screen: the list has it as it is now.
       await load();
-      adminAlert(answer.message);
-      return '';
+      // Stopped on another screen: there is nothing to save it on.
+      if (answer.code !== 'RULE_CHANGED') { adminAlert(answer.message); return ''; }
+      // Changed there: what it is now, and saving again is over that.
+      if (!shown) return 'هالمصروف تغيّر من شاشة ثانية، وما قدرنا نجيب آخر نسخة منه. سكّر وافتحه من جديد.';
+      const now = shown.rules?.find((item) => item.id === rule.id);
+      if (!now) return 'هالمصروف وقف من شاشة ثانية، فما بيتعدّل.';
+      version = now.version;
+      return `هالمصروف تغيّر من شاشة ثانية، وصار ${shekels(now.amount)} · ${now.title} · يوم ${now.dayOfMonth} من كل شهر. إذا كبست «احفظ» بيصير زي ما كتبت إنت.`;
     });
     askWhat(form);
   }
@@ -574,9 +580,10 @@
   }
 
   async function openMonth() {
-    const { month } = shown.report;
+    // Read before the question: the page behind it may fail to load meanwhile.
+    const { report: { month }, monthsVersion } = shown;
     if (!await adminConfirm(`فتح شهر ${month.name}؟ أرقامه بترجع حسب وضع اليوم وبتصير تتغيّر، والأرقام اللي تسكّر عليها ما عاد بتظهر.`)) return;
-    await press(`/months/${encodeURIComponent(month.key)}/open`, { version: shown.monthsVersion });
+    await press(`/months/${encodeURIComponent(month.key)}/open`, { version: monthsVersion });
   }
 
   /** «نزّل إكسل»: the period on the screen. */

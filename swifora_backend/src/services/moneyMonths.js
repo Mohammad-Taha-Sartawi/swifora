@@ -12,8 +12,9 @@ const { isoDay } = require('./displayTime');
 const {
   closeFirst, monthCheck, moneyReport, openBook, readMoney, standing,
 } = require('./moneyAccount');
-const { keptMonths } = require('./moneyBook');
+const { keptMonths, Tally } = require('./moneyBook');
 const { amountText, listEntries } = require('./moneyEntries');
+const { agorot } = require('./moneyLedger');
 const { KEY, readMonths } = require('./moneyMonthLock');
 const { writeDueEntries } = require('./moneyRules');
 const { OrderActionError } = require('./orderEvents');
@@ -41,6 +42,15 @@ async function saveMonths(version, update) {
   }
 }
 
+/** Whether the listed [entries] are the ones the figures of the [kept] months came from. */
+function sameEntries(kept, entries) {
+  return new Tally(['day', 'row'])
+    .add(kept.flatMap(({ own }) => own.filter((cell) => cell.col === 'entry')))
+    .add(entries.filter((entry) => !entry.cancelledAt)
+      .map(({ day, kind, amount }) => ({ day, row: kind, net: agorot(amount), vat: 0 })), -1)
+    .list().length === 0;
+}
+
 /** [check]: what the owner's screen had of the month (moneyAccount.js monthCheck). */
 async function closeMonth({ month, check = '', admin = {}, now = new Date() }) {
   monthInput(month);
@@ -54,19 +64,21 @@ async function closeMonth({ month, check = '', admin = {}, now = new Date() }) {
   if (month < book.first) throw refuse(400, 'EMPTY_MONTH', `ما في مصاري بشهر ${name} ولا قبله.`);
   const earlier = closeFirst(book, month);
   if (earlier) throw refuse(409, 'CLOSE_FIRST', `الشهور بتتسكّر بالترتيب: سكّر ${monthName(earlier)} أول.`);
-  if (check !== monthCheck(book, month)) {
-    throw refuse(409, 'FIGURES_CHANGED', `أرقام شهر ${name} تغيّرت من لما فتحت الصفحة. هاي آخر أرقام، شوفها وسكّره كمان مرة.`);
-  }
+  const changed = () => refuse(409, 'FIGURES_CHANGED', `أرقام شهر ${name} تغيّرت من لما فتحت الصفحة. هاي آخر أرقام، شوفها وسكّره كمان مرة.`);
+  if (check !== monthCheck(book, month)) throw changed();
 
   const stood = standing(money.ledger);
   const list = await listEntries({ fromDay: firstDay(book.openMonth), toDay: lastDay(month) }, { all: true });
-  const closings = keptMonths(book, book.steps, month).map((kept) => ({
-    ...kept,
+  const kept = keptMonths(book, book.steps, month);
+  // Written or cancelled on another screen between the two readings.
+  if (!sameEntries(kept, list.entries)) throw changed();
+  const closings = kept.map((each) => ({
+    ...each,
     at: now,
     adminId: admin.adminId || null,
     adminName: admin.adminName || '',
     stood,
-    entries: list.entries.filter((entry) => monthOf(entry.day) === kept.month),
+    entries: list.entries.filter((entry) => monthOf(entry.day) === each.month),
   }));
   const saved = await MoneyClosing.insertMany(closings);
   const closed = saved.map((row) => ({ month: row.month, closingId: row._id }));

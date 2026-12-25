@@ -158,8 +158,20 @@ test('the percent of a closed month stays, whatever is written after it', () => 
   const [january, february] = [page.month('2027-01'), page.month('2027-02')];
   assert.deepEqual([january.net.owner, january.net.percents.map(({ percent }) => percent)], [6, [60]]);
   assert.deepEqual([february.net.owner, february.net.percents.map(({ percent }) => percent)], [1, [10]]);
-  assert.deepEqual(page.report({ range: 'all' }).net.percents, [{ percent: 60, fromDay: '2027-01-01' }, { percent: 10, fromDay: '2027-02-01' }]);
+  assert.deepEqual(page.report({ range: 'all' }).net.percents, [{ percent: 50, fromDay: '' }, { percent: 60, fromDay: '2027-01-01' }, { percent: 10, fromDay: '2027-02-01' }]);
   addsUp(page, '2027-01');
+});
+
+test('closing a month changes no percent: not of the days before the first one, nor of «من البداية»', () => {
+  const page = platform({ movements: [move('2027-01-05', 'received', 'manual', 1000)], changes: [{ fromDay: '2026-12-20', percent: 60 }, { fromDay: '2027-01-10', percent: 70 }] });
+  const queries = [{ from: '2026-12-01', to: '2026-12-10' }, { from: '2026-12-15', to: '2026-12-31' }, { month: '2027-01' }, { range: 'all' }];
+  const percents = () => queries.map((query) => page.report(query).net.percents.map(({ percent }) => percent));
+  const seen = percents();
+  assert.deepEqual(seen, [[50], [50, 60], [60, 70], [50, 60, 70]]);
+  page.close('2027-01');
+  assert.deepEqual(percents(), seen);
+  page.close('2027-02');
+  assert.deepEqual(percents(), seen);
 });
 
 test('months close in their order, the empty ones with the next, and what has no day is in the first', () => {

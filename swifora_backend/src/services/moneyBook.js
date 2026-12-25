@@ -127,16 +127,18 @@ function moneyBook({ live, closings = [], today }) {
 
 /**
  * The owner's percents over the book: a closed month keeps the ones it had,
- * whatever is written after it. Same shape as moneyShare.js shareSteps.
+ * whatever is written after it; no day before a closed month can change. Same shape as moneyShare.js shareSteps.
  */
 function bookSteps(live, closings = []) {
   if (closings.length === 0) return live;
   const from = (steps, day) => steps
     .filter((step, index) => !steps[index + 1] || steps[index + 1].fromDay > day)
     .map((step) => ({ ...step, fromDay: step.fromDay > day ? step.fromDay : day }));
+  const start = firstDay(closings[0].month);
   const open = firstDay(nextMonth(closings.at(-1).month));
   return [
-    ...closings.flatMap(({ month, steps }, index) => (index === 0 ? steps : from(steps, firstDay(month)))),
+    ...live.filter((step) => step.fromDay < start),
+    ...closings.flatMap(({ month, steps }) => from(steps, firstDay(month))),
     ...from(live, open),
   ].map(({ fromDay, percent }) => ({ fromDay, percent }))
     .filter((step, index, steps) => index === 0 || step.percent !== steps[index - 1].percent);

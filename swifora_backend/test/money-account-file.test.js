@@ -3,6 +3,7 @@
 // figures, in Arabic from right to left, and nothing typed runs as a formula.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const ejs = require('ejs');
 
@@ -88,6 +89,19 @@ test('the printed page has the same lines, escaped', async () => {
   assert.match(html, /data-print/);
   const empty = await ejs.renderFile(path.join(__dirname, '../src/views/admin/money-account-print.ejs'), { doc: moneyDocument(answer(), { now: NOW }), time });
   assert.ok(empty.includes('ما في إشي مسجّل بهالفترة.'));
+});
+
+test('a long link in a note breaks inside its cell on paper, and dates and amounts do not', async () => {
+  const link = 'https://www.facebook.com/reel/1234567890123456/?mibextid=rS40aB7S9Ucbxw6v';
+  const doc = moneyDocument(answer({ entries: [{ ...entries[2], title: 'x'.repeat(60), note: link }] }), { now: NOW });
+  const html = await ejs.renderFile(path.join(__dirname, '../src/views/admin/money-account-print.ejs'), { doc, time });
+  // The classes that let a word of any length break: a table is never wider than its page for them.
+  const css = fs.readFileSync(path.join(__dirname, '../src/public/css/account-report.css'), 'utf8');
+  const breaks = new Set([...css.matchAll(/(?:^|[\s,}])(?:td)?\.([\w-]+)\s*{[^}]*overflow-wrap:\s*anywhere/g)].map(([, name]) => name));
+  const line = html.split('<tr').find((part) => part.includes('mibextid'));
+  const cells = [...line.matchAll(/<td([^>]*)>([^<]*)<\/td>/g)].map(([, tag, text]) => [text, (tag.match(/class="([^"]*)"/)?.[1] || '').split(' ').some((name) => breaks.has(name))]);
+  assert.deepEqual(cells.map(([, breaking]) => breaking), [false, false, true, false, false, false, true, false], JSON.stringify(cells));
+  assert.equal(cells[7][0], 'انكتب لحاله');
 });
 
 test('two percents, a day alone, the whole time and the name of the file', () => {

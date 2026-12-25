@@ -35,7 +35,7 @@
         <tbody>
         <% part.rows.forEach(function ({ cells, tone }) { %>
           <tr class="<%= tone === 'total' ? 'total-row' : tone === 'muted' ? 'muted' : '' %>">
-            <% part.heads.forEach(function (_, index) { const cell = cells[index]; %><td<% if (isMoney(cell)) { %> class="num" dir="ltr"<% } %>><%= text(cell) %></td><% }); %>
+            <% part.heads.forEach(function (_, index) { const cell = cells[index]; %><td<% if (isMoney(cell)) { %> class="num" dir="ltr"<% } else if (part.typed?.includes(index)) { %> class="typed"<% } %>><%= text(cell) %></td><% }); %>
           </tr>
         <% }); %>
         </tbody>
