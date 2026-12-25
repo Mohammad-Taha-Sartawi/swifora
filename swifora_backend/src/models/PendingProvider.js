@@ -103,6 +103,8 @@ const pendingProviderSchema = new mongoose.Schema({
     }, { _id: false }),
     default: null,
   },
+  // He sent them, but the room for the pictures of waiting sign-ups was full.
+  papersNotKept: { type: Boolean, default: undefined },
   providerDocuments: {
     type: [providerDocumentSchema],
     default: [],

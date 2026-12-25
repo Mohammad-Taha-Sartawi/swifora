@@ -10,10 +10,12 @@
 //
 // Anybody can sign up, so: the sign-ups' own limit first, then one for those
 // with pictures, nothing on the disk before every other check passed, and an
-// end to what all the waiting ones may take of it together.
+// end to what all the waiting ones may take of it together. When that is
+// reached the request still comes, without its pictures: he sends them from
+// his own page once it is accepted, so false sign-ups close the door to nobody.
 const PendingProvider = require('../models/PendingProvider');
 const { createIpActionLimiter } = require('../security/actionRateLimit');
-const { daysLeft } = require('./driverLicence');
+const { daysLeft, dayText } = require('./driverLicence');
 const { dropFiles, saveFiles, settled } = require('./looseFiles');
 const { readPapersForm } = require('./papersForm');
 const { noteProblem } = require('./serverProblems');
@@ -23,6 +25,10 @@ const { DriverPapersError, ORDER_WORDS, asDocument, readSubmission, wayLabel } =
 const MB = 1024 * 1024;
 const DEFAULT_MAX_MB = 1024;
 const maxBytes = () => (Number(process.env.SIGNUP_PAPERS_MAX_MB) || DEFAULT_MAX_MB) * MB;
+// Any address can be written in a sign-up: those whose email nobody proved yet
+// share this part, and the rest stays for the others.
+const UNPROVEN_SHARE = 0.5;
+const NOT_KEPT = 'بس صور وثائقك ما انحفظت لأنه وصلتنا طلبات كثير. بعد ما نقبل طلبك، ابعتها من «وثائقي» بحسابك.';
 
 const isForm = (req) => /^multipart\/form-data/i.test(String(req.headers?.['content-type'] || ''));
 // A phone network's many phones share an address, so a day's room for them all.
@@ -63,26 +69,29 @@ const signupForm = [
   (req, res, next) => (isForm(req) ? readForm(req, res, next) : next()),
 ];
 
-/** What the pictures of every sign-up that waits take of the disk. */
-async function bytesWaiting() {
+/** Whether there is room for [size] more beside the pictures of every sign-up that waits. */
+async function hasRoom(size, emailProven) {
   const [row] = await PendingProvider.aggregate([
-    { $project: { size: { $sum: '$providerDocuments.size' } } },
-    { $group: { _id: null, total: { $sum: '$size' } } },
+    { $project: { size: { $sum: '$providerDocuments.size' }, emailVerified: 1 } },
+    { $group: { _id: null, all: { $sum: '$size' }, unproven: { $sum: { $cond: [{ $eq: ['$emailVerified', true] }, 0, '$size'] } } } },
   ]);
-  return row?.total || 0;
+  const { all = 0, unproven = 0 } = row || {};
+  return all + size <= maxBytes() && (emailProven || unproven + size <= maxBytes() * UNPROVEN_SHARE);
 }
 
 /**
  * Makes the join request with [create] (its fields from the papers), and puts
  * the pictures on the disk for it. [papers] null: a sign-up without them.
+ * [emailProven]: Google or Apple vouch for his email.
  */
-async function createWithPapers(papers, create) {
+async function createWithPapers(papers, create, { emailProven = false } = {}) {
   if (!papers) return create({});
   const { pictures, vehicleType, way, licenceDay } = papers;
   const size = pictures.reduce((sum, picture) => sum + picture.size, 0);
-  if (await bytesWaiting() + size > maxBytes()) {
+  if (!await hasRoom(size, emailProven)) {
     noteProblem(new Error('Pictures of waiting driver sign-ups reached their limit on the disk'), { source: 'driver sign-up papers' });
-    throw new DriverPapersError(503, 'SIGNUP_PAPERS_FULL', 'وصلتنا طلبات كثير، وما قدرنا نستقبل صورك هلأ. جرّب بعد شوي، أو احكِ مع الدعم.');
+    // Nor his vehicle: nobody could compare it with anything.
+    return create({ papersNotKept: true });
   }
   const documents = (await saveFiles(pictures)).map((stored, index) => asDocument(stored, pictures[index]));
   try {
@@ -96,13 +105,34 @@ async function createWithPapers(papers, create) {
   }
 }
 
+/** What the answer to a sign-up says of its papers; [message] is its usual one. */
+function papersAnswer(papers, request, message) {
+  if (!papers) return { message };
+  return request.papersNotKept ? { message: `${message} ${NOT_KEPT}`, papersReceived: false } : { message, papersReceived: true };
+}
+
+const licenceOver = ({ papers }, now = new Date()) => Boolean(papers?.licenceDay) && daysLeft(papers.licenceDay, now) < 0;
+
+/**
+ * Why [pending] cannot be accepted by its papers, or null: a licence that
+ * ended while it waited would stop him from his first minute.
+ */
+function approvalProblem(pending, now = new Date()) {
+  if (!licenceOver(pending, now)) return null;
+  return {
+    code: 'LICENCE_OVER',
+    message: `رخصته خلصت يوم ${dayText(pending.papers.licenceDay)}، ولو انقبل بتوقف عنه الطلبات من أول دقيقة. ارفض الطلب بسبب «الرخصة ناقصة أو منتهية»، وبيسجّل من جديد بالجديدة.`,
+  };
+}
+
 /**
  * For the join request in the dashboard. `state`: 'sent', 'none' (his app is
- * from before the step), or 'lost' (it came back after a refusal, which
- * deletes the pictures).
+ * from before the step), 'full' (they came when there was no room for them),
+ * or 'lost' (it came back after a refusal, which deletes the pictures).
  */
 function signupPapersView(pending, now = new Date()) {
   const { papers } = pending;
+  if (!papers && pending.papersNotKept) return { state: 'full' };
   if (!papers) return { state: pending.returned?.lostFiles > 0 ? 'lost' : 'none' };
   return {
     state: 'sent',
@@ -112,7 +142,7 @@ function signupPapersView(pending, now = new Date()) {
     way: papers.way,
     wayLabel: wayLabel(papers.vehicleType, papers.way),
     licenceDay: papers.licenceDay || '',
-    licenceOver: Boolean(papers.licenceDay) && daysLeft(papers.licenceDay, now) < 0,
+    licenceOver: licenceOver(pending, now),
     sentAt: papers.sentAt,
   };
 }
@@ -123,4 +153,4 @@ function accountFieldsOf({ papers }) {
   return { vehicleType: papers.vehicleType, ...(papers.licenceDay ? { licenseExpiresOn: papers.licenceDay, licenseNotAvailable: false } : {}) };
 }
 
-module.exports = { accountFieldsOf, createWithPapers, refused, signupForm, signupPapersView };
+module.exports = { accountFieldsOf, approvalProblem, createWithPapers, papersAnswer, signupForm, signupPapersView };

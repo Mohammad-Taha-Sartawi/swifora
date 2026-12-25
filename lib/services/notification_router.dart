@@ -135,14 +135,15 @@ abstract final class NotificationRouter {
 
   /// The page for [type]/[orderId], or null when the notification has no
   /// order-specific screen (the caller then shows its details instead).
-  /// [title]: a driver's papers are known by it.
+  /// [notice], and for an older one [title]: a driver's papers are known by it.
   static Widget? pageFor({
     required String type,
     required String orderId,
     required String token,
     String title = '',
+    String notice = '',
   }) {
-    if (isPapersNotice({'type': type, 'title': title})) {
+    if (isPapersNotice({'type': type, 'title': title, 'notice': notice})) {
       return DriverPapersScreen(token: token);
     }
     // No order: the store's account with the platform.

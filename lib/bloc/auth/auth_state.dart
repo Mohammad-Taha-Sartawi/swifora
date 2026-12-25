@@ -61,11 +61,16 @@ class AuthPendingApproval extends AuthState {
   /// The sign-up's email still has to be confirmed with the emailed link.
   final bool emailVerificationPending;
 
+  /// The request arrived, but the server had no room for the pictures of his
+  /// papers: he sends them from «وثائقي» once he is accepted.
+  final bool papersNotKept;
+
   AuthPendingApproval({
     required this.message,
     this.emailVerificationPending = false,
+    this.papersNotKept = false,
   });
 
   @override
-  List<Object?> get props => [message, emailVerificationPending];
+  List<Object?> get props => [message, emailVerificationPending, papersNotKept];
 }

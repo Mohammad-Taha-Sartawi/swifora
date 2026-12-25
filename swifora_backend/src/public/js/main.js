@@ -3546,7 +3546,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>رقم الجوال</label><input id="inlineDriverPhone" type="text" maxlength="30" value="${escapeHtml(driver.phone || '')}" required></div>
           <div class="form-group full-width"><label>أرقام إضافية <small>حتى 3 أرقام، اترك الخانة فاضية لحذف الرقم</small></label><div class="other-phones">${[0, 1, 2].map((index) => `<input id="inlineDriverPhone${index + 2}" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي ${index + 1}" value="${escapeHtml((driver.otherPhones || [])[index] || '')}">`).join('')}</div></div>
           <div class="form-group"><label>رقم المركبة</label><input id="inlineDriverVehiclePlate" type="text" maxlength="20" dir="auto" value="${escapeHtml(driver.vehiclePlate || '')}"><small>يظهر للزبون مع صورة السائق بعد قبول عرضه.</small></div>
-          <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>عمومي: كل أنواع الطلبات. خصوصي: منتجات وبضائع، وتوصيل أشخاص بس إذا الزبون طلب سيارة خاصة. ديلفري: منتجات وبضائع. الدراجة النارية أو الكهربائية: طلبات المنتجات بس.</small></div>
+          <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>عمومي: كل أنواع الطلبات. خصوصي: كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون اختار سيارة خاصة أو الاثنين معاً. ديلفري: منتجات وبضائع. الدراجة النارية أو الكهربائية: طلبات المنتجات بس.</small></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
@@ -15676,6 +15676,7 @@ async function approveProvider(id, papers = '') {
       return;
     }
 
+    decidingSignupPapers(id, true);
     const res =
       await adminFetch(
         `/admin/drivers/pending/${encodedId}/approve`,
@@ -15694,6 +15695,8 @@ async function approveProvider(id, papers = '') {
       // Then a message to the driver, from the owner's phone (signup-message.js).
       if (data.contact) showSignupMessage(data.message, data.contact);
       else adminAlert(data.message);
+    } else if (res.status === 404) {
+      signupDecidedBefore(id);
     } else {
       adminAlert(
         data.message
@@ -15702,12 +15705,22 @@ async function approveProvider(id, papers = '') {
     }
   } catch (_) {
     adminAlert('حدث خطأ');
+  } finally {
+    decidingSignupPapers(id, false);
   }
+}
+
+/** A colleague accepted or refused the request while it was on this screen. */
+function signupDecidedBefore(id) {
+  if (!signupPapersGone(id)) adminAlert('زميلك قرّر بهالطلب قبلك، وما عاد بيستنى.');
+  loadPendingProviders();
+  loadDashboardStats();
 }
 
 async function rejectProvider(id) {
   const reason = await askRejectionReason('طلب هذا السائق', 'provider');
   if (!reason) return;
+  decidingSignupPapers(id, true);
   try {
     const res = await adminFetch(`/admin/drivers/pending/${id}/reject`, {
       method: 'DELETE',
@@ -15720,10 +15733,14 @@ async function rejectProvider(id) {
       loadPendingProviders();
       if (data.contact) showSignupMessage(data.message, data.contact);
       else adminAlert(data.message);
+    } else if (res.status === 404) {
+      signupDecidedBefore(id);
     } else {
       adminAlert(data.message);
     }
-  } catch (err) { adminAlert('حدث خطأ'); }
+  } catch (err) { adminAlert('حدث خطأ'); } finally {
+    decidingSignupPapers(id, false);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

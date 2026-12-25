@@ -398,6 +398,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
     final scheme = theme.colorScheme;
+    // While the account and its pictures are being sent there is no way back:
+    // it would be made behind him, with nothing on the screen saying so.
+    final sending =
+        context.select<AuthBloc, bool>((bloc) => bloc.state is AuthLoading) &&
+        !_isLogin;
 
     final page = Scaffold(
       backgroundColor: scheme.surface,
@@ -413,7 +418,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               _isLogin
                   ? _buildBrandHeader(context, isAr)
-                  : _buildSignupHeader(context, isAr),
+                  : _buildSignupHeader(context, isAr, sending),
               Transform.translate(
                 offset: const Offset(0, -_cardOverlap),
                 child: Center(
@@ -425,7 +430,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       padding: EdgeInsetsDirectional.symmetric(
                         horizontal: Responsive.pageInsets(context).start,
                       ),
-                      child: _buildFormCard(context),
+                      child: _buildFormCard(context, sending),
                     ),
                   ),
                 ),
@@ -467,7 +472,7 @@ class _LoginScreenState extends State<LoginScreen> {
           PopScope(
             canPop: _isLogin,
             onPopInvokedWithResult: (didPop, _) {
-              if (didPop) return;
+              if (didPop || sending) return;
               _signupStep > 0 ? _previousSignupStep() : _toggleAuthMode();
             },
             child: ExcludeFocus(
@@ -717,7 +722,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (mounted) _openHome(state);
   }
 
-  Widget _buildFormCard(BuildContext context) {
+  Widget _buildFormCard(BuildContext context, bool sending) {
     final theme = Theme.of(context);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
 
@@ -1069,6 +1074,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           _showPendingApproval(
                             state.message,
                             confirmEmail: state.emailVerificationPending,
+                            papersNotKept: state.papersNotKept,
                             // From the sign-up form: the request was just sent.
                             justSignedUp: !_isLogin,
                           );
@@ -1102,7 +1108,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         final isLoading = state is AuthLoading;
                         if (!_isLogin && !_onLastSignupStep) {
                           return _signupButtons(
-                            context,
                             SignupNextButton(onPressed: _nextSignupStep),
                           );
                         }
@@ -1156,7 +1161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     )
                                   : const SizedBox.shrink(),
                             ),
-                            _signupButtons(context, submit),
+                            _signupButtons(submit, sending: isLoading),
                           ],
                         );
                       },
@@ -1195,7 +1200,9 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: AppSpacing.md),
               TextButton(
                 key: const Key('authModeToggle'),
-                onPressed: _selectedRole == 'store'
+                onPressed: sending
+                    ? null
+                    : _selectedRole == 'store'
                     ? _openStoreRegister
                     : _toggleAuthMode,
                 child: RichText(
@@ -1259,14 +1266,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   /// The top while signing up: back to sign-in, the language, and the
   /// logo with «إنشاء حساب جديد» and the role.
-  Widget _buildSignupHeader(BuildContext context, bool isAr) =>
+  Widget _buildSignupHeader(BuildContext context, bool isAr, bool sending) =>
       SignupStepsHeader(
         title: AppLocalization.get(context, 'signup_title'),
         subtitle: AppLocalization.get(
           context,
           _selectedRole == 'provider' ? 'provider' : 'customer',
         ),
-        onBack: _toggleAuthMode,
+        onBack: sending ? null : _toggleAuthMode,
         backKey: const Key('signupBackToLogin'),
         trailing: _buildLanguageBar(context, isAr),
       );
@@ -1285,10 +1292,10 @@ class _LoginScreenState extends State<LoginScreen> {
   );
 
   /// The main button of a step, with «السابق» beside it after the first.
-  Widget _signupButtons(BuildContext context, Widget primary) =>
+  Widget _signupButtons(Widget primary, {bool sending = false}) =>
       SignupStepButtons(
         primary: primary,
-        onPrevious: _signupStep == 0 ? null : _previousSignupStep,
+        onPrevious: _signupStep == 0 || sending ? null : _previousSignupStep,
       );
 
   /// The card that holds the roles and the sign-in fields.
@@ -1735,6 +1742,7 @@ class _LoginScreenState extends State<LoginScreen> {
     String? password,
     String? phone,
     bool justSignedUp = false,
+    bool papersNotKept = false,
   }) {
     // For a new confirmation email while the request waits for review.
     final email = _emailController.text.trim();
@@ -1792,6 +1800,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       ).replaceAll('{phone}', '\u2066$number\u2069'),
                 key: const ValueKey('signup-review-contact'),
               ),
+              if (papersNotKept) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  AppLocalization.get(dialogContext, 'signup_papers_not_kept'),
+                  key: const ValueKey('signup-papers-not-kept'),
+                ),
+              ],
               if (confirmEmail) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(

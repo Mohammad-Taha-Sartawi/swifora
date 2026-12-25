@@ -11,7 +11,7 @@ function remainingStops({ status, duesFrozenAt = null, licenseExpiresOn = '', pa
     status !== 'active' && 'حسابك لسا مجمّد: للاستفسار تواصل مع فريق الدعم.',
     duesFrozenAt && 'لسا عليك مستحقات للمنصة: ادفعها حتى ترجع توصلك الطلبات.',
     licenceExpired({ licenseExpiresOn }, now)
-      && `رخصتك خلصت يوم ${dayText(licenseExpiresOn)}: ابعت صورة الجديدة للدعم حتى ترجع توصلك الطلبات.`,
+      && `رخصتك خلصت يوم ${dayText(licenseExpiresOn)}: ابعت صورة الجديدة من «وثائقي» أو للدعم حتى ترجع توصلك الطلبات.`,
     papersFrozen({ papersDue }) && 'لسا ناقصك وثائق: ارفعها من «وثائقي» أو ابعتها للدعم حتى ترجع توصلك الطلبات.',
   ].filter(Boolean);
 }

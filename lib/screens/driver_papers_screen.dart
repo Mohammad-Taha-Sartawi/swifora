@@ -190,13 +190,17 @@ class _DriverPapersScreenState extends State<DriverPapersScreen>
     setState(() => _take(_papers!));
   }
 
-  /// «صوّر من جديد» and «بدّل»: from what he sent, or what his file says.
+  /// «صوّر من جديد» and «بدّل»: from what he sent, or what his file says. The
+  /// licence's day only from what still waits: in what was refused it may be
+  /// the very thing that was wrong.
   void _change(_View first) {
     final papers = _papers!;
     final sent = papers.state == PapersState.complete
         ? null
         : papers.submission;
-    final day = DateTime.tryParse(sent?.licenceDay ?? '');
+    final day = papers.state == PapersState.waiting
+        ? DateTime.tryParse(sent?.licenceDay ?? '')
+        : null;
     final now = palestineNow();
     _draft.startFrom(
       vehicleType: sent?.vehicleType ?? papers.vehicleType,
@@ -451,6 +455,13 @@ class _DriverPapersScreenState extends State<DriverPapersScreen>
             onPressed: () => _change(_View.vehicle),
             child: Text(_t('papers_change_sent')),
           ),
+          _ when papers.licenceOver || _licenceSoon(papers) =>
+            ElevatedButton.icon(
+              key: const Key('papersNewLicence'),
+              onPressed: () => _change(_View.pictures),
+              icon: const Icon(Icons.photo_camera),
+              label: Text(_t('papers_licence_send')),
+            ),
           _ => OutlinedButton(
             key: const Key('papersChange'),
             onPressed: () => _change(_View.vehicle),
@@ -460,7 +471,34 @@ class _DriverPapersScreenState extends State<DriverPapersScreen>
     }
   }
 
+  /// The licence of his file is good, and ends within a month.
+  bool _licenceSoon(DriverPapers papers) {
+    final day = DateTime.tryParse(papers.licenceDay);
+    if (day == null || papers.licenceOver) return false;
+    final now = palestineNow();
+    return DateTime.utc(
+          day.year,
+          day.month,
+          day.day,
+        ).difference(DateTime.utc(now.year, now.month, now.day)).inDays <=
+        30;
+  }
+
+  /// What stops him or will: his licence that ran out, or the team's day.
   List<Widget> _dueNote(DriverPapers papers) {
+    if (papers.licenceOver && papers.state != PapersState.waiting) {
+      return [
+        _Note(
+          key: const Key('papersLicenceOver'),
+          icon: Icons.event_busy,
+          tone: AppTone.danger,
+          text: _t(
+            'papers_licence_over',
+          ).replaceFirst('{date}', formatServerDate(papers.licenceDay)),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+      ];
+    }
     final due = papers.due;
     // While what he sent waits, nothing is asked of him.
     if (due == null || papers.state == PapersState.waiting) return const [];
@@ -520,9 +558,15 @@ class _DriverPapersScreenState extends State<DriverPapersScreen>
         text: _t('papers_waiting_text'),
       ),
       _Note(
-        icon: Icons.notifications_active,
-        tone: AppTone.info,
-        text: _t('papers_waiting_work'),
+        icon: papers.licenceOver
+            ? Icons.event_busy
+            : Icons.notifications_active,
+        tone: papers.licenceOver ? AppTone.warning : AppTone.info,
+        text: _t(
+          papers.licenceOver
+              ? 'papers_licence_over_waiting'
+              : 'papers_waiting_work',
+        ),
       ),
       const SizedBox(height: AppSpacing.md),
       if (sent != null)
@@ -611,11 +655,28 @@ class _DriverPapersScreenState extends State<DriverPapersScreen>
         title: _t(
           refused ? 'papers_change_refused_title' : 'papers_complete_title',
         ),
-        text: _t(
-          refused ? 'papers_change_refused_text' : 'papers_complete_text',
-        ),
+        // Stopped for his licence: no word of orders that come.
+        text: papers.licenceOver
+            ? refused
+                  ? _t('papers_change_refused_file')
+                  : null
+            : _t(
+                refused ? 'papers_change_refused_text' : 'papers_complete_text',
+              ),
       ),
       if (refused) ...[_reason(papers), const SizedBox(height: AppSpacing.md)],
+      ..._dueNote(papers),
+      if (_licenceSoon(papers)) ...[
+        _Note(
+          key: const Key('papersLicenceSoon'),
+          icon: Icons.event,
+          tone: AppTone.warning,
+          text: _t(
+            'papers_licence_soon',
+          ).replaceFirst('{date}', formatServerDate(papers.licenceDay)),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+      ],
       _Box(
         children: [
           if (name.isNotEmpty) _Line('${_t('papers_vehicle')}: $name'),

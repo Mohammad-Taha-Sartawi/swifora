@@ -101,6 +101,11 @@ test('who owes what: by his vehicle, and one of the two ways is enough', () => {
   // Its licence ran out: the other way in his file covers him.
   const over = driver('public_car', ['driver_license', 'identity_document', 'vehicle_license'], { licenseExpiresOn: '2027-02-10' });
   assert.deepEqual([neededKinds(over, NOW), owes(over)], [['identity_document', 'vehicle_license'], []]);
+  // It ran out, and the vehicle's licence is there because the team asked for
+  // it beside his own: his licence is what he owes, not his ID.
+  const both = driver('public_car', ['driver_license', 'vehicle_license'], { licenseExpiresOn: '2027-02-10' });
+  assert.deepEqual([owes(both), owedLabels(owes(both))], [['driver_license'], ['رخصة القيادة (أو الهوية مع رخصة المركبة)']]);
+  assert.deepEqual(owes({ ...both, licenseNotAvailable: true }), ['identity_document']);
   assert.deepEqual(owedLabels(['vehicle_type', 'driver_license']), ['نوع المركبة', 'رخصة القيادة (أو الهوية مع رخصة المركبة)']);
 });
 

@@ -66,7 +66,7 @@ function papersPartHtml(papers) {
   const notes = [
     // What he sent alone, or the team put in, may leave something out.
     papers.missingLabels.length ? `ناقص بملفه: ${papers.missingLabels.join('، ')}${waits ? ' (بيتعبّى لما تقبلوا اللي بعته)' : ''}` : 'ملفه كامل حسب مركبته.',
-    due ? `${papersDueText(due)}. انطلب منه: ${due.asked.join('، ')}${due.by ? ` · حطه ${due.by}` : ''}` : '',
+    due ? `${papersDueText(due)}. ${waits && !due.told ? 'بيوصله الخبر بس إذا رفضتوا اللي بعته، وناقصه' : 'انطلب منه'}: ${due.asked.join('، ')}${due.by ? ` · حطه ${due.by}` : ''}` : '',
     papers.sentByHim ? `رفع من تطبيقه: ${papers.sentByHim}` : '',
     papers.hasPage || waits || !papers.missingLabels.length ? '' : 'تطبيقه لسا بدون صفحة «وثائقي» (نسخة قديمة، أو ما فتح الجديدة): بيبعت الصور للدعم وبتعبّوها إنتو.',
   ].filter(Boolean).map((note) => `<p class="acct-hint">${escapeHtml(note)}</p>`).join('');

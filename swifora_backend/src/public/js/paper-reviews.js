@@ -5,7 +5,8 @@
 // that request.
 // A decision is about the submission on the screen only: its id goes with it,
 // and it waits until every picture was really seen. When he sends another, or
-// a colleague decides first, the window says so (paperReviewLive).
+// a colleague decides first, the window says so (paperReviewLive), also for a
+// sign-up.
 // The server: routes/adminDriverPapers.js, services/paperReviews.js.
 // Uses main.js: adminAccount, adminActionCapability, adminAlert, adminCan,
 // adminCanAskToView, adminFetch, accountChip, accountActionButton,
@@ -361,6 +362,7 @@ function paperReviewDecided(id) {
  */
 async function paperReviewLive(topics) {
   const shown = paperReview;
+  if (shown?.kind === 'signup') { await signupPapersLive(topics); return; }
   if (!topics.has('driver-paper-reviews') || shown?.kind !== 'review' || shown.busy || !paperReviewPart('body')?.querySelector('form')) return;
   const { driver, submission } = shown.data;
   try {
@@ -382,7 +384,10 @@ function signupPapersCell({ papers, licenseNotAvailable }) {
   if (papers?.state === 'sent') {
     return `<strong>${escapeHtml(papers.vehicleLabel)}</strong><small class="signup-papers-note">بعت ${escapeHtml(papers.wayLabel)}${papers.licenceDay ? ` · بتخلص ${escapeHtml(formatDisplayDate(papers.licenceDay))}` : ''}</small>${papers.licenceOver ? accountChip('رخصته خلصت', 'bad', 'calendar-xmark') : ''}`;
   }
-  const words = papers?.state === 'lost' ? 'صوره انحذفت لما انرفض الطلب' : 'ما بعت وثائق (نسخة قديمة)';
+  const words = {
+    lost: 'صوره انحذفت لما انرفض الطلب',
+    full: 'صوره ما انحفظت لأن المساحة كانت مليانة: بيبعتها من تطبيقه بعد القبول',
+  }[papers?.state] || 'ما بعت وثائق (نسخة قديمة)';
   return `<span class="signup-papers-note">${words}</span>${licenseNotAvailable ? ' <span class="paid-badge">لا يملك رخصة</span>' : ''}`;
 }
 
@@ -403,19 +408,52 @@ function openSignupPapers(id, name, { papers, documents, applicant }) {
       ['المحافظة', paperReviewPlace(applicant)],
       ['وقت الإرسال', escapeHtml(formatDisplayDateTime(papers.sentAt))],
     ],
-    tip: `قارنوا الاسم${papers.licenceDay ? ' والتاريخ' : ''} بالصور. قبول الطلب بيقبل مركبته ووثائقه معه.`,
+    tip: papers.licenceOver
+      ? 'الرخصة خلصت وهي بتستنى، فالطلب ما بينقبل: من أول دقيقة بتوقف عنه الطلبات. ارفضه وبيسجّل من جديد بالجديدة.'
+      : `قارنوا الاسم${papers.licenceDay ? ' والتاريخ' : ''} بالصور. قبول الطلب بيقبل مركبته ووثائقه معه.`,
+    warning: papers.licenceOver,
     pictures: paperReview.pictures,
     under: `<div class="paper-review-buttons">
-        ${accountActionButton('approveProvider', [id, 'papers'], 'قبول الطلب ووثائقه', 'check', 'success')}
+        ${papers.licenceOver ? '' : accountActionButton('approveProvider', [id, 'papers'], 'قبول الطلب ووثائقه', 'check', 'success')}
         ${accountActionButton('rejectProvider', [id], 'رفض الطلب', 'xmark', 'danger')}
-      </div>`,
+      </div>
+      <p class="form-error" data-review-say role="alert"></p>`,
   });
   watchReviewPictures();
 }
 
+const showsSignup = (id) => paperReview?.kind === 'signup' && paperReview.id === String(id);
+
 /** Its request was accepted or refused: its window goes. */
 function closeSignupPapers(id) {
-  if (paperReview?.kind === 'signup' && paperReview.id === String(id)) closePaperReview();
+  if (showsSignup(id)) closePaperReview();
+}
+
+/** This member is deciding it ([on]): that it leaves the list is his own doing. */
+function decidingSignupPapers(id, on) {
+  if (showsSignup(id)) paperReview.busy = on;
+}
+
+/** A colleague accepted or refused it first; false when its window is not the one open. */
+function signupPapersGone(id) {
+  if (!showsSignup(id)) return false;
+  paperReviewPart('body').querySelectorAll('.paper-review-buttons button').forEach((button) => { button.disabled = true; });
+  sayInReview('زميلك قرّر بهالطلب قبلك، وما عاد بيستنى. سكّر الشاشة وشوف القائمة.');
+  return true;
+}
+
+/** Is the request on the screen still one of those that wait? */
+async function signupPapersLive(topics) {
+  const shown = paperReview;
+  if (!topics.has('pending-providers') || shown.busy) return;
+  try {
+    const res = await adminFetch('/admin/drivers/pending');
+    const pending = await res.json();
+    if (paperReview !== shown || shown.busy || !res.ok || !Array.isArray(pending)) return;
+    if (!pending.some((request) => String(request._id) === shown.id)) signupPapersGone(shown.id);
+  } catch (_) {
+    // The server refuses a decision about one that is gone anyway.
+  }
 }
 
 // ---- A picture in full ----

@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const { presentActivity, diffRecords, targetLabel } = require('../src/services/staffActivity');
+const { presentActivity, diffRecords, requestDetails, targetLabel } = require('../src/services/staffActivity');
 
 const root = path.join(__dirname, '..');
 const staffJs = fs.readFileSync(path.join(root, 'src/public/js/staff.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -17,6 +17,14 @@ const view = fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8
 // ------------------------------------------------------------------
 // The server's wording
 // ------------------------------------------------------------------
+test('what a window saw when it opened is not a field of the account', () => {
+  const lines = requestDetails({ fullName: 'سامر مثال', vehicleType: 'motorcycle', seenVehicleType: 'motorcycle', seenStatus: 'active', seen: '' });
+  assert.deepEqual(lines.map((line) => line.key), ['fullName', 'vehicleType']);
+  // Lines written before it was left out.
+  const shown = presentActivity({ action: 'تعديل ملف سائق', details: [{ key: 'seenVehicleType', label: 'seenVehicleType', value: 'دراجة نارية مرخّصة' }] });
+  assert.doesNotMatch(JSON.stringify(shown), /seenVehicleType/);
+});
+
 test('an inner object is opened into named parts, before and after; bookkeeping is left out', () => {
   const billing = (start, end) => JSON.stringify({
     cycleDays: 30, cycleStartedAt: start, cycleEndsAt: end, enabled: true, frozenAt: null, codeFailures: 0, availableAtFreeze: false,

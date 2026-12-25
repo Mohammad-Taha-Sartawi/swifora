@@ -148,7 +148,7 @@ void main() {
       await shot(tester, '2-pictures-$name');
       await tap(tester, 'papersLicenceDay');
       await shot(tester, '2b-calendar-$name');
-      await tester.tap(find.text('الإلغاء'));
+      await tester.tap(find.text('إلغاء'));
       await tester.pumpAndSettle();
       await takePaper(tester, 'licenceBack');
       await chooseLicenceDay(tester);

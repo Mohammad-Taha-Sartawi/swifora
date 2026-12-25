@@ -38,6 +38,10 @@ class ProviderStats {
   /// Where his vehicle and its papers stand; null from an older server.
   final PapersState? papersState;
 
+  /// The day (YYYY-MM-DD) his licence ran out, when new orders are stopped
+  /// for it; '' otherwise.
+  final String licenceOver;
+
   ProviderStats({
     required this.dailyEarnings,
     required this.monthlyEarnings,
@@ -61,6 +65,7 @@ class ProviderStats {
     this.commissionBilling = const CommissionBilling(),
     this.papersDue,
     this.papersState,
+    this.licenceOver = '',
   });
 
   factory ProviderStats.fromJson(Map<String, dynamic> json) {
@@ -87,6 +92,7 @@ class ProviderStats {
       commissionBilling: CommissionBilling.fromJson(json['commissionBilling']),
       papersDue: PapersDue.fromJson(json['papersDue']),
       papersState: PapersState.of(json['papersState']),
+      licenceOver: json['licenceOver']?.toString() ?? '',
     );
   }
 }

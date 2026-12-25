@@ -27,6 +27,7 @@ import '../services/localization_service.dart';
 import '../services/api_config.dart';
 import '../services/location_catalog.dart';
 import '../services/location_service.dart';
+import '../services/date_format.dart';
 import '../services/delivery_location_sharing.dart';
 import '../services/provider_service.dart';
 import '../services/auth_service.dart';
@@ -2026,13 +2027,15 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     }
   }
 
-  /// His vehicle and its papers: the team's day for them or that orders
-  /// stopped, refused, not sent yet, or with the team. Nothing once they are
-  /// accepted.
+  /// His vehicle and its papers: orders stopped for a licence that ran out,
+  /// the team's day for them or that orders stopped, refused, not sent yet,
+  /// or with the team. Nothing once they are accepted.
   Widget? _papersRow(ProviderStats s) {
     String t(String key) => AppLocalization.get(context, key);
     final state = s.papersState;
-    final due = state == PapersState.waiting ? null : s.papersDue;
+    final waiting = state == PapersState.waiting;
+    final over = s.licenceOver.isNotEmpty;
+    final due = waiting || over ? null : s.papersDue;
     final refused = state == PapersState.refused;
     final dueText = due == null
         ? null
@@ -2040,6 +2043,18 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
             due.frozen ? 'papers_due_frozen' : 'papers_due_day',
           ).replaceFirst('{date}', due.dayText);
     final (tone, title, subtitle) = switch (state) {
+      _ when over && waiting => (
+        AppTone.warning,
+        t('papers_home_waiting_title'),
+        t('papers_licence_over_waiting'),
+      ),
+      _ when over => (
+        AppTone.danger,
+        t(refused ? 'papers_refused_title' : 'papers_licence_over_title'),
+        t(
+          'papers_licence_over',
+        ).replaceFirst('{date}', formatServerDate(s.licenceOver)),
+      ),
       _ when due != null || refused => (
         due?.frozen == true || (refused && due == null)
             ? AppTone.danger
@@ -2064,7 +2079,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       tapKey: Key(due != null ? 'driverPapersDue' : 'driverPapersState'),
       icon: Icons.folder_shared_outlined,
       tone: tone,
-      emphasized: state != PapersState.waiting,
+      emphasized: over || !waiting,
       title: title,
       subtitle: subtitle,
       onTap: _openPapers,

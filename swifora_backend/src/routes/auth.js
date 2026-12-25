@@ -56,8 +56,7 @@ const {
   noteDevices,
 } = require('../services/accountBans');
 const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
-const { createWithPapers, refused: papersRefused, signupForm } = require('../services/signupPapers');
-const { DriverPapersError } = require('../services/vehiclePapers');
+const { createWithPapers, papersAnswer, signupForm } = require('../services/signupPapers');
 const { signupPushFrom } = require('../services/signupPush');
 const { acceptedAtSignUp, recordSignUp } = require('../services/legalConsent');
 const {
@@ -223,10 +222,8 @@ router.post('/register', mobileRegistrationLimiter, ...signupForm, async (req, r
 
       return res.status(201).json({
         pending: true,
-        message:
-          'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
+        ...papersAnswer(req.signupPapers, request, 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.'),
         emailVerification,
-        ...(req.signupPapers ? { papersReceived: true } : {}),
       });
     }
 
@@ -288,7 +285,6 @@ router.post('/register', mobileRegistrationLimiter, ...signupForm, async (req, r
       emailVerification,
     });
   } catch (err) {
-    if (err instanceof DriverPapersError) return papersRefused(res, err);
     sendInternalServerError(res, err);
   } finally {
     await hold.release();
@@ -760,13 +756,12 @@ function socialComplete(provider) {
           // Google or Apple proved the email.
           emailVerified: true,
           emailVerifiedAt: new Date(),
-        }));
+        }), { emailProven: true });
         alertAdmins('pending-driver', [['pendingProvider', request._id]]);
         await clearRejection(email);
         return res.status(201).json({
           pending: true,
-          message: 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
-          ...(req.signupPapers ? { papersReceived: true } : {}),
+          ...papersAnswer(req.signupPapers, request, 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.'),
         });
       }
 
@@ -797,7 +792,6 @@ function socialComplete(provider) {
       await noteDriverSeen(user);
       return res.status(201).json(issueMobileSession(user));
     } catch (err) {
-      if (err instanceof DriverPapersError) return papersRefused(res, err);
       if (err?.code === 11000) {
         return res.status(409).json(accountExists);
       }

@@ -78,7 +78,7 @@ const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests')
 const { licenceView } = require('../services/driverLicence');
 const { settleDue } = require('../services/papersDue');
 const { dropFiles, noteLoose } = require('../services/looseFiles');
-const { accountFieldsOf, signupPapersView } = require('../services/signupPapers');
+const { accountFieldsOf, approvalProblem, signupPapersView } = require('../services/signupPapers');
 const { arabicAreaName } = require('../services/locationCatalog');
 const { VEHICLE, missingFromFile, owedLabels } = require('../services/vehiclePapers');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
@@ -2058,6 +2058,9 @@ router.post('/pending/:id/approve', async (req, res) => {
               };
             }
 
+            const problem = approvalProblem(pending);
+            if (problem) return { outcome: 'refused', problem };
+
             const [approved] = await User.create(
               [{
                 fullName:
@@ -2160,6 +2163,10 @@ router.post('/pending/:id/approve', async (req, res) => {
         message:
           'طلب التسجيل غير موجود',
       });
+    }
+
+    if (approvalResult.outcome === 'refused') {
+      return res.status(409).json({ success: false, ...approvalResult.problem });
     }
 
     await hold.release();

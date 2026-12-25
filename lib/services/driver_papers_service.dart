@@ -94,6 +94,7 @@ class DriverPapers {
     this.vehicleType = '',
     this.vehicleLabel = '',
     this.licenceDay = '',
+    this.licenceOver = false,
     this.missing = const [],
     this.submission,
     this.choices = const [],
@@ -111,6 +112,10 @@ class DriverPapers {
   final String vehicleLabel;
   final String licenceDay;
 
+  /// That day has passed: new orders are stopped for it, also while what he
+  /// sent waits, until the team accepts the new licence.
+  final bool licenceOver;
+
   /// What his file lacks: `vehicle_type` or a kind of paper.
   final List<String> missing;
   final PapersSubmission? submission;
@@ -127,6 +132,7 @@ class DriverPapers {
       vehicleType: vehicle['type']?.toString() ?? '',
       vehicleLabel: vehicle['label']?.toString() ?? '',
       licenceDay: vehicle['licenceDay']?.toString() ?? '',
+      licenceOver: vehicle['licenceOver'] == true,
       missing: [
         for (final kind in data['missing'] as List? ?? const []) '$kind',
       ],

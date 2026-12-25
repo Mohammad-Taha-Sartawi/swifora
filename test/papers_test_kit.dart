@@ -67,10 +67,16 @@ Map<String, dynamic> papersPage(
   Map<String, dynamic>? due,
   List<String> missing = const ['vehicle_type'],
   String licenceDay = '',
+  bool licenceOver = false,
   List<Object?> licenceParts = const ['licenceFront', 'licenceBack'],
 }) => {
   'state': state,
-  'vehicle': {'type': type, 'label': type, 'licenceDay': licenceDay},
+  'vehicle': {
+    'type': type,
+    'label': type,
+    'licenceDay': licenceDay,
+    'licenceOver': licenceOver,
+  },
   'missing': state == 'complete' ? <String>[] : missing,
   'submission': submission,
   'choices': [
@@ -248,10 +254,29 @@ Future<void> takePaper(WidgetTester tester, String part) async {
   await tester.pumpAndSettle();
 }
 
-/// Two years from now, this month.
-String get chosenLicenceDay {
-  final now = DateTime.now();
-  return '${now.year + 2}-${'${now.month}'.padLeft(2, '0')}-15';
+/// Two years from now.
+String get chosenLicenceDay => '${DateTime.now().year + 2}-08-15';
+
+/// One of the three numbers of the licence's day: `day`, `month`, `year`.
+Future<void> chooseDayPart(WidgetTester tester, String part, int value) async {
+  await tester.ensureVisible(find.byKey(Key('licenceDay:$part')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('licenceDay:$part')));
+  await tester.pumpAndSettle();
+  // The list opens at what is chosen already. Its closed field holds the same
+  // items out of sight.
+  final list = find.byType(Scrollable).last;
+  final item = find.descendant(
+    of: list,
+    matching: find.byKey(Key('licenceDay:$part:$value')),
+  );
+  await tester.drag(list, const Offset(0, 3000));
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(item, 100, scrollable: list);
+  await tester.pumpAndSettle();
+  // Its row takes the press, not the item itself.
+  await tester.tap(item, warnIfMissed: false);
+  await tester.pumpAndSettle();
 }
 
 /// Chooses [chosenLicenceDay].
@@ -261,16 +286,9 @@ Future<void> chooseLicenceDay(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(row);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('${DateTime.now().year + 2}'));
-  await tester.pumpAndSettle();
-  await tester.tap(
-    find.descendant(
-      of: find.byType(DatePickerDialog),
-      matching: find.text('15'),
-    ),
-  );
-  await tester.pumpAndSettle();
-  final context = tester.element(find.byType(DatePickerDialog));
-  await tester.tap(find.text(MaterialLocalizations.of(context).okButtonLabel));
+  await chooseDayPart(tester, 'day', 15);
+  await chooseDayPart(tester, 'month', 8);
+  await chooseDayPart(tester, 'year', DateTime.now().year + 2);
+  await tester.tap(find.byKey(const Key('licenceDayOk')));
   await tester.pumpAndSettle();
 }

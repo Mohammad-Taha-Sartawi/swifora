@@ -18,8 +18,9 @@ const AccountActivity = require('../src/models/AccountActivity');
 const Admin = require('../src/models/Admin');
 const DeletedAccount = require('../src/models/DeletedAccount');
 const LooseFile = require('../src/models/LooseFile');
-
+const Notification = require('../src/models/Notification');
 const PendingProvider = require('../src/models/PendingProvider');
+const PushToken = require('../src/models/PushToken');
 const StaffActivity = require('../src/models/StaffActivity');
 const User = require('../src/models/User');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
@@ -31,7 +32,8 @@ const { isoDay } = require('../src/services/displayTime');
 const { stoppedDriverIds } = require('../src/services/driverStops');
 const lifecycle = require('../src/services/orderLifecycle');
 const { sweepLooseFiles } = require('../src/services/looseFiles');
-const { runPapersRound } = require('../src/services/papersDue');
+const { runPapersRound, settleDue } = require('../src/services/papersDue');
+const { setMessagingClientForTesting } = require('../src/services/pushNotifications');
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -265,6 +267,102 @@ test('the owner\'s day: what waits counts as sent; refused after it, he is stopp
   assert.equal(await AccountActivity.countDocuments({ providerId: driver.id, type: 'papers_stop_ended' }), 1);
 });
 
+test('a day for everybody is also of who waits: he hears of it when he is refused, and it stops him like the others', async () => {
+  const owner = await h.dashboard();
+  const [early, late, whole, asked] = [await h.account('provider'), await h.account('provider'), await h.account('provider', {
+    vehicleType: 'public_car', providerDocuments: [{ kind: 'driver_license', storageKey: 'team', contentType: 'image/jpeg', size: 1, sha256: 'a'.repeat(64) }],
+  }), await h.account('provider')];
+  for (const driver of [early, late, whole]) await sendLicence(driver, 'motorcycle').expect(201);
+  const day = isoDay(inDays(5));
+  const { missing, waiting } = (await owner.get(`${PAGE}/due/preview?day=${day}`)).body;
+  assert.deepEqual([missing, waiting], [1, 3]);
+  const set = await owner.post(`${PAGE}/due`, { day, seen: missing });
+  assert.match(set.body.message, / 1 سائق/, JSON.stringify(set.body));
+  await runPapersRound({});
+  // On both who owe if they are refused; not on one whose file is whole already.
+  const dueOf = async (driver) => (await fileOf(driver)).papersDue;
+  assert.deepEqual([(await dueOf(early)).day, (await dueOf(early)).toldAt, (await dueOf(late)).day, await dueOf(whole)], [day, null, day, undefined]);
+  for (const driver of [early, late, whole]) assert.deepEqual(await h.notesTo(driver), [], 'nothing is asked while the team looks');
+
+  await refuse(owner, early, await waitingId(early)).expect(200);
+  assert.match((await h.notesTo(early)).at(-1).body, /آخر يوم .*بعده بتوقف عنك الطلبات الجديدة/);
+  await runPapersRound({});
+  assert.deepEqual((await h.notesTo(early)).map((note) => note.title), ['لازم تبعت وثائقك من جديد'], 'told the day once');
+  await runPapersRound({ now: inDays(7) });
+  assert.deepEqual((await stoppedDriverIds()).sort(), [String(early.id), String(asked.id)].sort());
+  // Refused after the day: he owes from that moment.
+  await User.updateOne({ _id: late.id }, { $set: { 'papersDue.day': isoDay(inDays(-1)) } });
+  assert.equal((await refuse(owner, late, await waitingId(late))).body.stopped, true);
+  assert.ok((await stoppedDriverIds()).includes(String(late.id)));
+});
+
+test('a day taken off who never heard of it says nothing to him', async () => {
+  const owner = await h.dashboard();
+  const driver = await h.account('provider');
+  await sendLicence(driver).expect(201);
+  await givenDay(driver, 5, { toldAt: null, soonAt: null });
+  await owner.post(`${PAGE}/due/cancel`, {}).expect(200);
+  assert.deepEqual([(await fileOf(driver)).papersDue, await h.notesTo(driver)], [undefined, []]);
+});
+
+test('the team completes a refused driver\'s file by hand: «ابعت من جديد» is over', async () => {
+  const owner = await h.dashboard();
+  const driver = await h.account('provider');
+  await sendLicence(driver).expect(201);
+  await refuse(owner, driver, await waitingId(driver)).expect(200);
+  // Half of it: he still owes, and it stays.
+  await User.updateOne({ _id: driver.id }, { $set: { vehicleType: 'public_car' } });
+  await settleDue({ id: driver.id });
+  assert.equal((await h.notesTo(driver)).at(-1).pinned, true);
+  await User.updateOne({ _id: driver.id }, { $push: { providerDocuments: { kind: 'driver_license', storageKey: 'team', contentType: 'image/jpeg', size: 1, sha256: 'a'.repeat(64) } } });
+  await settleDue({ id: driver.id });
+  const [note] = (await h.notesTo(driver)).slice(-1);
+  assert.deepEqual([note.pinned, note.read, (await driver.get('/api/users/papers')).body.state], [false, true, 'complete']);
+});
+
+test('a refused change of a whole file asks him for nothing: it says his file stays, and is not pinned', async () => {
+  const owner = await h.dashboard();
+  const driver = await h.account('provider', {
+    vehicleType: 'private_car', providerDocuments: [{ kind: 'driver_license', storageKey: 'team', contentType: 'image/jpeg', size: 1, sha256: 'a'.repeat(64) }],
+  });
+  await submit(driver, { vehicleType: 'ebike' }, IDENTITY).expect(201);
+  await refuse(owner, driver, await waitingId(driver), 'الاسم مش نفسه.').expect(200);
+  let note = (await h.notesTo(driver)).at(-1);
+  assert.deepEqual([note.title, note.pinned, note.read], ['ما انقبل تغيير وثائقك', false, false]);
+  assert.match(note.body, /^السبب: الاسم مش نفسه\. ملفك ضلّ زي ما كان.*الطلبات بتضل توصلك مثل قبل/);
+  // Something else stops him: no word of orders that go on.
+  await User.updateOne({ _id: driver.id }, { $set: { licenseExpiresOn: isoDay(inDays(-2)), 'providerDocuments.$[].uploadedAt': new Date() } });
+  await submit(driver, { vehicleType: 'ebike' }, IDENTITY).expect(201);
+  await refuse(owner, driver, await waitingId(driver)).expect(200);
+  note = (await h.notesTo(driver)).at(-1);
+  assert.equal(note.title, 'ما انقبل تغيير وثائقك');
+  assert.doesNotMatch(note.body, /بتضل توصلك/);
+  assert.match(note.body, /رخصتك خلصت/);
+});
+
+test('the notice says which one it is, on the socket, on the phone and in the list, whatever the owner calls it', async () => {
+  const pushes = [];
+  setMessagingClientForTesting({ sendEachForMulticast: async (message) => { pushes.push(message); return { responses: message.tokens.map(() => ({ success: true })) }; } });
+  try {
+    const owner = await h.dashboard();
+    const driver = await h.account('provider');
+    await PushToken.create({ userId: driver.id, token: 'phone-of-a-driver', platform: 'android' });
+    await owner.put('/admin/texts/notices/papers_refused', { title: 'ابعت الصور مرة ثانية', body: 'السبب: {السبب}. {تكملة}', version: 0 }).expect(200);
+    await sendLicence(driver).expect(201);
+    await refuse(owner, driver, await waitingId(driver)).expect(200);
+    await h.settle();
+    const live = h.eventsTo(driver).filter((event) => event.event === 'notification_new').at(-1).data;
+    assert.deepEqual([live.title, live.type, live.notice], ['ابعت الصور مرة ثانية', 'account_status', 'papers_refused']);
+    assert.equal(pushes.at(-1).data.notice, 'papers_refused', JSON.stringify(pushes));
+    const [listed] = (await driver.get('/api/notifications')).body;
+    assert.deepEqual([listed.notice, listed.noticeKey], ['papers_refused', undefined]);
+  } finally {
+    setMessagingClientForTesting(null);
+    await PushToken.deleteMany({});
+    await Notification.deleteMany({});
+  }
+});
+
 test('no day: a refusal stops nobody; one whose file is whole owes nothing by it', async () => {
   const owner = await h.dashboard();
   const driver = await h.account('provider', {
@@ -293,12 +391,17 @@ test('a licence that ran out: he sends the new one, and the stop ends when it is
   const over = isoDay(inDays(-2));
   await User.updateOne({ _id: driver.id }, { $set: { licenseExpiresOn: over, 'providerDocuments.$[].uploadedAt': inDays(-100) } });
   assert.deepEqual([await stoppedDriverIds(), (await driver.get('/api/users/papers')).body.state], [[String(driver.id)], 'missing']);
+  // The app is told of this stop, before he sends and while it waits.
+  const said = async () => [(await driver.get('/api/users/papers?form=1')).body.vehicle.licenceOver, (await driver.get('/api/provider/stats?papersPage=2')).body.licenceOver];
+  assert.deepEqual(await said(), [true, over]);
   await sendLicence(driver).expect(201);
+  assert.deepEqual(await said(), [true, over]);
   // Another stop is not this one's to lift.
   assert.deepEqual(await stoppedDriverIds(), [String(driver.id)]);
   await accept(owner, driver, await waitingId(driver)).expect(200);
   const file = await fileOf(driver);
   assert.deepEqual([await stoppedDriverIds(), file.licenseExpiresOn, file.providerDocuments.length, names().length], [[], DAY, 2, 2]);
+  assert.deepEqual(await said(), [false, undefined]);
   // Its day passed while it waited: it is not accepted.
   await sendLicence(driver).expect(201);
   await User.updateOne({ _id: driver.id }, { $set: { 'papersSent.licenceDay': over } });
@@ -407,6 +510,28 @@ test('deleted while it waits: kept with the account, back with it, and gone for 
   assert.equal(names().length, 2);
 });
 
+test('a picture that comes while the account is being deleted is in the archive or off the disk', async () => {
+  const driver = await h.account('provider');
+  await sendLicence(driver).expect(201);
+  const { create } = DeletedAccount;
+  // The copy is made; before the account goes he sends another, whole, and one paper from the page before.
+  DeletedAccount.create = async (...args) => {
+    const archive = await create.apply(DeletedAccount, args);
+    await sendLicence(driver, 'motorcycle').expect(201);
+    await driver.form('/api/users/papers', { kind: 'personal_photo' }).attach('file', JPEG, 'p.jpg').expect(201);
+    return archive;
+  };
+  try {
+    await deleteAccount(await User.findById(driver.id));
+  } finally {
+    DeletedAccount.create = create;
+  }
+  assert.equal(await User.exists({ _id: driver.id }), null);
+  const kept = (await DeletedAccount.findOne({ userId: driver.id }).lean()).documents.map((document) => document.storageKey);
+  assert.deepEqual(names().filter((name) => !kept.includes(name)), []);
+  assert.equal(await LooseFile.countDocuments(), 0);
+});
+
 test('the server stops between the disk and the database: nothing stays on the disk, nothing held is lost', async () => {
   const owner = await h.dashboard();
   const driver = await h.account('provider');
@@ -489,6 +614,20 @@ test('an app from before signs up as it always did, and the request says so', as
   assert.equal((await User.findOne({ role: 'provider' }).lean()).vehicleType, '');
 });
 
+test('a join request whose licence ended while it waited is not accepted: he would be stopped from his first minute', async () => {
+  const owner = await h.dashboard();
+  await signUp(newDriver()).expect(201);
+  const { _id: id } = await PendingProvider.findOne().lean();
+  await PendingProvider.updateOne({ _id: id }, { $set: { 'papers.licenceDay': isoDay(inDays(-2)) } });
+  const late = await owner.post(`/admin/drivers/pending/${id}/approve`);
+  assert.deepEqual([late.status, late.body.code, late.body.success], [409, 'LICENCE_OVER', false]);
+  assert.match(late.body.message, /خلصت يوم .*ارفض/);
+  assert.deepEqual([await PendingProvider.countDocuments(), await User.countDocuments({ role: 'provider' }), names().length], [1, 0, 2]);
+  // Its last day still counts.
+  await PendingProvider.updateOne({ _id: id }, { $set: { 'papers.licenceDay': isoDay(new Date()) } });
+  await owner.post(`/admin/drivers/pending/${id}/approve`).expect(200);
+});
+
 test('refused: its pictures are gone, and put back it says they were lost', async () => {
   const owner = await h.dashboard();
   const words = newDriver();
@@ -520,15 +659,28 @@ test('sent twice, half of it, a wrong form or a customer\'s: one request at the 
   assert.deepEqual([await PendingProvider.countDocuments(), names().length], [1, 2]);
 });
 
-test('sign-ups cannot fill the disk: an end for all of them together, and for one address', async () => {
-  process.env.SIGNUP_PAPERS_MAX_MB = '1';
+test('sign-ups cannot fill the disk, and a full one closes the door to nobody: the request comes without its pictures', async () => {
+  const owner = await h.dashboard();
+  process.env.SIGNUP_PAPERS_MAX_MB = '2';
   try {
-    await signUp(newDriver()).expect(201);
-    await PendingProvider.updateMany({}, { $set: { 'providerDocuments.$[].size': 1024 * 1024 } });
-    const full = await signUp(newDriver());
-    assert.deepEqual([full.status, full.body.code, names().length], [503, 'SIGNUP_PAPERS_FULL', 2]);
-    // Without pictures the door stays open.
-    await at().send(newDriver()).expect(201);
+    assert.equal((await signUp(newDriver()).expect(201)).body.papersReceived, true);
+    await PendingProvider.updateMany({}, { $set: { 'providerDocuments.$[].size': 512 * 1024 } });
+    // The half that requests with no confirmed email may take of it is full.
+    const words = newDriver();
+    const full = await signUp(words, { vehicleType: 'motorcycle' });
+    assert.deepEqual([full.status, full.body.pending, full.body.papersReceived, names().length], [201, true, false, 2], JSON.stringify(full.body));
+    assert.match(full.body.message, /صور.*ما انحفظت.*«وثائقي»/);
+    const row = (await owner.get('/admin/drivers/pending')).body.find((one) => one.email === words.email);
+    assert.deepEqual(row.papers, { state: 'full' });
+    // Accepted, he chose nothing the team saw: he is asked in the app.
+    await owner.post(`/admin/drivers/pending/${row._id}/approve`).expect(200);
+    const user = await User.findOne({ email: words.email }).lean();
+    assert.deepEqual([user.vehicleType, user.licenseExpiresOn || ''], ['', '']);
+    // Who proved his email has the other half.
+    await PendingProvider.updateMany({}, { $set: { emailVerified: true } });
+    assert.equal((await signUp(newDriver())).body.papersReceived, true);
+    await PendingProvider.updateMany({}, { $set: { 'providerDocuments.$[].size': 512 * 1024 } });
+    assert.equal((await signUp(newDriver())).body.papersReceived, false);
   } finally {
     delete process.env.SIGNUP_PAPERS_MAX_MB;
   }

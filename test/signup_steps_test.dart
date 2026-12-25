@@ -3,6 +3,7 @@
 // papers, plan, sign-in; the owner, 2026-12-25). «التالي» checks the step, «السابق» keeps what was typed, the
 // phone's back goes one step back, and the account is created with every
 // value of every step.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -41,6 +42,10 @@ class _Vault implements TokenVault {
 class _Gateway implements AuthGateway {
   Map<String, String>? registered;
   VehiclePapers? papers;
+
+  /// Held until completed, to look at the form while it sends.
+  Completer<void>? hold;
+  Map<String, dynamic>? accepted;
   AuthRequestException answer = const AuthRequestException(
     'stop',
     code: 'STOP',
@@ -78,6 +83,8 @@ class _Gateway implements AuthGateway {
       'governorate': governorate,
       'plan': commissionPlan,
     };
+    await hold?.future;
+    if (accepted case final accepted?) return accepted;
     throw answer;
   }
 
@@ -276,6 +283,72 @@ void main() {
     expect(gateway.papers!.vehicleType, 'ebike');
     expect(gateway.papers!.pictures.keys, ['identityFront', 'identityBack']);
   });
+
+  Future<void> toTheEnd(WidgetTester tester) async {
+    await fillSignupDetails(tester);
+    await tapSignupNext(tester);
+    await passPapers(tester);
+    await tester.tap(find.byKey(const Key('commissionPlanOption:per_order')));
+    await tester.pumpAndSettle();
+    await tapSignupNext(tester);
+    await fillAccount(tester);
+  }
+
+  testWidgets('while it is being sent there is no way back', (tester) async {
+    final gateway = _Gateway()..hold = Completer();
+    await _openSignUp(tester, gateway, driver: true);
+    await toTheEnd(tester);
+    final create = find.widgetWithText(ElevatedButton, 'إنشاء حساب');
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('أوافق'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(gateway.registered, isNotNull);
+    expect(find.byKey(const Key('signupPrevious')), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    for (final name in ['authModeToggle', 'signupBackToLogin']) {
+      final button = find.byKey(Key(name));
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump();
+    }
+    expect(find.text('الخطوة 5 من 5'), findsOneWidget);
+    // It failed: the way back is there again.
+    gateway.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signupPrevious')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('الخطوة 4 من 5'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 11));
+  });
+
+  for (final received in [true, false]) {
+    testWidgets('sent, its pictures ${received ? '' : 'not '}kept', (
+      tester,
+    ) async {
+      final gateway = _Gateway()
+        ..accepted = {
+          'pending': true,
+          'message': 'x',
+          'papersReceived': received,
+        };
+      await _openSignUp(tester, gateway, driver: true);
+      await toTheEnd(tester);
+      await _agreeAndSend(tester);
+      expect(find.byKey(const Key('pendingApprovalDialog')), findsOneWidget);
+      expect(
+        find.textContaining('ما انحفظت'),
+        received ? findsNothing : findsOneWidget,
+      );
+    });
+  }
 
   testWidgets('a picture the server refuses: back to it, nothing typed again', (
     tester,

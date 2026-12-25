@@ -91,7 +91,7 @@ function papersPreviewHtml(preview, name) {
     name ? `السائق ${name}` : `${preview.missing} سائق ناقصهم نوع المركبة أو وثائقها`,
     `ناقص: ${preview.kinds.map((kind) => (name ? kind.label : `${kind.label} (${kind.count})`)).join('، ')}`,
     preview.withoutPage ? `${name ? 'تطبيقه لسا بدون' : `${preview.withoutPage} منهم تطبيقهم لسا بدون`} صفحة «وثائقي» (نسخة قديمة، أو ما فتحوا الجديدة): بيبعتوا الصور للدعم وبتعبّوها إنتو` : '',
-    preview.waiting && !name ? `${preview.waiting} بعتوا وبيستنوا مراجعتكم: محسوبين إنهم بعتوا، وما بيوصلهم موعد` : '',
+    preview.waiting && !name ? `${preview.waiting} بعتوا وبيستنوا مراجعتكم: محسوبين إنهم بعتوا، وما بيوصلهم إشي هلأ. واللي بترفضوا وثائقه ولسا ناقصه، هالموعد بيمشي عليه` : '',
     preview.already ? `${name ? 'إله موعد' : `${preview.already} منهم إلهم موعد`} من قبل، وبيصير هالموعد بداله` : '',
     `آخر يوم ${formatDisplayDate(preview.day)}. من ${formatDisplayDate(preview.stopsFrom)} اللي لسا ناقصه بتوقف عنه الطلبات الجديدة لحد ما توصل`,
     'بيوصلهم هلأ إشعار ورسالة بالدعم، وتذكير ثاني قبل آخر يوم بيوم',

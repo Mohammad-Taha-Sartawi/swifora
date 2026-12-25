@@ -47,6 +47,7 @@ const { applyDriverHours } = require('../services/workHours');
 const { attachPriceChanges } = require('../services/orderPriceChange');
 const { returnStateOf } = require('../services/storeReturns');
 const { notePapersApp } = require('../services/driverPapers');
+const { licenceExpired } = require('../services/driverLicence');
 const { STOP_FIELDS, driverStop, papersFrozen } = require('../services/driverStops');
 const { PAPER_FIELDS, papersState } = require('../services/vehiclePapers');
 const router = express.Router();
@@ -460,6 +461,9 @@ router.get('/stats', async (req, res) => {
       // Where his vehicle and its papers stand (services/vehiclePapers.js), for
       // the app that has their page.
       ...(papersNow ? { papersState: papersNow } : {}),
+      // The day his licence ran out: new orders are stopped for it, whatever
+      // the state above is (services/driverLicence.js).
+      ...(form && licenceExpired(user, now) ? { licenceOver: user.licenseExpiresOn } : {}),
     });
   } catch (err) {
     console.error('Stats error:', err.message);

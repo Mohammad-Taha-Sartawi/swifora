@@ -15,7 +15,9 @@ import 'swifora_brand.dart';
 class SignupStepsHeader extends StatelessWidget {
   final String title;
   final String subtitle;
-  final VoidCallback onBack;
+
+  /// Null while the account is being sent.
+  final VoidCallback? onBack;
   final Key backKey;
   final Widget? trailing;
 

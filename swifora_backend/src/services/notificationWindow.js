@@ -41,14 +41,15 @@ async function shownNotifications(userId, now, fields = '') {
 
 /** The shown notifications, newest first; pinned ones on top of those. */
 async function visibleNotifications(userId, { now = new Date() } = {}) {
-  const shown = await shownNotifications(userId, now);
+  const shown = await shownNotifications(userId, now, '+noticeKey');
 
   // Same order as before inside the shown set: pinned messages first.
   return shown
     .map((notification, index) => ({ notification, index }))
     .sort((a, b) => (Number(b.notification.pinned === true) - Number(a.notification.pinned === true))
       || (a.index - b.index))
-    .map(({ notification }) => notification);
+    // `notice`: which one it is, to open its page by it and not by its title.
+    .map(({ notification: { noticeKey, ...notification } }) => (noticeKey ? { ...notification, notice: noticeKey } : notification));
 }
 
 /** Unread notifications among the shown ones (the badge number). */

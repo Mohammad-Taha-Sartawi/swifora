@@ -31,6 +31,7 @@ async function review({ submission = {}, driver = {}, rows = [], decide = () => 
     answers: (url, init) => {
       if (init.method === 'POST') return decide(url, JSON.parse(init.body));
       if (url.startsWith(`${URL_OF}/`)) return { body: { success: true, driver: { ...DRIVER, id: url.split('/').pop(), ...driver }, submission: state.opened, inFile: [], waiting: 2 } };
+      if (url === '/admin/drivers/pending') return state.pending ? { body: state.pending } : { status: 500, body: {} };
       return { body: listOf(state.rows) };
     },
     globals: {
@@ -171,6 +172,7 @@ test('a sign-up: its vehicle and papers in the list, and the same window with th
   assert.match(signupPapersCell({ papers: { ...SENT, state: 'sent', vehicleLabel: '<i>', licenceOver: true } }), /&#60;i&#62;.*بعت رخصته الشخصية · بتخلص \[2030-05-20\].*رخصته خلصت/s);
   assert.match(signupPapersCell({ papers: { state: 'none' }, licenseNotAvailable: true }), /ما بعت وثائق \(نسخة قديمة\).*لا يملك رخصة/s);
   assert.match(signupPapersCell({ papers: { state: 'lost' } }), /صوره انحذفت لما انرفض الطلب/);
+  assert.match(signupPapersCell({ papers: { state: 'full' } }), /ما انحفظت/);
   assert.match(signupPapersCell({}), /ما بعت وثائق/);
 
   openSignupPapers('a1', 'رامي', { papers: { ...SENT, state: 'sent' }, documents: [{ id: 'x1', kind: 'driver_license' }], applicant: { name: 'رامي <b>', governorate: 'جنين', area: 'قباطية' } });
@@ -182,6 +184,41 @@ test('a sign-up: its vehicle and papers in the list, and the same window with th
   closeSignupPapers('a1');
   assert.equal(popup().classList.contains('show'), false);
   assert.equal(popup().querySelector('img'), null, 'the pictures go with the window');
+});
+
+test('a sign-up a colleague decided first: its buttons close and the window says so', async () => {
+  const { page, popup, text, show, state } = await review();
+  const { openSignupPapers, paperReviewLive, signupPapersGone } = page.context;
+  const open = () => openSignupPapers('a1', 'رامي', { papers: { ...SENT, state: 'sent' }, documents: [{ id: 'x1', kind: 'driver_license' }], applicant: { name: 'رامي' } });
+  const buttons = () => popup().querySelectorAll('[data-admin-action]').map((button) => button.disabled);
+  open();
+  await show();
+  const topics = new Set(['pending-providers']);
+  state.pending = [{ _id: 'a1' }, { _id: 'a2' }];
+  await paperReviewLive(topics);
+  assert.deepEqual(buttons(), [false, false]);
+  // Another page's news is not about it, and a list that did not come says nothing.
+  state.pending = [];
+  await paperReviewLive(new Set(['orders']));
+  state.pending = null;
+  await paperReviewLive(topics);
+  assert.deepEqual(buttons(), [false, false]);
+  state.pending = [{ _id: 'a2' }];
+  await paperReviewLive(topics);
+  assert.deepEqual(buttons(), [true, true]);
+  assert.match(text(), /زميلك قرّر بهالطلب قبلك/);
+  // Pressed before the news came: the answer says the same.
+  open();
+  assert.equal(signupPapersGone('a2'), false, 'another request');
+  assert.equal(signupPapersGone('a1'), true);
+  assert.deepEqual(buttons(), [true, true]);
+});
+
+test('a sign-up whose licence ended while it waited is not accepted from its window', async () => {
+  const { page, popup, text } = await review();
+  page.context.openSignupPapers('a1', 'رامي', { papers: { ...SENT, state: 'sent', licenceOver: true }, documents: [], applicant: {} });
+  assert.deepEqual(popup().querySelectorAll('[data-admin-action]').map((button) => button.dataset.adminAction), ['rejectProvider']);
+  assert.match(text(), /الرخصة خلصت.*ما بينقبل/s);
 });
 
 test('a picture opens large: the others beside it, turned and zoomed', async () => {

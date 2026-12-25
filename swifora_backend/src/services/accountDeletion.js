@@ -34,6 +34,7 @@ const SupportVoice = require('../models/SupportVoice');
 const DeletedAccount = require('../models/DeletedAccount');
 const DriverNameRequest = require('../models/DriverNameRequest');
 const { archiveAccount } = require('./deletedAccounts');
+const { dropFiles, noteLoose } = require('./looseFiles');
 const { reopenIfNoLiveOffer } = require('./orderLifecycle');
 const { CUSTOMER_DELETED_REASON } = require('./orderState');
 const { storeDeletionBlock } = require('./storeDeletion');
@@ -133,7 +134,7 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
   }
 
   try {
-    return await removeAccount(user, { io });
+    return await removeAccount(user, { io, archive });
   } catch (error) {
     // Still in `users`: drop the copy so a retry does not leave two.
     if (await User.exists({ _id: user._id })) {
@@ -143,7 +144,20 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
   }
 }
 
-async function removeAccount(user, { io }) {
+/**
+ * The papers a driver sent after his copy was made and before his account was
+ * [removed]: nothing holds them any more, so they leave the disk.
+ */
+async function dropLatePapers(removed, archive) {
+  const kept = new Set((archive.documents || []).map((document) => document.storageKey));
+  const late = [...(removed?.providerDocuments || []), ...(removed?.papersSent?.documents || [])]
+    .filter((document) => !kept.has(document.storageKey));
+  // The account is gone by now: this must not say that its deletion failed.
+  await noteLoose(late).catch((error) => console.error('Late papers not written down:', error.message));
+  await dropFiles(late);
+}
+
+async function removeAccount(user, { io, archive }) {
   let cancelledOrders = 0;
   if (user.role === 'customer') {
     // Open requests would otherwise stay visible to drivers forever.
@@ -227,7 +241,8 @@ async function removeAccount(user, { io }) {
   }
 
   // Last: until then a failed deletion can simply be tried again.
-  await User.deleteOne({ _id: user._id });
+  const removed = await User.findOneAndDelete({ _id: user._id }).select('+providerDocuments +papersSent').lean();
+  await dropLatePapers(removed, archive);
 
   // The document files stay on disk with the archive until it is purged.
   return { cancelledOrders, removedOffers };

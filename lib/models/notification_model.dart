@@ -2,6 +2,10 @@ class NotificationModel {
   final String id;
   final String orderId;
   final String type;
+
+  /// Which of the server's notices it is ('papers_refused'), to open its page
+  /// by; empty from an older server, or for one written by hand.
+  final String notice;
   final String title;
   final String body;
   final bool read;
@@ -21,6 +25,7 @@ class NotificationModel {
     required this.id,
     required this.orderId,
     required this.type,
+    this.notice = '',
     required this.title,
     required this.body,
     required this.read,
@@ -37,6 +42,7 @@ class NotificationModel {
       id: json['_id']?.toString() ?? '',
       orderId: json['orderId']?.toString() ?? '',
       type: json['type'] ?? '',
+      notice: json['notice']?.toString() ?? '',
       title: json['title'] ?? '',
       body: json['body'] ?? '',
       read: json['read'] ?? false,

@@ -296,7 +296,9 @@ function reasonFrom(value) {
 /**
  * Refuses it: he is told [reason] and sends again; the pictures are deleted.
  * After the owner's day he owes again from this moment, so the new orders stop
- * with it. Returns { name, sent, stopped }.
+ * with it, also when the day was set while he waited: this is how he hears of
+ * it. One whose file is whole anyway is asked for nothing: only the change he
+ * wanted is refused. Returns { name, sent, stopped }.
  */
 async function refuseSubmission({ io = null, id, submission, reason: given, admin = null, now = new Date() }) {
   const reason = reasonFrom(given);
@@ -304,7 +306,8 @@ async function refuseSubmission({ io = null, id, submission, reason: given, admi
   const sent = driver.papersSent;
   const due = driver.papersDue;
   const owes = missingFromFile(driver, now).length > 0;
-  const stops = owes && Boolean(due?.day && due.toldAt) && daysLeft(due.day, now) < 0;
+  const hasDay = owes && Boolean(due?.day);
+  const stops = hasDay && daysLeft(due.day, now) < 0;
   const vehicleLicenceToo = sent.vehicleLicenceToo === true || (sent.way === 'licence' && reason.includes(VEHICLE_LICENCE_TOO));
   // Of the submission, as it leaves the account.
   await noteLoose(sent.documents, now);
@@ -314,6 +317,7 @@ async function refuseSubmission({ io = null, id, submission, reason: given, admi
     {
       $set: {
         ...Object.fromEntries(Object.entries(decided('refused', admin, now, { reason, vehicleLicenceToo })).map(([key, value]) => [`papersSent.${key}`, value])),
+        ...(hasDay && !due.toldAt ? { 'papersDue.toldAt': now } : {}),
         ...(stops ? { 'papersDue.frozenAt': now } : {}),
       },
     },
@@ -326,11 +330,17 @@ async function refuseSubmission({ io = null, id, submission, reason: given, admi
     stops ? { type: 'papers_stopped', at: now, by: 'system', providerId: id, note: 'انرفضت الوثائق بعد موعدها' } : null,
   ]);
   if (stops) refreshHome(io, id);
-  const day = owes && due?.day ? `آخر يوم ${dayText(due.day)}.` : '';
-  await tell(io, id, 'papers_refused', {
-    السبب: reason.replace(/[.،\s]+$/, ''),
-    تكملة: stops ? 'خلص الموعد، فوقفت عنك الطلبات الجديدة لحد ما تبعت من جديد. الطلب اللي معك كمّله عادي.' : day,
-  }, { pinned: true });
+  const why = reason.replace(/[.،\s]+$/, '');
+  if (owes) {
+    const day = hasDay ? `آخر يوم ${dayText(due.day)}، وبعده بتوقف عنك الطلبات الجديدة لحد ما تبعت.` : '';
+    await tell(io, id, 'papers_refused', {
+      السبب: why,
+      تكملة: stops ? 'خلص الموعد، فوقفت عنك الطلبات الجديدة لحد ما تبعت من جديد. الطلب اللي معك كمّله عادي.' : day,
+    }, { pinned: true });
+  } else {
+    const left = remainingStops({ ...driver, duesFrozenAt: driver.commissionBilling?.frozenAt }, now);
+    await tell(io, id, 'papers_change_refused', { السبب: why, تكملة: left.length ? left.join(' ') : 'والطلبات بتضل توصلك مثل قبل.' });
+  }
   // A paper the team put in his file meanwhile.
   await settleDue({ io, id, now });
   return { name: driver.fullName, sent, reason, stopped: stops };

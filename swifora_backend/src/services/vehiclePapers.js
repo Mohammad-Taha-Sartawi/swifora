@@ -42,7 +42,7 @@ const SIDE_LABELS = Object.freeze({ front: 'من قدّام', back: 'من ورا
 const WAY_LABELS = Object.freeze({ licence: 'رخصته الشخصية', identity: 'هويته ورخصة المركبة' });
 const ORDER_WORDS = Object.freeze({
   public_car: 'بتوصله كل أنواع الطلبات',
-  private_car: 'منتجات وبضائع، وتوصيل أشخاص بس إذا الزبون طلب سيارة خاصة',
+  private_car: 'كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون اختار سيارة خاصة أو الاثنين معاً',
   motorcycle: 'طلبات المنتجات بس',
   ebike: 'طلبات المنتجات بس',
   delivery: 'منتجات وبضائع',
@@ -164,14 +164,18 @@ function paperState(driver, kind, now = new Date()) {
 
 /**
  * The papers his vehicle takes from him: of the two ways, the one he is
- * already on (his licence, unless he works without one or gave the other's).
+ * already on (his licence, also one that ran out, unless he works without one
+ * or gave the other's).
  */
 function neededKinds(driver, now = new Date()) {
   if (driver.vehicleType === 'ebike') return ['identity_document'];
   const has = (kind) => paperState(driver, kind, now) === 'arrived';
   if (has('driver_license')) return ['driver_license'];
   const other = ['identity_document', 'vehicle_license'];
-  return driver.licenseNotAvailable === true || other.some(has) ? other : ['driver_license'];
+  if (driver.licenseNotAvailable === true || other.every(has)) return other;
+  // The vehicle's licence may be there only because the team asked for it beside his own.
+  if (paperState(driver, 'driver_license', now) === 'expired') return ['driver_license'];
+  return other.some(has) ? other : ['driver_license'];
 }
 
 /** What of his vehicle and its papers is not in his file: keys of OWED. */

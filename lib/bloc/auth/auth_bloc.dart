@@ -231,6 +231,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emailVerificationPending:
             data['emailVerificationPending'] == true ||
             data['emailVerification'] is Map,
+        papersNotKept: data['papersReceived'] == false,
       );
 
   static String _pendingMessage(Map<String, dynamic> data) {

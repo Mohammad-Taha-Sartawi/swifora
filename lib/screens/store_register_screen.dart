@@ -360,7 +360,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
       // The phone's back goes one step back, then leaves.
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _previousStep();
+        if (!didPop && !_sending) _previousStep();
       },
       child: Scaffold(
         body: SafeArea(
@@ -373,7 +373,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
                 SignupStepsHeader(
                   title: AppLocalization.get(context, 'store_register_title'),
                   subtitle: AppLocalization.get(context, 'store_role'),
-                  onBack: () => Navigator.maybePop(context),
+                  onBack: _sending ? null : () => Navigator.maybePop(context),
                 ),
                 Transform.translate(
                   offset: const Offset(0, -40),
@@ -656,7 +656,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
             ),
           const SizedBox(height: AppSpacing.lg),
           SignupStepButtons(
-            onPrevious: _step == 0 ? null : _previousStep,
+            onPrevious: _step == 0 || _sending ? null : _previousStep,
             primary: _onLastStep
                 ? ElevatedButton(
                     key: const Key('storeRegisterSubmit'),

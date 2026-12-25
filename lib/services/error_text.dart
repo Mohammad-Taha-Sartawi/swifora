@@ -121,8 +121,6 @@ class ErrorText {
     'PAPERS_CHANGED':
         'Our team changed something in your file just now. Check it and send again.',
     'SIGNUP_UNREADABLE': 'Your details did not arrive whole. Send them again.',
-    'SIGNUP_PAPERS_FULL':
-        'We cannot take new pictures right now. Try again later.',
   };
 
   /// Server codes whose text is English or too technical.

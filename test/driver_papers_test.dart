@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swifora/models/notification_model.dart';
 import 'package:swifora/models/provider_stats.dart';
 import 'package:swifora/screens/driver_papers_screen.dart';
 import 'package:swifora/screens/provider_home_screen.dart';
@@ -133,14 +134,37 @@ void main() {
     expect(await PapersDraft.note(PapersDraft.driver), isNull);
   });
 
-  testWidgets('«OK» on a calendar not touched is no day', (tester) async {
+  testWidgets('the day is taken only when he chose all of it, and it is real', (
+    tester,
+  ) async {
     await open(tester);
     await tap(tester, 'vehicle:private_car');
     await tap(tester, 'papersNext');
     await tap(tester, 'papersLicenceDay');
-    await tester.tap(find.text('حسنًا'));
+    bool ok() =>
+        tester.widget<ElevatedButton>(key('licenceDayOk')).onPressed != null;
+    expect(ok(), isFalse);
+    // The year alone is no day.
+    final year = DateTime.now().year;
+    await chooseDayPart(tester, 'year', year + 2);
+    expect(ok(), isFalse);
+    await chooseDayPart(tester, 'day', 31);
+    await chooseDayPart(tester, 'month', 2);
+    expect(ok(), isFalse);
+    expect(find.textContaining('مش موجود'), findsOneWidget);
+    await chooseDayPart(tester, 'month', 1);
+    expect(ok(), isTrue);
+    expect(find.textContaining('مش موجود'), findsNothing);
+    await tester.tap(key('licenceDayOk'));
     await tester.pumpAndSettle();
-    expect(find.text('اختار اليوم'), findsOneWidget);
+    expect(find.text('31/01/${year + 2}'), findsOneWidget);
+    // Opened again it starts from what he chose, and «إلغاء» keeps it.
+    await tap(tester, 'papersLicenceDay');
+    expect(ok(), isTrue);
+    await chooseDayPart(tester, 'day', 3);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    expect(find.text('31/01/${year + 2}'), findsOneWidget);
   });
 
   testWidgets('the ID with the vehicle licence, without a day', (tester) async {
@@ -358,11 +382,17 @@ void main() {
     expect(find.textContaining('10/03/2099'), findsOneWidget);
     await tap(tester, 'papersAgain');
     expect(key('paperTile:licenceFront'), findsOneWidget);
-    expect(find.text('12/08/2099'), findsOneWidget);
+    // The day may be what was refused: it is read again from the new picture.
+    expect(find.text('12/08/2099'), findsNothing);
     await takePaper(tester, 'licenceFront');
     await takePaper(tester, 'licenceBack');
     await tap(tester, 'papersSubmit');
+    expect(service.submitted, isEmpty);
+    await chooseLicenceDay(tester);
+    await tap(tester, 'papersSubmit');
     expect(service.submitted.single.vehicleType, 'private_car');
+    expect(service.submitted.single.licenceDay, chosenLicenceDay);
+    await tester.pumpAndSettle(const Duration(seconds: 11));
   });
 
   testWidgets('refused for a licence that is over: the day is asked again', (
@@ -408,6 +438,86 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('his licence is over: said, and that work comes back with it', (
+    tester,
+  ) async {
+    service.page = papersPage(
+      'missing',
+      type: 'public_car',
+      licenceDay: '2020-08-12',
+      licenceOver: true,
+      missing: ['driver_license'],
+    );
+    await open(tester);
+    expect(find.textContaining('رخصتك خلصت يوم 12/08/2020'), findsOneWidget);
+
+    // Sent: the orders are still stopped until it is accepted.
+    Future<void> refresh(Map<String, dynamic> page) async {
+      service.page = page;
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+    }
+
+    await refresh(
+      papersPage(
+        'waiting',
+        type: 'public_car',
+        licenceDay: '2020-08-12',
+        licenceOver: true,
+        submission: sentPapers('waiting'),
+      ),
+    );
+    expect(find.textContaining('كمّل شغلك عادي'), findsNothing);
+    expect(find.textContaining('بترجع أول ما نقبل'), findsOneWidget);
+
+    // His file has another way in, but the day in it still stops him.
+    for (final submission in [null, sentPapers('refused', reason: 'مش هي')]) {
+      await refresh(
+        papersPage(
+          'complete',
+          type: 'public_car',
+          licenceDay: '2020-08-12',
+          licenceOver: true,
+          submission: submission,
+        ),
+      );
+      expect(find.textContaining('رخصتك خلصت يوم'), findsOneWidget);
+      expect(find.textContaining('الطلبات بتوصلك'), findsNothing);
+      expect(find.textContaining('بتضل توصلك'), findsNothing);
+      expect(find.text('ابعت الرخصة الجديدة'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the licence ends within a month: the button sends the new one', (
+    tester,
+  ) async {
+    String inDays(int days) => DateTime.now()
+        .add(Duration(days: days))
+        .toIso8601String()
+        .split('T')[0];
+    service.page = papersPage(
+      'complete',
+      type: 'public_car',
+      licenceDay: inDays(20),
+    );
+    await open(tester);
+    expect(find.textContaining('رخصتك قرّبت تخلص'), findsOneWidget);
+    await tester.tap(find.text('ابعت الرخصة الجديدة'));
+    await tester.pumpAndSettle();
+    expect(key('papersPicker'), findsOneWidget);
+    expect(find.text('اختار اليوم'), findsOneWidget);
+
+    service.page = papersPage(
+      'complete',
+      type: 'public_car',
+      licenceDay: inDays(60),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    expect(find.textContaining('رخصتك قرّبت تخلص'), findsNothing);
+    expect(find.text('غيّر المركبة أو الوثائق'), findsOneWidget);
   });
 
   testWidgets('it opens again after a failure', (tester) async {
@@ -516,6 +626,19 @@ void main() {
         expect(tester.takeException(), isNull);
       }
       SharedPreferences.setMockInitialValues({});
+      service.page = papersPage(
+        'complete',
+        type: 'private_car',
+        licenceDay: '2020-08-12',
+        licenceOver: true,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, size: size, scale: scale, locale: locale);
+      expect(tester.takeException(), isNull);
+      await tap(tester, 'papersNewLicence');
+      await chooseLicenceDay(tester);
+      expect(tester.takeException(), isNull);
+      SharedPreferences.setMockInitialValues({});
       service
         ..page = papersPage('missing')
         ..failure = refusal(400, {'code': 'X', 'error': long});
@@ -569,6 +692,28 @@ void main() {
     }
     expect(page('account_status', 'تم تفعيل حسابك'), isNull);
     expect(page('promo', 'ناقصك وثائق'), isNull);
+    // By its name when the server says it, whatever the owner calls it.
+    for (final (notice, opens) in [
+      ('papers_refused', true),
+      ('licence_week', true),
+      ('account_active', false),
+    ]) {
+      final listed = NotificationModel.fromJson({
+        'type': 'account_status',
+        'title': opens ? 'ابعت الصور مرة ثانية' : 'رخصتك',
+        'notice': notice,
+      });
+      expect(
+        NotificationRouter.pageFor(
+          type: listed.type,
+          orderId: '',
+          token: 't',
+          title: listed.title,
+          notice: listed.notice,
+        ),
+        opens ? isA<DriverPapersScreen>() : isNull,
+      );
+    }
     expect(
       isPapersNotice({'type': 'account_status', 'notice': 'papers_refused'}),
       isTrue,
@@ -630,6 +775,20 @@ void main() {
         await home(tester, {'papersState': state});
         expect(key('driverPapersState'), findsOneWidget);
         expect(find.text(title), findsOneWidget);
+      });
+    }
+
+    for (final (state, words) in [
+      ('missing', 'رخصتك خلصت يوم 12/08/2020'),
+      ('waiting', 'بترجع أول ما نقبل'),
+      ('refused', 'رخصتك خلصت يوم 12/08/2020'),
+      ('complete', 'رخصتك خلصت يوم 12/08/2020'),
+    ]) {
+      testWidgets('stopped for his licence, $state: said', (tester) async {
+        await home(tester, {'papersState': state, 'licenceOver': '2020-08-12'});
+        expect(key('driverPapersState'), findsOneWidget);
+        expect(find.textContaining(words), findsOneWidget);
+        expect(find.textContaining('كمّل شغلك عادي'), findsNothing);
       });
     }
 

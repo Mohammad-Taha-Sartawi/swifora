@@ -10,7 +10,6 @@ import '../services/localization_service.dart';
 import '../services/location_service.dart';
 import '../services/papers_draft.dart';
 import '../services/theme_service.dart';
-import '../services/validators.dart';
 import '../services/vehicle_papers.dart';
 import 'chat_picture.dart';
 import 'ui/app_feedback.dart';
@@ -431,42 +430,129 @@ class _LicenceDay extends StatelessWidget {
   }
 
   Future<void> _pick(BuildContext context) async {
-    // A licence is good on its last day too.
-    final now = palestineNow();
-    final today = DateTime(now.year, now.month, now.day);
-    final chosen = DateTime.tryParse(draft.licenceDay);
-    final day = await showDatePicker(
+    final day = await showDialog<DateTime>(
       context: context,
-      // None until he picks: «OK» at once must not say it ends today.
-      initialDate: chosen == null || chosen.isBefore(today)
-          ? null
-          : DateTime(chosen.year, chosen.month, chosen.day),
-      firstDate: today,
-      lastDate: DateTime(today.year + 20, 12, 31),
-      // Years away as a rule: the year first, not month after month.
-      initialDatePickerMode: DatePickerMode.year,
-      calendarDelegate: const _LatinCalendar(),
-      helpText: AppLocalization.get(context, 'papers_day_label'),
+      builder: (_) => _DayDialog(chosen: DateTime.tryParse(draft.licenceDay)),
     );
     if (day != null) draft.chooseLicenceDay(day);
   }
 }
 
-/// The calendar with its numbers as they are on the licence (2028): in Arabic
-/// it writes the years as «٢٠٢٨» beside days in 1, 2, 3.
-class _LatinCalendar extends GregorianCalendarDelegate {
-  const _LatinCalendar();
+/// The day, the month and the year, each chosen as it is written on the
+/// licence. Not a calendar: that one takes a day by itself once the year is
+/// pressed, and the wrong day would go to the team as his.
+class _DayDialog extends StatefulWidget {
+  const _DayDialog({required this.chosen});
+
+  final DateTime? chosen;
 
   @override
-  String formatYear(int year, MaterialLocalizations localizations) => '$year';
+  State<_DayDialog> createState() => _DayDialogState();
+}
+
+class _DayDialogState extends State<_DayDialog> {
+  late final DateTime _today = () {
+    final now = palestineNow();
+    return DateTime(now.year, now.month, now.day);
+  }();
+  int? _day;
+  int? _month;
+  int? _year;
 
   @override
-  String formatMonthYear(DateTime date, MaterialLocalizations localizations) =>
-      Validators.latinDigits(super.formatMonthYear(date, localizations));
+  void initState() {
+    super.initState();
+    final chosen = widget.chosen;
+    if (chosen == null || chosen.isBefore(_today)) return;
+    _day = chosen.day;
+    _month = chosen.month;
+    _year = chosen.year;
+  }
+
+  /// What he chose, once all three are there; 31/02 is another day in it.
+  DateTime? get _date => switch ((_year, _month, _day)) {
+    (final year?, final month?, final day?) => DateTime(year, month, day),
+    _ => null,
+  };
+
+  String? get _problem => switch (_date) {
+    final date? when date.day != _day => 'papers_day_not_real',
+    // A licence is good on its last day too.
+    final date? when date.isBefore(_today) => 'papers_day_past',
+    _ => null,
+  };
+
+  Widget _choice(
+    String name,
+    int? value,
+    Iterable<int> values,
+    ValueChanged<int?> onChanged,
+  ) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.md),
+    child: DropdownButtonFormField<int>(
+      key: Key('licenceDay:$name'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: AppLocalization.get(context, 'papers_day_$name'),
+      ),
+      items: [
+        for (final value in values)
+          DropdownMenuItem(
+            key: Key('licenceDay:$name:$value'),
+            value: value,
+            child: Text('$value'),
+          ),
+      ],
+      onChanged: (value) => setState(() => onChanged(value)),
+    ),
+  );
 
   @override
-  String formatMediumDate(DateTime date, MaterialLocalizations localizations) =>
-      Validators.latinDigits(super.formatMediumDate(date, localizations));
+  Widget build(BuildContext context) {
+    String t(String key) => AppLocalization.get(context, key);
+    final problem = _problem;
+    return AlertDialog(
+      key: const Key('licenceDayDialog'),
+      scrollable: true,
+      title: Text(t('papers_day_label')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(t('papers_day_as_written')),
+          _choice('day', _day, [
+            for (var day = 1; day <= 31; day++) day,
+          ], (day) => _day = day),
+          _choice('month', _month, [
+            for (var month = 1; month <= 12; month++) month,
+          ], (month) => _month = month),
+          _choice('year', _year, [
+            for (var ahead = 0; ahead <= 20; ahead++) _today.year + ahead,
+            // One chosen before that is further still.
+            if (_year case final year? when year > _today.year + 20) year,
+          ], (year) => _year = year),
+          if (problem != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            _ErrorLine(t(problem)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('cancel')),
+        ),
+        ElevatedButton(
+          key: const Key('licenceDayOk'),
+          onPressed: _date == null || problem != null
+              ? null
+              : () => Navigator.pop(context, _date),
+          child: Text(t('ok')),
+        ),
+      ],
+    );
+  }
 }
 
 /// One side of a paper: press it to photograph it. Once there it shows, and

@@ -54,6 +54,9 @@ async function createUserNotification({
     io.to(`user:${userId}`).emit('notification_new', {
       id: String(notification._id),
       type,
+      // Which one it is, for an app that opens a page by it: the title is the
+      // owner's to change.
+      notice,
       orderId: orderId ? orderId.toString() : null,
       title,
       body,
@@ -66,6 +69,7 @@ async function createUserNotification({
       body,
       data: {
         type,
+        notice,
         ...(orderId ? { orderId: orderId.toString() } : {}),
       },
     }).catch(() => {});

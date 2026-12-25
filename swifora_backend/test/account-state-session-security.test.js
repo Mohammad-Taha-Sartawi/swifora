@@ -209,7 +209,7 @@ for (const [label, file, regionEnd, role] of [
         /try\s*\{[\s\S]*account_deleted[\s\S]*\}\s*finally\s*\{[\s\S]*disconnectSockets\(true\)/,
       );
       // The account document itself is removed (its sessions then fail auth).
-      assert.match(service, /await User\.deleteOne\(\{ _id: user\._id \}\)/);
+      assert.match(service, /await User\.findOneAndDelete\(\{ _id: user\._id \}\)/);
       assert.match(service, /PushToken\.deleteMany\(\{ userId: user\._id \}\)/);
       assert.match(service, /IN_PROGRESS_STATUSES = \['accepted', 'fulfilling'\]/);
     },

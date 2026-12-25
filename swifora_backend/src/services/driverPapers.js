@@ -19,6 +19,7 @@ const {
 } = require('./providerDocumentStorage');
 const { recordActivity } = require('./accountActivity');
 const { alertAdmins } = require('./adminAlerts');
+const { licenceExpired } = require('./driverLicence');
 const { submissionView } = require('./paperReviews');
 const { VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const {
@@ -51,7 +52,7 @@ async function myPapers(id, { form = false, now = new Date() } = {}) {
   const lastSent = submissionView(driver.papersSent);
   return {
     state,
-    vehicle: { type: driver.vehicleType || '', label: VEHICLE_TYPE_LABELS[driver.vehicleType] || '', licenceDay: driver.licenseExpiresOn || '' },
+    vehicle: { type: driver.vehicleType || '', label: VEHICLE_TYPE_LABELS[driver.vehicleType] || '', licenceDay: driver.licenseExpiresOn || '', licenceOver: licenceExpired(driver, now) },
     missing: missingFromFile(driver, now),
     submission: lastSent,
     choices: choicesFor({ vehicleLicenceToo: lastSent?.status !== 'accepted' && lastSent?.vehicleLicenceToo === true }),

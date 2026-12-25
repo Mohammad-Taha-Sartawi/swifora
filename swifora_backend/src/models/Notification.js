@@ -57,7 +57,7 @@ const notificationSchema = new mongoose.Schema({
   groupKey: { type: String, select: false },
   groupFacts: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
   // Which automatic notice it is (services/noticeRegistry.js): the owner may
-  // reword it, so its title does not say. Never sent to the apps.
+  // reword it, so its title does not say. The apps get it as `notice`.
   noticeKey: { type: String, select: false },
   // The dashboard message this is a copy of, and the version of its text
   // (services/broadcastDelivery.js). Never sent to the apps.

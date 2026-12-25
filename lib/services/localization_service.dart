@@ -3080,9 +3080,10 @@ class AppLocalization {
       'en': 'You get every kind of order',
     },
     'vehicle_orders_private_car': {
-      'ar': 'كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون طلب سيارة خاصة',
+      'ar':
+          'كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون اختار سيارة خاصة أو الاثنين معاً',
       'en':
-          'Every order except rides, unless the customer asked for a private car',
+          'Every order except rides, unless the customer chose a private car or both kinds',
     },
     'vehicle_orders_motorcycle': {
       'ar': 'طلبات المنتجات بس',
@@ -3156,6 +3157,22 @@ class AppLocalization {
     },
     'papers_day_label': {'ar': 'الرخصة بتخلص يوم', 'en': 'The licence ends on'},
     'papers_day_pick': {'ar': 'اختار اليوم', 'en': 'Choose the day'},
+    'papers_day_day': {'ar': 'اليوم', 'en': 'Day'},
+    'papers_day_month': {'ar': 'الشهر', 'en': 'Month'},
+    'papers_day_year': {'ar': 'السنة', 'en': 'Year'},
+    'papers_day_as_written': {
+      'ar': 'اختارهم زي ما هم مكتوبين على الرخصة.',
+      'en': 'Choose them as they are written on the licence.',
+    },
+    'papers_day_not_real': {
+      'ar': 'هاليوم مش موجود بهالشهر.',
+      'en': 'This month has no such day.',
+    },
+    'papers_day_past': {
+      'ar': 'هاليوم راح. إذا رخصتك خلصت، جدّدها وابعت الجديدة.',
+      'en':
+          'This day has passed. If your licence is over, renew it and send the new one.',
+    },
     'papers_day_required': {
       'ar': 'اختار اليوم اللي بتخلص فيه الرخصة، زي ما هو مكتوب عليها.',
       'en': 'Choose the day the licence ends, as written on it.',
@@ -3257,6 +3274,35 @@ class AppLocalization {
       'ar': 'غيّر المركبة أو الوثائق',
       'en': 'Change the vehicle or the papers',
     },
+    'papers_change_refused_file': {
+      'ar': 'ملفك ضلّ زي ما كان.',
+      'en': 'Your file stays as it was.',
+    },
+    // His licence ran out: new orders are stopped until the new one is accepted.
+    'papers_licence_over_title': {
+      'ar': 'رخصتك خلصت',
+      'en': 'Your licence is over',
+    },
+    'papers_licence_over': {
+      'ar':
+          'رخصتك خلصت يوم {date}، ووقفت عنك الطلبات الجديدة. ابعت الجديدة، وأول ما نقبلها بترجع.',
+      'en':
+          'Your licence ended on {date}, and new orders are stopped. Send the new one; they come back once we accept it.',
+    },
+    'papers_licence_over_waiting': {
+      'ar':
+          'الطلبات الجديدة واقفة لأن الرخصة اللي بملفك خلصت، وبترجع أول ما نقبل اللي بعته.',
+      'en':
+          'New orders are stopped because the licence in your file is over. They come back once we accept what you sent.',
+    },
+    'papers_licence_soon': {
+      'ar': 'رخصتك قرّبت تخلص. جدّدها وابعتها من هون قبل يوم {date}.',
+      'en': 'Your licence ends soon. Renew it and send it here before {date}.',
+    },
+    'papers_licence_send': {
+      'ar': 'ابعت الرخصة الجديدة',
+      'en': 'Send the new licence',
+    },
     'papers_change_refused_title': {
       'ar': 'ما انقبل التغيير',
       'en': 'The change was not accepted',
@@ -3284,6 +3330,12 @@ class AppLocalization {
     'papers_home_waiting_text': {
       'ar': 'عم بيراجعها، وإنت كمّل شغلك عادي',
       'en': 'They are being reviewed, keep working as usual',
+    },
+    'signup_papers_not_kept': {
+      'ar':
+          'بس صور وثائقك ما انحفظت، لأنه وصلتنا طلبات كثير. بعد ما نقبل طلبك ابعتها من «وثائقي» بحسابك.',
+      'en':
+          'The pictures of your papers were not kept, as we got many requests. Once you are accepted, send them from "My papers".',
     },
     'signup_step_vehicle': {'ar': 'مركبتك', 'en': 'Your vehicle'},
     'signup_step_papers': {'ar': 'وثائقك', 'en': 'Your papers'},
