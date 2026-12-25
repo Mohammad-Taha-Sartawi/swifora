@@ -11,12 +11,9 @@ import 'ui/directions_button.dart';
 /// and then writes its own delivery price. The platform charges it a
 /// driver's commission on it (1 ₪ + VAT; nothing in its free month).
 
-/// The most a store may ask for its own delivery (the server's
-/// MAX_STORE_DELIVERY_FEE).
-const double maxStoreDeliveryFee = 200;
-
-/// The delivery price as typed (Arabic digits and a comma too), 0 allowed;
-/// null when it is not a price.
+/// The delivery price as typed (Arabic digits and a comma too), 0 allowed
+/// and no top (the owner, 2026-12-25: the store sets it); null when it is
+/// not a price.
 double? parseStoreDeliveryFee(String value) {
   const arabic = '٠١٢٣٤٥٦٧٨٩';
   final western = value.trim().split('').map((ch) {
@@ -27,7 +24,7 @@ double? parseStoreDeliveryFee(String value) {
   }).join();
   if (western.isEmpty) return null;
   final fee = double.tryParse(western);
-  if (fee == null || fee < 0 || fee > maxStoreDeliveryFee) return null;
+  if (fee == null || fee < 0 || !fee.isFinite) return null;
   return (fee * 100).round() / 100;
 }
 

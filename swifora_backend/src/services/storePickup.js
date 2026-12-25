@@ -21,8 +21,6 @@ const { requestDevice } = require('./deviceIdentity');
 
 const KEY = 'storePickup';
 const OWN_DELIVERY_KEY = 'storeOwnDelivery';
-// What the store's own delivery price may be.
-const MAX_STORE_DELIVERY_FEE = 200;
 // Kinds of order the store closes itself.
 const CLOSED_BY_STORE = Object.freeze(['pickup', 'store']);
 const CACHE_MS = 5000;
@@ -262,8 +260,9 @@ async function ownDeliveryAvailableFor(store, storeOrder, { now } = {}) {
 function storeDeliveryFeeInput(value) {
   const fee = typeof value === 'number' ? value : Number(value);
   if (value === null || value === undefined || value === '' || !Number.isFinite(fee)
-      || fee < 0 || fee > MAX_STORE_DELIVERY_FEE) {
-    return { error: `اكتب سعر التوصيل من 0 لـ ${MAX_STORE_DELIVERY_FEE} شيكل.` };
+      || fee < 0) {
+    // No top (the owner, 2026-12-25: «اعملو مفتوح السعر»): 0 or more.
+    return { error: 'اكتب سعر توصيل صحيح: 0 أو أكثر.' };
   }
   return { value: round2(fee) };
 }
@@ -368,7 +367,6 @@ function storeAppView(store, now = new Date()) {
 module.exports = {
   APP_STAMP_EVERY_MS,
   CLOSED_BY_STORE,
-  MAX_STORE_DELIVERY_FEE,
   closedByStore,
   isStoreDelivery,
   ownDeliveryAvailableFor,

@@ -2657,8 +2657,8 @@ class AppLocalization {
     },
     'store_own_delivery_fee': {'ar': 'سعر التوصيل', 'en': 'Delivery price'},
     'store_own_delivery_fee_invalid': {
-      'ar': 'اكتب سعر التوصيل من 0 لـ 200 ₪.',
-      'en': 'Write a delivery price from 0 to 200 ₪.',
+      'ar': 'اكتب سعر توصيل صحيح: 0 أو أكثر.',
+      'en': 'Write a valid delivery price: 0 or more.',
     },
     'store_own_delivery_charge_note': {
       'ar':

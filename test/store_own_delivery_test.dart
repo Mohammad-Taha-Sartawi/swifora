@@ -335,7 +335,10 @@ void main() {
       expect(parseStoreDeliveryFee('0'), 0);
       expect(parseStoreDeliveryFee('7,5'), 7.5);
       expect(parseStoreDeliveryFee(''), isNull);
-      expect(parseStoreDeliveryFee('201'), isNull);
+      // No top: the store sets its own price.
+      expect(parseStoreDeliveryFee('250'), 250);
+      expect(parseStoreDeliveryFee('200000'), 200000);
+      expect(parseStoreDeliveryFee('abc'), isNull);
     });
 
     test('the notifications open the right place', () {

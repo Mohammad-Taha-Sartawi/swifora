@@ -351,11 +351,15 @@ test('offered only with the switch on, a store app that knows it and a customer 
   mine = (await ownTab(shop, 'new')).orders.find((row) => row.id === order.id);
   assert.equal(mine.ownDeliveryAvailable, false);
 
-  // A fee out of range.
+  // Not a price (no top: the owner, 2026-12-25).
   await Store.updateOne({ _id: shop.store._id }, { $set: { 'ownDeliveryApp.legacyDevices': [] } });
-  const bad = await shopApp(shop).put(`/store/${order.id}/price`, { goodsPrice: 30, ownDelivery: true, storeDeliveryFee: 500 });
+  const bad = await shopApp(shop).put(`/store/${order.id}/price`, { goodsPrice: 30, ownDelivery: true, storeDeliveryFee: -5 });
   assert.equal(bad.status, 400);
   assert.equal(bad.body.code, 'INVALID_STORE_DELIVERY_FEE');
+  // A big price is the store's choice.
+  const big = await shopApp(shop).put(`/store/${order.id}/price`, { goodsPrice: 30, ownDelivery: true, storeDeliveryFee: 500 });
+  assert.equal(big.status, 200, big.text);
+  assert.equal(big.body.order.storeDeliveryFee, 500);
 });
 
 test('the store delivers it: the customer sees the total, the store collects it and closes it', async () => {
