@@ -113,6 +113,8 @@ const TYPE_LABELS = {
   billing_postpone_cancelled: { driver: 'إلغاء تأجيل التجميد' },
   account_status_changed: { customer: 'تغيير حالة الحساب', driver: 'تغيير حالة الحساب' },
   paper_sent: { driver: 'رفع وثيقة من التطبيق' },
+  papers_accepted: { driver: 'قبول المركبة ووثائقها' },
+  papers_refused: { driver: 'رفض الوثائق اللي بعتها' },
   papers_stopped: { driver: 'وقف الطلبات الجديدة: وثائق ناقصة' },
   papers_stop_ended: { driver: 'انتهاء وقف الوثائق' },
   store_order_refused: { customer: 'مخالفة: رفض استلام طلبية متجر', driver: 'رفض الزبون استلام طلبية متجر' },
@@ -136,6 +138,8 @@ const FINANCIAL_TYPES = new Set([
   'billing_postpone_cancelled',
   'account_status_changed',
   'paper_sent',
+  'papers_accepted',
+  'papers_refused',
   'papers_stopped',
   'papers_stop_ended',
 ]);

@@ -217,7 +217,7 @@ async function chooseTargets(order, now = new Date()) {
     ...awayDriversFilter(order.customerGovernorate, now),
     currentGovernorate: order.governorate,
   };
-  // A people order: only the cars the customer asked for (vehicleMatch.js).
+  // Only the vehicles that may take it (vehicleMatch.js).
   const vehicle = driverVehicleFilter(order);
   if (vehicle) filter.$and = [...(filter.$and || []), vehicle];
   const drivers = await User.find(filter).select('_id').lean();

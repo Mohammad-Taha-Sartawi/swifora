@@ -206,6 +206,7 @@ const MODEL_PLACES = Object.freeze({
   LegalDocument: noPlace('نص منشور'),
   LegalVersion: noPlace('نص منشور'),
   LocationGovernorate: noPlace('قائمة الأماكن'),
+  LooseFile: noPlace('أسماء ملفات بلا أصحاب، ما بتنقرا باللوحة'),
   MoneyClosing: noPlace('حساب المصاري: للمدير فقط'),
   MoneyEntry: noPlace('حساب المصاري: للمدير فقط'),
   MoneyMonths: noPlace('حساب المصاري: للمدير فقط'),

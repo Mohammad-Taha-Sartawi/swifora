@@ -1,13 +1,16 @@
-// «لحد يوم كذا، وبعدها بتوقف عنه الطلبات»: the owner's day for the required
-// papers a driver still misses (the owner, 2026-12-24), for one driver or for
-// everybody who misses one. No day set, nobody is ever stopped.
+// «لحد يوم كذا، وبعدها بتوقف عنه الطلبات»: the owner's day for a driver whose
+// file misses his vehicle or its papers (services/vehiclePapers.js; the owner,
+// 2026-12-24 and 25), for one driver or for everybody who misses something. No
+// day set, nobody is ever stopped.
 //
-// The day is on the account (User.papersDue): the last day, the kinds he was
-// asked for, and what he was told. He is told at once and once more the day
-// before the last; from the day after it, who still misses one of those kinds
-// gets no new orders (services/driverStops.js): he signs in, finishes what he
-// has and sends the paper. The moment the last one is there, from him or from
-// the team, it is all over by itself, and only this: other stops stay.
+// The day is on the account (User.papersDue): the last day, what he missed when
+// it was set, and what he was told. He is told at once and once more the day
+// before the last; from the day after it, who still misses something gets no
+// new orders (services/driverStops.js): he signs in, finishes what he has and
+// sends it. The moment all of it is in his file, it is over by itself, and only
+// this: other stops stay. What he sent and waits for the team counts as there
+// for as long as it waits: the day stays, and nothing is told or stopped by it
+// (services/paperReviews.js).
 //
 // Each step is claimed on the account first, so two rounds, or a paper that
 // comes in the same moment, never tell or stop him twice (runPapersRound).
@@ -16,22 +19,21 @@ const User = require('../models/User');
 const { recordActivity } = require('./accountActivity');
 const { dayStart, formatDate, isoDay } = require('./displayTime');
 const { daysLeft, dayText } = require('./driverLicence');
-const {
-  DriverPapersError, PAPER_FIELDS, REQUIRABLE, REQUIRED_KEY, labelsOf, missingPapers, requiredKinds,
-} = require('./driverPapers');
 const { createUserNotification } = require('./mobileNotifications');
 const { noticeWords } = require('./noticeTexts');
-const { readFresh, saveOwnerValue } = require('./ownerSettings');
 const { remainingStops } = require('./remainingStops');
 const { sendSupportMessage } = require('./supportMessage');
+const {
+  DriverPapersError, OWED, PAPER_FIELDS, RULE_WORDS, VEHICLE, canSendIt, isWaiting, missingFromFile, owedBy, owedLabels, paperState,
+} = require('./vehiclePapers');
 
 const MIN_DAYS = 3;
 const MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REAL_DRIVERS = Object.freeze({ role: 'provider', status: 'active', deleted: { $ne: true }, demoKitId: null });
-const DUE_FIELDS = `status fullName commissionBilling.frozenAt papersAppAt ${PAPER_FIELDS}`;
-// Its notices while the day stands (services/noticeRegistry.js).
-const ASKING = Object.freeze(['papers_asked', 'papers_day_before', 'papers_stopped']);
+const DUE_FIELDS = `status fullName commissionBilling.frozenAt papersAppAt papersFormAt ${PAPER_FIELDS}`;
+// The notices that ask him for something (services/noticeRegistry.js).
+const ASKING = Object.freeze(['papers_asked', 'papers_day_before', 'papers_stopped', 'papers_refused']);
 
 const refuse = (status, message, code = '') => { throw new DriverPapersError(status, code, message); };
 
@@ -46,39 +48,51 @@ function checkedDay(value, now = new Date()) {
   return day;
 }
 
-/** What he was asked for and still misses. */
-const stillMissing = (driver, required, now) => missingPapers(driver, (driver.papersDue?.kinds || []).filter((kind) => required.includes(kind)), now);
+/**
+ * What the day is about and is not in his file. A day set before 2026-12-25
+ * asked for papers alone ([byVehicle] is not on it): all of those there, it is
+ * over, and he is not stopped for a vehicle he was never asked about.
+ */
+function stillMissing(driver, now) {
+  const missing = missingFromFile(driver, now);
+  const { byVehicle, kinds = [] } = driver.papersDue || {};
+  const askedThere = kinds.every((kind) => kind === VEHICLE || paperState(driver, kind, now) === 'arrived');
+  return !byVehicle && askedThere ? [] : missing;
+}
 
-/** Every real driver who misses a required paper: [{ driver, missing }]. */
+/** Every real driver who misses his vehicle or a paper of it, and sent none that waits: [{ driver, missing }]. */
 async function driversMissing(now = new Date(), also = {}) {
-  const required = await requiredKinds();
-  if (required.length === 0) return [];
-  const drivers = await User.find({ ...REAL_DRIVERS, ...also }).select(`${DUE_FIELDS} papersNewAt publicId phoneNumbers phone area governorate`).lean();
-  return drivers.map((driver) => ({ driver, missing: missingPapers(driver, required, now) })).filter(({ missing }) => missing.length > 0);
+  const drivers = await User.find({ ...REAL_DRIVERS, ...also }).select(DUE_FIELDS).lean();
+  return drivers.map((driver) => ({ driver, missing: owedBy(driver, now) })).filter(({ missing }) => missing.length > 0);
 }
 
 /** Whom a day would be for: everybody, or driver [id]. */
 async function whoWouldBeTold(id, now) {
   const rows = await driversMissing(now, id ? { _id: id } : {});
-  if (rows.length === 0) refuse(409, id ? 'ما ناقصه ولا وثيقة مطلوبة، أو حسابه مش فعّال. حدّث الملف.' : 'ما في سائق ناقصه وثيقة مطلوبة.');
+  if (rows.length === 0) refuse(409, id ? 'ما ناقصه إشي، أو بعت وبيستنى المراجعة، أو حسابه مش فعّال. حدّث الملف.' : 'ما في سائق ناقصه إشي.');
   return rows;
 }
 
 /**
- * Before a day is set: how many miss something, how many of them have no such
- * page in their app as far as we know, how many have a day already.
+ * Before a day is set: how many miss something, how many of them have no page
+ * in their app to send it as far as we know, how many have a day already, and
+ * how many sent and wait for the team (no day for them).
  */
 async function previewDue({ id = '', day, now = new Date() }) {
   const checked = checkedDay(day, now);
-  const rows = await whoWouldBeTold(id, now);
+  const [rows, waiting] = await Promise.all([
+    whoWouldBeTold(id, now),
+    User.countDocuments({ ...REAL_DRIVERS, 'papersSent.status': 'waiting' }),
+  ]);
   const count = (test) => rows.filter(test).length;
   return {
     day: checked,
     stopsFrom: isoDay(new Date(dayStart(checked).getTime() + 36 * 60 * 60 * 1000)),
     missing: rows.length,
-    withoutPage: count(({ driver }) => !driver.papersAppAt),
+    withoutPage: count(({ driver, missing }) => !canSendIt(driver, missing)),
     already: count(({ driver }) => driver.papersDue?.day),
-    kinds: REQUIRABLE.map((kind) => ({ label: labelsOf([kind])[0], count: count(({ missing }) => missing.includes(kind)) })).filter((kind) => kind.count > 0),
+    waiting,
+    kinds: OWED.map((key) => ({ label: owedLabels([key])[0], count: count(({ missing }) => missing.includes(key)) })).filter((kind) => kind.count > 0),
   };
 }
 
@@ -88,10 +102,14 @@ async function setDue({ io = null, id = '', day, seen, admin = null, now = new D
   const rows = await whoWouldBeTold(id, now);
   if (Number(seen) !== rows.length) refuse(409, `تغيّر العدد: هلأ ${rows.length} ناقصهم وثائق. شوف من جديد وابعت.`);
   // A second press, or a day for all after the same one for him: who has just
-  // this day already is left as he is, and is not told again.
+  // this day already is left as he is, and is not told again. Nor is one whose
+  // papers came since they were read.
   const done = await Promise.all(rows.map(({ driver, missing }) => User.updateOne(
-    { _id: driver._id, ...REAL_DRIVERS, $nor: [{ 'papersDue.day': checked, 'papersDue.kinds': missing, 'papersDue.frozenAt': null }] },
-    { $set: { papersDue: { day: checked, kinds: missing, setAt: now, byName: String(admin?.fullName || '').slice(0, 120), toldAt: null, soonAt: null, frozenAt: null } } },
+    {
+      _id: driver._id, ...REAL_DRIVERS, 'papersSent.status': { $ne: 'waiting' },
+      $nor: [{ 'papersDue.day': checked, 'papersDue.kinds': missing, 'papersDue.byVehicle': true, 'papersDue.frozenAt': null }],
+    },
+    { $set: { papersDue: { day: checked, kinds: missing, byVehicle: true, setAt: now, byName: String(admin?.fullName || '').slice(0, 120), toldAt: null, soonAt: null, frozenAt: null } } },
   )));
   const count = done.filter((result) => result.matchedCount === 1).length;
   if (count === 0) refuse(409, `هالموعد محطوط أصلاً${id ? ' إله' : ' لكل اللي ناقصهم'}، ووصلهم الخبر. ما بعتنا إشي جديد.`);
@@ -148,16 +166,13 @@ async function endDue({ io, id, setAt = null, notice, now }) {
 }
 
 /**
- * A paper came, went, or the licence's day changed: a day whose papers are
- * all there is over. For driver [id], or everybody with a day.
+ * A paper came, went, or his vehicle or the licence's day changed: a day with
+ * nothing missing any more is over. For driver [id], or everybody with a day.
  */
 async function settleDue({ io = null, id = null, now = new Date() } = {}) {
-  const [required, drivers] = await Promise.all([
-    requiredKinds(),
-    User.find({ role: 'provider', 'papersDue.day': { $gt: '' }, ...(id ? { _id: id } : {}) }).select(DUE_FIELDS).lean(),
-  ]);
+  const drivers = await User.find({ role: 'provider', 'papersDue.day': { $gt: '' }, ...(id ? { _id: id } : {}) }).select(DUE_FIELDS).lean();
   for (const driver of drivers) {
-    if (stillMissing(driver, required, now).length === 0) {
+    if (stillMissing(driver, now).length === 0) {
       await endDue({ io, id: driver._id, setAt: driver.papersDue.setAt, notice: 'papers_back', now });
     }
   }
@@ -165,7 +180,7 @@ async function settleDue({ io = null, id = null, now = new Date() } = {}) {
 
 /** The step due for a driver: { field, notice, parts }, or null. */
 function stepDue({ day, setAt, toldAt, soonAt, frozenAt }, missing, now) {
-  const parts = { الوثائق: labelsOf(missing).join('، '), اليوم: dayText(day) };
+  const parts = { الوثائق: owedLabels(missing).join('، '), اليوم: dayText(day) };
   const left = daysLeft(day, now);
   // The server was off till after the day: nobody is stopped who was not told.
   if (!toldAt) return left < 0 ? null : { field: 'toldAt', notice: 'papers_asked', parts };
@@ -182,27 +197,29 @@ function stepDue({ day, setAt, toldAt, soonAt, frozenAt }, missing, now) {
  * Returns how many were told.
  */
 async function runPapersRound({ io = null, now = new Date() } = {}) {
-  const [required, drivers] = await Promise.all([
-    requiredKinds(),
-    User.find({ ...REAL_DRIVERS, 'papersDue.day': { $gt: '' } }).select(DUE_FIELDS).lean(),
-  ]);
+  const drivers = await User.find({ ...REAL_DRIVERS, 'papersDue.day': { $gt: '' } }).select(DUE_FIELDS).lean();
   let told = 0;
   for (const driver of drivers) {
-    const missing = stillMissing(driver, required, now);
+    const missing = stillMissing(driver, now);
     if (missing.length === 0) {
       await settleDue({ io, id: driver._id, now });
       continue;
     }
+    // The team has it: nothing is asked of him till it is decided.
+    if (isWaiting(driver)) continue;
     const step = stepDue(driver.papersDue, missing, now);
     if (!step) continue;
     const claimed = await User.updateOne(
-      { _id: driver._id, 'papersDue.day': driver.papersDue.day, 'papersDue.setAt': driver.papersDue.setAt, [`papersDue.${step.field}`]: null },
+      {
+        _id: driver._id, 'papersDue.day': driver.papersDue.day, 'papersDue.setAt': driver.papersDue.setAt,
+        [`papersDue.${step.field}`]: null, 'papersSent.status': { $ne: 'waiting' },
+      },
       { $set: { [`papersDue.${step.field}`]: now } },
     );
     if (claimed.modifiedCount !== 1) continue;
     if (step.field === 'frozenAt') {
       refreshHome(io, driver._id);
-      await recordActivity({ type: 'papers_stopped', at: now, by: 'system', providerId: driver._id, note: labelsOf(missing).join('، ') });
+      await recordActivity({ type: 'papers_stopped', at: now, by: 'system', providerId: driver._id, note: owedLabels(missing).join('، ') });
       // A paper that came while it was being written.
       await settleDue({ io, id: driver._id, now });
       if (!await User.exists({ _id: driver._id, 'papersDue.frozenAt': { $gt: new Date(0) } })) continue;
@@ -217,27 +234,10 @@ async function runPapersRound({ io = null, now = new Date() } = {}) {
   return told;
 }
 
-/** The owner's page: which kinds are required, and the version of that choice. */
-async function requiredView() {
-  const saved = await readFresh(REQUIRED_KEY);
-  const kinds = saved?.value?.kinds || [];
-  return { version: saved?.version || 0, kinds: REQUIRABLE.map((kind) => ({ kind, label: labelsOf([kind])[0], required: kinds.includes(kind) })) };
-}
-
-/** Saves which kinds are required. A day already told is about what was asked then. */
-async function saveRequired({ io = null, kinds, version, admin }) {
-  if (!Array.isArray(kinds) || !kinds.every((kind) => REQUIRABLE.includes(kind)) || !Number.isInteger(version)) {
-    refuse(400, 'اختار الوثائق من القائمة. حدّث الصفحة وجرّب مرة ثانية.');
-  }
-  const before = (await readFresh(REQUIRED_KEY))?.value?.kinds || [];
-  const next = REQUIRABLE.filter((kind) => kinds.includes(kind));
-  if (!await saveOwnerValue(REQUIRED_KEY, { kinds: next }, { version, adminId: admin?.id || null })) {
-    refuse(409, 'تغيّرت الوثائق المطلوبة قبل شوي. حدّث الصفحة.');
-  }
-  await settleDue({ io });
-  return { before, next };
-}
+/** The settings page: what each vehicle takes, in words. [version], [kinds]: the page from before reads them. */
+const ruleView = () => ({ rule: RULE_WORDS, version: 0, kinds: [] });
 
 module.exports = {
-  MAX_DAYS, MIN_DAYS, cancelDue, checkedDay, driversMissing, previewDue, requiredView, runPapersRound, saveRequired, setDue, settleDue, stepDue,
+  MAX_DAYS, MIN_DAYS, cancelDue, checkedDay, driversMissing, previewDue, refreshHome, ruleView, runPapersRound, setDue, settleDue,
+  settleNotices, stepDue, tell,
 };

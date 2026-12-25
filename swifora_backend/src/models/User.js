@@ -32,6 +32,8 @@ const providerDocumentSchema = new mongoose.Schema({
     ],
     required: true,
   },
+  // Of a card with two sides, sent from the app (services/vehiclePapers.js).
+  side: { type: String, enum: ['front', 'back'], default: undefined },
   // Added by a staff member from the dashboard (routes/adminDrivers.js).
   description: {
     type: String,
@@ -89,11 +91,32 @@ const outsideBanSchema = new mongoose.Schema({
 const papersDueSchema = new mongoose.Schema({
   day: { type: String, required: true },
   kinds: [{ type: String }],
+  // Set since the vehicle is asked for too (services/vehiclePapers.js).
+  byVehicle: { type: Boolean, default: undefined },
   setAt: { type: Date, required: true },
   byName: { type: String, default: '', maxlength: 120 },
   toldAt: { type: Date, default: null },
   soonAt: { type: Date, default: null },
   frozenAt: { type: Date, default: null },
+}, { _id: false });
+
+// The vehicle a driver chose with its papers, in one submission, and what the
+// team decided about it (services/paperReviews.js). [id] is new with each one,
+// so nobody decides one he did not see. The pictures are here only while it
+// waits: accepted, they are among providerDocuments; refused, deleted.
+const papersSentSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  status: { type: String, enum: ['waiting', 'accepted', 'refused'], required: true },
+  vehicleType: { type: String, required: true },
+  way: { type: String, enum: ['licence', 'identity'], required: true },
+  licenceDay: { type: String, default: '' },
+  documents: { type: [providerDocumentSchema], default: [] },
+  sentAt: { type: Date, required: true },
+  // The team asked for the vehicle's licence beside his own.
+  vehicleLicenceToo: { type: Boolean, default: false },
+  decidedAt: { type: Date, default: null },
+  decidedByName: { type: String, default: '', maxlength: 120 },
+  reason: { type: String, default: '', maxlength: 300 },
 }, { _id: false });
 
 // A condition of the blue badge ticked by a staff member (services/badgeConditions.js).
@@ -165,6 +188,10 @@ const userSchema = new mongoose.Schema({
   // since when his app has the page «وثائقي» (services/driverPapers.js).
   papersNewAt: { type: Date, default: undefined },
   papersAppAt: { type: Date, default: undefined },
+  // Since when his app can send a vehicle with its papers, and the last he
+  // sent (services/paperReviews.js).
+  papersFormAt: { type: Date, default: undefined },
+  papersSent: { type: papersSentSchema, default: undefined, select: false },
   // The team signed him out of every phone: the last time, and who
   // (services/accountAccess.js).
   signedOutAt: { type: Date, default: null },
@@ -396,6 +423,7 @@ userSchema.index({ 'partialStops.chat.at': 1 }, { partialFilterExpression: { 'pa
 userSchema.index({ 'papersDue.day': 1 }, { partialFilterExpression: { 'papersDue.day': { $gt: '' } } });
 userSchema.index({ 'papersDue.frozenAt': 1 }, { partialFilterExpression: { 'papersDue.frozenAt': { $gt: new Date(0) } } });
 userSchema.index({ papersNewAt: 1 }, { partialFilterExpression: { papersNewAt: { $gt: new Date(0) } } });
+userSchema.index({ 'papersSent.sentAt': 1 }, { partialFilterExpression: { 'papersSent.status': 'waiting' } });
 userSchema.index({ 'fakePlace.last': -1 }, { partialFilterExpression: { 'fakePlace.last': { $exists: true } } });
 userSchema.index({ 'outsideBan.at': 1 }, { partialFilterExpression: { 'outsideBan.at': { $exists: true } } });
 userSchema.index({ 'partialStops.rating.at': 1 }, { partialFilterExpression: { 'partialStops.rating.at': { $exists: true } } });

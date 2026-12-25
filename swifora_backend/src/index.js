@@ -404,6 +404,7 @@ async function ensureMongoIndexes() {
     // The owner's «الأعطال» page (routes/adminProblems.js).
     require('./models/ServerProblem').createIndexes(),
     require('./models/FailedMail').createIndexes(),
+    require('./models/LooseFile').createIndexes(),
     require('./models/LegalVersion').createIndexes(),
     require('./models/LegalAcceptance').createIndexes(),
     require('./models/LegalAppSeen').createIndexes(),
@@ -474,6 +475,8 @@ function startOfferCleanup() {
     ['licence reminders', () => require('./services/driverLicence').runLicenceReminders({ io })],
     // The owner's day for papers drivers miss (services/papersDue.js).
     ['driver papers', () => require('./services/papersDue').runPapersRound({ io })],
+    // Pictures of papers a stop of the server left with nobody (services/looseFiles.js).
+    ['loose paper files', () => require('./services/looseFiles').sweepLooseFiles()],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
     // «مصاريف كل شهر»: each month's entry on its day (services/moneyRules.js).

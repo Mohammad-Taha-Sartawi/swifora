@@ -228,7 +228,7 @@ test('a staff member adds a picture and a PDF, opens them and deletes them; each
       ['vehicle_license', 'تجديد 2027', 'application/pdf', 'موظف الوثائق'],
     ],
   );
-  assert.equal(list.body.complete, true);
+  assert.deepEqual([list.body.complete, list.body.missing], [true, ['نوع المركبة']]);
   const [pictureId, paperId] = list.body.documents.map((entry) => entry.id);
 
   // Opening: the picture shows sandboxed, the PDF in the browser's viewer,

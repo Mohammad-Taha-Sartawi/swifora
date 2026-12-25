@@ -30,7 +30,7 @@ const { feeForOrder } = require('./insurance');
 const { MAX_OFFER_PRICE, offerPricing } = require('./offerPricing');
 const { canProviderSeeOrder, orderResponderFilter, sameKit } = require('./orderVisibility');
 const { isForbidden } = require('./outsideRule');
-const { vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
+const { BIKES, vehicleAllows, VEHICLE_TYPE_LABELS } = require('./vehicleMatch');
 const { SEEN_WINDOW_MS } = require('./driverPresence');
 const { dayText, licenceExpired } = require('./driverLicence');
 const { papersFrozen } = require('./driverStops');
@@ -89,7 +89,9 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   if (licenceExpired(driver, now)) block('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}. سجّل تاريخ الرخصة الجديدة بملفه أول`);
   if (papersFrozen(driver)) block('PAPERS_MISSING', 'ناقصه وثائق مطلوبة وخلص موعدها. ارفعوها بملفه أو غيّروا موعدها أول');
   if (!sameKit(driver, order)) block('OTHER_KIT', 'حساب العرض إله طلباته وسائقه بس');
-  if (!vehicleAllows(driver.vehicleType, order)) block('WRONG_VEHICLE', 'مركبته مش من النوع اللي طلبه الزبون');
+  if (!vehicleAllows(driver.vehicleType, order)) {
+    block('WRONG_VEHICLE', BIKES.includes(driver.vehicleType) ? 'مركبته دراجة، والدراجة لطلبات المنتجات بس' : 'مركبته مش من النوع اللي طلبه الزبون');
+  }
 
   // An app that knows several orders of one store at once said so on its
   // last offer (services/storeBatch.js).

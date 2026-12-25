@@ -664,7 +664,7 @@ test(
 
     const fileDeleteIndex =
       rejection.indexOf(
-        'deleteProviderDocuments',
+        'dropFiles(',
       );
 
     assert.ok(

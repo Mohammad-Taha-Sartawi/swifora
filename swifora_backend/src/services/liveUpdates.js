@@ -17,7 +17,7 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   // What the team did on an order: the open order window reads it again.
   orderevents: ['orders', 'store-orders'],
-  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts', 'outside-drivers', 'driver-papers'],
+  users: ['dashboard', 'drivers', 'users', 'areas', 'driver-licences', 'stopped-accounts', 'outside-drivers', 'driver-papers', 'driver-paper-reviews'],
   // A phone or a number blocked, or let go.
   accountbans: ['stopped-accounts'],
   // Names and phones changed, and new names of drivers waiting.
@@ -81,7 +81,7 @@ const AVAILABILITY_FIELDS = Object.freeze([
 // User fields shown in the app's own account (changed by an admin, say).
 const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
-  'governorateLevel', 'licenseNotAvailable',
+  'governorateLevel', 'licenseNotAvailable', 'vehicleType',
   'isAvailable', 'status', 'publicId', 'accountVerified',
   'crossGovernorateOptIn', 'outsideBan',
   // The email was confirmed: the app drops its "confirm your email" notice.

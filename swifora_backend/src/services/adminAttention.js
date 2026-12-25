@@ -24,6 +24,8 @@
 //                     changed that nobody looked at yet
 //   driver-licences   licences that ran out, or will within a month
 //                     (services/driverWaiting.js, both)
+//   driver-paper-reviews  vehicles with their papers, sent by drivers and waiting
+//                     to be accepted or refused (services/paperReviews.js)
 //   store-reports     reports about stores still in review or in progress
 //   broadcasts-missed the owner only: scheduled group messages that were not
 //                     sent (services/broadcastSchedule.js)
@@ -36,7 +38,7 @@ const mongoose = require('mongoose');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const { pendingRequests: storeChangeRequests } = require('./storeChangeRequests');
-const { driverChangesWaiting, driverLicencesWaiting } = require('./driverWaiting');
+const { driverChangesWaiting, driverLicencesWaiting, driverReviewsWaiting } = require('./driverWaiting');
 const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
@@ -358,6 +360,7 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'store-changes', permission: 'stores.view', load: storeChanges },
   { key: 'driver-changes', permission: 'drivers.view', load: driverChangesWaiting },
   { key: 'driver-licences', permission: 'drivers.view', load: driverLicencesWaiting },
+  { key: 'driver-paper-reviews', permission: 'drivers.documentsManage', load: driverReviewsWaiting },
   { key: 'store-reports', permission: 'reports.view', load: reports('store') },
   { key: 'insurance-cases', permission: 'insurance.view', load: insuranceCases },
   { key: 'broadcasts-missed', permission: 'owner', load: () => missedWaiting(ITEMS_PER_GROUP) },

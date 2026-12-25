@@ -129,7 +129,7 @@ function orderResponderConditions(order = {}) {
 
 function orderResponderFilter(order = {}) {
   const kit = kitOf(order);
-  // A people order: only the cars the customer asked for (vehicleMatch.js).
+  // Only the vehicles that may take it (vehicleMatch.js).
   const vehicle = driverVehicleFilter(order);
   const withVehicle = (option) => (vehicle ? { ...option, $and: [vehicle] } : option);
   if (order.crossGovernorate === true) {

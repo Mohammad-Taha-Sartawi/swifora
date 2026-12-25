@@ -54,6 +54,8 @@ const ACTIVITY_TYPES = [
   'account_status_changed',
   // His papers: one he sent, and the stop for those he did not (services/papersDue.js).
   'paper_sent',
+  'papers_accepted',
+  'papers_refused',
   'papers_stopped',
   'papers_stop_ended',
   // The customer left a store order at the door (services/customerRefusals.js).

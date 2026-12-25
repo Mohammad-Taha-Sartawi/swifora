@@ -6,6 +6,7 @@ const User = require('../models/User');
 const { driverPhoneChanges } = require('./accountChanges');
 const { dayText } = require('./driverLicence');
 const { waitingNames } = require('./driverNameRequests');
+const { reviewsWaiting } = require('./paperReviews');
 
 const SHOWN = 5;
 
@@ -46,4 +47,7 @@ function driverPapersWaiting() {
   return User.countDocuments({ role: 'provider', deleted: { $ne: true }, demoKitId: null, papersNewAt: { $gt: new Date(0) } });
 }
 
-module.exports = { driverChangesWaiting, driverLicencesWaiting, driverPapersWaiting };
+/** Vehicles with their papers, sent by drivers and waiting to be accepted (services/paperReviews.js). */
+const driverReviewsWaiting = () => reviewsWaiting(SHOWN);
+
+module.exports = { driverChangesWaiting, driverLicencesWaiting, driverPapersWaiting, driverReviewsWaiting };

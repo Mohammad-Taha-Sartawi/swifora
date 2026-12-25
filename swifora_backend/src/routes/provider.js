@@ -48,6 +48,7 @@ const { attachPriceChanges } = require('../services/orderPriceChange');
 const { returnStateOf } = require('../services/storeReturns');
 const { notePapersApp } = require('../services/driverPapers');
 const { STOP_FIELDS, driverStop, papersFrozen } = require('../services/driverStops');
+const { PAPER_FIELDS, papersState } = require('../services/vehiclePapers');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -295,9 +296,16 @@ router.get('/stats', async (req, res) => {
     ]);
     const t2 = Date.now();
 
-    // The app says it has «وثائقي» (?papersPage=1), so the owner knows who can
-    // send his papers himself before he sets a day.
-    if (req.query.papersPage === '1' && user.role === 'provider' && !user.papersAppAt) await notePapersApp(user._id, now);
+    // The app says it has «وثائقي» (?papersPage=1), and since 2026-12-25 the one
+    // that sends his vehicle too (=2), so the owner knows who can send it
+    // himself before he sets a day.
+    const form = req.query.papersPage === '2';
+    if ((form || req.query.papersPage === '1') && user.role === 'provider' && !(form ? user.papersFormAt : user.papersAppAt)) {
+      await notePapersApp(user._id, { form, now });
+    }
+    const papersNow = form
+      ? papersState(await User.findById(user._id).select(PAPER_FIELDS).lean(), now)
+      : '';
 
     // Registered area is authoritative; GPS-detected area is a fallback only
     const qArea = user.area || req.query.area || '';
@@ -449,6 +457,9 @@ router.get('/stats', async (req, res) => {
       // The owner's day for papers he still misses, only when there is one
       // (services/papersDue.js).
       ...(user.papersDue?.day ? { papersDue: { day: user.papersDue.day, frozen: papersFrozen(user) } } : {}),
+      // Where his vehicle and its papers stand (services/vehiclePapers.js), for
+      // the app that has their page.
+      ...(papersNow ? { papersState: papersNow } : {}),
     });
   } catch (err) {
     console.error('Stats error:', err.message);

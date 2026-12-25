@@ -91,10 +91,10 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
     const areaRooms = townRooms(value);
     const inTown = () => areaRooms.reduce((target, room) => target.to(room), io);
     const governorate = governorateKey(value);
-    // A people order: the cars the customer did not ask for never hear of it
+    // The vehicles that may not take it never hear of it
     // (services/vehicleMatch.js); their own rooms are left out.
     const excluded = [
-      ...(value.type === 'people' ? await vehicleExcludedRooms(value) : []),
+      ...await vehicleExcludedRooms(value),
       // An edit only makes the apps read their lists again, which leave the
       // order out for these drivers already.
       ...(edited ? [] : (await releasedDriverIds(value._id)).map((id) => `user:${id}`)),

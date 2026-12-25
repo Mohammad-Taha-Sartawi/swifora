@@ -90,8 +90,10 @@ const PARTS = Object.freeze([
     inPath: '/files/:documentId',
     read: 'drivers.documents',
     find: async (params) => {
-      const driver = await User.findOne({ _id: params.id, role: 'provider' }).select('+providerDocuments').lean();
-      return findProviderDocumentById(driver?.providerDocuments, params.documentId);
+      // Also one that waits for the review (services/paperReviews.js), or came with a sign-up.
+      const holder = await User.findOne({ _id: params.id, role: 'provider' }).select('+providerDocuments +papersSent').lean()
+        || await PendingProvider.findById(params.id).select('+providerDocuments').lean();
+      return findProviderDocumentById([...(holder?.providerDocuments || []), ...(holder?.papersSent?.documents || [])], params.documentId);
     },
     say: (document) => `الوثيقة: ${providerDocumentLabel(document)}`,
     state: () => [],

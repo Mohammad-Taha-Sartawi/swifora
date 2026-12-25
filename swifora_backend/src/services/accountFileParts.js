@@ -33,7 +33,7 @@ const answer = (work) => async (req, res) => {
   }
 };
 
-const DRIVER_PART_FIELDS = 'area governorate crossGovernorateOptIn crossGovernorateConsentAt currentGovernorate currentGovernorateAt outsideBan fakePlace papersNewAt papersAppAt licenseExpiresOn licenseNotAvailable papersDue +providerDocuments';
+const DRIVER_PART_FIELDS = 'area governorate crossGovernorateOptIn crossGovernorateConsentAt currentGovernorate currentGovernorateAt outsideBan fakePlace papersNewAt papersAppAt papersFormAt vehicleType licenseExpiresOn licenseNotAvailable papersDue +providerDocuments +papersSent';
 
 /** One line in the staff log: «الطلبات برّا محافظته: مسموح ← ممنوع». */
 function outsideStory(from, to, reason = '') {
@@ -63,7 +63,7 @@ function driverFileParts() {
       User.findById(req.params.id).select(DRIVER_PART_FIELDS).lean(),
     ]);
     if (!badge) throw new BadgeConditionError('السائق غير موجود', 404);
-    return { badge, outside: outsideView(driver), fake: fakePlaceView(driver), papers: await papersView(driver) };
+    return { badge, outside: outsideView(driver), fake: fakePlaceView(driver), papers: papersView(driver) };
   }));
 
   // «تابع الصفحة»، «قيّم التطبيق»، «كتب تم»: { done: true|false }.

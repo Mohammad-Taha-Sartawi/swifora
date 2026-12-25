@@ -125,6 +125,8 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', reas
     storeName: store?.name || '',
     documents: [
       ...(account.providerDocuments || []),
+      // Sent and not decided yet (services/paperReviews.js).
+      ...(account.papersSent?.documents || []),
       ...leftoverSignUps.flatMap((signUp) => signUp.providerDocuments || []),
     ],
     supportMessages,

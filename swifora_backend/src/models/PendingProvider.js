@@ -6,9 +6,16 @@ const providerDocumentSchema = new mongoose.Schema({
     enum: [
       'identity_document',
       'driver_license',
+      'vehicle_license',
     ],
     required: true,
   },
+  // Of a card with two sides, and its words for the team's file
+  // (services/vehiclePapers.js).
+  side: { type: String, enum: ['front', 'back'], default: undefined },
+  description: { type: String, default: undefined, maxlength: 100 },
+  byDriver: { type: Boolean, default: undefined },
+  shown: { type: Boolean, default: undefined },
   storageKey: {
     type: String,
     required: true,
@@ -82,6 +89,17 @@ const pendingProviderSchema = new mongoose.Schema({
       device: { type: Boolean, default: false },
       phone: { type: Boolean, default: false },
       sourceUserIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+    }, { _id: false }),
+    default: null,
+  },
+  // The vehicle he chose and the papers he sent with the sign-up
+  // (services/signupPapers.js); null: an app from before it had the step.
+  papers: {
+    type: new mongoose.Schema({
+      vehicleType: { type: String, required: true },
+      way: { type: String, enum: ['licence', 'identity'], required: true },
+      licenceDay: { type: String, default: '' },
+      sentAt: { type: Date, required: true },
     }, { _id: false }),
     default: null,
   },

@@ -37,6 +37,7 @@ const KIND_PAGES = {
   'store-changes': 'store-changes',
   'driver-changes': 'driver-changes',
   'driver-licences': 'driver-licences',
+  'driver-paper-reviews': 'driver-paper-reviews',
   'store-reports': 'store-reports',
   'insurance-cases': 'insurance-cases',
   // The owner's alone; the page itself is open to whoever sends messages.

@@ -225,8 +225,8 @@ async function suspendIfUnanswered(order, now = new Date()) {
     responderFilter._id = { $nin: rejectedProviderIds };
   }
 
-  // A people order: only the cars the customer asked for (vehicleMatch.js),
-  // with or without an area.
+  // Only the vehicles that may take it (vehicleMatch.js), with or without
+  // an area.
   const vehicle = driverVehicleFilter(order);
   if (vehicle) responderFilter.$and.push(vehicle);
 

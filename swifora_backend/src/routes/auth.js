@@ -56,6 +56,8 @@ const {
   noteDevices,
 } = require('../services/accountBans');
 const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
+const { createWithPapers, refused: papersRefused, signupForm } = require('../services/signupPapers');
+const { DriverPapersError } = require('../services/vehiclePapers');
 const { signupPushFrom } = require('../services/signupPush');
 const { acceptedAtSignUp, recordSignUp } = require('../services/legalConsent');
 const {
@@ -123,7 +125,7 @@ router.get('/commission-plans', async (req, res) => {
   }
 });
 
-router.post('/register', mobileRegistrationLimiter, async (req, res) => {
+router.post('/register', mobileRegistrationLimiter, ...signupForm, async (req, res) => {
   const hold = identityHold();
   try {
     const {
@@ -196,7 +198,10 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 
     // Providers go through admin approval flow.
     if (role === 'provider') {
-      const request = await PendingProvider.create({
+      const legalAccepted = privacyPolicy === true ? await acceptedAtSignUp() : null;
+      // With his vehicle and its papers, when his app sends them.
+      const request = await createWithPapers(req.signupPapers, (papers) => PendingProvider.create({
+        ...papers,
         fullName: name,
         email: normalizedEmail,
         phone,
@@ -206,9 +211,9 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
         signupPush: signupPushFrom(req.body),
-        legalAccepted: privacyPolicy === true ? await acceptedAtSignUp() : null,
+        legalAccepted,
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
-      });
+      }));
       await hold.release();
       alertAdmins('pending-driver', [['pendingProvider', request._id]]);
       await clearRejection(normalizedEmail);
@@ -221,6 +226,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         message:
           'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
         emailVerification,
+        ...(req.signupPapers ? { papersReceived: true } : {}),
       });
     }
 
@@ -282,6 +288,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       emailVerification,
     });
   } catch (err) {
+    if (err instanceof DriverPapersError) return papersRefused(res, err);
     sendInternalServerError(res, err);
   } finally {
     await hold.release();
@@ -736,7 +743,9 @@ function socialComplete(provider) {
       const blocks = await findBlocks({ device, phone: cleanPhone });
 
       if (claims.role === 'provider') {
-        const request = await PendingProvider.create({
+        const legalAccepted = await acceptedAtSignUp();
+        const request = await createWithPapers(req.signupPapers, (papers) => PendingProvider.create({
+          ...papers,
           fullName,
           email,
           phone: cleanPhone,
@@ -747,16 +756,17 @@ function socialComplete(provider) {
           commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
           banMatch: holdRecord(blocks),
           signupPush: signupPushFrom(req.body),
-          legalAccepted: await acceptedAtSignUp(),
+          legalAccepted,
           // Google or Apple proved the email.
           emailVerified: true,
           emailVerifiedAt: new Date(),
-        });
+        }));
         alertAdmins('pending-driver', [['pendingProvider', request._id]]);
         await clearRejection(email);
         return res.status(201).json({
           pending: true,
           message: 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
+          ...(req.signupPapers ? { papersReceived: true } : {}),
         });
       }
 
@@ -787,6 +797,7 @@ function socialComplete(provider) {
       await noteDriverSeen(user);
       return res.status(201).json(issueMobileSession(user));
     } catch (err) {
+      if (err instanceof DriverPapersError) return papersRefused(res, err);
       if (err?.code === 11000) {
         return res.status(409).json(accountExists);
       }
@@ -798,9 +809,9 @@ function socialComplete(provider) {
 }
 
 router.post('/google', mobileLoginLimiter, socialSignIn(SOCIAL_PROVIDERS.google));
-router.post('/google/complete', mobileRegistrationLimiter, socialComplete(SOCIAL_PROVIDERS.google));
+router.post('/google/complete', mobileRegistrationLimiter, ...signupForm, socialComplete(SOCIAL_PROVIDERS.google));
 router.post('/apple', mobileLoginLimiter, socialSignIn(SOCIAL_PROVIDERS.apple));
-router.post('/apple/complete', mobileRegistrationLimiter, socialComplete(SOCIAL_PROVIDERS.apple));
+router.post('/apple/complete', mobileRegistrationLimiter, ...signupForm, socialComplete(SOCIAL_PROVIDERS.apple));
 
 router.use(
   '/password-recovery',

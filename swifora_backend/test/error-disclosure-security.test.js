@@ -327,7 +327,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // delete).
       // +1 failure: extending a driver's free month (2026-12-19).
       // +1 failure: showing customers a photo the driver sent (2026-12-24).
-      { error: 9, failure: 15 },
+      // +1 failure: one picture of a sign-up's papers (2026-12-25).
+      { error: 9, failure: 16 },
     ],
     [
       'src/routes/adminPaymentConfirmation.js',
@@ -440,10 +441,11 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 failure: showing customers a photo the driver sent (adminDrivers.js).
   // +5 failure: group messages for later, and who read them (adminBroadcast.js).
   // +4 failure: a report the team opens, and who has it (adminReports.js).
-  assert.equal(failureTotal, 62);
+  // +1 failure: one picture of a sign-up's papers (adminDrivers.js, 2026-12-25).
+  assert.equal(failureTotal, 63);
   assert.equal(
     errorTotal + failureTotal,
-    106,
+    107,
   );
 });
 

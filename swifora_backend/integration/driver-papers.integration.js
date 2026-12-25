@@ -50,12 +50,17 @@ const send = (driver, kind, file = JPEG, name = 'p.jpg', more = {}) => driver.fo
 const teamSends = (dashboard, driver, kind, more = {}) => dashboard.form(`/admin/drivers/documents/${driver.id}`, { kind, ...more }, JPEG, { field: 'file', name: 't.jpg' });
 const stateOf = (body, kind) => body.papers.find((paper) => paper.kind === kind);
 
-/** The owner asks for the vehicle's licence, and a driver who misses it. */
-async function askedFor(kinds = ['vehicle_license']) {
-  const owner = await h.dashboard();
-  assert.equal((await owner.put(`${PAGE}/required`, { kinds, version: 0 })).status, 200);
-  const driver = await h.account('provider');
-  return { owner, driver };
+let papers = 0;
+const inFile = (kind) => {
+  papers += 1;
+  return { kind, storageKey: `team-${papers}`, contentType: 'image/jpeg', size: 1, sha256: 'a'.repeat(64) };
+};
+/** A driver whose vehicle's licence alone is missing (services/vehiclePapers.js). */
+const missesOne = () => h.account('provider', { vehicleType: 'motorcycle', providerDocuments: [inFile('identity_document')] });
+
+/** The owner, and a driver who misses his vehicle's licence. */
+async function askedFor() {
+  return { owner: await h.dashboard(), driver: await missesOne() };
 }
 
 /** The round the server started has told everybody it took (each is taken first, then told). */
@@ -79,7 +84,7 @@ async function setDay(owner, days = 5, extra = {}) {
   return { day, preview: preview.body };
 }
 
-test('nothing set: the page lists the kinds, nobody misses anything, no day, orders come as always', async () => {
+test('no day: the page lists the kinds, and orders come as always to who misses everything', async () => {
   const driver = await h.account('provider');
   const { status, body } = await driver.get('/api/users/papers');
   assert.equal(status, 200);
@@ -91,6 +96,8 @@ test('nothing set: the page lists the kinds, nobody misses anything, no day, ord
   await runPapersRound({ now: inDays(400) });
   assert.deepEqual(await stoppedDriverIds(), []);
   const owner = await h.dashboard();
+  assert.deepEqual((await owner.get(PAGE)).body.counts, { missing: 1, new: 0, due: 0, frozen: 0 });
+  await User.updateOne({ _id: driver.id }, { $set: { vehicleType: 'public_car', providerDocuments: [inFile('driver_license')] } });
   assert.deepEqual((await owner.get(PAGE)).body.counts, { missing: 0, new: 0, due: 0, frozen: 0 });
   assert.equal((await owner.get(`${PAGE}/due/preview?day=${isoDay(inDays(5))}`)).status, 409);
 });
@@ -186,7 +193,7 @@ test('his personal photo reaches a customer only after the team says so', async 
   assert.equal((await User.findById(driver.id).select('+providerDocuments').lean()).providerDocuments.length, 2);
 });
 
-test('the kinds and the day are the owner\'s alone, checked, and written in words', async () => {
+test('the day is the owner\'s alone, checked, and written in words; the kinds are the vehicle\'s', async () => {
   const { owner, driver } = await askedFor();
   const staff = await h.dashboard(['drivers.view', 'drivers.documents', 'drivers.restrict']);
   const day = isoDay(inDays(5));
@@ -195,8 +202,11 @@ test('the kinds and the day are the owner\'s alone, checked, and written in word
     await staff.put(`${PAGE}/required`, { kinds: [], version: 1 }), await staff.get(`${PAGE}/due/preview?day=${day}`),
     await staff.post(`${PAGE}/due`, { day, seen: 1 }), await staff.post(`${PAGE}/due/cancel`, {}),
   ]) assert.equal(refused.status, 403);
-  assert.equal((await owner.put(`${PAGE}/required`, { kinds: ['other'], version: 1 })).status, 400);
-  assert.equal((await owner.put(`${PAGE}/required`, { kinds: [], version: 0 })).status, 409);
+  // A page open since before the vehicle said which papers.
+  const gone = await owner.put(`${PAGE}/required`, { kinds: ['driver_license'], version: 0 });
+  assert.deepEqual([gone.status, gone.body.code], [410, 'REQUIRED_BY_VEHICLE']);
+  const rule = (await staff.get(`${PAGE}/required`)).body;
+  assert.deepEqual([rule.version, rule.kinds, rule.rule.length], [0, [], 3]);
   assert.equal((await owner.post(`${PAGE}/due`, { day: isoDay(inDays(1)), seen: 1 })).status, 400);
   assert.equal((await owner.post(`${PAGE}/due`, { day, seen: 7 })).status, 409);
   assert.equal((await owner.post(`${PAGE}/due`, { day, seen: 1, driver: { $ne: '' } })).status, 400);
@@ -205,20 +215,28 @@ test('the kinds and the day are the owner\'s alone, checked, and written in word
 });
 
 test('the preview: how many, how many without the page, how many have a day; blocked and demo ones are not in it', async () => {
-  const { owner, driver } = await askedFor(['vehicle_license', 'driver_license']);
-  const second = await h.account('provider', { licenseNotAvailable: true });
+  const owner = await h.dashboard();
+  const driver = await h.account('provider', { vehicleType: 'public_car' });
+  const second = await missesOne();
+  const nothing = await h.account('provider');
   const blocked = await h.account('provider');
   const demo = await h.account('provider');
   await User.updateOne({ _id: blocked.id }, { $set: { status: 'blocked' } });
   await User.updateOne({ _id: demo.id }, { $set: { demoKitId: demo.id } });
   await second.get('/api/users/papers');
+  // His app has the page from before: it cannot send a vehicle.
+  await nothing.get('/api/users/papers');
   await setDay(owner, 6, { driver: String(second.id) });
   const { preview } = await setDay(owner, 5);
-  assert.deepEqual([preview.missing, preview.withoutPage, preview.already], [2, 1, 1]);
-  assert.deepEqual(preview.kinds, [{ label: 'رخصة القيادة', count: 1 }, { label: 'رخصة المركبة', count: 2 }]);
+  assert.deepEqual([preview.missing, preview.withoutPage, preview.already, preview.waiting], [3, 2, 1, 0]);
+  assert.deepEqual(preview.kinds.map(({ count }) => count), [1, 2, 1]);
+  assert.match(preview.kinds.map(({ label }) => label).join('|'), /^نوع المركبة\|رخصة القيادة.*\|رخصة المركبة$/);
   assert.equal(preview.stopsFrom, isoDay(inDays(6)));
-  assert.equal(await User.countDocuments({ 'papersDue.day': preview.day }), 2);
-  assert.match((await driver.get('/api/users/papers')).body.due.missing.join(), /driver_license,vehicle_license/);
+  assert.equal(await User.countDocuments({ 'papersDue.day': preview.day }), 3);
+  assert.deepEqual((await driver.get('/api/users/papers')).body.due.missing, ['driver_license']);
+  const his = (await nothing.get('/api/users/papers')).body;
+  // The old page knows papers only; the new one reads `missing`.
+  assert.deepEqual([his.due.missing, his.missing], [['driver_license'], ['vehicle_type', 'driver_license']]);
 });
 
 test('told once, reminded once, stopped once, also with two rounds at a time', async () => {
@@ -315,7 +333,7 @@ test('the server went off between the paper and the end of the stop: the next ro
 
 test('the paper from the team ends it too; the owner moves the day or cancels it for one or all', async () => {
   const { owner, driver } = await askedFor();
-  const second = await h.account('provider');
+  const second = await missesOne();
   await setDay(owner, 5);
   await runPapersRound({ now: inDays(6) });
   assert.equal((await stoppedDriverIds()).length, 2);
@@ -333,10 +351,13 @@ test('the paper from the team ends it too; the owner moves the day or cancels it
   assert.equal(cancelled.status, 200);
   assert.deepEqual(await stoppedDriverIds(), []);
   assert.match((await h.notesTo(second)).at(-1).body, /رجعت توصلك الطلبات/);
-  // A kind no longer required holds nobody.
+  // Another vehicle by the team, and what he has is all it takes.
   await setDay(owner, 5);
   await runPapersRound({ now: inDays(6) });
-  await owner.put(`${PAGE}/required`, { kinds: [], version: 1 });
+  assert.equal((await stoppedDriverIds()).length, 1);
+  const { fullName, email, area, governorate, phoneNumbers } = await User.findById(second.id).lean();
+  const saved = await owner.put(`/admin/drivers/${second.id}/profile`, { fullName, email, phone: phoneNumbers[0].number, area, governorate, vehicleType: 'ebike' });
+  assert.equal(saved.body.success, true, JSON.stringify(saved.body));
   assert.deepEqual(await stoppedDriverIds(), []);
   const logged = await StaffActivity.find({}).lean();
   assert.doesNotMatch(JSON.stringify(logged.map((row) => row.changes)), /papersDue\./);
@@ -353,7 +374,7 @@ test('the same day sent twice (two presses, two windows) tells nobody again', as
   assert.deepEqual((await User.findById(driver.id).lean()).papersDue, first);
   assert.equal((await h.notesTo(driver)).length, 1);
   // Another who misses one by now gets the same day; the first is left as he is.
-  const late = await h.account('provider');
+  const late = await missesOne();
   assert.equal((await owner.post(`${PAGE}/due`, { day, seen: 2 })).status, 200);
   await allTold();
   assert.deepEqual([(await h.notesTo(driver)).length, (await h.notesTo(late)).length], [1, 1]);
@@ -380,11 +401,24 @@ test('a new day set while the old one was being ended stays', async () => {
 
 test('an app that has the page says so on its home, before he opens the page', async () => {
   const { owner, driver } = await askedFor();
-  const old = await h.account('provider');
+  const old = await missesOne();
   await old.get('/api/provider/stats');
   await driver.get('/api/provider/stats?papersPage=1');
   const { body } = await owner.get(`${PAGE}/due/preview?day=${isoDay(inDays(5))}`);
   assert.deepEqual([body.missing, body.withoutPage], [2, 1]);
+});
+
+test('a day from before the vehicle was asked for: over with the papers it asked for, and stops nobody for more', async () => {
+  const { driver } = await askedFor();
+  // As it was kept then: no vehicle known, the licence asked for, and there.
+  const day = { day: '2027-01-01', kinds: ['driver_license'], setAt: new Date(0), toldAt: new Date(0), soonAt: new Date(0), frozenAt: null };
+  await User.updateOne({ _id: driver.id }, { $set: { vehicleType: '', providerDocuments: [], papersDue: { ...day, frozenAt: new Date() } } });
+  await runPapersRound({});
+  assert.deepEqual(await stoppedDriverIds(), [String(driver.id)]);
+  await User.updateOne({ _id: driver.id }, { $set: { providerDocuments: [inFile('driver_license')] } });
+  await runPapersRound({});
+  assert.deepEqual(await stoppedDriverIds(), []);
+  assert.equal((await User.findById(driver.id).lean()).papersDue, undefined);
 });
 
 test('waiting at the store with its order, stopped for papers: not told about its next ones', async () => {

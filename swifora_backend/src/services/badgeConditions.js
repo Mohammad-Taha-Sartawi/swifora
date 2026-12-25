@@ -12,6 +12,7 @@ const ChatMessage = require('../models/ChatMessage');
 const StoreItem = require('../models/StoreItem');
 const User = require('../models/User');
 const { emailStateOf } = require('./oldAccountsEmail');
+const { missingFromFile, neededKinds } = require('./vehiclePapers');
 
 // Ticked by hand: key -> its words.
 const HAND_CONDITIONS = Object.freeze({
@@ -63,10 +64,13 @@ async function driverBadge(id) {
     ChatMessage.findOne({ userId: id, sender: 'user', text: SAID_IT }).sort({ createdAt: -1 }).select('createdAt').lean(),
   ]);
   if (!driver) return null;
-  const licence = (driver.providerDocuments || []).some((document) => document.kind === 'driver_license');
+  // His licence, or what his vehicle takes in its place
+  // (services/vehiclePapers.js), whether it has run out or not.
+  const licence = (driver.providerDocuments || []).some((document) => document.kind === 'driver_license')
+    || (!neededKinds(driver).includes('driver_license') && missingFromFile({ ...driver, vehicleType: driver.vehicleType || 'private_car' }).length === 0);
   return conditionsView([
     emailCondition(driver),
-    known('licence', 'صورة رخصة القيادة بوثائقه', licence, !licence && driver.licenseNotAvailable ? 'مسجّل بدون رخصة' : ''),
+    known('licence', 'رخصة القيادة بوثائقه (أو الهوية مع رخصة المركبة)', licence, !licence && driver.licenseNotAvailable ? 'مسجّل بدون رخصة' : ''),
     known('vehicle', 'نوع المركبة معبّى', driver.vehicleType),
     ...handConditions(driver, said?.createdAt || null),
   ], driver);

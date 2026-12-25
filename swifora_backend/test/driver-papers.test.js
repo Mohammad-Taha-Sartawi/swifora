@@ -7,7 +7,6 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { driverPhotoDocument } = require('../src/services/driverIdentity');
-const { REQUIRABLE, missingPapers, paperState } = require('../src/services/driverPapers');
 const { PAPERS_MISSING, driverStop, notStoppedFilter } = require('../src/services/driverStops');
 const { checkedDay, stepDue } = require('../src/services/papersDue');
 const { remainingStops } = require('../src/services/remainingStops');
@@ -15,21 +14,6 @@ const { remainingStops } = require('../src/services/remainingStops');
 const NOW = new Date('2027-03-01T10:00:00Z');
 const day = (value) => new Date(`${value}T10:00:00Z`);
 
-test('a paper is there, missing, or its licence ran out and none was sent since', () => {
-  const driver = { licenseExpiresOn: '2027-02-10', providerDocuments: [{ kind: 'driver_license', uploadedAt: day('2026-01-01') }] };
-  assert.equal(paperState(driver, 'driver_license', NOW), 'expired');
-  assert.equal(paperState(driver, 'vehicle_license', NOW), 'missing');
-  driver.providerDocuments.push({ kind: 'driver_license', uploadedAt: day('2027-02-20') });
-  assert.equal(paperState(driver, 'driver_license', NOW), 'arrived');
-  assert.equal(paperState({ ...driver, licenseExpiresOn: '' }, 'driver_license', NOW), 'arrived');
-  assert.ok(!REQUIRABLE.includes('other'));
-});
-
-test('nothing required: nobody misses anything; who works without a licence owes none', () => {
-  assert.deepEqual(missingPapers({}, [], NOW), []);
-  assert.deepEqual(missingPapers({}, ['driver_license', 'vehicle_license'], NOW), ['driver_license', 'vehicle_license']);
-  assert.deepEqual(missingPapers({ licenseNotAvailable: true }, ['driver_license', 'vehicle_license'], NOW), ['vehicle_license']);
-});
 
 test('the day: from 3 to 90 days ahead, a real one', () => {
   assert.equal(checkedDay('2027-03-04', NOW), '2027-03-04');

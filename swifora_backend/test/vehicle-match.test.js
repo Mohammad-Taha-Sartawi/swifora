@@ -17,13 +17,15 @@ const {
 
 const people = (vehicleKind) => ({ type: 'people', vehicleKind, area: 'سلفيت' });
 
-test('product and goods orders reach every vehicle (the owner, 2026-12-21)', () => {
+test('products reach every vehicle; goods every one but the bikes (the owner, 2026-12-25)', () => {
   for (const vehicle of ['', 'ebike', 'motorcycle', 'private_car', 'public_car', 'delivery']) {
     assert.equal(vehicleAllows(vehicle, { type: 'product' }), true, vehicle);
-    assert.equal(vehicleAllows(vehicle, { type: 'goods' }), true, vehicle);
+    assert.equal(vehicleAllows(vehicle, { type: 'goods' }), !['ebike', 'motorcycle'].includes(vehicle), vehicle);
   }
   assert.equal(driverVehicleFilter({ type: 'product' }), null);
-  assert.equal(excludedDriverFilter({ type: 'goods' }), null);
+  assert.equal(excludedDriverFilter({ type: 'product' }), null);
+  assert.deepEqual(driverVehicleFilter({ type: 'goods' }), { vehicleType: { $nin: ['motorcycle', 'ebike'] } });
+  assert.deepEqual(excludedDriverFilter({ type: 'goods' }), { vehicleType: { $in: ['motorcycle', 'ebike'] } });
 });
 
 test('a people order reaches only the licensed cars the customer asked for', () => {
@@ -51,8 +53,8 @@ test('a driver whose vehicle is not set yet keeps the old feed', () => {
   assert.deepEqual(driverVehicleFilter(people('any')).vehicleType.$in, [null, '', 'public_car', 'private_car']);
 });
 
-test('the driver feed filter leaves out the people orders a vehicle may not take', () => {
-  assert.deepEqual(orderVehicleFilter('ebike'), { type: { $ne: 'people' } });
+test('the driver feed filter leaves out the orders a vehicle may not take', () => {
+  for (const bike of ['ebike', 'motorcycle']) assert.deepEqual(orderVehicleFilter(bike), { type: { $nin: ['people', 'goods'] } });
   assert.deepEqual(orderVehicleFilter('delivery'), { type: { $ne: 'people' } });
   assert.deepEqual(orderVehicleFilter('public_car'), {
     $or: [{ type: { $ne: 'people' } }, { vehicleKind: { $ne: 'private' } }],
@@ -74,7 +76,7 @@ test('the visibility filters carry the vehicle in every option', () => {
   const driver = { _id: 'd1', area: 'سلفيت', vehicleType: 'motorcycle' };
   const feed = providerVisibilityFilter(driver);
   assert.equal(feed.$or.length, 2);
-  for (const option of feed.$or) assert.deepEqual(option.$and, [{ type: { $ne: 'people' } }]);
+  for (const option of feed.$or) assert.deepEqual(option.$and, [{ type: { $nin: ['people', 'goods'] } }]);
   // No vehicle set: no extra condition.
   for (const option of providerVisibilityFilter({ ...driver, vehicleType: '' }).$or) {
     assert.equal(option.$and, undefined);

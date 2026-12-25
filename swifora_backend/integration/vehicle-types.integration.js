@@ -1,7 +1,8 @@
 // نوع مركبة السائق ونوع المركبة اللي بدّه ياها الزبون (the owner, 2026-12-21):
 // a product order reaches every driver; a ride must say public, private or
 // both, and reaches only licensed cars of that kind — never bikes or a
-// delivery car. A driver whose vehicle is not set keeps the old feed.
+// delivery car. Goods go to every car, and to no bike (the owner, 2026-12-25).
+// A driver whose vehicle is not set keeps the old feed.
 // Real HTTP, real lifecycle, in-memory MongoDB replica set.
 const { after, afterEach, before, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -154,8 +155,8 @@ test('each driver sees only what their vehicle may take; an unset driver sees al
   const oldRide = String((await openOrder(customer, { type: 'people' }))._id);
 
   const expected = {
-    ebike: [product, goods],
-    motorcycle: [product, goods],
+    ebike: [product],
+    motorcycle: [product],
     delivery: [product, goods],
     private_car: [product, goods, privateRide, eitherRide, oldRide],
     public_car: [product, goods, publicRide, eitherRide, oldRide],
@@ -175,6 +176,35 @@ test('each driver sees only what their vehicle may take; an unset driver sees al
 
   // Its page too.
   await drivers.ebike.get(`/api/orders/${publicRide}`).expect(403);
+});
+
+test('goods never reach a bike: not in a push, live, or by an offer; one it sent before stays', async () => {
+  const customer = await account('customer');
+  const bike = await account('provider', 'motorcycle');
+  const car = await account('provider', 'private_car');
+  const goods = await openOrder(customer, { type: 'goods' });
+  await announceOrderToDrivers(app.get('io'), goods);
+  const received = (await AccountActivity.find({ type: 'order_received', orderId: goods._id }).lean()).map((row) => String(row.providerId));
+  assert.deepEqual(received, [String(car.id)]);
+  const live = emitted.filter((event) => event.event === 'new_order');
+  assert.ok(live.length > 0);
+  for (const event of live) {
+    assert.ok(event.except.includes(`user:${bike.id}`));
+    assert.ok(!event.except.includes(`user:${car.id}`));
+  }
+  const refused = await bike.post('/api/offers', { orderId: String(goods._id), price: 20, estimatedTime: 15 });
+  assert.equal(refused.body.code, 'ORDER_NOT_AVAILABLE');
+  await bike.get(`/api/orders/${goods._id}`).expect(403);
+
+  // He offered with a car's type, then became a bike: his offer stands, he
+  // opens the order, and the customer may still take him.
+  const { body } = await car.post('/api/offers', { orderId: String(goods._id), price: 20, estimatedTime: 15 }).expect(201);
+  await User.updateOne({ _id: car.id }, { $set: { vehicleType: 'motorcycle' } });
+  await car.get(`/api/orders/${goods._id}`).expect(200);
+  const offers = await customer.get(`/api/offers/order/${goods._id}`).expect(200);
+  assert.equal(offers.body.length, 1);
+  await customer.post(`/api/offers/${body._id || body.offer?._id}/accept`).expect(200);
+  await car.get(`/api/orders/${goods._id}`).expect(200);
 });
 
 test('the push and the live event leave out the cars the customer did not ask for', async () => {

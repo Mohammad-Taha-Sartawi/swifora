@@ -579,9 +579,16 @@ router.get('/:id', auth, async (req, res) => {
     const isCustomer = ORDER_OWNER_ROLES.includes(req.userRole) && customerId === req.userId;
     const isAssignedProvider = req.userRole === 'provider'
       && order.providerId?.toString() === req.userId;
+    // He may price it, or only his vehicle, changed since, keeps him from it
+    // and an offer of his still stands: the customer may yet accept it.
     const isAvailableProvider = req.userRole === 'provider'
       && ['pending', 'offered'].includes(order.status)
-      && canProviderSeeOrder(req.authUser, order);
+      && (canProviderSeeOrder(req.authUser, order) || (
+        canProviderSeeOrder({ ...(req.authUser.toObject?.() || req.authUser), vehicleType: '' }, order)
+        && Boolean(await Offer.exists({
+          orderId: order._id, providerId: req.userId, status: 'pending', expiresAt: { $gt: new Date() },
+        }))
+      ));
 
     if (!isCustomer && !isAssignedProvider && !isAvailableProvider) {
       return res.status(403).json({ error: 'Order not available' });

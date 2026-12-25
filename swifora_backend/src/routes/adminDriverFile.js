@@ -25,7 +25,7 @@ const { NameRequestError, approveName, rejectName, waitingNames } = require('../
 const { driverRatings } = require('../services/driverRatings');
 const { counted } = require('../services/arabicCount');
 const { restartReturnCount, returnAllowance } = require('../services/deliveryReturns');
-const { driverChangesWaiting, driverLicencesWaiting, driverPapersWaiting } = require('../services/driverWaiting');
+const { driverChangesWaiting, driverLicencesWaiting, driverPapersWaiting, driverReviewsWaiting } = require('../services/driverWaiting');
 const { pageRequest } = require('../services/listPage');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
@@ -209,9 +209,13 @@ router.get('/changes', async (req, res) => {
 
 router.get('/waiting', async (req, res) => {
   try {
-    const [changes, licences, papers] = await Promise.all([driverChangesWaiting(), driverLicencesWaiting(), driverPapersWaiting()]);
+    // What waits to be accepted is counted for who may accept it.
+    const mayReview = adminCan(req.adminUser, 'drivers.documentsManage');
+    const [changes, licences, seen, reviews] = await Promise.all([
+      driverChangesWaiting(), driverLicencesWaiting(), driverPapersWaiting(), mayReview ? driverReviewsWaiting() : { count: 0 },
+    ]);
     res.set('Cache-Control', 'no-store');
-    return res.json({ success: true, changes: changes.count, licences: licences.count, papers });
+    return res.json({ success: true, changes: changes.count, licences: licences.count, papers: seen + reviews.count, reviews: reviews.count });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

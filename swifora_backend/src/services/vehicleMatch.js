@@ -1,12 +1,17 @@
 /**
  * نوع مركبة السائق ونوع المركبة اللي بدّه ياها الزبون (the owner, 2026-12-21).
  *
- * The team sets each driver's vehicle in the dashboard. A product or goods
- * order reaches every driver, whatever the vehicle. A people order carries
- * the customer's required choice — public, private or both — and reaches
- * only licensed cars of that kind; bikes and delivery cars never get one.
- * A driver whose vehicle the team has not set yet ('' or missing) keeps the
- * old feed, so nothing changes for them until the team fills it in.
+ * The driver chooses his vehicle and sends its papers, and it is his once the
+ * team accepts them (services/paperReviews.js); the team may set it too.
+ * A product order reaches every driver. Goods do not fit a bike (the owner,
+ * 2026-12-25): every other vehicle. A people order carries the customer's
+ * required choice — public, private or both — and reaches only licensed cars
+ * of that kind; bikes and delivery cars never get one. A driver with no
+ * vehicle yet ('' or missing) keeps the old feed: nothing changes for him
+ * until he has one.
+ *
+ * What is his already stays, whatever his vehicle becomes: an order he works
+ * on, and an offer he sent (routes/orders.js, orderLifecycle.acceptOffer).
  */
 
 const VEHICLE_TYPES = ['ebike', 'motorcycle', 'private_car', 'public_car', 'delivery'];
@@ -18,6 +23,10 @@ const VEHICLE_TYPE_LABELS = {
   public_car: 'مركبة عمومي مرخّصة',
   delivery: 'ديلفري',
 };
+
+// What a driver may choose himself; «ديلفري» is the team's, from before.
+const CHOSEN_VEHICLE_TYPES = Object.freeze(['public_car', 'private_car', 'motorcycle', 'ebike']);
+const BIKES = Object.freeze(['motorcycle', 'ebike']);
 
 const VEHICLE_KINDS = ['public', 'private', 'any'];
 
@@ -40,9 +49,10 @@ function carsForKind(kind) {
 
 /** Whether a driver with [vehicleType] may see and price [order]. */
 function vehicleAllows(vehicleType, order = {}) {
-  if (order?.type !== 'people') return true;
   const type = normalizeVehicleType(vehicleType);
   if (!type) return true;
+  if (order?.type === 'goods') return !BIKES.includes(type);
+  if (order?.type !== 'people') return true;
   return carsForKind(normalizeVehicleKind(order.vehicleKind)).includes(type);
 }
 
@@ -59,7 +69,7 @@ function orderVehicleFilter(vehicleType) {
   if (type === 'private_car') {
     return { $or: [{ type: { $ne: 'people' } }, { vehicleKind: { $ne: 'public' } }] };
   }
-  return { type: { $ne: 'people' } };
+  return { type: BIKES.includes(type) ? { $nin: ['people', 'goods'] } : { $ne: 'people' } };
 }
 
 /**
@@ -67,17 +77,21 @@ function orderVehicleFilter(vehicleType) {
  * driver may take it. Drivers with no vehicle set yet stay included.
  */
 function driverVehicleFilter(order = {}) {
+  if (order?.type === 'goods') return { vehicleType: { $nin: [...BIKES] } };
   if (order?.type !== 'people') return null;
   return { vehicleType: { $in: [null, '', ...carsForKind(normalizeVehicleKind(order.vehicleKind))] } };
 }
 
 /** The opposite: drivers that must not get [order] (null: none). */
 function excludedDriverFilter(order = {}) {
+  if (order?.type === 'goods') return { vehicleType: { $in: [...BIKES] } };
   if (order?.type !== 'people') return null;
   return { vehicleType: { $nin: [null, '', ...carsForKind(normalizeVehicleKind(order.vehicleKind))] } };
 }
 
 module.exports = {
+  BIKES,
+  CHOSEN_VEHICLE_TYPES,
   VEHICLE_TYPES,
   VEHICLE_TYPE_LABELS,
   VEHICLE_KINDS,

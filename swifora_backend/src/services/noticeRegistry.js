@@ -316,6 +316,11 @@ const NOTICES = Object.freeze({
     { need: ['الوثائق', 'اليوم'], ...LOCK }),
   papers_back: n('driver', 'وصلت كل الوثائق المطلوبة من السائق', 'وصلت وثائقك',
     'وثائقك المطلوبة كلها عنا. شكراً إلك. {تكملة}', { need: ['تكملة'], ...LOCK }),
+  // His vehicle and its papers, accepted or refused (services/paperReviews.js).
+  papers_accepted: n('driver', 'الفريق قبل مركبة السائق ووثائقها', 'انقبلت وثائقك',
+    'انقبلت وثائقك، وملفك صار كامل. {تكملة}', { need: ['تكملة'], ...LOCK }),
+  papers_refused: n('driver', 'الفريق رفض وثائق السائق وطلب يبعتها من جديد', 'لازم تبعت وثائقك من جديد',
+    'السبب: {السبب}. ابعتها من جديد من «وثائقي» بحسابك. {تكملة}', { need: ['السبب', 'تكملة'], ...LOCK }),
   papers_day_cancelled: n('driver', 'صاحب المنصة لغى موعد الوثائق', 'انلغى موعد الوثائق',
     'لغى فريق سويفورا موعد الوثائق عنك. {تكملة}', { need: ['تكملة'], ...LOCK }),
   // Orders outside his governorate (services/outsideGovernorate.js).

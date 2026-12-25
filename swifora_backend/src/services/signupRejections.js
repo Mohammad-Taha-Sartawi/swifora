@@ -33,7 +33,7 @@ function rejectionMessage(reason) {
 /** What the refusal keeps of [pending]: the request itself, and what the list shows. */
 function refusedApplication(pending) {
   const {
-    __v, password, providerDocuments, logoUrl, returned, ...application
+    __v, password, providerDocuments, papers, logoUrl, returned, ...application
   } = typeof pending.toObject === 'function' ? pending.toObject() : pending;
   return {
     name: pending.fullName || pending.ownerName || '',

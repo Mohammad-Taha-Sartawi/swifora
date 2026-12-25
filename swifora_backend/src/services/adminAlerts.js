@@ -31,6 +31,8 @@ const KINDS = Object.freeze({
   'driver-licence': { title: 'رخصة سائق خلصت أو قرّبت', body: 'في سائق رخصته خلصت أو بتخلص خلال شهر. افتح «رخص السائقين».', page: 'driver-licences' },
   // A driver sent a paper from his app, without a sound (services/driverPapers.js).
   'driver-paper': { title: 'سائق رفع وثيقة', body: 'رفع سائق وثيقة من تطبيقه، وصارت بملفه. افتح «وثائق السائقين».', page: 'driver-papers', quiet: true },
+  // His vehicle with its papers, to accept or refuse (services/paperReviews.js).
+  'driver-papers-review': { title: 'وثائق سائق بتستنى مراجعتك', body: 'سائق بعت نوع مركبته ووثائقها. افتح «مراجعة وثائق السائقين»، قارن، واقبل أو ارفض.', page: 'driver-paper-reviews' },
   // A made-up place, once a day for a driver, without a sound (services/fakePlace.js).
   'fake-place': { title: 'سائق بعت مكان وهمي', body: 'حاول تلفون سائق يبعت مكان مش حقيقي، وما انقبل. افتح «أماكن وهمية».', page: 'fake-places', quiet: true },
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
@@ -86,6 +88,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'driver-phone-change': 'drivers.view',
   'driver-licence': 'drivers.view',
   'driver-paper': 'drivers.view',
+  'driver-papers-review': 'drivers.documentsManage',
   'fake-place': 'drivers.view',
   'store-no-driver': 'stores.view',
   'store-pickup-unconfirmed': 'stores.view',

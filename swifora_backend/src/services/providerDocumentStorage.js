@@ -307,11 +307,20 @@ async function persistProviderDocumentFiles(
   );
 
   const persisted = [];
+  const storageKeys = inspectedFiles.map(
+    (file) => `${crypto.randomUUID()}${file.extension}`,
+  );
+
+  // Told of the names before any file is there (services/looseFiles.js).
+  if (options.beforeWrite) {
+    await options.beforeWrite(
+      storageKeys.map((storageKey) => ({ storageKey })),
+    );
+  }
 
   try {
-    for (const file of inspectedFiles) {
-      const storageKey =
-        `${crypto.randomUUID()}${file.extension}`;
+    for (const [index, file] of inspectedFiles.entries()) {
+      const storageKey = storageKeys[index];
 
       const fullPath =
         path.join(root, storageKey);
@@ -327,6 +336,7 @@ async function persistProviderDocumentFiles(
 
       persisted.push({
         kind: file.kind,
+        ...(file.side ? { side: file.side } : {}),
         storageKey,
         contentType:
           file.contentType,
@@ -542,6 +552,8 @@ function providerDocumentMetadata(document) {
       typeof document.uploadedBy?.name === 'string'
         ? document.uploadedBy.name
         : '',
+    // 'front' or 'back' of a card the driver sent (services/vehiclePapers.js).
+    ...(document.side ? { side: document.side } : {}),
     // Sent by the driver from his app; [shown]: a photo of his the team lets
     // customers see (services/driverIdentity.js).
     ...(document.byDriver === true ? { byDriver: true, shown: document.shown === true } : {}),

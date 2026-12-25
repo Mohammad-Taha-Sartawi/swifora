@@ -77,6 +77,9 @@ const { recordAccountChanges, snapshotOf } = require('../services/accountChanges
 const { closeByTeam, waitingNameOf } = require('../services/driverNameRequests');
 const { licenceView } = require('../services/driverLicence');
 const { settleDue } = require('../services/papersDue');
+const { dropFiles, noteLoose } = require('../services/looseFiles');
+const { accountFieldsOf, signupPapersView } = require('../services/signupPapers');
+const { VEHICLE, missingFromFile, owedLabels } = require('../services/vehiclePapers');
 const { REACH_FIELDS, reasonsOf } = require('../services/driverReach');
 const { ListFilterError, WRONG_VALUE, driverListConditions } = require('../services/accountListFilters');
 const { TimedFreezeError, backSentences, freezeInput, freezeOpenly } = require('../services/timedFreeze');
@@ -926,6 +929,11 @@ router.put('/:id/profile', async (req, res) => {
     if (body.vehicleType !== undefined && body.vehicleType !== '' && !VEHICLE_TYPES.includes(body.vehicleType)) {
       return res.json({ success: false, message: 'نوع المركبة غير صالح.' });
     }
+    // The type the form was opened with: his papers were accepted meanwhile
+    // (services/paperReviews.js), and saving a name must not undo that.
+    if (body.seenVehicleType !== undefined && normalizeVehicleType(body.seenVehicleType) !== (driver.vehicleType || '')) {
+      return res.status(409).json({ success: false, code: 'DRIVER_CHANGED', message: 'تغيّر نوع مركبة السائق وهالشاشة مفتوحة. سكّرها وافتح ملفه من جديد.' });
+    }
 
     const publicId =
       body.publicId === undefined
@@ -1100,6 +1108,7 @@ router.put('/:id/profile', async (req, res) => {
         // Still as it was read (null: an old account without the field): a
         // freeze may end by itself at any moment.
         status: { $in: [driver.status, null] },
+        vehicleType: driver.vehicleType || { $in: ['', null] },
         $and: [emailUpdate?.filter || {}, commissionAdjustment === null ? {} : commissionStateFilter(dueState)],
       },
       {
@@ -1122,6 +1131,8 @@ router.put('/:id/profile', async (req, res) => {
     await hold.release();
     if (emailChanged) await afterEmailChange(req, driver, email);
     await recordAccountChanges({ user: updated, before: snapshotOf(driver), admin: req.adminUser });
+    // His vehicle may be what he still owed (services/papersDue.js).
+    await settleDue({ io: req.app.get('io'), id: driver._id });
     if (updated.fullName !== driver.fullName) {
       await closeByTeam({ driverId: driver._id, name: updated.fullName, admin: req.adminUser });
     }
@@ -1552,6 +1563,8 @@ router.get(
       }
 
       return res.json({
+        // The vehicle he chose with them (services/signupPapers.js).
+        papers: signupPapersView(pending),
         documents:
           (pending.providerDocuments || [])
             .map(
@@ -1559,8 +1572,10 @@ router.get(
             ),
         licenseNotAvailable:
           pending.licenseNotAvailable === true,
+        // What came with his vehicle was checked whole when he sent it.
         complete:
           pending.licenseNotAvailable === true
+          || Boolean(pending.papers)
           || requiredProviderDocumentsPresent(
             pending.providerDocuments,
           ),
@@ -1601,6 +1616,30 @@ router.get(
   },
 );
 
+// One picture that came with a join request, by its id (two sides of a card
+// are of one kind): shown in the window, private and never cached.
+router.get('/pending/:id/documents/files/:documentId', async (req, res) => {
+  try {
+    const pending = await PendingProvider.findById(req.params.id).select('+providerDocuments').lean();
+    const document = findProviderDocumentById(pending?.providerDocuments, req.params.documentId);
+    if (!document) return documentNotFound(res);
+    const filePath = providerDocumentPath(document.storageKey);
+    if (!await fs.access(filePath).then(() => true, () => false)) return documentNotFound(res);
+    res.set({
+      'Cache-Control': 'private, no-store, max-age=0',
+      Pragma: 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Type': document.contentType,
+      'Content-Disposition': `inline; filename="${providerDocumentDownloadName(document.kind, document.contentType)}"`,
+    });
+    return res.sendFile(filePath);
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 router.get(
   '/documents/:id',
   async (req, res) => {
@@ -1623,6 +1662,7 @@ router.get(
         });
       }
 
+      const missing = missingFromFile(provider);
       return res.json({
         documents:
           (provider.providerDocuments || [])
@@ -1631,11 +1671,10 @@ router.get(
             ),
         licenseNotAvailable:
           provider.licenseNotAvailable === true,
-        complete:
-          provider.licenseNotAvailable === true
-          || requiredProviderDocumentsPresent(
-            provider.providerDocuments,
-          ),
+        // By his vehicle, as everywhere (services/vehiclePapers.js): the
+        // papers alone, and then in words, the vehicle too when it is not known.
+        complete: missing.every((key) => key === VEHICLE),
+        missing: owedLabels(missing),
       });
     } catch (_) {
       return sendInternalServerError(res, _);
@@ -1938,7 +1977,10 @@ router.post('/documents/:id/files/:documentId/show', async (req, res) => {
 router.get('/pending', async (req, res) => {
   try {
     const pending = await PendingProvider.find().sort({ createdAt: -1 }).lean();
-    for (const request of pending) if (request.banMatch) request.banMatch = matchView(request.banMatch);
+    for (const request of pending) {
+      if (request.banMatch) request.banMatch = matchView(request.banMatch);
+      request.papers = signupPapersView(request);
+    }
     res.json(pending);
   } catch (err) {
     sendInternalServerError(res, err);
@@ -2037,6 +2079,9 @@ router.post('/pending/:id/approve', async (req, res) => {
                   false,
                 licenseNotAvailable:
                   pending.licenseNotAvailable === true,
+                // The vehicle he chose and his licence's day; accepting the
+                // request accepts them (services/signupPapers.js).
+                ...accountFieldsOf(pending),
                 publicId,
                 // The plan picked at sign-up, collection on.
                 ...approvedPlanFields(pending.commissionPlan, new Date(), freeDays),
@@ -2144,6 +2189,10 @@ router.delete('/pending/:id/reject', async (req, res) => {
       if (error) {
         return res.status(400).json({ success: false, message: error, code: 'REJECTION_REASON_REQUIRED' });
       }
+      // Written down before the request lets go of them, so that none stays
+      // on the disk if the server stops here (services/looseFiles.js).
+      const holding = await PendingProvider.findById(req.params.id).select('+providerDocuments').lean();
+      await noteLoose(holding?.providerDocuments);
       const pending =
         await PendingProvider
           .findOneAndDelete({
@@ -2161,15 +2210,7 @@ router.delete('/pending/:id/reject', async (req, res) => {
         });
       }
 
-      try {
-        await deleteProviderDocuments(
-          pending.providerDocuments,
-        );
-      } catch (_) {
-        console.error(
-          'Provider document cleanup failed after rejection.',
-        );
-      }
+      await dropFiles(pending.providerDocuments);
 
       const { emailed } = await recordRejection({ pending, role: 'provider', reason, admin: req.adminUser });
       tellRejectedByPush({ signupPush: pending.signupPush, role: 'provider' });
