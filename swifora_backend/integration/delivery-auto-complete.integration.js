@@ -147,7 +147,7 @@ test('a delivery left unconfirmed for 15 minutes completes on its own, once', as
   assert.equal(toCustomer.notification.title, 'اكتمل طلبك');
   assert.match(toCustomer.notification.body, /«كرتونة ماء» تلقائياً/);
   assert.match(toCustomer.notification.body, /15 دقيقة/);
-  assert.deepEqual(toCustomer.data, { type: 'order_completed', orderId: unanswered._id.toString() });
+  assert.deepEqual(toCustomer.data, { type: 'order_completed', notice: 'completed_by_itself', orderId: unanswered._id.toString() });
   assert.equal(toDriver.notification.title, 'اكتمل الطلب');
   assert.equal(toDriver.data.type, 'delivery_confirmed');
   assert.ok(emitted.some((e) => e.room === `user:${customer._id}` && e.event === 'order_status_changed'

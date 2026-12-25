@@ -260,7 +260,7 @@ test('cancelling an order from the dashboard tells the customer and the driver',
   const [toDriver] = await pushesTo('driver-phone');
   assert.equal(toCustomer.notification.title, 'تم إلغاء طلبك');
   assert.match(toCustomer.notification.body, /كرتونة ماء/);
-  assert.deepEqual(toCustomer.data, { type: 'order_cancelled', orderId: order._id.toString() });
+  assert.deepEqual(toCustomer.data, { type: 'order_cancelled', notice: 'cancelled_by_team_customer', orderId: order._id.toString() });
   assert.equal(toDriver.notification.title, 'تم إلغاء طلب');
   // Also in each app's notifications list.
   assert.equal(await Notification.countDocuments({ orderId: order._id, type: 'order_cancelled' }), 2);
