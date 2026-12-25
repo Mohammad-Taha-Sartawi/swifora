@@ -978,6 +978,8 @@ void main() {
         expect(server.requests.last.queryParameters, {
           'tab': 'pickup',
           'pickup': '1',
+          // And «بوصّلها أنا» (2026-12-25).
+          'ownDelivery': '1',
         });
         expect(list.pickup, 3);
         expect(list.pending, 1);
@@ -992,6 +994,7 @@ void main() {
           expect(server.requests.last.queryParameters, {
             'tab': name,
             'pickup': '1',
+            'ownDelivery': '1',
           });
         }
         // An older server sends no pickup count.
@@ -1073,7 +1076,7 @@ void main() {
         await service.ready('t', 'o 1');
         expect(server.requests.last.method, 'PUT');
         expect(server.requests.last.path, '/store-orders/store/o%201/ready');
-        expect(server.lastBody, {'pickup': true});
+        expect(server.lastBody, {'pickup': true, 'ownDelivery': true});
 
         await service.pickedUp('t', 'o 1');
         expect(server.requests.last.method, 'PUT');

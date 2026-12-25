@@ -148,7 +148,7 @@ test('the pages: the switch in its own window, the second filter, the script aft
 
   // The filters: the state, then delivery or pickup.
   const toolbar = orders.slice(orders.indexOf('class="feedback-toolbar"'), orders.indexOf('id="storeOrdersCounts"'));
-  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<\/select>/);
+  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<option value="store">المتجر وصّلها بنفسه فقط<\/option>\s*<\/select>/);
   assert.ok(toolbar.indexOf('id="storeOrderStatusFilter"') < toolbar.indexOf('id="storeOrderFulfillmentFilter"'));
   assert.match(toolbar, /<option value="ready">جاهزة \(أُرسلت للسائقين أو بانتظار الزبون\)<\/option>/);
 

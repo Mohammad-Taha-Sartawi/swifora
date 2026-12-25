@@ -14,13 +14,18 @@
 // transaction that writes its ledgers, so two taps (or two endings at
 // once) can never both win.
 //
+// The store's own delivery («بوصّلها أنا», the owner 2026-12-25) ends the
+// same ways: «تم التسليم» at the customer's door, «الزبون ما استلم» (at
+// once, not after an hour; a case is opened for the team, as when a
+// driver's customer refuses), the team, or the 24-hour close.
+//
 // Required only by routes/storeOrders.js, routes/adminStores.js and
 // index.js: the services it uses must not require it back.
 const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const { executeTransaction } = require('./transaction');
 const { emitChanged, notify } = require('./storeOrders');
-const { settlePickedUpStoreOrder, voidStoreOrderFee } = require('./insurance');
+const { openCaseFromStoreDelivery, settlePickedUpStoreOrder, voidStoreOrderFee } = require('./insurance');
 const { ordersWithOwedLines, voidStoreCommission } = require('./storeBilling');
 const {
   PICKUP_AUTO_CLOSE_MS,
@@ -28,9 +33,14 @@ const {
   PICKUP_NO_SHOW_MS,
   PICKUP_NO_SHOW_REASON,
   PICKUP_VOID_REPAIR_MS,
+  CLOSED_BY_STORE,
+  isStoreDelivery,
   noShowAllowedAt,
   openPickupFilter,
 } = require('./storePickup');
+
+// «الزبون ما استلم» on the store's own delivery.
+const STORE_DELIVERY_NOT_RECEIVED_REASON = 'الزبون لم يستلم الطلب من المتجر عند التوصيل';
 
 const SWEEP_BATCH = 100;
 
@@ -76,7 +86,9 @@ async function handOverPickup({ io, storeUserId, storeOrderId, now = new Date() 
     storeOrder,
     type: 'store_pickup_done',
     title: 'تم تسليم طلبك',
-    body: `استلمت طلبك من ${storeName}. شكراً لك، ويمكنك تقييم المتجر.`,
+    body: isStoreDelivery(storeOrder)
+      ? `وصلك طلبك من ${storeName}. شكراً لك، ويمكنك تقييم المتجر.`
+      : `استلمت طلبك من ${storeName}. شكراً لك، ويمكنك تقييم المتجر.`,
   });
   return storeOrder;
 }
@@ -88,7 +100,9 @@ async function handOverPickup({ io, storeUserId, storeOrderId, now = new Date() 
  * which order (and what else must hold). Returns it, or null when it is
  * not an open pickup any more.
  */
-async function closePickupUnsold({ match, by, reason, noShow = false, voidReason, now = new Date() }) {
+async function closePickupUnsold({
+  match, by, reason, noShow = false, voidReason, keepCustomerFee = false, now = new Date(),
+}) {
   const updated = await executeTransaction({
     startSession: () => StoreOrder.startSession(),
     work: async (session) => {
@@ -107,7 +121,8 @@ async function closePickupUnsold({ match, by, reason, noShow = false, voidReason
         { returnDocument: 'after', session },
       ).lean();
       if (!row) return null;
-      await voidStoreOrderFee(row._id, { session, now });
+      // [keepCustomerFee]: a case decides what happens to it (insurance.js).
+      if (!keepCustomerFee) await voidStoreOrderFee(row._id, { session, now });
       return row;
     },
   });
@@ -128,7 +143,7 @@ async function closePickupUnsold({ match, by, reason, noShow = false, voidReason
 
 /** Why a pickup closed as not sold had its store lines voided. */
 const voidReasonOf = (row) => {
-  if (row.noShowAt) return 'pickup_no_show';
+  if (row.noShowAt) return isStoreDelivery(row) ? 'store_delivery_not_received' : 'pickup_no_show';
   return row.cancelReason === PICKUP_AUTO_CLOSE_REASON ? 'pickup_unconfirmed' : 'admin_cancelled';
 };
 
@@ -141,25 +156,49 @@ const voidReasonOf = (row) => {
  */
 async function pickupNoShow({ io, storeUserId, storeOrderId, now = new Date() }) {
   const current = await StoreOrder.findOne({ _id: storeOrderId, storeUserId, ...openPickupFilter() })
-    .select('readyAt').lean();
+    .select('readyAt fulfillment').lean();
   if (!current) return null;
   const allowedAt = noShowAllowedAt(current);
   if (!allowedAt || allowedAt > now) return { tooEarly: true, allowedAt };
+  // «الزبون ما استلم» on the store's own delivery: allowed at once, and the
+  // team decides about the customer's insurance (a case, as with a driver).
+  const own = isStoreDelivery(current);
+  const wait = own ? 0 : PICKUP_NO_SHOW_MS;
   const updated = await closePickupUnsold({
     match: {
       _id: storeOrderId,
       storeUserId,
-      readyAt: { $lte: new Date(now.getTime() - PICKUP_NO_SHOW_MS) },
+      fulfillment: current.fulfillment,
+      readyAt: { $lte: new Date(now.getTime() - wait) },
     },
     by: 'store',
-    reason: PICKUP_NO_SHOW_REASON,
+    reason: own ? STORE_DELIVERY_NOT_RECEIVED_REASON : PICKUP_NO_SHOW_REASON,
     noShow: true,
-    voidReason: 'pickup_no_show',
+    voidReason: own ? 'store_delivery_not_received' : 'pickup_no_show',
+    keepCustomerFee: own,
     now,
   });
   if (!updated) return null;
   emitChanged(io, updated);
   const storeName = await storeNameOf(updated.storeId);
+  if (own) {
+    const insuranceCase = await openCaseFromStoreDelivery({ storeOrder: updated, now });
+    // No case (the insurance is off): the held fee goes, as on a pickup.
+    // A case shows on the dashboard's «قضايا التأمين», as a driver's does.
+    if (!insuranceCase) {
+      await voidStoreOrderFee(updated._id, { now }).catch((error) => {
+        console.error('Store delivery fee void failed:', error.message);
+      });
+    }
+    notify(io, {
+      userId: updated.customerId,
+      storeOrder: updated,
+      type: 'store_pickup_no_show',
+      title: 'أُلغي طلبك لأنك لم تستلمه',
+      body: `وصل ${storeName} لتوصيل طلبك وقال إنك لم تستلمه، فأُلغي. إن كان في خطأ تواصل مع الدعم.`,
+    });
+    return updated;
+  }
   notify(io, {
     userId: updated.customerId,
     storeOrder: updated,
@@ -234,10 +273,10 @@ async function alertPickupOnOldApp(storeOrderId, { now = new Date() } = {}) {
 async function repairUnsoldPickupVoids(now) {
   const closed = await StoreOrder.find({
     status: 'cancelled',
-    fulfillment: 'pickup',
+    fulfillment: { $in: [...CLOSED_BY_STORE] },
     agreedAt: { $ne: null },
     deliveryClosedAt: { $gte: new Date(now.getTime() - PICKUP_VOID_REPAIR_MS) },
-  }).select('_id noShowAt cancelReason').lean();
+  }).select('_id noShowAt cancelReason fulfillment').lean();
   if (closed.length === 0) return 0;
   const owed = new Set(await ordersWithOwedLines(closed.map((row) => row._id)));
   let repaired = 0;
@@ -276,9 +315,12 @@ async function remindStoresOfWaitingPickups(io, now) {
     notify(io, {
       userId: storeOrder.storeUserId,
       storeOrder,
-      type: 'store_pickup_waiting',
-      title: 'الزبون لم يستلم طلبه بعد',
-      body: 'مرّت ساعة على جاهزية طلب استلام من المحل. إن استلمه الزبون اضغط «تم التسليم»، وإن لم يأتِ اضغط «الزبون ما إجا».',
+      // Its own type for the store's own delivery: its app opens that tab.
+      type: isStoreDelivery(storeOrder) ? 'store_own_delivery_waiting' : 'store_pickup_waiting',
+      title: isStoreDelivery(storeOrder) ? 'طلب توصيل لسا مش مسكّر' : 'الزبون لم يستلم طلبه بعد',
+      body: isStoreDelivery(storeOrder)
+        ? 'مرّت ساعة وإنت طالع توصّل الطلب. إن وصّلته اضغط «تم التسليم»، وإن ما استلمه الزبون اضغط «الزبون ما استلم».'
+        : 'مرّت ساعة على جاهزية طلب استلام من المحل. إن استلمه الزبون اضغط «تم التسليم»، وإن لم يأتِ اضغط «الزبون ما إجا».',
     });
   }
   return reminded;
@@ -315,12 +357,15 @@ async function closeUnconfirmedPickups(io, now, autoCloseMs) {
         title: `أُغلق طلبك من ${storeName}`,
         body: 'لم يؤكّد المتجر تسليم الطلب خلال 24 ساعة فأُغلق. إن كنت استلمته أو دفعت شيئاً فتواصل مع الدعم.',
       });
+      const own = isStoreDelivery(updated);
       notify(io, {
         userId: updated.storeUserId,
         storeOrder: updated,
         type: 'store_order_cancelled',
-        title: 'أُغلق طلب استلام لم تؤكّد تسليمه',
-        body: 'مرّت 24 ساعة على جاهزية الطلب بدون «تم التسليم» أو «الزبون ما إجا»، فأُغلق ولم تُحسب عمولته. إن كنت سلّمته للزبون فتواصل مع الدعم.',
+        title: own ? 'أُغلق طلب توصيل لم تؤكّد تسليمه' : 'أُغلق طلب استلام لم تؤكّد تسليمه',
+        body: own
+          ? 'مرّت 24 ساعة على خروج الطلب للتوصيل بدون «تم التسليم» أو «الزبون ما استلم»، فأُغلق ولم تُحسب عمولته. إن كنت سلّمته للزبون فتواصل مع الدعم.'
+          : 'مرّت 24 ساعة على جاهزية الطلب بدون «تم التسليم» أو «الزبون ما إجا»، فأُغلق ولم تُحسب عمولته. إن كنت سلّمته للزبون فتواصل مع الدعم.',
       });
     } catch (error) {
       // One that failed stays open for the next run; the others still close.

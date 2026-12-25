@@ -45,7 +45,8 @@ test('six doors, and every option of the dashboard in a window of its own', () =
     more: ['more'],
   });
   const options = (door) => Object.fromEntries(heads.filter((head) => head.door === door).map((head) => [head.id, head.pages]));
-  assert.deepEqual(options('orders'), { pickup: ['store-pickup'] });
+  // With «بوصّلها أنا» (2026-12-25) beside it.
+  assert.deepEqual(options('orders'), { pickup: ['store-pickup', 'store-own-delivery'] });
   assert.deepEqual(options('accounts'), {
     joining: ['pending-providers', 'store-requests'], 'store-changes': ['store-changes'], 'store-images': ['store-images'],
     'store-deals': ['store-deals'], 'store-sections': ['store-sections'], deletion: ['deletion-requests', 'deleted-accounts'], areas: ['areas'],
@@ -236,6 +237,7 @@ test('each setting has its own window; the forms keep their ids; the report is a
     'insurance-settings': ['insurancePanel', 'insuranceForm'],
     'server-health': ['serverHealth-disk', 'serverHealth-memory', 'serverHealth-cpu'],
     'store-pickup': ['storePickupPanel'],
+    'store-own-delivery': ['storeOwnDeliveryPanel'],
   })) {
     for (const id of ids) assert.ok(own(page).includes(`id="${id}"`), `${id} in ${page}`);
   }

@@ -184,8 +184,10 @@ class StorePickupReadyBox extends StatelessWidget {
       LocationCatalog.localize(context, order.storeGovernorate),
       LocationCatalog.localize(context, order.storeArea),
     ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
-    final lat = order.storeLat;
-    final lng = order.storeLng;
+    // «بوصّلها أنا»: the store brings it; paid to it at the door.
+    final own = order.isStoreDelivery;
+    final lat = own ? null : order.storeLat;
+    final lng = own ? null : order.storeLng;
     Widget row(String label, String value, {Key? key, bool total = false}) =>
         Padding(
           padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
@@ -232,7 +234,7 @@ class StorePickupReadyBox extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    t('store_pickup_pay_title'),
+                    t(own ? 'store_own_pay_title' : 'store_pickup_pay_title'),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -242,6 +244,12 @@ class StorePickupReadyBox extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             if (goods != null) row(t('store_order_goods_price'), money(goods)),
+            if (own)
+              row(
+                t('store_own_fee_label'),
+                money(order.storeDeliveryFee ?? 0),
+                key: const Key('storeOrderOwnFee'),
+              ),
             if (order.insuranceFee > 0)
               row(t('store_cart_insurance'), money(order.insuranceFee)),
             // The earlier debt the customer agreed to pay when ordering:
@@ -329,6 +337,14 @@ class StorePickupCollectLines extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (order.isStoreDelivery) ...[
+            Text(
+              line('store_own_collect_fee', order.storeDeliveryFee ?? 0),
+              key: Key('storeOrderOwnFee-${order.id}'),
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           if (order.insuranceFee > 0) ...[
             Text(
               line('store_pickup_collect_insurance', order.insuranceFee),
@@ -387,7 +403,12 @@ class StorePickupNoShowGate extends StatefulWidget {
     required this.allowedAt,
     required this.onPressed,
     this.serverAhead = Duration.zero,
+    this.labelKey = 'store_pickup_no_show_button',
   });
+
+  /// The button's words: «الزبون ما إجا», or «الزبون ما استلم» for the
+  /// store's own delivery.
+  final String labelKey;
 
   /// From when the store may press it; null when the server did not say
   /// (then the button never shows).
@@ -496,7 +517,7 @@ class _StorePickupNoShowGateState extends State<StorePickupNoShowGate> {
       ),
       onPressed: widget.onPressed,
       icon: const Icon(Icons.person_off_outlined, size: AppSizes.iconSm),
-      label: Text(t('store_pickup_no_show_button')),
+      label: Text(t(widget.labelKey)),
     );
   }
 }

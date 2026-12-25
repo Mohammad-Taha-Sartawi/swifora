@@ -33,6 +33,15 @@ class DirectionsButton extends StatelessWidget {
       labelKey = 'directions_to_store',
       chooseKey = 'directions_choose_app_store';
 
+  /// The way to the customer, for a store taking its own delivery
+  /// («بوصّلها أنا»): the map point when there is one, else the place text.
+  const DirectionsButton.toCustomer({
+    super.key,
+    required String this.destination,
+  }) : order = const {},
+       labelKey = 'directions_to_customer',
+       chooseKey = 'directions_choose_app';
+
   /// The way to where a ride starts or goods are loaded (its driver).
   const DirectionsButton.toPickup({super.key, required String this.destination})
     : order = const {},

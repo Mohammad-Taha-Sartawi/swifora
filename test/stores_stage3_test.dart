@@ -206,6 +206,7 @@ class _FakeOrders extends StoreOrderService {
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
       StoreOrderTab.withDriver => false,
       StoreOrderTab.pickup => false,
+      StoreOrderTab.ownDelivery => false,
       StoreOrderTab.past => !o.isActive,
     };
     int count(StoreOrderStatus s) => all.where((o) => o.status == s).length;
@@ -226,6 +227,7 @@ class _FakeOrders extends StoreOrderService {
     String id,
     double goodsPrice, {
     int? prepMinutes,
+    double? storeDeliveryFee,
   }) async {
     calls.add('price $id $goodsPrice');
     lastPrep = prepMinutes;
