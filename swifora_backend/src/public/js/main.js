@@ -555,6 +555,7 @@ const pages = {
   'outside-drivers': document.getElementById('page-outside-drivers'),
   'fake-places': document.getElementById('page-fake-places'),
   'driver-papers': document.getElementById('page-driver-papers'),
+  reps: document.getElementById('page-reps'),
   'driver-paper-reviews': document.getElementById('page-driver-paper-reviews'),
   'store-changes': document.getElementById('page-store-changes'),
   'driver-changes': document.getElementById('page-driver-changes'),
@@ -890,6 +891,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'refused-signups': ['registrations.view', 'stores.view'],
   'outside-drivers': ['drivers.view'],
   'fake-places': ['drivers.view'],
+  reps: ['reps.view'],
   'driver-papers': ['drivers.view'],
   // Seeing the pictures needs drivers.documents too: the page says so.
   'driver-paper-reviews': ['drivers.documentsManage'],
@@ -1113,6 +1115,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   openDriverReports: 'reports.view',
   viewReportDetail: 'reports.view',
   openInlineDriverEdit: 'drivers.edit',
+  changeGovernorate: (kind) => (kind === 'store' ? 'stores.edit' : 'drivers.edit'),
+  giveAccountRep: 'owner',
   openEditUser: 'users.edit',
   openOrderDetails: 'orders.view',
   readOrderChat: 'orders.chat',
@@ -2926,6 +2930,8 @@ const adminActionHandlers = Object.freeze({
   openDriverInvoices,
   openDriverReports,
   openInlineDriverEdit,
+  changeGovernorate,
+  giveAccountRep,
   clearProfileReports,
   undoCommissionAction,
   undoResetAll,
@@ -3550,6 +3556,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>عمومي: كل أنواع الطلبات. خصوصي: كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون اختار سيارة خاصة أو الاثنين معاً. ديلفري: منتجات وبضائع. الدراجة النارية أو الكهربائية: طلبات المنتجات بس.</small></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
+          ${governorateChangeBox('inlineDriver')}
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
           ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (₪)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
           <div class="form-group full-width">
@@ -3581,6 +3588,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
       const area = document.getElementById('inlineDriverArea');
       if (area) area.innerHTML = inlineAreaOptions(governorate.value, '');
     });
+    watchGovernorateChange('inlineDriver', { side: 'driver', id: driver._id, from: driver.governorate });
   }
 
   const cancel = document.getElementById('inlineDriverCancel');
@@ -3604,6 +3612,12 @@ async function saveInlineDriverEdits(event) {
     msg.className = 'msg error';
     return;
   }
+  const moved = governorateChangeSent('inlineDriver');
+  if (moved.error) {
+    msg.textContent = moved.error;
+    msg.className = 'msg error';
+    return;
+  }
   const payload = {
     otherPhones: otherPhonesFromInputs(['inlineDriverPhone2', 'inlineDriverPhone3', 'inlineDriverPhone4']),
     workHours: { hours: hours.hours, auto: hours.hours !== null && hoursEditorAuto(hoursBox) },
@@ -3617,6 +3631,7 @@ async function saveInlineDriverEdits(event) {
     seenVehicleType: document.getElementById('inlineDriverSeenVehicleType').value,
     governorate: document.getElementById('inlineDriverGovernorate').value,
     area: document.getElementById('inlineDriverArea').value,
+    ...moved,
     status: document.getElementById('inlineDriverStatus').value,
     // The status the form was opened with: the server refuses a save after it changed.
     seenStatus: document.getElementById('inlineDriverSeenStatus').value,
@@ -3675,6 +3690,7 @@ async function saveInlineDriverEdits(event) {
     if (!data.success) {
       msg.textContent = data.message || 'تعذر حفظ التعديلات.';
       msg.className = 'msg error';
+      governorateRefused('inlineDriver', data);
       await askForEmailApproval(data, id, payload.email);
       return;
     }
@@ -3907,6 +3923,11 @@ function accountChangesPart(kind, id) {
   return typeof accountChangesSection === 'function' ? accountChangesSection(kind, id) : '';
 }
 
+/** «المحافظة والمندوب» (governorate-change.js), or nothing without it. */
+function accountGovernoratePart(kind, id) {
+  return typeof governorateSection === 'function' ? governorateSection(kind, id) : '';
+}
+
 /** «الدعم» and «رسالة له وحده» (account-page.js), or nothing without it. */
 function accountSupportPart(userId) {
   return typeof accountSupportSection === 'function' ? accountSupportSection(userId) : '';
@@ -3951,6 +3972,7 @@ function accountPageLoaded(container) {
   loadAccountNotes(container);
   if (typeof loadAccountChanges === 'function') loadAccountChanges(container);
   if (typeof loadAccountAccess === 'function') loadAccountAccess(container);
+  if (typeof loadGovernorate === 'function') loadGovernorate(container);
   if (typeof loadAccountParts === 'function') loadAccountParts(container);
   if (typeof loadDriverRatings === 'function') loadDriverRatings(container);
   if (typeof loadCannotDeliver === 'function') loadCannotDeliver(container);
@@ -4479,6 +4501,7 @@ function renderDriverResultFromDB(data) {
           typeof licenceButton === 'function' ? licenceButton(id, driver.name, driver.licence) : '',
         ],
       }),
+      accountGovernoratePart('driver', id),
       accountChangesPart('driver', id),
       accountAccessParts('driver', id, driver.name),
       accountMoreParts('driver', id, driver.name),
@@ -8477,6 +8500,15 @@ function accountFileShown(kind) {
   return has(page, 'active-page') || has(`quickAccount-${kind}`, 'show');
 }
 
+/** «غيّر المحافظة» and «ضيفه لمندوب» of a file (js/governorate-change.js, loaded after this file). */
+function changeGovernorate(kind, id) {
+  openGovernorateChange(kind, id);
+}
+
+function giveAccountRep(kind, id) {
+  openGiveAccountRep(kind, id);
+}
+
 /** «راجع»: what a driver sent, in its window (js/paper-reviews.js, loaded after this file). */
 function reviewDriverPapers(id) {
   openPaperReview(id);
@@ -12051,6 +12083,7 @@ function renderStoreFile(store) {
           ['تاريخ القبول', escapeHtml(approved || '—')],
         ]),
       }),
+      accountGovernoratePart('store', id),
       accountChangesPart('store', id),
       accountAccessParts('store', id, store.name),
       accountMoreParts('store', id, store.name),
@@ -12330,6 +12363,7 @@ async function openEditStore(id, fromRequest = '') {
     section.value = store.sectionId;
     fillEditGovernorateSelect(store.governorate || '', 'storeEditGovernorate');
     fillEditAreaSelect(store.governorate || '', store.area || '', 'storeEditArea');
+    watchGovernorateChange('storeEdit', { side: 'store', id: store.id, from: store.governorate });
     const place = document.getElementById('storeEditLocation');
     place.value = '';
     // Where «حدّد على الخريطة» starts (store-place-map.js).
@@ -12496,6 +12530,12 @@ document.getElementById('storeEditForm')?.addEventListener('submit', async (even
     msg.className = 'msg error';
     return;
   }
+  const moved = governorateChangeSent('storeEdit');
+  if (moved.error) {
+    msg.textContent = moved.error;
+    msg.className = 'msg error';
+    return;
+  }
   const changeRequestId = document.getElementById('storeEditRequestId').value;
   msg.textContent = 'جاري الحفظ...';
   msg.className = 'msg';
@@ -12513,6 +12553,7 @@ document.getElementById('storeEditForm')?.addEventListener('submit', async (even
         publicId: document.getElementById('storeEditPublicId').value.trim(),
         governorate: document.getElementById('storeEditGovernorate').value,
         area: document.getElementById('storeEditArea').value,
+        ...moved,
         location: document.getElementById('storeEditLocation').value.trim(),
         hours: hours.hours,
         ...(changeRequestId ? { changeRequestId } : {}),
@@ -12522,6 +12563,7 @@ document.getElementById('storeEditForm')?.addEventListener('submit', async (even
     if (!res.ok || !data.success) {
       msg.textContent = data.message || 'تعذر حفظ التعديلات.';
       msg.className = 'msg error';
+      governorateRefused('storeEdit', data);
       await askForEmailApproval(data, id, document.getElementById('storeEditEmail').value);
       return;
     }
@@ -13477,7 +13519,7 @@ async function loadStoreRequests() {
         <td>${request.sectionName ? escapeHtml(request.sectionName) : '<strong>بدون قسم</strong>'}${request.sectionNote ? `<br><small>يبيع: ${escapeHtml(request.sectionNote)}</small>` : ''}</td>
         <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small>${emailConfirmNote(request)}</td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
-        <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small></td>
+        <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small>${requestRepHtml(request.rep)}</td>
         <td>${storeMapLink(request.location)}</td>
         ${timeCell(request.createdAt)}
         <td>${button('approveStoreRequest', request.id, 'success', 'fa-check', 'قبول')}${button('rejectStoreRequest', request.id, 'danger', 'fa-times', 'رفض')}</td>
@@ -14123,6 +14165,7 @@ const LIVE_PAGE_LOADERS = {
   'outside-drivers': () => loadOutsideDrivers(),
   'fake-places': () => loadFakePlaces(),
   'driver-papers': () => loadDriverPapers(),
+  reps: () => window.refreshReps?.(),
   'driver-paper-reviews': () => loadPaperReviews(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
@@ -14173,6 +14216,8 @@ function applyLiveTopics(topics) {
   if (typeof orderWindowLive === 'function') orderWindowLive(topics);
   // The papers under review (js/paper-reviews.js).
   if (typeof paperReviewLive === 'function') paperReviewLive(topics);
+  // A rep's window, or his invoice (js/reps.js).
+  if (typeof repsLive === 'function') repsLive(topics);
 }
 
 /**
@@ -15594,7 +15639,7 @@ async function loadPendingProviders() {
           + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}${provider.returned ? returnedRequestNote(provider.returned) : ''}</td>`
           + `<td>${escapeHtml(provider.email)}${emailConfirmNote(provider)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
-          + `<td>${escapeHtml(provider.governorate || 'غير محدد')}</td>`
+          + `<td>${escapeHtml(provider.governorate || 'غير محدد')}${requestRepHtml(provider.rep)}</td>`
           + `<td>${escapeHtml(provider.city || provider.area || 'غير محدد')}</td>`
           + `<td>${escapeHtml(formatDisplayDate(provider.createdAt))}</td>`
           + timeCell(provider.createdAt)

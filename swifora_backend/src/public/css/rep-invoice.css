@@ -1,0 +1,19 @@
+/* The rep's invoice on paper (views/admin/rep-invoice-print.ejs), over
+   account-report.css. Always light, like paper; its colours print too. */
+.rep-invoice { font-size: 15px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rep-invoice h1 { font-size: 26px; }
+.rep-invoice .brand { font-size: 22px; }
+.rep-invoice-brand p { margin: 0; }
+.rep-invoice th { padding: 11px 10px; font-size: 13px; }
+.rep-invoice td { padding: 11px 10px; }
+.rep-invoice tr { break-inside: avoid; }
+.rep-invoice .is-left td { background: #fff9ec; }
+.rep-invoice .is-on .tag { background: #e3f6ea; color: #145c36; }
+.rep-invoice .is-left .tag { background: #fbeed5; color: #7a4a00; }
+.rep-totals { width: min(420px, 100%); margin: 18px 0 0; margin-inline-start: auto; break-inside: avoid; }
+.rep-totals div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--border); }
+.rep-totals dt { color: var(--text); font-size: 15px; }
+.rep-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rep-totals .is-left { margin-top: 12px; padding: 13px 16px; border: 0; border-radius: 12px; background: var(--accent); }
+.rep-totals .is-left dt, .rep-totals .is-left dd { color: var(--accent-text); font-size: 18px; font-weight: 800; }
+@media print { .rep-invoice { font-size: 13px; } }

@@ -6,20 +6,21 @@
   <title><%= doc.title %> — <%= doc.number %></title>
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/css/account-report.css">
+  <link rel="stylesheet" href="/css/rep-invoice.css">
   <script src="/js/account-report.js" defer></script>
 </head>
 <body>
 <%# The rep's invoice on paper: services/repInvoiceFile.js repInvoiceDocument. %>
-<main class="doc">
+<main class="doc rep-invoice">
   <div class="toolbar no-print">
-    <button type="button" class="btn btn-primary" data-print>طباعة / حفظ PDF</button>
+    <button type="button" class="btn btn-primary" data-print>اطبعها أو احفظها PDF</button>
   </div>
   <header class="doc-head">
     <div>
       <h1><%= doc.title %></h1>
       <p class="muted"><%= doc.about %></p>
     </div>
-    <div>
+    <div class="rep-invoice-brand">
       <p class="brand">سويفورا <span dir="ltr">Swifora</span></p>
       <p class="muted"><%= doc.number %></p>
       <p class="muted small" dir="ltr"><%= doc.issued %></p>
@@ -31,7 +32,7 @@
       <thead><tr><th>مين جاب</th><th>سجّل يوم</th><th>وصلنا منه</th><th>النسبة</th><th>إله</th><th>وضعه</th></tr></thead>
       <tbody>
       <% doc.rows.forEach((row) => { %>
-        <tr>
+        <tr class="is-<%= row.state %>">
           <td class="typed"><strong><%= row.name %></strong><br><span class="muted small"><%= row.side %><% if (row.publicId) { %> · <bdi dir="ltr"><%= row.publicId %></bdi><% } %></span></td>
           <td class="nowrap"><%= row.signedUp %></td>
           <td class="nowrap"><bdi dir="ltr"><%= time.money(row.received) %></bdi> ₪</td>
@@ -44,15 +45,12 @@
     </table>
     <% } %>
   </section>
-  <section class="totals">
-    <table>
-      <tbody>
-      <% doc.totals.forEach(({ key, label, amount }) => { %>
-        <tr class="<%= key === 'left' ? 'total-row' : '' %>"><td><%= label %></td><td class="num"><bdi dir="ltr"><%= time.money(amount) %></bdi> ₪</td></tr>
-      <% }); %>
-      </tbody>
-    </table>
-  </section>
+  <%# «وصلنا منهم» is in the table; its sum is in the Excel file. %>
+  <dl class="rep-totals">
+    <% doc.totals.filter(({ key }) => key !== 'received').forEach(({ key, label, amount }) => { %>
+      <div class="is-<%= key %>"><dt><%= label %></dt><dd><bdi dir="ltr"><%= time.money(amount) %></bdi> ₪</dd></div>
+    <% }); %>
+  </dl>
   <footer class="doc-foot muted"><%= doc.foot %></footer>
 </main>
 </body>

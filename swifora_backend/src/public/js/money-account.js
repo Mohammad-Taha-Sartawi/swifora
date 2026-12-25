@@ -84,7 +84,13 @@
 
   const percentText = (percent) => `${Number(percent)}%`;
 
-  function netHtml({ net }, share) {
+  /** What the reps have left: told beside the net, which counts it only once it is paid. */
+  function repsHtml(reps) {
+    if (!reps || !(reps.left > 0)) return '';
+    return `<p class="ma-note ma-reps">باقي للمندوبين هلأ ${money(reps.left)}. مش منزّلة من الصافي لحد ما تدفعها. <button type="button" class="ma-small" data-goto-page="reps">افتح المندوبين</button></p>`;
+  }
+
+  function netHtml({ net }, share, reps) {
     const loss = net.total < 0;
     const lines = NET_LINES.filter(([key]) => net.parts[key] !== 0);
     const one = net.percents.length === 1 ? net.percents[0].percent : null;
@@ -114,6 +120,7 @@
           <div><dt>${net.parts.platform !== 0 ? 'المجموع بدون التأمينات، قبل التعويضات' : 'المجموع بدون التأمينات'}</dt><dd>${money(net.parts.received)}</dd></div>
           ${lines.map(([key, name]) => `<div><dt>${net.parts[key] < 0 ? 'ناقص' : 'زائد'} ${name}</dt><dd>${money(net.parts[key])}</dd></div>`).join('')}
         </dl>
+        ${repsHtml(reps)}
         <div class="ma-squares ma-two">
           ${side(owner, 'owner', changed || 'إنت بتحدد النسبة')}
           ${side(partner, 'partner', 'بتتغيّر لحالها مع نسبتك')}
@@ -252,7 +259,7 @@
           ${before ? `<details><summary>شو كان قبل التعديل</summary><ul>${before}</ul></details>` : ''}
         </div>
         <strong class="ma-entry-amount"><bdi dir="ltr">${sign}${shekels(entry.amount).replace(' ₪', '')}</bdi> ₪</strong>
-        ${entry.locked ? '' : `<div class="ma-entry-actions">${entry.cancelledAt ? button('restore', 'رجّعه') : button('edit', 'عدّل') + button('cancel', 'الغي')}</div>`}
+        ${entry.rep ? '<div class="ma-entry-actions"><button type="button" class="ma-small" data-goto-page="reps">افتح المندوبين</button></div>' : entry.locked ? '' : `<div class="ma-entry-actions">${entry.cancelledAt ? button('restore', 'رجّعه') : button('edit', 'عدّل') + button('cancel', 'الغي')}</div>`}
       </li>`;
   }
 
@@ -308,7 +315,7 @@
       </div>
       ${stands ? `<p class="ma-note">${stands}</p>` : ''}
       ${squaresHtml(report)}
-      ${netHtml(report, share)}
+      ${netHtml(report, share, data.reps)}
       ${changedHtml(report)}
       ${carriedHtml(report)}
       ${entriesHtml(entries, entriesTotal, Boolean(month?.closed))}

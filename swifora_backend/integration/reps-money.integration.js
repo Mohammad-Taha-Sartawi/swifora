@@ -281,7 +281,7 @@ test('the private page: read only, no name or number of an account, not kept and
   assert.match(page.headers['cache-control'], /no-store/);
   assert.match(page.headers['x-robots-tag'], /noindex/);
   assert.equal(page.headers['referrer-policy'], 'no-referrer');
-  for (const text of ['أهلاً سامر عودة', rep.code, 'كودك لمحافظة نابلس', '40.00', '20.00', '01/10/2026']) assert.ok(page.text.includes(text), text);
+  for (const text of ['أهلاً سامر</h1>', rep.code, 'كودك لمحافظة نابلس', '40.00', '20.00', '01/10/2026']) assert.ok(page.text.includes(text), text);
   for (const secret of ['أحمد', one.publicId, one.phoneNumbers[0].number, String(one._id), rep.id, 'سر بيني']) assert.ok(!page.text.includes(secret), secret);
   // Nothing can be sent to it.
   await h.request().post(path).set('X-Forwarded-For', h.from()).expect(404);

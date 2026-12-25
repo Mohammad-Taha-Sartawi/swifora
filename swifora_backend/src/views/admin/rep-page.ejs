@@ -2,9 +2,10 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
+  <meta name="format-detection" content="telephone=no">
   <title>صفحة المندوب · سويفورا</title>
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/css/rep-page.css">
@@ -12,27 +13,37 @@
 </head>
 <body>
 <%# The rep's own page: routes/repPage.js, services/reps.js privatePage. %>
+<%
+  // «أهلاً سامر»: his first name, and both words of «عبد الله» or «أبو علي».
+  const words = rep ? rep.name.split(' ') : [];
+  const hello = words.slice(0, /^(عبد|أبو|ابو|أم|ام)$/.test(words[0]) ? 2 : 1).join(' ');
+  const over = rep && rep.left < 0;
+%>
 <main class="rep">
 <% if (!rep) { %>
   <h1><%= failed ? 'صار خلل عنا' : 'هالرابط ما عاد يشتغل' %></h1>
   <p class="rep-note"><%= failed ? 'جرّب كمان شوي.' : 'اطلب رابطك الجديد من إدارة سويفورا.' %></p>
 <% } else { %>
-  <h1>أهلاً <%= rep.name %></h1>
-  <section class="rep-left">
-    <span>باقي إلك</span>
-    <strong><bdi dir="ltr"><%= time.money(rep.left) %></bdi> ₪</strong>
+  <h1>أهلاً <%= hello %></h1>
+  <section class="rep-left" aria-label="حسابك">
+    <span><%= over ? 'أخدت زيادة عن اللي إلك' : 'باقي إلك' %></span>
+    <strong><bdi dir="ltr"><%= time.money(Math.abs(rep.left)) %></bdi> ₪</strong>
     <span>أخدت لحد هلأ <bdi dir="ltr"><%= time.money(rep.paid) %></bdi> ₪</span>
   </section>
-  <section class="rep-code">
+  <section class="rep-code<%= rep.active ? '' : ' is-stopped' %>">
     <h2><%= rep.active ? `كودك لمحافظة ${rep.governorate}` : 'كودك موقوف هلأ' %></h2>
     <% if (rep.active) { %>
-      <p class="rep-code-text" dir="ltr" data-code><%= rep.code %></p>
-      <button type="button" data-copy>انسخ الكود</button>
+      <p class="rep-code-text" dir="ltr" id="repCode"><%= rep.code %></p>
+      <button type="button" id="repCopy">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>
+        <span id="repCopyText">انسخ الكود</span>
+      </button>
+      <p class="rep-said" id="repSaid" role="status"></p>
     <% } else { %>
       <p class="rep-note">ما بيقبل تسجيل جديد. حساباتك ورصيدك زي ما هم.</p>
     <% } %>
   </section>
-  <section class="rep-counts">
+  <section class="rep-counts" aria-label="مين سجّل بكودك">
     <div><span>سائقين سجّلوا</span><strong><%= rep.drivers %></strong></div>
     <div><span>متاجر سجّلت</span><strong><%= rep.stores %></strong></div>
   </section>
@@ -44,7 +55,7 @@
     </ul>
     <% } %>
   </section>
-  <p class="rep-note">نسبتك <%= rep.driverPercent %>% من السائق و<%= rep.storePercent %>% من المتجر، وبتنحسب من العمولة اللي بتوصلنا فعلاً، وبتبلّش بعد الشهر المجاني لكل حساب.</p>
+  <p class="rep-note rep-foot">نسبتك <%= rep.driverPercent %>% من السائق و<%= rep.storePercent %>% من المتجر. بتنحسب من العمولة اللي بتوصلنا فعلاً، وبتبلّش بعد الشهر المجاني لكل حساب، ولمدة <%= rep.months === 1 ? 'شهر واحد' : rep.months === 2 ? 'شهرين' : `${rep.months} ${rep.months <= 10 ? 'شهور' : 'شهر'}` %>.</p>
 <% } %>
 </main>
 </body>
