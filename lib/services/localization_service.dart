@@ -2989,8 +2989,8 @@ class AppLocalization {
     // «وثائقي»: the driver's papers (driver_papers_screen.dart).
     'papers_title': {'ar': 'وثائقي', 'en': 'My papers'},
     'papers_row_hint': {
-      'ar': 'صوّر رخصتك ووثائقك وابعتها من هون',
-      'en': 'Take pictures of your papers and send them here',
+      'ar': 'مركبتك ووثائقها: شوف وين صارت، أو غيّرها',
+      'en': 'Your vehicle and its papers: see where they stand, or change them',
     },
     'papers_note': {
       'ar':
@@ -3035,6 +3035,258 @@ class AppLocalization {
           'New orders are stopped because papers are missing. They come back as soon as you send them.',
     },
     'papers_due_missing': {'ar': 'الناقص: {names}', 'en': 'Missing: {names}'},
+    // The vehicle he chooses, with its papers in one go (2026-12-25).
+    'papers_fill_title': {'ar': 'كمّل ملفك', 'en': 'Complete your file'},
+    'papers_pictures_title': {
+      'ar': 'صور وثائقك',
+      'en': 'Pictures of your papers',
+    },
+    'papers_others_title': {
+      'ar': 'صورتك الشخصية ووثائق ثانية',
+      'en': 'Your photo and other papers',
+    },
+    'papers_due_until': {
+      'ar': 'معك لحد {date}. بعدها بتوقف عنك الطلبات الجديدة لحد ما تكمّل.',
+      'en':
+          'You have until {date}. After it, new orders stop until you complete it.',
+    },
+    'papers_owed_driver_license': {
+      'ar': 'رخصة القيادة (أو الهوية مع رخصة المركبة)',
+      'en': "your driver's licence (or your ID with the vehicle licence)",
+    },
+    'papers_owed_identity_document': {
+      'ar': 'الهوية الشخصية',
+      'en': 'your identity card',
+    },
+    'papers_owed_vehicle_license': {
+      'ar': 'رخصة المركبة',
+      'en': 'the vehicle licence',
+    },
+    'vehicle_question': {'ar': 'شو مركبتك؟', 'en': 'What do you drive?'},
+    'vehicle_question_hint': {
+      'ar': 'إنت بتختار. ومركبتك بتحدّد شو بيوصلك من طلبات:',
+      'en': 'You choose. Your vehicle decides which orders you get:',
+    },
+    'vehicle_type_required': {
+      'ar': 'اختار نوع مركبتك.',
+      'en': 'Choose your vehicle.',
+    },
+    'vehicle_public_car': {'ar': 'عمومي', 'en': 'Public car'},
+    'vehicle_private_car': {'ar': 'خصوصي', 'en': 'Private car'},
+    'vehicle_motorcycle': {'ar': 'دراجة نارية', 'en': 'Motorcycle'},
+    'vehicle_ebike': {'ar': 'دراجة كهربائية', 'en': 'Electric bike'},
+    'vehicle_orders_public_car': {
+      'ar': 'بتوصلك كل أنواع الطلبات',
+      'en': 'You get every kind of order',
+    },
+    'vehicle_orders_private_car': {
+      'ar': 'كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون طلب سيارة خاصة',
+      'en':
+          'Every order except rides, unless the customer asked for a private car',
+    },
+    'vehicle_orders_motorcycle': {
+      'ar': 'طلبات المنتجات بس',
+      'en': 'Product orders only',
+    },
+    'vehicle_orders_ebike': {
+      'ar': 'طلبات المنتجات بس',
+      'en': 'Product orders only',
+    },
+    'papers_way_question': {'ar': 'شو بدك تبعت؟', 'en': 'What will you send?'},
+    'papers_way_licence': {'ar': 'رخصتي الشخصية', 'en': "My driver's licence"},
+    'papers_way_licence_hint': {
+      'ar': 'بتكفي لحالها',
+      'en': 'It is enough by itself',
+    },
+    'papers_way_licence_both': {
+      'ar': 'ومعها رخصة المركبة، لأن الفريق طلبها',
+      'en': 'With the vehicle licence, as the team asked',
+    },
+    'papers_way_identity': {
+      'ar': 'هويتي ورخصة المركبة',
+      'en': 'My ID and the vehicle licence',
+    },
+    'papers_way_identity_hint': {
+      'ar': 'إذا رخصتك الشخصية مش معك',
+      'en': "If you don't have your driver's licence with you",
+    },
+    'papers_pictures_licence': {
+      'ar': 'صورة الرخصة',
+      'en': 'Pictures of the licence',
+    },
+    'papers_pictures_identity': {
+      'ar': 'صورة الهوية',
+      'en': 'Pictures of the ID',
+    },
+    'papers_pictures_vehicle': {
+      'ar': 'صورة رخصة المركبة',
+      'en': 'Picture of the vehicle licence',
+    },
+    'paper_licenceFront': {
+      'ar': 'رخصة القيادة من قدّام',
+      'en': "Driver's licence, front",
+    },
+    'paper_licenceBack': {
+      'ar': 'رخصة القيادة من ورا',
+      'en': "Driver's licence, back",
+    },
+    'paper_identityFront': {'ar': 'الهوية من قدّام', 'en': 'ID, front'},
+    'paper_identityBack': {'ar': 'الهوية من ورا', 'en': 'ID, back'},
+    'paper_vehicleLicence': {'ar': 'رخصة المركبة', 'en': 'Vehicle licence'},
+    'paper_side_front': {'ar': 'من قدّام', 'en': 'Front'},
+    'paper_side_back': {'ar': 'من ورا', 'en': 'Back'},
+    'paper_side_whole': {'ar': 'رخصة المركبة', 'en': 'Vehicle licence'},
+    'paper_take_front': {'ar': 'صوّرها من قدّام', 'en': 'Take the front'},
+    'paper_take_back': {'ar': 'صوّرها من ورا', 'en': 'Take the back'},
+    'paper_take_whole': {
+      'ar': 'صوّر رخصة المركبة',
+      'en': 'Take the vehicle licence',
+    },
+    'papers_tile_empty': {
+      'ar': 'اضغط لتصوّرها',
+      'en': 'Press to take the picture',
+    },
+    'papers_tile_done': {
+      'ar': 'موجودة. اضغط لتشوفها أو تغيّرها',
+      'en': 'Taken. Press to view or change it',
+    },
+    'papers_picture_missing': {
+      'ar': 'ناقص صورة: {name}',
+      'en': 'Missing picture: {name}',
+    },
+    'papers_day_label': {'ar': 'الرخصة بتخلص يوم', 'en': 'The licence ends on'},
+    'papers_day_pick': {'ar': 'اختار اليوم', 'en': 'Choose the day'},
+    'papers_day_required': {
+      'ar': 'اختار اليوم اللي بتخلص فيه الرخصة، زي ما هو مكتوب عليها.',
+      'en': 'Choose the day the licence ends, as written on it.',
+    },
+    'papers_private_note': {
+      'ar': 'صورك بتشوفها إنت وفريق المراجعة بس. ما بتظهر لأي زبون أو متجر.',
+      'en':
+          'Only you and our review team see these pictures. No customer or store does.',
+    },
+    'papers_camera_permission': {
+      'ar':
+          'سويفورا ما معها إذن الكاميرا أو الصور. اسمح إلها من إعدادات الجوال.',
+      'en':
+          'Swifora may not use the camera or photos. Allow it in the phone settings.',
+    },
+    'papers_open_settings': {'ar': 'الإعدادات', 'en': 'Settings'},
+    'papers_no_camera': {
+      'ar': 'ما لقينا كاميرا بهالجهاز. اختار صورة من المعرض.',
+      'en':
+          'No camera was found on this device. Choose a picture from the gallery.',
+    },
+    'papers_not_picture': {
+      'ar': 'هالملف مش صورة بنقدر نفتحها. صوّرها من جديد.',
+      'en': 'This file is not a picture we can open. Take it again.',
+    },
+    'papers_camera_failed': {
+      'ar': 'ما زبطت الصورة. جرّب كمان مرة.',
+      'en': 'The picture did not work. Try again.',
+    },
+    'papers_submit': {'ar': 'ابعت للمراجعة', 'en': 'Send for review'},
+    'papers_submit_again': {'ar': 'جرّب كمان مرة', 'en': 'Try again'},
+    'papers_sending': {
+      'ar': 'عم تنبعت الصور… {percent}%',
+      'en': 'Sending the pictures… {percent}%',
+    },
+    'papers_sending_last': {
+      'ar': 'وصلت الصور، لحظة بس…',
+      'en': 'The pictures arrived, one moment…',
+    },
+    'papers_kept': {
+      'ar': 'صورك لسا هون، ما راح منها إشي.',
+      'en': 'Your pictures are still here, nothing is lost.',
+    },
+    'papers_leave_body': {
+      'ar': 'صورك لسا ما انبعتت، وإذا طلعت بتروح.',
+      'en': 'Your pictures are not sent yet. If you leave, they are lost.',
+    },
+    'papers_leave_sending': {
+      'ar': 'صورك لسا عم تنبعت، وإذا طلعت بيوقف الإرسال.',
+      'en':
+          'Your pictures are still being sent. If you leave, the sending stops.',
+    },
+    'papers_waiting_title': {
+      'ar': 'وصلت، والفريق بيراجعها',
+      'en': 'They arrived, the team is reviewing them',
+    },
+    'papers_waiting_text': {
+      'ar': 'أول ما نخلص بيوصلك إشعار.',
+      'en': 'You get a notification once we are done.',
+    },
+    'papers_waiting_work': {
+      'ar': 'كمّل شغلك عادي، ما بيتغيّر عليك إشي لحد ما نخلص.',
+      'en': 'Keep working as usual, nothing changes until we are done.',
+    },
+    'papers_vehicle': {'ar': 'المركبة', 'en': 'Vehicle'},
+    'papers_ends': {'ar': 'الرخصة بتخلص يوم', 'en': 'The licence ends on'},
+    'papers_team_review': {'ar': 'مراجعة الفريق', 'en': 'Team review'},
+    'papers_after_accept': {
+      'ar': 'بعد القبول بيصير ملفك كامل، والطلبات بتوصلك حسب مركبتك.',
+      'en':
+          'Once accepted your file is complete, and orders follow your vehicle.',
+    },
+    'papers_change_sent': {'ar': 'بدّل اللي بعته', 'en': 'Replace what I sent'},
+    'papers_refused_title': {
+      'ar': 'لازم تبعت وثائقك من جديد',
+      'en': 'Please send your papers again',
+    },
+    'papers_reason': {'ar': 'السبب: {reason}', 'en': 'The reason: {reason}'},
+    'papers_tips': {'ar': 'نصايح لصورة واضحة:', 'en': 'For a clear picture:'},
+    'papers_tip_light': {
+      'ar': 'صوّر بمكان ضوّه منيح',
+      'en': 'Take it in good light',
+    },
+    'papers_tip_whole': {
+      'ar': 'خلّي الوثيقة كلها جوّا الصورة',
+      'en': 'Keep the whole paper inside the picture',
+    },
+    'papers_tip_flash': {
+      'ar': 'بدون لمعة الفلاش',
+      'en': 'No glare from the flash',
+    },
+    'papers_again': {'ar': 'صوّر من جديد', 'en': 'Take new pictures'},
+    'papers_complete_title': {'ar': 'ملفك كامل', 'en': 'Your file is complete'},
+    'papers_complete_text': {
+      'ar': 'الطلبات بتوصلك حسب مركبتك.',
+      'en': 'Orders follow your vehicle.',
+    },
+    'papers_change': {
+      'ar': 'غيّر المركبة أو الوثائق',
+      'en': 'Change the vehicle or the papers',
+    },
+    'papers_change_refused_title': {
+      'ar': 'ما انقبل التغيير',
+      'en': 'The change was not accepted',
+    },
+    'papers_change_refused_text': {
+      'ar': 'ملفك ضلّ زي ما كان، والطلبات بتضل توصلك مثل قبل.',
+      'en': 'Your file stays as it was, and orders keep coming as before.',
+    },
+    'papers_home_missing_title': {
+      'ar': 'كمّل ملفك',
+      'en': 'Complete your file',
+    },
+    'papers_home_missing_text': {
+      'ar': 'اختار مركبتك وابعت صور وثائقك من هون',
+      'en': 'Choose your vehicle and send your papers here',
+    },
+    'papers_home_refused_text': {
+      'ar': 'افتحها وشوف السبب',
+      'en': 'Open it to see why',
+    },
+    'papers_home_waiting_title': {
+      'ar': 'وثائقك عند الفريق',
+      'en': 'The team has your papers',
+    },
+    'papers_home_waiting_text': {
+      'ar': 'عم بيراجعها، وإنت كمّل شغلك عادي',
+      'en': 'They are being reviewed, keep working as usual',
+    },
+    'signup_step_vehicle': {'ar': 'مركبتك', 'en': 'Your vehicle'},
+    'signup_step_papers': {'ar': 'وثائقك', 'en': 'Your papers'},
     'work_hours_row_hint': {
       'ar': 'حدّد أيام وساعات شغلك، وخلّي توفرك يشتغل ويطفى لحاله',
       'en': 'Set your days and hours, and let your availability switch itself',

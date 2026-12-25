@@ -8,6 +8,7 @@ import 'package:swifora/bloc/auth/auth_state.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/jwt_token.dart';
 import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 
 class FakeTokenVault implements TokenVault {
   final Map<String, String> values = {};
@@ -76,6 +77,8 @@ class FakeAuthGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) {
     throw UnimplementedError();
   }

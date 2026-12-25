@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/offer/offer_bloc.dart';
+import '../screens/driver_papers_screen.dart';
 import '../screens/my_orders_screen.dart';
 import '../screens/notifications_screen.dart';
 import '../screens/order_detail_screen.dart';
@@ -15,6 +16,7 @@ import '../screens/store_catalog_screen.dart';
 import '../screens/store_order_screen.dart';
 import '../screens/store_orders_screen.dart';
 import '../screens/store_ratings_screen.dart';
+import 'driver_papers_service.dart';
 import 'store_order_service.dart';
 import 'store_service.dart';
 
@@ -133,11 +135,16 @@ abstract final class NotificationRouter {
 
   /// The page for [type]/[orderId], or null when the notification has no
   /// order-specific screen (the caller then shows its details instead).
+  /// [title]: a driver's papers are known by it.
   static Widget? pageFor({
     required String type,
     required String orderId,
     required String token,
+    String title = '',
   }) {
+    if (isPapersNotice({'type': type, 'title': title})) {
+      return DriverPapersScreen(token: token);
+    }
     // No order: the store's account with the platform.
     if (storeBillingTypes.contains(type)) {
       return StoreBillingScreen(token: token);
@@ -232,6 +239,7 @@ abstract final class NotificationRouter {
     final type = (data['type'] ?? '').toString();
     final orderId = (data['orderId'] ?? '').toString();
     if (type == 'support_reply') return SupportChatScreen(token: token);
+    if (isPapersNotice(data)) return DriverPapersScreen(token: token);
     return pageFor(type: type, orderId: orderId, token: token) ??
         NotificationsScreen(token: token);
   }

@@ -18,12 +18,14 @@ import '../services/legal_defaults.dart';
 import '../services/legal_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/papers_draft.dart';
 import '../services/push_notification_service.dart';
 import '../services/email_verification_service.dart';
 import '../services/important_notice.dart';
 import '../services/store_service.dart';
 import '../services/validators.dart';
 import '../services/theme_service.dart';
+import '../services/vehicle_papers.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/apple_sign_in_button.dart';
@@ -38,6 +40,7 @@ import 'role_home.dart';
 import 'store_register_screen.dart';
 import '../widgets/commission_plan_picker.dart';
 import '../widgets/missing_fields.dart';
+import '../widgets/vehicle_papers_form.dart';
 import 'forgot_password_screen.dart';
 import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
@@ -50,8 +53,13 @@ import '../widgets/ui/area_picker_field.dart';
 class LoginScreen extends StatefulWidget {
   /// Replaced in tests.
   final StoreService? storeService;
+  final PapersCamera camera;
 
-  const LoginScreen({super.key, this.storeService});
+  const LoginScreen({
+    super.key,
+    this.storeService,
+    this.camera = const PapersCamera(),
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -67,6 +75,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   /// The commission plan a new driver picks (per_order or subscription).
   String? _commissionPlan;
+
+  /// A new driver's vehicle and its papers, sent with the sign-up (the
+  /// owner, 2026-12-25); kept when he goes back, or on to Google or Apple.
+  late final PapersDraft _papers = PapersDraft(
+    scope: PapersDraft.signup,
+    camera: widget.camera,
+  )..also = _typed;
+
+  /// How much of them went out, while they are being sent.
+  final ValueNotifier<double?> _papersSent = ValueNotifier(null);
 
   final GuestSupportService _guestSupport = GuestSupportService();
   final GoogleSignInService _googleSignIn = GoogleSignInService();
@@ -118,10 +136,11 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _selectedGovernorate;
   String? _selectedArea; // City/village value sent as the account area.
 
-  /// The sign-up steps: a driver also picks a commission plan.
+  /// The sign-up steps: a driver also chooses his vehicle, sends its papers
+  /// and picks a commission plan.
   List<String> get _signupSteps => [
     'info',
-    if (_selectedRole == 'provider') 'plan',
+    if (_selectedRole == 'provider') ...['vehicle', 'papers', 'plan'],
     'account',
   ];
 
@@ -173,6 +192,37 @@ class _LoginScreenState extends State<LoginScreen> {
     _showPushesHere();
     _loadStoresStatus();
     _showWhySessionEnded();
+    unawaited(_resumeSignup());
+  }
+
+  /// The driver's sign-up as it is typed, without the password: for the note
+  /// Android may need (see [PapersDraft]).
+  Map<String, Object?> _typed() => {
+    'name': _nameController.text,
+    'phone': _phoneController.text,
+    'governorate': _selectedGovernorate,
+    'area': _selectedArea,
+    'plan': _commissionPlan,
+  };
+
+  /// Android closed the app while a new driver was photographing a paper:
+  /// back to that step, with what he had typed and the picture.
+  Future<void> _resumeSignup() async {
+    final note = await _papers.restore();
+    final typed = note?['also'];
+    if (!mounted || typed is! Map) return;
+    if ((note?['taking']?.toString() ?? '').isEmpty) return;
+    String? text(String key) => typed[key] as String?;
+    setState(() {
+      _nameController.text = text('name') ?? '';
+      _phoneController.text = text('phone') ?? '';
+      _selectedGovernorate = text('governorate');
+      _selectedArea = text('area');
+      _commissionPlan = text('plan');
+      _selectedRole = 'provider';
+      _isLogin = false;
+      _signupStep = _signupSteps.indexOf('papers');
+    });
   }
 
   /// The team froze or deleted the account while the app was open: the
@@ -338,6 +388,8 @@ class _LoginScreenState extends State<LoginScreen> {
     _confirmPasswordController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
+    _papers.dispose();
+    _papersSent.dispose();
     super.dispose();
   }
 
@@ -824,6 +876,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         _areasStatus(context),
                       const SizedBox(height: AppSpacing.lg),
                     ],
+                    if (!_isLogin && _signupStepName == 'vehicle')
+                      VehiclePicker(
+                        draft: _papers,
+                        choices: VehicleChoice.standard,
+                      ),
+                    if (!_isLogin && _signupStepName == 'papers')
+                      PapersPicker(
+                        draft: _papers,
+                        choices: VehicleChoice.standard,
+                      ),
                     if (!_isLogin && _signupStepName == 'plan') ...[
                       CommissionPlanPicker(
                         value: _commissionPlan,
@@ -974,6 +1036,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(height: _isLogin ? AppSpacing.xl : AppSpacing.md),
                     BlocConsumer<AuthBloc, AuthState>(
                       listener: (context, state) {
+                        // Signed up: nothing of his papers stays here.
+                        if (!_isLogin &&
+                            (state is AuthSuccess ||
+                                state is AuthPendingApproval)) {
+                          unawaited(_papers.clear());
+                        }
                         if (state is AuthSuccess) {
                           if (state.user.mustChangePassword) {
                             Navigator.pushAndRemoveUntil(
@@ -1007,6 +1075,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         }
                         if (state is AuthError) {
                           if (_showRefusal(state.code, state.message)) return;
+                          // A picture or the licence's day: back to it.
+                          final step = _signupSteps.indexOf('papers');
+                          if (!_isLogin &&
+                              step > 0 &&
+                              state.papersPart.isNotEmpty) {
+                            _papers.setProblem(
+                              state.message,
+                              part: state.papersPart,
+                            );
+                            setState(() => _signupStep = step);
+                            _scrollToTop();
+                          }
                           AppFeedback.error(
                             context,
                             state.code == 'INVALID_CREDENTIALS'
@@ -1060,9 +1140,25 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ],
                                 ),
                         );
-                        return _isLogin
-                            ? submit
-                            : _signupButtons(context, submit);
+                        if (_isLogin) return submit;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ValueListenableBuilder(
+                              valueListenable: _papersSent,
+                              builder: (context, sent, _) =>
+                                  isLoading && sent != null
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: AppSpacing.md,
+                                      ),
+                                      child: PapersProgress(value: sent),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            _signupButtons(context, submit),
+                          ],
+                        );
                       },
                     ),
                     // Sign in / sign up with Apple (iPhone) and Google, each
@@ -1178,6 +1274,8 @@ class _LoginScreenState extends State<LoginScreen> {
   /// «معلوماتك · الخطوة 1 من 3» and a bar of the steps.
   Widget _buildSignupProgress(BuildContext context) => SignupProgress(
     stepName: AppLocalization.get(context, switch (_signupStepName) {
+      'vehicle' => 'signup_step_vehicle',
+      'papers' => 'signup_step_papers',
       'plan' => 'commission_plan_title',
       'account' => 'signup_step_account',
       _ => 'signup_step_info',
@@ -1354,9 +1452,12 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!mounted) return;
     } else if (result.needsProfile) {
+      // His details are typed there, not here.
+      _papers.also = null;
       session = await Navigator.of(context).push<Map<String, dynamic>>(
         MaterialPageRoute(
           builder: (_) => GoogleCompleteProfileScreen(
+            papers: _papers,
             role: role,
             registrationToken: result.registrationToken!,
             fullName: result.fullName,
@@ -1365,7 +1466,10 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       );
-      if (session == null || !mounted) return;
+      if (!mounted) return;
+      _papers.also = _typed;
+      if (session == null) return;
+      unawaited(_papers.clear());
     }
     // The same path as the email sign-in: home, or "under review".
     context.read<AuthBloc>().add(AuthResponseReceivedEvent(session!));
@@ -1776,6 +1880,16 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
+      // Brought back after the app was closed, and the list did not come.
+      if (_selectedGovernorate != null && _currentGovernorate == null) {
+        AppFeedback.error(
+          context,
+          AppLocalization.get(context, 'governoratesLoadFailed'),
+        );
+        _loadAreas();
+        return;
+      }
+
       if (_selectedRole == 'provider' && _commissionPlan == null) {
         AppFeedback.error(
           context,
@@ -1852,9 +1966,17 @@ class _LoginScreenState extends State<LoginScreen> {
     final email = _emailController.text.trim();
 
     final password = _passwordController.text;
+    final driver = _selectedRole == 'provider';
+    _papersSent.value = driver ? 0 : null;
 
     context.read<AuthBloc>().add(
       RegisterEvent(
+        papers: driver ? _papers.papersIn(VehicleChoice.standard) : null,
+        onProgress: driver
+            ? (value) {
+                if (mounted) _papersSent.value = value;
+              }
+            : null,
         fullName: _nameController.text.trim(),
         email: email,
         phone: Validators.normalizePhone(_phoneController.text),
@@ -1862,9 +1984,7 @@ class _LoginScreenState extends State<LoginScreen> {
         role: _selectedRole,
         area: _selectedArea ?? '',
         governorate: _currentGovernorate?.areaValue ?? '',
-        commissionPlan: _selectedRole == 'provider'
-            ? (_commissionPlan ?? '')
-            : '',
+        commissionPlan: driver ? (_commissionPlan ?? '') : '',
       ),
     );
   }

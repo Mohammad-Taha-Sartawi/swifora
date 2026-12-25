@@ -5,11 +5,15 @@ import '../services/auth_service.dart';
 import '../services/google_auth_api.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/papers_draft.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
+import '../services/vehicle_papers.dart';
+import '../widgets/brand/signup_steps.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/commission_plan_picker.dart';
 import '../widgets/missing_fields.dart';
+import '../widgets/vehicle_papers_form.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/ui/area_picker_field.dart';
@@ -19,7 +23,7 @@ import '../widgets/ui/area_picker_field.dart';
 /// service types). A new customer does not see this screen: they go
 /// straight in and give phone and place with their first order. The name
 /// comes from Google and can be corrected; the email is the Google
-/// account's.
+/// account's. Then his vehicle and its papers, as in the email sign-up.
 ///
 /// Pops with the server's session-shaped reply (signed in, or pending).
 class GoogleCompleteProfileScreen extends StatefulWidget {
@@ -29,12 +33,17 @@ class GoogleCompleteProfileScreen extends StatefulWidget {
   final String email;
   final GoogleAuthApi? api;
 
+  /// The driver's vehicle and its papers. The sign-in screen's own, so that
+  /// they are still there when he has to press Google again.
+  final PapersDraft papers;
+
   const GoogleCompleteProfileScreen({
     super.key,
     required this.role,
     required this.registrationToken,
     required this.fullName,
     required this.email,
+    required this.papers,
     this.api,
   });
 
@@ -63,6 +72,29 @@ class _GoogleCompleteProfileScreenState
 
   bool get _isDriver => widget.role == 'provider';
 
+  /// A driver's details, his vehicle, its papers.
+  static const _steps = [
+    'signup_step_info',
+    'signup_step_vehicle',
+    'signup_step_papers',
+  ];
+  int _step = 0;
+  final _scroll = ScrollController();
+
+  /// How much of the papers went out, while they are being sent.
+  double _sent = 0;
+
+  bool get _onLastStep => !_isDriver || _step == _steps.length - 1;
+
+  void _goTo(int step) {
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    setState(() => _step = step);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
+  }
+
   GovernorateOption? get _currentGovernorate {
     for (final option in _governorates) {
       if (option.name == _governorate) return option;
@@ -80,6 +112,7 @@ class _GoogleCompleteProfileScreenState
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -116,11 +149,19 @@ class _GoogleCompleteProfileScreenState
       );
       return;
     }
+    if (!_onLastStep) {
+      _goTo(_step + 1);
+      return;
+    }
 
     // The same agreements as the email sign-up, in the same order.
     if (!await confirmSignUpAgreements(context) || !mounted) return;
 
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _sent = 0;
+    });
+    widget.papers.setProblem('');
     try {
       final result = await _api.complete(
         registrationToken: widget.registrationToken,
@@ -129,12 +170,21 @@ class _GoogleCompleteProfileScreenState
         governorate: _governorate ?? '',
         area: _area ?? '',
         commissionPlan: _isDriver ? (_commissionPlan ?? '') : '',
+        papers: _isDriver
+            ? widget.papers.papersIn(VehicleChoice.standard)
+            : null,
+        onProgress: (value) {
+          if (mounted) setState(() => _sent = value);
+        },
       );
       if (!mounted) return;
       Navigator.of(context).pop(result);
     } on AuthRequestException catch (error) {
       if (!mounted) return;
       AppFeedback.error(context, error.message);
+      if (error.papersPart.isNotEmpty) {
+        widget.papers.setProblem(error.message, part: error.papersPart);
+      }
       // GOOGLE_ or APPLE_REGISTRATION_EXPIRED.
       if ((error.code ?? '').endsWith('_REGISTRATION_EXPIRED') ||
           error.code == 'ACCOUNT_EXISTS') {
@@ -155,7 +205,7 @@ class _GoogleCompleteProfileScreenState
     final required = AppLocalization.get(context, 'required');
     final governorate = _currentGovernorate;
 
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         title: Text(AppLocalization.get(context, 'google_complete_title')),
         centerTitle: true,
@@ -166,170 +216,204 @@ class _GoogleCompleteProfileScreenState
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: AppSizes.authMaxWidth),
             child: SingleChildScrollView(
+              controller: _scroll,
               padding: Responsive.pageInsets(context),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      AppLocalization.get(
-                        context,
-                        _isDriver
-                            ? 'google_complete_hint_driver'
-                            : 'google_complete_hint_customer',
-                      ),
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    TextFormField(
-                      key: const Key('googleNameField'),
-                      controller: _nameController,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.name],
-                      decoration: _decoration(
-                        AppLocalization.get(context, 'full_name'),
-                        Icons.person_outline,
-                      ),
-                      validator: (v) =>
-                          (v ?? '').trim().length < 2 ? required : null,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      initialValue: widget.email,
-                      enabled: false,
-                      textDirection: TextDirection.ltr,
-                      decoration: _decoration(
-                        AppLocalization.get(context, 'email'),
-                        Icons.email_outlined,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      key: const Key('googlePhoneField'),
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      textDirection: TextDirection.ltr,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.telephoneNumber],
-                      decoration: _decoration(
-                        AppLocalization.get(context, 'phone_number'),
-                        Icons.phone_outlined,
-                      ).copyWith(errorMaxLines: 3),
-                      validator: (v) {
-                        if ((v ?? '').trim().isEmpty) return required;
-                        return Validators.isValidPhone(v!)
-                            ? null
-                            : AppLocalization.get(
-                                context,
-                                'phone_invalid_hint',
-                              );
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<String>(
-                      key: const Key('googleGovernorateField'),
-                      initialValue: _governorate,
-                      isExpanded: true,
-                      decoration: _decoration(
-                        AppLocalization.get(context, 'governorate'),
-                        Icons.map_outlined,
-                      ),
-                      items: _governorates
-                          .map(
-                            (option) => DropdownMenuItem(
-                              value: option.name,
-                              child: Text(
-                                isAr ? option.nativeName : option.displayName,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) {
-                        _cityFieldKey.currentState?.didChange(null);
-                        setState(() {
-                          _governorate = value;
-                          _area = null;
-                        });
-                      },
-                      validator: (value) => value == null ? required : null,
-                    ),
-                    if (_governorates.isEmpty &&
-                        (_areasLoading || _areasFailed))
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          top: AppSpacing.xs,
-                        ),
-                        child: _areasFailed
-                            ? TextButton.icon(
-                                onPressed: _loadAreas,
-                                icon: const Icon(Icons.refresh),
-                                label: Text(
-                                  AppLocalization.get(
-                                    context,
-                                    'profile_areas_failed',
-                                  ),
-                                ),
-                              )
-                            : const LinearProgressIndicator(),
-                      ),
-                    const SizedBox(height: AppSpacing.md),
-                    AreaPickerField(
-                      key: _cityFieldKey,
-                      initialValue: _area,
-                      decoration: _decoration(
-                        AppLocalization.get(context, 'city_village'),
-                        Icons.location_city_outlined,
-                      ),
-                      choices: governorate == null
-                          ? const <AreaChoice>[]
-                          : governorateAreaChoices(
-                              governorate,
-                              arabic: isAr,
-                              wholeLabel:
-                                  AppLocalization.get(
-                                    context,
-                                    'profile_whole_governorate',
-                                  ).replaceFirst(
-                                    '%s',
-                                    isAr
-                                        ? governorate.nativeName
-                                        : governorate.displayName,
-                                  ),
-                            ),
-                      onChanged: governorate == null
-                          ? null
-                          : (value) => setState(() => _area = value),
-                      validator: (value) => value == null ? required : null,
-                    ),
                     if (_isDriver) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      CommissionPlanPicker(
-                        value: _commissionPlan,
-                        onChanged: (plan) =>
-                            setState(() => _commissionPlan = plan),
+                      SignupProgress(
+                        stepName: AppLocalization.get(context, _steps[_step]),
+                        index: _step,
+                        total: _steps.length,
                       ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    if (_step == 1)
+                      VehiclePicker(
+                        draft: widget.papers,
+                        choices: VehicleChoice.standard,
+                      ),
+                    if (_step == 2)
+                      PapersPicker(
+                        draft: widget.papers,
+                        choices: VehicleChoice.standard,
+                        enabled: !_submitting,
+                      ),
+                    if (_step == 0) ...[
+                      Text(
+                        AppLocalization.get(
+                          context,
+                          _isDriver
+                              ? 'google_complete_hint_driver'
+                              : 'google_complete_hint_customer',
+                        ),
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      TextFormField(
+                        key: const Key('googleNameField'),
+                        controller: _nameController,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.name],
+                        decoration: _decoration(
+                          AppLocalization.get(context, 'full_name'),
+                          Icons.person_outline,
+                        ),
+                        validator: (v) =>
+                            (v ?? '').trim().length < 2 ? required : null,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        initialValue: widget.email,
+                        enabled: false,
+                        textDirection: TextDirection.ltr,
+                        decoration: _decoration(
+                          AppLocalization.get(context, 'email'),
+                          Icons.email_outlined,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        key: const Key('googlePhoneField'),
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        textDirection: TextDirection.ltr,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.telephoneNumber],
+                        decoration: _decoration(
+                          AppLocalization.get(context, 'phone_number'),
+                          Icons.phone_outlined,
+                        ).copyWith(errorMaxLines: 3),
+                        validator: (v) {
+                          if ((v ?? '').trim().isEmpty) return required;
+                          return Validators.isValidPhone(v!)
+                              ? null
+                              : AppLocalization.get(
+                                  context,
+                                  'phone_invalid_hint',
+                                );
+                        },
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      DropdownButtonFormField<String>(
+                        key: const Key('googleGovernorateField'),
+                        initialValue: _governorate,
+                        isExpanded: true,
+                        decoration: _decoration(
+                          AppLocalization.get(context, 'governorate'),
+                          Icons.map_outlined,
+                        ),
+                        items: _governorates
+                            .map(
+                              (option) => DropdownMenuItem(
+                                value: option.name,
+                                child: Text(
+                                  isAr ? option.nativeName : option.displayName,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) {
+                          _cityFieldKey.currentState?.didChange(null);
+                          setState(() {
+                            _governorate = value;
+                            _area = null;
+                          });
+                        },
+                        validator: (value) => value == null ? required : null,
+                      ),
+                      if (_governorates.isEmpty &&
+                          (_areasLoading || _areasFailed))
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            top: AppSpacing.xs,
+                          ),
+                          child: _areasFailed
+                              ? TextButton.icon(
+                                  onPressed: _loadAreas,
+                                  icon: const Icon(Icons.refresh),
+                                  label: Text(
+                                    AppLocalization.get(
+                                      context,
+                                      'profile_areas_failed',
+                                    ),
+                                  ),
+                                )
+                              : const LinearProgressIndicator(),
+                        ),
+                      const SizedBox(height: AppSpacing.md),
+                      AreaPickerField(
+                        key: _cityFieldKey,
+                        initialValue: _area,
+                        decoration: _decoration(
+                          AppLocalization.get(context, 'city_village'),
+                          Icons.location_city_outlined,
+                        ),
+                        choices: governorate == null
+                            ? const <AreaChoice>[]
+                            : governorateAreaChoices(
+                                governorate,
+                                arabic: isAr,
+                                wholeLabel:
+                                    AppLocalization.get(
+                                      context,
+                                      'profile_whole_governorate',
+                                    ).replaceFirst(
+                                      '%s',
+                                      isAr
+                                          ? governorate.nativeName
+                                          : governorate.displayName,
+                                    ),
+                              ),
+                        onChanged: governorate == null
+                            ? null
+                            : (value) => setState(() => _area = value),
+                        validator: (value) => value == null ? required : null,
+                      ),
+                      if (_isDriver) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        CommissionPlanPicker(
+                          value: _commissionPlan,
+                          onChanged: (plan) =>
+                              setState(() => _commissionPlan = plan),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: AppSpacing.xl),
-                    SizedBox(
-                      height: AppSizes.buttonHeight,
-                      child: ElevatedButton(
-                        key: const Key('googleCompleteSubmit'),
-                        onPressed: _submitting ? null : _submit,
-                        child: _submitting
-                            ? const AppButtonLoadingIndicator()
-                            : Text(
-                                AppLocalization.get(
-                                  context,
-                                  _isDriver
-                                      ? 'google_complete_submit_driver'
-                                      : 'google_complete_submit_customer',
+                    if (_submitting && _isDriver) ...[
+                      PapersProgress(value: _sent),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (!_onLastStep)
+                      SignupStepButtons(
+                        onPrevious: _step == 0 ? null : () => _goTo(_step - 1),
+                        primary: SignupNextButton(onPressed: _submit),
+                      )
+                    else
+                      SignupStepButtons(
+                        onPrevious: _step == 0 || _submitting
+                            ? null
+                            : () => _goTo(_step - 1),
+                        primary: ElevatedButton(
+                          key: const Key('googleCompleteSubmit'),
+                          onPressed: _submitting ? null : _submit,
+                          child: _submitting
+                              ? const AppButtonLoadingIndicator()
+                              : Text(
+                                  AppLocalization.get(
+                                    context,
+                                    _isDriver
+                                        ? 'google_complete_submit_driver'
+                                        : 'google_complete_submit_customer',
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -337,6 +421,15 @@ class _GoogleCompleteProfileScreenState
           ),
         ),
       ),
+    );
+    return PopScope(
+      // The phone's back goes one step back first, and leaves nothing that
+      // is on its way.
+      canPop: _step == 0 && !_submitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_submitting) _goTo(_step - 1);
+      },
+      child: page,
     );
   }
 }

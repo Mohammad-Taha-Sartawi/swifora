@@ -5,6 +5,7 @@ import 'auth_service.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
 import 'signup_push.dart';
+import 'vehicle_papers.dart';
 
 /// What the server answered to "Sign in with Google" (or with Apple: the
 /// same answer).
@@ -97,41 +98,53 @@ class GoogleAuthApi {
     String governorate = '',
     String area = '',
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) async {
     // A driver's request waits for the team: its phone is told the answer
     // (a driver picks a plan; a customer is signed in at once).
     final push = commissionPlan.isNotEmpty
         ? await SignupPush.read()
         : const <String, Object>{};
-    return _post('/auth/$provider/complete', {
-      'registrationToken': registrationToken,
-      'fullName': fullName,
-      'phone': phone,
-      'governorate': governorate,
-      'area': area,
-      if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
-      // Asked just before this call (terms, then privacy policy).
-      'privacyPolicy': true,
-      ...push,
-    });
+    return _post(
+      '/auth/$provider/complete',
+      {
+        'registrationToken': registrationToken,
+        'fullName': fullName,
+        'phone': phone,
+        'governorate': governorate,
+        'area': area,
+        if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
+        // Asked just before this call (terms, then privacy policy).
+        'privacyPolicy': true,
+        ...push,
+      },
+      papers: papers,
+      onProgress: onProgress,
+    );
   }
 
   Future<Map<String, dynamic>> _post(
     String path,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
+  }) async {
     try {
-      final response = await _dio.post(path, data: body);
+      final response = await _dio.post(
+        path,
+        // A driver's vehicle and its papers go with it, in one form.
+        data: papers?.toForm(signup: body) ?? body,
+        options: papers == null ? null : papersOptions(),
+        onSendProgress: papers == null ? null : papersProgress(onProgress),
+      );
       final data = response.data;
       if (data is Map) return Map<String, dynamic>.from(data);
       throw AuthRequestException(ErrorText.text('generic'));
     } on DioException catch (e) {
       // In the app's language: the server's Arabic text as it is, its
       // English ones and the network's state translated.
-      throw AuthRequestException(
-        ErrorText.forDio(e),
-        code: authErrorCode(e.response?.data),
-      );
+      throw AuthRequestException.of(e);
     }
   }
 }

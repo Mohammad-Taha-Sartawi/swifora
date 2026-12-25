@@ -66,6 +66,10 @@ class ErrorText {
     final body = data is Map ? data : const {};
     final codeKey = _codeKeys[body['code']?.toString()];
     if (codeKey != null) return text(codeKey);
+    if (!_ar) {
+      final english = _papersEnglish[body['code']?.toString()];
+      if (english != null) return english;
+    }
     final server = (body['error'] ?? body['message'])?.toString().trim() ?? '';
     if (server.isNotEmpty && hasArabic(server)) return server;
     final known = _englishKeys[server];
@@ -100,6 +104,26 @@ class ErrorText {
       !RegExp(
         r'Exception|Error\b|Instance of|DioException|[\[\]{}<>]|https?://',
       ).hasMatch(value);
+
+  /// A driver's vehicle and its papers: the server's Arabic is kept, these
+  /// are for the app in English.
+  static const Map<String, String> _papersEnglish = {
+    'VEHICLE_TYPE_REQUIRED': 'Choose your vehicle.',
+    'PAPERS_WAY_REQUIRED': 'Choose which papers you will send.',
+    'PAPER_MISSING': 'A picture is missing.',
+    'PAPER_NOT_NEEDED': 'This picture is not needed for your vehicle.',
+    'LICENCE_DAY_REQUIRED': 'Choose the day the licence ends.',
+    'LICENCE_OVER':
+        'This licence is over. Send a valid one, or choose the right day.',
+    'PAPERS_UNREADABLE': 'The pictures did not arrive whole. Send them again.',
+    'PAPER_TOO_LARGE': 'This picture is too large. Take it again.',
+    'PAPER_NOT_PICTURE': 'This file is not a picture. Take it again.',
+    'PAPERS_CHANGED':
+        'Our team changed something in your file just now. Check it and send again.',
+    'SIGNUP_UNREADABLE': 'Your details did not arrive whole. Send them again.',
+    'SIGNUP_PAPERS_FULL':
+        'We cannot take new pictures right now. Try again later.',
+  };
 
   /// Server codes whose text is English or too technical.
   static const Map<String, String> _codeKeys = {

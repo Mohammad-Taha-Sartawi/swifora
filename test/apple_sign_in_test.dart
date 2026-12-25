@@ -18,12 +18,16 @@ import 'package:swifora/screens/login_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/apple_sign_in_service.dart';
 import 'package:swifora/services/auth_service.dart';
+import 'package:swifora/services/google_auth_api.dart';
 import 'package:swifora/services/google_sign_in_service.dart';
 import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 import 'package:swifora/widgets/ui/apple_sign_in_button.dart';
 import 'package:swifora/widgets/ui/google_sign_in_button.dart';
+
+import 'papers_test_kit.dart';
 
 class _Vault implements TokenVault {
   @override
@@ -54,9 +58,7 @@ class _Server implements HttpClientAdapter {
     final bytes =
         await (requestStream?.expand((c) => c).toList() ??
             Future.value(<int>[]));
-    final body = bytes.isEmpty
-        ? <String, dynamic>{}
-        : Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
+    final body = bytes.isEmpty ? <String, dynamic>{} : sentBody(options, bytes);
     calls.add((path, body));
     Object reply = <String, dynamic>{};
     if (path.endsWith('/auth/apple')) reply = appleReply;
@@ -231,6 +233,28 @@ void main() {
     });
     expect(sent('/auth/google/complete'), isEmpty);
   });
+
+  test(
+    "a driver's papers go to /auth/apple/complete with the sign-up",
+    () async {
+      server.completeReply = {'pending': true};
+      await GoogleAuthApi(provider: 'apple').complete(
+        registrationToken: 'apple-reg-token',
+        fullName: 'Lina Haddad',
+        papers: VehiclePapers(
+          vehicleType: 'motorcycle',
+          way: PaperWay.licence,
+          licenceDay: '2099-08-12',
+          pictures: {'licenceFront': onePixel, 'licenceBack': onePixel},
+        ),
+      );
+      final body = sent('/auth/apple/complete').single;
+      expect(body['registrationToken'], 'apple-reg-token');
+      expect(body['vehicleType'], 'motorcycle');
+      expect(body['licenceDay'], '2099-08-12');
+      expect(body['files'], ['licenceFront', 'licenceBack']);
+    },
+  );
 
   testWidgets("closing Apple's sheet does nothing", (tester) async {
     AppleSignInService.credentialOverride = () async => null;

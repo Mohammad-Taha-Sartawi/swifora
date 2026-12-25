@@ -31,8 +31,9 @@ class ProviderService {
       final response = await _dio.get(
         '/provider/stats',
         options: Options(headers: {'Authorization': 'Bearer $token'}),
-        // This app has «وثائقي»: the owner sees who can send his papers.
-        queryParameters: {..._withMultiOrder(), 'papersPage': '1'},
+        // This app has «وثائقي» with the vehicle and its papers in one form:
+        // the owner sees who can send his.
+        queryParameters: {..._withMultiOrder(), 'papersPage': '2'},
       );
       return ProviderStats.fromJson(response.data);
     } on DioException catch (e) {

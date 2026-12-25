@@ -39,6 +39,7 @@ import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 import 'package:swifora/widgets/ui/app_tone.dart';
 
 import 'mock_api_server.dart';
@@ -916,6 +917,8 @@ class _RecordingSessionGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) async => {'error': 'unused'};
 
   @override

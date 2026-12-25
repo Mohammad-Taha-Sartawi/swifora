@@ -44,10 +44,13 @@ class AuthError extends AuthState {
   /// Server error code, e.g. `INVALID_CREDENTIALS`, when one was sent.
   final String? code;
 
-  AuthError({required this.message, this.code});
+  /// Which picture of a driver's sign-up it is about, or ''.
+  final String papersPart;
+
+  AuthError({required this.message, this.code, this.papersPart = ''});
 
   @override
-  List<Object?> get props => [message, code];
+  List<Object?> get props => [message, code, papersPart];
 }
 
 /// A driver account that exists but still waits for admin approval: after a

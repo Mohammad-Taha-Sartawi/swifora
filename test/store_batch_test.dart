@@ -67,7 +67,7 @@ void main() {
     MobileApiClient.testAdapter = stats;
     await ProviderService().getStats('t');
     expect(stats.requests.single.uri.queryParameters['multiOrder'], '1');
-    expect(stats.requests.single.uri.queryParameters['papersPage'], '1');
+    expect(stats.requests.single.uri.queryParameters['papersPage'], '2');
   });
 
   test('the store batch on the stats: open, full, or none', () {

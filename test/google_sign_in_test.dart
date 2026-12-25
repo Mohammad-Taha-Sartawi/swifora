@@ -1,6 +1,7 @@
 // "Continue with Google" on the sign-in screen: hidden until configured; a
 // driver under review sees that state; a new driver completes phone,
-// governorate, city and services, and agrees to the terms first.
+// governorate and city, chooses his vehicle and sends its papers, and agrees
+// to the terms first.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/screens/google_complete_profile_screen.dart';
@@ -22,6 +24,8 @@ import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/ui/google_sign_in_button.dart';
 import 'package:swifora/widgets/ui/area_picker_field.dart';
+
+import 'papers_test_kit.dart';
 
 class _Vault implements TokenVault {
   @override
@@ -56,9 +60,7 @@ class _Server implements HttpClientAdapter {
     final bytes =
         await (requestStream?.expand((c) => c).toList() ??
             Future.value(<int>[]));
-    final body = bytes.isEmpty
-        ? <String, dynamic>{}
-        : Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
+    final body = bytes.isEmpty ? <String, dynamic>{} : sentBody(options, bytes);
     calls.add((path, body));
     Object reply = <String, dynamic>{};
     if (path.endsWith('/locations/governorates')) reply = governorates;
@@ -97,7 +99,7 @@ Widget _app() => MultiBlocProvider(
       GlobalWidgetsLocalizations.delegate,
       GlobalCupertinoLocalizations.delegate,
     ],
-    home: const LoginScreen(),
+    home: LoginScreen(camera: FakeCamera()),
   ),
 );
 
@@ -126,6 +128,7 @@ void main() {
 
   late _Server server;
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     ApiConfig.initForTesting('http://127.0.0.1:1');
     server = _Server(governorates);
     MobileApiClient.testAdapter = server;
@@ -213,12 +216,16 @@ void main() {
     expect(find.text('driver@example.test'), findsOneWidget);
 
     // Nothing is sent while details are missing.
+    final next = find.byKey(const Key('signupNext'));
     final submit = find.byKey(const Key('googleCompleteSubmit'));
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
+    expect(submit, findsNothing);
+    await tester.ensureVisible(next);
+    await tester.tap(next);
     await tester.pumpAndSettle();
     expect(server.calls.where((c) => c.$1.endsWith('/complete')), isEmpty);
     expect(find.text('Invalid phone number'), findsNothing);
+    // The list of what is missing goes away by itself.
+    await tester.pumpAndSettle(const Duration(seconds: 11));
 
     await tester.enterText(
       find.byKey(const Key('googlePhoneField')),
@@ -241,21 +248,41 @@ void main() {
 
     // A driver must choose a commission plan (no service type: every
     // driver gets every kind of order).
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
+    await tester.ensureVisible(next);
+    await tester.tap(next);
     await tester.pumpAndSettle();
-    expect(find.text('Agree'), findsNothing);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
     expect(find.byKey(const Key('googleServiceType_goods')), findsNothing);
     final plan = find.byKey(const Key('commissionPlanOption:subscription'));
     await tester.ensureVisible(plan);
     await tester.tap(plan);
     await tester.pump();
 
-    // Terms, then privacy policy, then the request (after the earlier
-    // "choose a plan" message has gone).
+    // His vehicle and its papers (after the earlier "choose a plan" message
+    // has gone).
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    await chooseVehicle(tester, 'ebike');
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    await takePaper(tester, 'identityFront');
+    // The phone's back keeps it.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    await takePaper(tester, 'identityBack');
+
+    // Terms, then privacy policy, then the request.
     await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Agree'));
@@ -274,6 +301,9 @@ void main() {
     expect(sent.containsKey('serviceTypes'), isFalse);
     expect(sent['commissionPlan'], 'subscription');
     expect(sent['privacyPolicy'], true);
+    expect(sent['vehicleType'], 'ebike');
+    expect(sent['way'], 'identity');
+    expect(sent['files'], ['identityFront', 'identityBack']);
 
     // Back on the sign-in screen with the "under review" message.
     expect(find.byType(GoogleCompleteProfileScreen), findsNothing);

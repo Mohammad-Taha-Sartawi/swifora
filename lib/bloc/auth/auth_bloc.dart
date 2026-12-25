@@ -172,6 +172,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         governorate: event.governorate,
         privacyPolicy: event.privacyPolicy,
         commissionPlan: event.commissionPlan,
+        papers: event.papers,
+        onProgress: event.onProgress,
       );
 
       if (data['pending'] == true) {
@@ -191,7 +193,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
       emit(AuthSuccess(user: user, token: token));
     } on AuthRequestException catch (e) {
-      emit(AuthError(message: e.message, code: e.code));
+      emit(
+        AuthError(message: e.message, code: e.code, papersPart: e.papersPart),
+      );
     } catch (e) {
       emit(AuthError(message: ErrorText.of(e)));
     }

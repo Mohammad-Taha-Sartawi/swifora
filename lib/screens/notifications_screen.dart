@@ -314,6 +314,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       type: n.type.toString(),
       orderId: n.orderId.toString(),
       token: widget.token,
+      title: n.title.toString(),
     );
     if (page == null) {
       _showDetail(context, n);

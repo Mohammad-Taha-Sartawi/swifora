@@ -80,6 +80,9 @@ import '../widgets/insurance_wallet_row.dart';
 import '../widgets/driver_dues_card.dart';
 import '../widgets/driver_home_parts.dart';
 import '../services/app_features.dart';
+import '../services/driver_papers_service.dart';
+import '../services/papers_draft.dart';
+import '../services/vehicle_papers.dart';
 
 /// The driver's pages behind the bottom navigation: the home, «الأرباح» and
 /// «إعدادات العمل» (opened from the home).
@@ -310,6 +313,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(showPendingBroadcasts(widget.token));
     });
+    // Android closed the app while he was photographing a paper: back to it,
+    // with the picture.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final note = await PapersDraft.note(PapersDraft.driver);
+      final taking = note?['taking']?.toString() ?? '';
+      if (taking.isNotEmpty && mounted) unawaited(_openPapers());
+    });
     // Ad banner: views/taps go to the dashboard's tracking tab. "Create
     // order" ads are for customers and stay plain banners here.
     _adEvents = ApiAdEvents(
@@ -524,6 +534,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
               _governorateLevel = updated.governorateLevel;
               _crossGovOptIn = updated.crossGovernorateOptIn;
             });
+          } else {
+            // His papers were accepted, or a stop for them began or ended:
+            // the vehicle may have changed.
+            unawaited(_refreshCurrentUser());
           }
 
           context.read<ProviderBloc>().add(
@@ -609,6 +623,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       // The customer answered the driver's new price: the order opens (as an
       // accepted offer does); over a form it is a message with "عرض".
       SocketService.instance.onNotificationNew.listen(_openForPriceAnswer),
+      // The team refused his papers without a stop: only this says so.
+      SocketService.instance.onNotificationNew.listen((notice) {
+        if (!mounted || !isPapersNotice(notice)) return;
+        context.read<ProviderBloc>().add(
+          LoadProviderStats(token: widget.token),
+        );
+      }),
     ]);
     // Frozen for an unpaid commission, or a refused request to delete the
     // account: the red window.
@@ -779,7 +800,17 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         message.title,
         message.body,
       ].where((part) => part.trim().isNotEmpty).join(' — ');
-      if (text.isNotEmpty) AppFeedback.info(context, text);
+      if (text.isEmpty) return;
+      final notice = {'title': message.title, ...message.data};
+      final papers = isPapersNotice(notice);
+      AppFeedback.info(
+        context,
+        text,
+        actionLabel: papers
+            ? AppLocalization.get(context, 'live_open_action')
+            : null,
+        onAction: papers ? () => _openFromPush(notice) : null,
+      );
     });
     final pending = push.takePendingOpen();
     if (pending != null) {
@@ -1495,21 +1526,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           ),
           gap,
         ],
-        // The team's day for missing papers, or that orders stopped for them.
-        if (s.papersDue case final due?) ...[
-          SwiforaActionRow(
-            tapKey: const Key('driverPapersDue'),
-            icon: Icons.folder_shared_outlined,
-            tone: due.frozen ? AppTone.danger : AppTone.warning,
-            emphasized: true,
-            title: t('papers_due_title'),
-            subtitle: t(
-              due.frozen ? 'papers_due_frozen' : 'papers_due_day',
-            ).replaceFirst('{date}', due.dayText),
-            onTap: _openPapers,
-          ),
-          gap,
-        ],
+        if (_papersRow(s) case final row?) ...[row, gap],
         _buildNowCard(context, s),
         // Advertisements: right after the main card and before the orders
         // (same place on the customer's home).
@@ -2007,6 +2024,51 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     if (mounted) {
       _loadSupportUnreadCount();
     }
+  }
+
+  /// His vehicle and its papers: the team's day for them or that orders
+  /// stopped, refused, not sent yet, or with the team. Nothing once they are
+  /// accepted.
+  Widget? _papersRow(ProviderStats s) {
+    String t(String key) => AppLocalization.get(context, key);
+    final state = s.papersState;
+    final due = state == PapersState.waiting ? null : s.papersDue;
+    final refused = state == PapersState.refused;
+    final dueText = due == null
+        ? null
+        : t(
+            due.frozen ? 'papers_due_frozen' : 'papers_due_day',
+          ).replaceFirst('{date}', due.dayText);
+    final (tone, title, subtitle) = switch (state) {
+      _ when due != null || refused => (
+        due?.frozen == true || (refused && due == null)
+            ? AppTone.danger
+            : AppTone.warning,
+        t(refused ? 'papers_refused_title' : 'papers_due_title'),
+        dueText ?? t('papers_home_refused_text'),
+      ),
+      PapersState.missing => (
+        AppTone.primary,
+        t('papers_home_missing_title'),
+        t('papers_home_missing_text'),
+      ),
+      PapersState.waiting => (
+        AppTone.info,
+        t('papers_home_waiting_title'),
+        t('papers_home_waiting_text'),
+      ),
+      _ => (null, '', ''),
+    };
+    if (tone == null) return null;
+    return SwiforaActionRow(
+      tapKey: Key(due != null ? 'driverPapersDue' : 'driverPapersState'),
+      icon: Icons.folder_shared_outlined,
+      tone: tone,
+      emphasized: state != PapersState.waiting,
+      title: title,
+      subtitle: subtitle,
+      onTap: _openPapers,
+    );
   }
 
   /// «وثائقي»; a paper sent may end the stop, so the page is read again.

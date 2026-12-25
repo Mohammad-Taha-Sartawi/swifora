@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../models/user_model.dart';
+import '../../services/vehicle_papers.dart';
 
 abstract class AuthEvent extends Equatable {
   const AuthEvent();
@@ -39,6 +40,10 @@ class RegisterEvent extends AuthEvent {
   /// A driver's commission plan: per_order or subscription.
   final String commissionPlan;
 
+  /// A driver's vehicle and its papers, and how much of them went out.
+  final VehiclePapers? papers;
+  final void Function(double)? onProgress;
+
   const RegisterEvent({
     required this.fullName,
     required this.email,
@@ -49,6 +54,8 @@ class RegisterEvent extends AuthEvent {
     required this.governorate,
     this.privacyPolicy = true,
     this.commissionPlan = '',
+    this.papers,
+    this.onProgress,
   });
 
   // Provider document bytes are intentionally omitted

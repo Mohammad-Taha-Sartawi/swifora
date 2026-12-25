@@ -27,19 +27,29 @@ Future<PickedChatImage?> _pickWithImagePicker(ImageSource source) async {
   return (bytes: await file.readAsBytes(), name: file.name);
 }
 
-/// Asks "camera or gallery?" and returns the picture; null when cancelled or
-/// when it could not be opened (the user is told). [picker] is a test's own.
-Future<PickedChatImage?> pickChatPicture(
+/// "Camera or gallery?"; null when neither. [onView]: a picture that is
+/// there already may be looked at too.
+Future<ImageSource?> askPictureSource(
   BuildContext context, {
-  ChatImagePicker? picker,
-}) async {
-  final source = await showModalBottomSheet<ImageSource>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheetContext) => SafeArea(
+  VoidCallback? onView,
+}) => showModalBottomSheet<ImageSource>(
+  context: context,
+  showDragHandle: true,
+  builder: (sheetContext) => SafeArea(
+    child: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (onView != null)
+            ListTile(
+              key: const Key('chatPickView'),
+              leading: const Icon(Icons.visibility_outlined),
+              title: Text(AppLocalization.get(sheetContext, 'papers_show')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onView();
+              },
+            ),
           ListTile(
             key: const Key('chatPickCamera'),
             leading: const Icon(Icons.photo_camera_outlined),
@@ -57,7 +67,16 @@ Future<PickedChatImage?> pickChatPicture(
         ],
       ),
     ),
-  );
+  ),
+);
+
+/// Asks "camera or gallery?" and returns the picture; null when cancelled or
+/// when it could not be opened (the user is told). [picker] is a test's own.
+Future<PickedChatImage?> pickChatPicture(
+  BuildContext context, {
+  ChatImagePicker? picker,
+}) async {
+  final source = await askPictureSource(context);
   if (source == null || !context.mounted) return null;
   try {
     return await (picker ?? _pickWithImagePicker)(source);

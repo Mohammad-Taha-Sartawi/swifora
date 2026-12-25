@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'papers_draft.dart';
 import 'saved_dropoff_places.dart';
 import 'store_cart_storage.dart';
 
@@ -140,6 +141,8 @@ class SessionStorage {
     await SavedDropoffPlaces.clearAll(prefs);
     // And the carts kept for the stores.
     await StoreCartStorage.clearAll(prefs);
+    // And the papers a driver had begun to photograph.
+    await PapersDraft.forget();
   }
 
   Future<void> _clearLegacyPreferences() async {

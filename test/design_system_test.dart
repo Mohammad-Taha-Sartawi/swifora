@@ -12,6 +12,7 @@ import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/responsive.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 import 'package:swifora/widgets/ui/app_action_tile.dart';
 import 'package:swifora/widgets/ui/app_status_badge.dart';
 import 'package:swifora/widgets/ui/app_tone.dart';
@@ -51,6 +52,8 @@ class _TestAuthGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) {
     throw UnimplementedError();
   }

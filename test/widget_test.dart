@@ -5,6 +5,7 @@ import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/main.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 
 class _WidgetTestTokenVault implements TokenVault {
   @override
@@ -38,6 +39,8 @@ class _WidgetTestAuthGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) {
     throw UnimplementedError();
   }

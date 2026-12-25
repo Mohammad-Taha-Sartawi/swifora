@@ -42,7 +42,7 @@ class UserModel {
   /// One of a «حساب عرض»'s three accounts (widgets/demo_switch_bar.dart).
   final bool demo;
 
-  /// A driver's vehicle as the team set it ('' until set): a private car
+  /// A driver's vehicle as accepted ('' until then): a private car
   /// is warned before pricing a ride (services/driver_vehicle.dart).
   final String vehicleType;
 

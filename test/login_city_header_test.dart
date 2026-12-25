@@ -13,6 +13,7 @@ import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 import 'package:swifora/widgets/brand/login_city_backdrop.dart';
 import 'package:swifora/widgets/brand/swifora_brand.dart';
 
@@ -59,6 +60,8 @@ class _Gateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) => throw UnimplementedError();
 
   @override

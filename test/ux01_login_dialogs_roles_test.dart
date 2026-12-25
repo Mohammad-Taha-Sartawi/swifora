@@ -33,6 +33,7 @@ import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/screens/login_screen.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _TestVault implements TokenVault {
@@ -70,6 +71,8 @@ class _StubGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) {
     lastArea = area;
     lastGovernorate = governorate;

@@ -1,21 +1,27 @@
 // Creating an account in short steps (owner's pick «ب», 2026-12-22):
-// a customer has two (details, sign-in), a driver three (details, plan,
-// sign-in). «التالي» checks the step, «السابق» keeps what was typed, the
+// a customer has two (details, sign-in), a driver five (details, vehicle,
+// papers, plan, sign-in; the owner, 2026-12-25). «التالي» checks the step, «السابق» keeps what was typed, the
 // phone's back goes one step back, and the account is created with every
 // value of every step.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/screens/login_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
+import 'package:swifora/services/papers_draft.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 
+import 'papers_test_kit.dart';
 import 'signup_steps_helper.dart';
 
 class _Stores extends StoreService {
@@ -34,6 +40,11 @@ class _Vault implements TokenVault {
 
 class _Gateway implements AuthGateway {
   Map<String, String>? registered;
+  VehiclePapers? papers;
+  AuthRequestException answer = const AuthRequestException(
+    'stop',
+    code: 'STOP',
+  );
 
   @override
   Future<Map<String, dynamic>> login(
@@ -53,7 +64,10 @@ class _Gateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) async {
+    this.papers = papers;
     registered = {
       'name': fullName,
       'email': email,
@@ -64,7 +78,7 @@ class _Gateway implements AuthGateway {
       'governorate': governorate,
       'plan': commissionPlan,
     };
-    throw const AuthRequestException('stop', code: 'STOP');
+    throw answer;
   }
 
   @override
@@ -95,7 +109,7 @@ Widget _app(_Gateway gateway, {ThemeMode mode = ThemeMode.light}) =>
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: LoginScreen(storeService: _Stores()),
+        home: LoginScreen(storeService: _Stores(), camera: FakeCamera()),
       ),
     );
 
@@ -133,6 +147,24 @@ Future<void> _agreeAndSend(WidgetTester tester) async {
 
 void main() {
   setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  /// A driver's vehicle and its papers, up to the plan.
+  Future<void> passPapers(WidgetTester tester) async {
+    await chooseVehicle(tester, 'ebike');
+    await tapSignupNext(tester);
+    await takePaper(tester, 'identityFront');
+    await takePaper(tester, 'identityBack');
+    await tapSignupNext(tester);
+  }
+
+  Future<void> fillAccount(WidgetTester tester) async {
+    await tester.enterText(find.byKey(const Key('emailField')), 'd@b.co');
+    for (final field in ['passwordField', 'confirmPasswordField']) {
+      await tester.enterText(find.byKey(Key(field)), 'Password123!abc');
+    }
+  }
+
   useSignupLocations();
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
@@ -186,22 +218,36 @@ void main() {
     expect(find.text('الخطوة 2 من 2'), findsOneWidget);
   });
 
-  testWidgets('a driver picks a plan on a step of its own', (tester) async {
+  testWidgets('a driver sends his papers and picks a plan', (tester) async {
     final gateway = _Gateway();
     await _openSignUp(tester, gateway, driver: true);
-    expect(find.text('الخطوة 1 من 3'), findsOneWidget);
+    expect(find.text('الخطوة 1 من 5'), findsOneWidget);
     expect(find.byKey(const Key('commissionPlanPicker')), findsNothing);
 
     await fillSignupDetails(tester);
     await tapSignupNext(tester);
-    expect(find.text('الخطوة 2 من 3'), findsOneWidget);
+    expect(find.text('الخطوة 2 من 5'), findsOneWidget);
+    // Neither the vehicle nor a picture can be passed over.
+    await tapSignupNext(tester);
+    expect(find.text('اختار نوع مركبتك.'), findsWidgets);
+    await tester.pumpAndSettle(const Duration(seconds: 11));
+    await chooseVehicle(tester, 'ebike');
+    await tapSignupNext(tester);
+    expect(find.text('الخطوة 3 من 5'), findsOneWidget);
+    await tapSignupNext(tester);
+    expect(find.text('الخطوة 3 من 5'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 11));
+    await takePaper(tester, 'identityFront');
+    await takePaper(tester, 'identityBack');
+    await tapSignupNext(tester);
+    expect(find.text('الخطوة 4 من 5'), findsOneWidget);
     expect(find.byKey(const Key('commissionPlanPicker')), findsOneWidget);
     // The step names the plan once, above the bar.
     expect(find.text('خطة العمولة'), findsOneWidget);
 
     // No plan yet: «التالي» stays.
     await tapSignupNext(tester);
-    expect(find.text('الخطوة 2 من 3'), findsOneWidget);
+    expect(find.text('الخطوة 4 من 5'), findsOneWidget);
     expect(find.byKey(const Key('commissionPlanError')), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 11));
 
@@ -210,17 +256,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tapSignupNext(tester);
-    expect(find.text('الخطوة 3 من 3'), findsOneWidget);
+    expect(find.text('الخطوة 5 من 5'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('emailField')), 'd@b.co');
-    await tester.enterText(
-      find.byKey(const Key('passwordField')),
-      'Password123!abc',
-    );
-    await tester.enterText(
-      find.byKey(const Key('confirmPasswordField')),
-      'Password123!abc',
-    );
+    await fillAccount(tester);
     await _agreeAndSend(tester);
 
     // Every step's values reach the account, as one request.
@@ -235,6 +273,84 @@ void main() {
       'plan': 'subscription',
     });
     expect(gateway.registered!['governorate'], isNotEmpty);
+    expect(gateway.papers!.vehicleType, 'ebike');
+    expect(gateway.papers!.pictures.keys, ['identityFront', 'identityBack']);
+  });
+
+  testWidgets('a picture the server refuses: back to it, nothing typed again', (
+    tester,
+  ) async {
+    final gateway = _Gateway()
+      ..answer = const AuthRequestException(
+        'هالملف مش صورة.',
+        code: 'PAPER_NOT_PICTURE',
+        papersPart: 'identityBack',
+      );
+    await _openSignUp(tester, gateway, driver: true);
+    await fillSignupDetails(tester);
+    await tapSignupNext(tester);
+    await passPapers(tester);
+    await tester.tap(find.byKey(const Key('commissionPlanOption:per_order')));
+    await tester.pumpAndSettle();
+    await tapSignupNext(tester);
+    await fillAccount(tester);
+    await _agreeAndSend(tester);
+    expect(find.text('الخطوة 3 من 5'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('paperTile:identityBack')),
+        matching: find.text('هالملف مش صورة.'),
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 11));
+    await takePaper(tester, 'identityBack');
+    await tapSignupNext(tester);
+    await tapSignupNext(tester);
+    expect(find.text('d@b.co'), findsOneWidget);
+  });
+
+  testWidgets('Android closed the app behind the camera: he goes on', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'driver_papers_draft': jsonEncode({
+        'scope': PapersDraft.signup,
+        'at': DateTime.now().millisecondsSinceEpoch,
+        'vehicleType': 'ebike',
+        'way': 'identity',
+        'taking': 'identityBack',
+        'paths': {'identityFront': '/pictures/1.png'},
+        'also': {
+          'name': 'سامر المثال',
+          'phone': '0599123456',
+          'governorate': 'Ramallah',
+          'area': 'Al-Bireh',
+          'plan': 'per_order',
+        },
+      }),
+    });
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(_Gateway()));
+    await tester.pumpAndSettle();
+    expect(find.text('الخطوة 3 من 5'), findsOneWidget);
+    expect(find.text('صوّرها من قدّام'), findsNothing);
+    await takePaper(tester, 'identityBack');
+    await tapSignupNext(tester);
+    await tapSignupNext(tester);
+    expect(find.text('الخطوة 5 من 5'), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      final previous = find.byKey(const Key('signupPrevious'));
+      await tester.ensureVisible(previous);
+      await tester.pumpAndSettle();
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('سامر المثال'), findsOneWidget);
+    await waitForGovernorates(tester);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the phone back goes one step back, then to sign-in', (
@@ -282,10 +398,12 @@ void main() {
     await fillSignupDetails(tester);
     await tapSignupNext(tester);
     expect(tester.takeException(), isNull);
+    await passPapers(tester);
+    expect(tester.takeException(), isNull);
     await tester.tap(find.byKey(const Key('commissionPlanOption:per_order')));
     await tester.pumpAndSettle();
     await tapSignupNext(tester);
-    expect(find.text('الخطوة 3 من 3'), findsOneWidget);
+    expect(find.text('الخطوة 5 من 5'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -10,6 +10,7 @@ import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/guest_support_service.dart';
 import 'package:swifora/services/offer_service.dart';
 import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/vehicle_papers.dart';
 import 'package:swifora/widgets/ui/star_rating_dialog.dart';
 
 class _MemoryVault implements TokenVault {
@@ -51,6 +52,8 @@ class _Gateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) async => registerReply!;
 
   @override

@@ -1,5 +1,6 @@
 import '../services/driver_papers_service.dart';
 import '../services/money.dart';
+import '../services/vehicle_papers.dart';
 import 'driver_dues.dart';
 
 class ProviderStats {
@@ -34,6 +35,9 @@ class ProviderStats {
   /// The team's last day for papers this driver still misses, or null.
   final PapersDue? papersDue;
 
+  /// Where his vehicle and its papers stand; null from an older server.
+  final PapersState? papersState;
+
   ProviderStats({
     required this.dailyEarnings,
     required this.monthlyEarnings,
@@ -56,6 +60,7 @@ class ProviderStats {
     this.storeBatch,
     this.commissionBilling = const CommissionBilling(),
     this.papersDue,
+    this.papersState,
   });
 
   factory ProviderStats.fromJson(Map<String, dynamic> json) {
@@ -81,6 +86,7 @@ class ProviderStats {
       storeBatch: StoreBatch.fromJson(json['storeBatch']),
       commissionBilling: CommissionBilling.fromJson(json['commissionBilling']),
       papersDue: PapersDue.fromJson(json['papersDue']),
+      papersState: PapersState.of(json['papersState']),
     );
   }
 }

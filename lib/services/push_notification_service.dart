@@ -208,6 +208,13 @@ class PushNotificationService {
     }
   }
 
+  /// A tapped push with its title: some notices are known by it only
+  /// ([isPapersNotice]).
+  static Map<String, dynamic> _tapped(RemoteMessage message) => {
+    'title': ?message.notification?.title,
+    ...message.data,
+  };
+
   Future<void> start(String authToken) async {
     if (_started) return;
     _started = true;
@@ -244,14 +251,14 @@ class PushNotificationService {
       // Tapped while the app was in the background.
       _subs.add(
         FirebaseMessaging.onMessageOpenedApp.listen(
-          (message) => handleOpened(message.data),
+          (message) => handleOpened(_tapped(message)),
         ),
       );
 
       // Tapped while the app was closed: delivered once, after login.
       final initial = await messaging.getInitialMessage();
       if (initial != null) {
-        handleOpened(initial.data);
+        handleOpened(_tapped(initial));
       }
     } catch (error) {
       debugPrint('Push notification listeners skipped: $error');

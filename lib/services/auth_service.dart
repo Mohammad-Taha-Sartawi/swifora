@@ -6,6 +6,7 @@ import 'error_text.dart';
 import 'important_notice.dart';
 import 'maintenance_service.dart';
 import 'signup_push.dart';
+import 'vehicle_papers.dart';
 
 class SessionRejectedException implements Exception {
   final int? statusCode;
@@ -46,7 +47,24 @@ class AuthRequestException implements Exception {
   final String message;
   final String? code;
 
-  const AuthRequestException(this.message, {this.code});
+  /// Which picture of a driver's sign-up it is about, or '' (see
+  /// [VehiclePapers.problemPart]).
+  final String papersPart;
+
+  const AuthRequestException(this.message, {this.code, this.papersPart = ''});
+
+  /// From the server's refusal, in the app's language.
+  factory AuthRequestException.of(DioException error) {
+    final data = error.response?.data;
+    final code = authErrorCode(data);
+    return AuthRequestException(
+      ErrorText.forDio(error),
+      code: code,
+      papersPart: data is Map
+          ? VehiclePapers.problemPart(code, data['part'])
+          : '',
+    );
+  }
 
   @override
   String toString() => message;
@@ -69,6 +87,8 @@ abstract interface class AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   });
 
   Future<Map<String, dynamic>> validateSession(String token);
@@ -123,6 +143,8 @@ class AuthService implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     String commissionPlan = '',
+    VehiclePapers? papers,
+    void Function(double)? onProgress,
   }) async {
     try {
       final fields = <String, dynamic>{
@@ -140,19 +162,23 @@ class AuthService implements AuthGateway {
       final push = role == 'provider'
           ? await SignupPush.read()
           : const <String, Object>{};
+      final body = {
+        ...fields,
+        // The commission plan a driver picks (per_order or subscription).
+        if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
+        ...push,
+      };
       final response = await _dio.post(
         '/auth/register',
-        data: {
-          ...fields,
-          // The commission plan a driver picks (per_order or subscription).
-          if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
-          ...push,
-        },
+        // A driver's vehicle and its papers go with it, in one form.
+        data: papers?.toForm(signup: body) ?? body,
+        options: papers == null ? null : papersOptions(),
+        onSendProgress: papers == null ? null : papersProgress(onProgress),
       );
 
       return _asMap(response.data);
     } on DioException catch (e) {
-      throw AuthRequestException(ErrorText.forDio(e), code: _serverCode(e));
+      throw AuthRequestException.of(e);
     }
   }
 
