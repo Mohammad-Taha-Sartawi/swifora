@@ -10,6 +10,7 @@ const h = require('./orderWindowHarness');
 const Admin = require('../src/models/Admin');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const CommissionExemption = require('../src/models/CommissionExemption');
+const DeletedAccount = require('../src/models/DeletedAccount');
 const InsuranceCase = require('../src/models/InsuranceCase');
 const InsuranceEntry = require('../src/models/InsuranceEntry');
 const Notification = require('../src/models/Notification');
@@ -41,7 +42,7 @@ before(async () => {
   await h.start('swifora_own_delivery_joins');
   await Promise.all([StoreBillingEntry, StoreInvoice, InsuranceEntry, InsuranceCase, CommissionExemption].map((Model) => Model.createIndexes()));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
-  const admin = { 'commission-exemptions': 'adminCommissionExemptions', insurance: 'adminInsurance', 'money-account': 'adminMoneyAccount' };
+  const admin = { 'commission-exemptions': 'adminCommissionExemptions', 'deleted-accounts': 'adminDeletedAccounts', insurance: 'adminInsurance', 'money-account': 'adminMoneyAccount' };
   for (const [base, file] of Object.entries(admin)) h.world.app.use(`/admin/${base}`, ...gate, require(`../src/routes/${file}`));
 });
 beforeEach(async () => {
@@ -329,6 +330,19 @@ test('its insurance case is the store’s by the store’s name, for one saved w
   assert.deepEqual(await read(), [['متجر قديم', 'متجر قديم', null]]);
 });
 
+test('a shop the customer only wrote is not a store of the case', async () => {
+  const owner = await h.dashboard();
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const { _id } = await h.order(customer, { storeName: 'محل بالسوق' });
+  await insurance.openCaseFromReturn({
+    order: { _id, customerId: customer.id, providerId: driver.id, type: 'product', storeName: 'محل بالسوق', insuranceFee: 1 },
+    deliveryReturn: { reason: 'customer_refused' },
+  });
+  const [row] = (await owner.get('/admin/insurance/cases').expect(200)).body.cases;
+  assert.equal(row.order.storeName, 'محل بالسوق', 'said with the order');
+  assert.equal(row.store, null, 'no «المتجر» line: nobody to compensate or open');
+});
+
 test('the search by number says where a driver’s delivery of a store order stands', async () => {
   const owner = await h.dashboard();
   const [shop, customer, driver] = [await h.store(), await h.account('customer'), await h.account('provider')];
@@ -339,6 +353,13 @@ test('the search by number says where a driver’s delivery of a store order sta
   assert.equal(await stage(), 'driver_on_way');
   await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { pickedUpAt: new Date(), deliveredAt: new Date() } });
   assert.equal(await stage(), 'delivered');
+
+  // The same among the orders of a store that was deleted.
+  const archive = await DeletedAccount.create({
+    userId: shop.id, role: 'store', account: { _id: shop.id }, storeId: shop.storeId, deletedAt: new Date(), purgeAt: new Date(Date.now() + 24 * HOUR),
+  });
+  const { orders } = (await owner.get(`/admin/deleted-accounts/${archive._id}/orders`).expect(200)).body;
+  assert.deepEqual(orders.map((row) => [row.id, row.deliveryStage]), [[String(storeOrderId), 'delivered']]);
 });
 
 test('left out of the insurance: no fee, and «ما استلم» opens no case', async () => {

@@ -737,6 +737,8 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .action-btn.verify { background: var(--info); color: var(--on-info); }
 .action-btn.unverify { background: color-mix(in srgb, var(--info) 20%, transparent); color: var(--info-text); }
 .unpaid-badge { background: color-mix(in srgb, var(--danger) 20%, transparent); color: var(--danger-text); padding: 4px 16px; border-radius: 30px; font-size: 13px; font-weight: 700; }
+/* Two lines of a long one stay one shape (a <p> keeps its whole width). */
+span.unpaid-badge { display: inline-block; }
 
 /* Commissions */
 .commissions-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px; }

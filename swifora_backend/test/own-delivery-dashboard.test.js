@@ -94,6 +94,15 @@ test('the label of a store order a driver took follows the delivery', () => {
   assert.deepEqual(labels(window), ['وصلت للزبون']);
 });
 
+test('a long label wraps inside its own shape on a phone, whatever its colour', () => {
+  // As inline text its background broke in two pieces, one over the other.
+  const css = fs.readFileSync(path.join(__dirname, '../src/public/css/style.css'), 'utf8').replace(/\r\n/g, '\n');
+  for (const badge of ['.paid-badge', '.reset-badge', 'span.unpaid-badge']) {
+    const rules = [...css.matchAll(new RegExp(`^${badge.replace('.', '\\.')} \\{([^}]*)\\}`, 'gm'))].map((match) => match[1]).join(' ');
+    assert.match(rules, /display: inline-block/, badge);
+  }
+});
+
 test('one label once the store delivered it itself', () => {
   const badge = (extra) => labels(draw('storeOrderStatusBadge(value)', { status: 'ready', fulfillment: 'store', ...extra }));
   assert.deepEqual(badge({ pickupStage: 'handed_over' }), ['المتجر وصّلها بنفسه']);

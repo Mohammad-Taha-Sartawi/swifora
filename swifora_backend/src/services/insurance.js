@@ -1157,6 +1157,8 @@ async function withNames(cases) {
   ]);
   const storeNames = new Map(stores.map((s) => [String(s._id), s.name || '']));
   const storeOf = (c) => {
+    // Not a shop the customer only wrote on his order (order.storeName).
+    if (!c.storeId && !c.storeUserId) return null;
     const owner = c.storeUserId ? names.get(String(c.storeUserId)) : null;
     const live = storeNames.has(String(c.storeId));
     const name = storeNames.get(String(c.storeId)) || c.order?.storeName || owner?.name || '';
