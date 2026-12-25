@@ -29,7 +29,7 @@ function ratingRow(kind, accountId, item) {
   const { hidden } = item;
   return `<div class="order-offer-row${hidden ? ' rating-hidden' : ''}">
       <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
-      <div class="line"><span>${item.raterPublicId ? `${quickAccountLink(rater[0], item.raterPublicId, name)} <small dir="ltr">(ID ${escapeHtml(item.raterPublicId)})</small>` : escapeHtml(name)}</span></div>
+      <div class="line"><span>${item.raterPublicId ? `${quickAccountLink(rater[0], item.elsewhere ? '' : item.raterPublicId, name)} <small dir="ltr">(ID ${escapeHtml(item.raterPublicId)})</small>` : escapeHtml(name)}</span></div>
       ${item.comment ? `<div class="line"><span>${escapeHtml(item.comment)}</span></div>` : ''}
       ${ratingHiding(kind, accountId, item)}
     </div>`;

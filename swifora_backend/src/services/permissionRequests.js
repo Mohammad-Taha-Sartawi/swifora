@@ -414,7 +414,8 @@ function refuse(req, res, status, message, code, extra = {}) {
       .type('html')
       .send(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>غير مسموح</title><body><p>${message}</p></body></html>`);
   }
-  return res.status(status).json({ success: false, message, code, ...extra });
+  // The screens read one or the other.
+  return res.status(status).json({ success: false, message, error: message, code, ...extra });
 }
 
 /** Whether a staff member may send this refused request to the owner. */

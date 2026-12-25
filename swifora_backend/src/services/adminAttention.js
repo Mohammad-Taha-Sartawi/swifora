@@ -32,6 +32,7 @@
 //
 // A kind is counted only for an account allowed to see it, so the answer
 // never tells anyone how many items wait in a section they may not open.
+const mongoose = require('mongoose');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const { pendingRequests: storeChangeRequests } = require('./storeChangeRequests');
@@ -52,6 +53,7 @@ const { adminCan } = require('./adminPermissions');
 const { lastWrittenLine } = require('./supportHours');
 const { missedWaiting } = require('./broadcastSchedule');
 const { PREVIEW_EXPRESSION } = require('./supportImages');
+const { DELETED_LABEL } = require('./deletedAccounts');
 
 // The newest items shown under each kind; the full list is on its page.
 const ITEMS_PER_GROUP = 5;
@@ -200,20 +202,29 @@ async function support() {
   return { count: messages + guests, items };
 }
 
+/** Who sent each of [reports]: a function of the report. What is kept in it is his account's id. */
+async function reportSenders(reports) {
+  const people = await User.find({ _id: { $in: reports.map((report) => report.reporterId).filter(Boolean) } }).select('fullName').lean();
+  const names = new Map(people.map((user) => [String(user._id), user.fullName]));
+  return ({ reporterId, reporter }) => names.get(String(reporterId))
+    || (reporterId || mongoose.isObjectIdOrHexString(reporter) ? DELETED_LABEL : reporter || '');
+}
+
 function reports(reportType) {
   return async () => {
     const filter = { reportType, status: { $in: OPEN_REPORT_STATUSES } };
     const [count, items] = await Promise.all([
       Report.countDocuments(filter),
       Report.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
-        .select('reportId reporter reportedPublicId category content createdAt').lean(),
+        .select('reportId reporterId reporter reportedPublicId category content createdAt').lean(),
     ]);
+    const senderOf = await reportSenders(items);
     return {
       count,
       items: items.map((report) => ({
         id: String(report.reportId),
         title: `${report.category || 'بلاغ'} — ID ${report.reportedPublicId || ''}`,
-        detail: `من ${report.reporter || ''}: ${preview(report.content)}`,
+        detail: `من ${senderOf(report)}: ${preview(report.content)}`,
         at: report.createdAt || null,
       })),
     };

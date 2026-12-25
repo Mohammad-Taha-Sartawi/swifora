@@ -17,7 +17,7 @@ const { wordsOf } = require('../services/readyTexts');
 const { CAME_BY, openTeamReport, peopleToChoose, readForm } = require('../services/teamReports');
 const { HolderError, hand, handBack, releaseIfGone, staffToChoose } = require('../services/reportHolders');
 const { accountNotesRoutes, removeNotesOf } = require('../services/accountNotes');
-const { mayOpen } = require('../services/placeScope');
+const { markElsewhere, mayOpen } = require('../services/placeScope');
 const { formRefusal } = require('../services/routePlaces');
 const { limitOf } = require('../services/staffPlaces');
 
@@ -124,7 +124,9 @@ router.get('/:type', async (req, res) => {
     const reports = await Report.find({ reportType: req.params.type })
       .populate('reporterId', 'fullName publicId role')
       .sort({ createdAt: -1 });
-    res.json({ reports });
+    const rows = reports.map((report) => report.toJSON());
+    await markElsewhere(rows.map((report) => report.reporterId));
+    res.json({ reports: rows });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -132,13 +134,15 @@ router.get('/:type', async (req, res) => {
 
 router.get('/detail/:id', async (req, res) => {
   try {
-    const report = await Report.findOne({ reportId: req.params.id })
+    const found = await Report.findOne({ reportId: req.params.id })
       .populate('reporterId', 'fullName publicId role')
       .populate('reportedUserId', 'fullName publicId role');
-    if (!report) return res.json({ error: 'الإبلاغ غير موجود' });
+    if (!found) return res.json({ error: 'الإبلاغ غير موجود' });
+    const report = found.toObject();
+    await markElsewhere([report.reporterId]);
     // The incident file: people, order, what happened when.
     const incident = incidentForStaff(
-      await incidentFile(report.toObject()),
+      await incidentFile(report),
       adminCan(req.adminUser, 'drivers.view') || adminCan(req.adminUser, 'users.view'),
     );
     res.json({ report, incident, people: incident.people, order: incident.order });

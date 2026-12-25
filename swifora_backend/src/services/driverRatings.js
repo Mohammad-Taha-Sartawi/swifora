@@ -8,7 +8,7 @@ const Rating = require('../models/Rating');
 const User = require('../models/User');
 const { shortOrderNumber } = require('./accountStatement');
 const { pageInfo } = require('./listPage');
-const { NOT_HIS, hisHere } = require('./placeScope');
+const { NOT_HIS, hisHere, markElsewhere } = require('./placeScope');
 const { VISIBLE, hiddenView } = require('./ratingVisibility');
 
 /**
@@ -24,7 +24,7 @@ function ratingRow(rating, customer, hisOrder) {
     comment: rating.comment || '',
     at: rating.createdAt,
     hidden: hiddenView(rating),
-    ...(customer ? { customer: { name: customer.fullName || 'حساب محذوف', publicId: customer.publicId || '' } } : {}),
+    ...(customer ? { customer: { name: customer.fullName || 'حساب محذوف', publicId: customer.publicId || '', ...(customer.elsewhere ? { elsewhere: true } : {}) } } : {}),
   };
 }
 
@@ -44,9 +44,11 @@ async function driverRatings(driverId, paging, { withCustomers = false } = {}) {
   const [hisOrder, hisAccount] = await Promise.all([
     hisHere('order', rows.map((row) => row.orderId)), hisHere('account', rows.map((row) => row.customerId)),
   ]);
-  const customers = new Map((withCustomers
+  const named = withCustomers
     ? await User.find({ _id: { $in: rows.map((row) => row.customerId) } }).select('fullName publicId').lean()
-    : []).map((customer) => [String(customer._id), customer]));
+    : [];
+  await markElsewhere(named);
+  const customers = new Map(named.map((customer) => [String(customer._id), customer]));
   const customerOf = (row) => (hisOrder(row.orderId) || hisAccount(row.customerId)
     ? customers.get(String(row.customerId)) || {} : { fullName: NOT_HIS.account });
   const stars = Object.fromEntries([5, 4, 3, 2, 1].map((star) => [star, byStars.find((row) => row._id === star)?.count || 0]));

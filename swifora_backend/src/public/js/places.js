@@ -20,7 +20,10 @@
   const locationGroup = document.getElementById('placeLocationGroup');
   const locationInput = document.getElementById('placeLocation');
   const formError = document.getElementById('placeFormError');
-  const FIRST = 'القدس';
+  // Opens on the first of a staff member's governorates.
+  const FIRST = adminAccount.governorates[0] || 'القدس';
+  // Adding and fixing names: for whoever may, or may ask the owner.
+  const mayChange = adminCan('areas.places') || adminCanAskOwner('areas.places');
   const WHOLE = '';
   let data = null; // { governorate, governorates, places, stopped }
   let editing = null; // the place whose name is being fixed; null = a new one
@@ -66,7 +69,7 @@
     return `<div class="money-due-row${place.stopped ? ' is-frozen' : ''}"><div class="money-due-who">
         <strong>${escapeHtml(place.name)} ${place.stopped ? badge('موقوفة') : ''}</strong>${latin}
       </div><div class="demo-kit-actions">
-        ${place.fixable ? `<button type="button" class="staff-btn" data-place-action="fix" data-place="${escapeHtml(place.key)}"><i class="fas fa-pen" aria-hidden="true"></i> صلّح الاسم</button>` : ''}
+        ${place.fixable && mayChange ? `<button type="button" class="staff-btn" data-place-action="fix" data-place="${escapeHtml(place.key)}"><i class="fas fa-pen" aria-hidden="true"></i> صلّح الاسم</button>` : ''}
         ${stopButton(place.key, place.stopped)}
       </div></div>`;
   }
@@ -77,7 +80,7 @@
       || normalizeAreaSearch(place.name).includes(query) || normalizeAreaSearch(place.key).includes(query));
     list.innerHTML = found.length
       ? found.map(rowHtml).join('')
-      : '<p class="empty-state">ما لقينا هالاسم بهالمحافظة. إذا ناقص، اضغط «أضف قرية أو مدينة».</p>';
+      : `<p class="empty-state">ما لقينا هالاسم بهالمحافظة.${mayChange ? ' إذا ناقص، اضغط «أضف قرية أو مدينة».' : ''}</p>`;
   }
 
   function render() {
@@ -150,6 +153,7 @@
     editing = null;
   }
 
+  document.getElementById('placeAdd').hidden = !mayChange;
   document.getElementById('placeAdd').addEventListener('click', () => {
     if (data) showForm(null);
   });

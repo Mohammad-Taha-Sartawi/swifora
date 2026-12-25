@@ -485,7 +485,7 @@ test('a store order let off: a credit on the store’s account, with the owner�
   const url = `/admin/commission-exemptions/storeOrder/${storeOrderId}`;
   assert.match((await owner.post(url, { reason: REASON })).body.message, /وصل/, 'not before it is delivered');
   await Order.updateOne({ _id: orderId }, { $set: { status: 'completed', completedAt: new Date() } });
-  await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { status: 'handed_over', handedOverAt: new Date() } });
+  await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { status: 'ready', pickedUpAt: new Date(), deliveredAt: new Date(), deliveryClosedAt: new Date() } });
 
   const staff = await h.dashboard(['orders.view', 'stores.view', 'commissions.view', 'storeBilling.view', 'dashboard.money']);
   // «الفلوس» in the order's window follows it (services/orderSplit.js).
@@ -524,7 +524,7 @@ test('a store past its month’s end: letting off an order of the new month leav
   const { storeOrderId, orderId } = await h.readyStoreOrder(customer, shop);
   await acceptInApp(orderId, customer, driver);
   await Order.updateOne({ _id: orderId }, { $set: { status: 'completed', completedAt: day('2027-01-03') } });
-  await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { status: 'handed_over', handedOverAt: day('2027-01-03') } });
+  await StoreOrder.updateOne({ _id: storeOrderId }, { $set: { status: 'ready', pickedUpAt: day('2027-01-03'), deliveredAt: day('2027-01-03'), deliveryClosedAt: day('2027-01-03') } });
   await StoreBillingEntry.deleteMany({ storeId: shop.storeId });
   const line = { storeId: shop.storeId, kind: 'commission', amount: 8, vat: 0 };
   await StoreBillingEntry.create({ ...line, at: day('2026-12-20') });

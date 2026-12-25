@@ -466,7 +466,8 @@ function targetLabel(kind, record, id) {
   if (kind === 'invoice') return record.code || `#${short}`;
   if (kind === 'report') {
     const about = { driver: 'سائق', store: 'متجر' }[record.reportType] || 'زبون';
-    const from = record.reporter ? ` من ${record.reporter}` : '';
+    // Of an account, [reporter] is its id: nothing anybody reads.
+    const from = record.reporter && !mongoose.isObjectIdOrHexString(record.reporter) ? ` من ${record.reporter}` : '';
     const category = record.category ? ` (${record.category})` : '';
     return `بلاغ عن ${about}${from}${category}`;
   }

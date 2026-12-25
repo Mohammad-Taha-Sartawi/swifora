@@ -22,6 +22,7 @@ const { codesView } = require('./orderCodes');
 const { undoHint } = require('./orderUndo');
 const { inPalestine } = require('./storeFields');
 const { metresBetween } = require('./orderRoute');
+const { hisHere } = require('./placeScope');
 
 const RUNNING = Object.freeze(['accepted', 'fulfilling']);
 // The driver's app has not said where he is for this long.
@@ -29,7 +30,10 @@ const STALE_MS = 5 * 60 * 1000;
 
 const numberOf = (doc) => String(doc._id).slice(-8).toUpperCase();
 
-/** The accounts on the order the team may write to, those still there. */
+/**
+ * The accounts on the order the team may write to, those still there;
+ * [elsewhere]: of a governorate that is not this staff member's.
+ */
 async function peopleOf(order, storeOrder, store) {
   const ids = {
     customer: (order || storeOrder).customerId,
@@ -39,9 +43,12 @@ async function peopleOf(order, storeOrder, store) {
   const users = await User.find({ _id: { $in: Object.values(ids).filter(Boolean) } })
     .select('fullName publicId').lean();
   const byId = new Map(users.map((user) => [String(user._id), user]));
+  const his = await hisHere('account', users.map((user) => user._id));
   const person = (id) => {
     const user = byId.get(String(id || ''));
-    return user ? { id: String(user._id), name: user.fullName || '', publicId: user.publicId || '' } : null;
+    return user ? {
+      id: String(user._id), name: user.fullName || '', publicId: user.publicId || '', ...(his(user._id) ? {} : { elsewhere: true }),
+    } : null;
   };
   const people = { customer: person(ids.customer), driver: person(ids.driver), store: person(ids.store) };
   if (people.store && store?.name) people.store.name = store.name;
@@ -72,6 +79,15 @@ async function orderFile({ kind, id, adminUser }) {
   if (kind === 'storeOrder' && storeOrder?.orderId) order = await readOrder({ _id: storeOrder.orderId });
   if (!(kind === 'order' ? order : storeOrder)) return null;
 
+  // Its other half may be of a governorate that is not this staff member's
+  // (services/placeScope.js). A delivery like that is only money here: who
+  // drives it, what was said on it and what is done on it are not his.
+  const delivery = order;
+  const isHis = async (of, doc) => !doc || (await hisHere(of, [doc._id]))(doc._id);
+  const deliveryElsewhere = kind === 'storeOrder' && !await isHis('order', order);
+  if (deliveryElsewhere) order = null;
+  const storeIsHis = await isHis('storeOrder', storeOrder);
+
   const store = storeOrder ? await Store.findById(storeOrder.storeId).select('name').lean() : null;
   const [events, orderPrices, storePrices, people] = await Promise.all([
     eventsOf([
@@ -92,24 +108,25 @@ async function orderFile({ kind, id, adminUser }) {
     number: numberOf(order || storeOrder),
     orderId: order ? String(order._id) : null,
     status: (order || storeOrder).status,
+    ...(deliveryElsewhere ? { deliveryElsewhere } : {}),
     people,
     // The store that asked for the driver itself: it is the order's customer.
     byStore: order?.byStore ? { id: String(order.byStore.storeId), name: order.byStore.name } : null,
     moneyHidden: !seesMoney,
-    money: seesMoney ? await splitOfOrder({ order, storeOrder, events, priceChanges }) : null,
-    // The commission of each side, that can be let off or was (services/
-    // commissionExemptions.js), and what the customer got back on the order.
+    money: seesMoney ? await splitOfOrder({ order: delivery, storeOrder, events, priceChanges }) : null,
+    // The commission of each side of his, that can be let off or was
+    // (services/commissionExemptions.js), and what the customer got back on the order.
     exemptions: seesMoney ? (await Promise.all([
       order && exemptionState('order', order._id),
-      storeOrder && exemptionState('storeOrder', storeOrder._id),
+      storeOrder && storeIsHis && exemptionState('storeOrder', storeOrder._id),
     ])).filter(Boolean) : [],
     refunds: adminCan(adminUser, 'customerRefunds.view')
       ? await refundsOnOrder({ orderId: order?._id, storeOrderId: storeOrder?._id })
       : [],
     // The store itself is the customer of a driver it ordered: nothing to give back.
-    canRefund: Boolean(people.customer) && !order?.byStore,
+    canRefund: Boolean(people.customer) && !people.customer.elsewhere && !order?.byStore,
     // A store's order line by line; null when it has no lines.
-    invoice: orderInvoice({ storeOrder, order, seesMoney }),
+    invoice: orderInvoice({ storeOrder, order: delivery, seesMoney }),
     priceChanges,
     timeline: await orderTimeline({
       order,
@@ -119,7 +136,7 @@ async function orderFile({ kind, id, adminUser }) {
       priceChanges,
       withReports: adminCan(adminUser, 'reports.view'),
     }),
-    edit: editableFields({ order, storeOrder }),
+    edit: editableFields({ order: delivery, storeOrder }),
     driver: {
       currentId: driverId,
       canRemove: Boolean(driverId),
@@ -130,7 +147,7 @@ async function orderFile({ kind, id, adminUser }) {
     // Each code in use now, and whether it is locked: never its digits.
     codes: codesView(order, storeOrder),
     // Ended less than a day ago: it may be put back (services/orderUndo.js).
-    undo: undoHint({ order, storeOrder }),
+    undo: deliveryElsewhere ? null : undoHint({ order, storeOrder }),
     // The store's next step, when the team may do it for the store.
     storeSteps: kind === 'storeOrder' ? await storeSteps(storeOrder) : null,
     // The place itself is asked for under orders.view (GET /:id/location):

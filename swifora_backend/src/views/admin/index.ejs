@@ -22,8 +22,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <link rel="stylesheet" href="/css/style.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/css/store-items.css?v=<%= assetVersion %>">
-  <link rel="stylesheet" href="/css/money-account.css?v=<%= assetVersion %>">
-  <% if (!locals.adminAccount || locals.adminAccount.isOwner) { %><link rel="stylesheet" href="/css/staff-controls.css?v=<%= assetVersion %>"><% } %>
+  <% if (!locals.adminAccount || locals.adminAccount.isOwner) { %><link rel="stylesheet" href="/css/money-account.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/staff-controls.css?v=<%= assetVersion %>"><% } %>
   <script src="/js/theme.js?v=<%= assetVersion %>"></script>
 </head>
 <%
@@ -121,8 +121,8 @@
     { id: 'areas', door: 'accounts', icon: 'fa-map-location-dot', name: 'حسب المنطقة', desc: 'مين مسجّل في كل بلد', tabs: [
       { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
     ] },
-    { id: 'places', door: 'accounts', icon: 'fa-map-pin', name: 'القرى والمدن', desc: 'أضف، صلّح اسم، أو وقّف منطقة', tabs: [
-      { page: 'places', name: 'القرى والمدن', about: 'قائمة قرى ومدن كل محافظة: أضف الناقص وصلّح الاسم الغلط. وبتقدر توقف الطلبات الجديدة بمحافظة كاملة أو بقرية وحدة.' },
+    { id: 'places', door: 'accounts', icon: 'fa-map-pin', name: 'القرى والمدن', desc: places.length ? 'قائمتها بكل محافظة' : 'أضف، صلّح اسم، أو وقّف منطقة', tabs: [
+      { page: 'places', name: 'القرى والمدن', about: places.length ? 'قائمة قرى ومدن كل محافظة، وشو موقوف منها هلأ.' : 'قائمة قرى ومدن كل محافظة: أضف الناقص وصلّح الاسم الغلط. وبتقدر توقف الطلبات الجديدة بمحافظة كاملة أو بقرية وحدة.' },
     ] },
 
     // ---- الفلوس ----
@@ -174,8 +174,8 @@
     ] },
 
     // ---- المزيد ----
-    { id: 'ads', door: 'more', group: 'التطبيق', icon: 'fa-rectangle-ad', name: 'الإعلانات', desc: 'إضافتها، ومين شافها وضغطها', tabs: [
-      { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر بالتطبيق للزبائن أو السائقين أو أصحاب المتاجر: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
+    { id: 'ads', door: 'more', group: 'التطبيق', icon: 'fa-rectangle-ad', name: 'الإعلانات', desc: places.length ? 'إضافتها وتعديلها' : 'إضافتها، ومين شافها وضغطها', tabs: [
+      { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر بالتطبيق للزبائن أو السائقين أو أصحاب المتاجر: إضافتها وتعديلها' + (places.length ? '.' : '، وكم واحد شافها وضغط عليها.') },
     ] },
     { id: 'app-update', door: 'more', group: 'التطبيق', icon: 'fa-mobile-alt', name: 'تحديث التطبيق', desc: 'نسخة جديدة، ومين لسا على القديمة', tabs: [
       { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية). بيوصل للزبائن والسائقين والمتاجر.' },
@@ -429,7 +429,7 @@
       <div class="home-layout">
         <section class="home-circle-wrap" aria-label="الحسابات">
           <div class="home-circle" id="homeCircle" role="img" aria-label="الحسابات">
-            <div class="home-circle-hole"><strong id="homeCircleTotal">0</strong><span><%= places.length ? 'حساب بمحافظاتك' : 'حساب بسويفورا' %></span></div>
+            <div class="home-circle-hole"><strong id="homeCircleTotal">0</strong><span<%- places.length ? ' class="is-mine">حساب بمحافظاتك' : '>حساب بسويفورا' %></span></div>
           </div>
           <div class="home-circle-legend">
             <button type="button" class="home-circle-item home-circle-stores" data-goto-page="stores" data-home-kind="stores"><strong id="homeCircleStores">0</strong><small>المتاجر</small></button>
@@ -1024,7 +1024,8 @@
     <!-- الإعلانات -->
     <div id="page-ads" class="page-section">
       <div class="top-header"><h1>الإعلانات <small>شريط إعلاني بأول شاشة عند الزبون والسائق وصاحب المتجر</small></h1></div>
-      <div class="ad-tabs" role="tablist" aria-label="الإعلانات">
+      <%# The tracking counts the whole platform: not for a staff member of some governorates. %>
+      <div class="ad-tabs" role="tablist" aria-label="الإعلانات"<%= places.length ? ' hidden' : '' %>>
         <button type="button" class="ad-tab active" role="tab" id="adTabManage" aria-selected="true" aria-controls="adManagePanel" data-admin-action="showAdTab" data-admin-arg-count="1" data-admin-arg-1="manage"><i class="fas fa-rectangle-ad"></i> إدارة الإعلانات</button>
         <button type="button" class="ad-tab" role="tab" id="adTabTracking" aria-selected="false" aria-controls="adTrackingPanel" data-admin-action="showAdTab" data-admin-arg-count="1" data-admin-arg-1="tracking"><i class="fas fa-chart-line"></i> تتبع الإعلانات</button>
       </div>

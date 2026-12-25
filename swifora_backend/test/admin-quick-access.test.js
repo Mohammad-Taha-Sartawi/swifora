@@ -65,8 +65,8 @@ test('names and order numbers open their popups across the dashboard', () => {
   const main = read('src/public/js/main.js');
   for (const pattern of [
     /<td>\$\{quickOrderLink\(id, id\.slice\(-8\)\)\}<\/td>/, // orders list
-    /quickAccountLink\('user', customer\.publicId \|\| customer\.id, customer\.name\)/,
-    /quickAccountLink\('driver', provider\.publicId \|\| provider\.id, provider\.name\)/,
+    /quickAccountLink\('user', fileKey\(customer\), customer\.name\)/,
+    /quickAccountLink\('driver', fileKey\(provider\), provider\.name\)/,
     /quickAccountLink\('store', order\.storeId, order\.storeName \|\| '—'\)/, // store orders
     /quickStoreOrderLink\(order\.id\)/,
     /quickAccountLink\('store', store\.id, store\.name\)/, // stores list

@@ -32,6 +32,7 @@ const { overdueOrdersFilter } = require('../services/overdueOrders');
 const { storeDeliveryEvent } = require('../services/storeHandover');
 const { teamResendProblem } = require('../services/storeDirectOrders');
 const { priceChangeDropped } = require('../services/orderPriceHistory');
+const { markElsewhere } = require('../services/placeScope');
 
 const router = express.Router();
 // The order window's team actions, file and notes (routes/adminOrderTeam.js).
@@ -119,6 +120,8 @@ router.get('/', async (req, res) => {
       countsPromise,
     ]);
 
+    // Names of accounts that are not his to open are no links.
+    await markElsewhere(orders.flatMap((order) => [order.customerId, order.providerId]));
     res.json({ orders: orders.map((order) => orderForAdmin(req.adminUser, order)), counts, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -160,6 +163,7 @@ router.get('/:id', async (req, res) => {
     // may read it; anyone else is told there is one to ask for.
     const mayRead = adminCan(req.adminUser, 'orders.chat');
     const chat = mayRead ? await orderChat.chatOfOrder(order._id) : [];
+    await markElsewhere([order.customerId, order.providerId, ...[...deliveryReturns, ...chat].map((row) => row.providerId)]);
     res.json({
       order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat, chatHidden: !mayRead,
     });

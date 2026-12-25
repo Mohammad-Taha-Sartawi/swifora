@@ -314,7 +314,8 @@ function clearBroadcastForm(target) {
   form.later.checked = false;
   form.when.value = '';
   form.box.set();
-  chooseBroadcastWhere(target);
+  // Back to everywhere; a staff member's only governorate stays.
+  chooseBroadcastWhere(target, adminAccount.governorates.length === 1 ? adminAccount.governorates[0] : '');
   chooseBroadcastAudience(target, 'all');
   drawBroadcastWhen(target);
 }

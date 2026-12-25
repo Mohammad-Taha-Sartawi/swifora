@@ -306,7 +306,7 @@ test('a store’s money: its commission, payments, code, exemption, team lines a
   assert.ok(rowOf(now, 'total').owed < 1, 'whole shekels');
 
   // Delivered, then let off its commission.
-  await StoreOrder.updateOne({ _id: third }, { $set: { status: 'handed_over', handedOverAt: new Date() } });
+  await StoreOrder.updateOne({ _id: third }, { $set: { status: 'ready', pickedUpAt: new Date(), deliveredAt: new Date(), deliveryClosedAt: new Date() } });
   const delivery = await h.order(customer, { storeOrderId: third, goodsPrice: 40 });
   await Order.updateOne({ _id: delivery._id }, { $set: { status: 'completed', completedAt: new Date(), providerId: driver.id } });
   await StoreOrder.updateOne({ _id: third }, { $set: { orderId: delivery._id } });
@@ -327,6 +327,26 @@ test('a store’s money: its commission, payments, code, exemption, team lines a
   const { cycleEndsAt } = (await Store.findById(shop.storeId).lean()).billing;
   await storeBilling.runStoreBillingSweep({ now: new Date(cycleEndsAt.getTime() + 1000) });
   await agrees(owner, 'the store’s next month');
+});
+
+// Its status stays «جاهز» when the customer takes it (storePickupFlow.js).
+test('a pickup handed over by the store: a sale like the others, and the old debt it took is owed too', async () => {
+  const owner = await h.dashboard();
+  const [customer, shop] = [await h.account('customer'), await h.store()];
+  await owner.put(`/admin/stores/${shop.storeId}/billing`, { enabled: true, plan: 'commission', commissionType: 'fixed', commissionValue: 5 }).expect(200);
+  const { _id } = await StoreOrder.create({
+    storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id, description: '2 شاورما', phone: '0590000011', location: 'البيرة', status: 'pending',
+  });
+  await shop.put(`/api/store-orders/store/${_id}/price`, { goodsPrice: 40 }).expect(200);
+  await customer.put(`/api/store-orders/${_id}/agree`, { goodsPrice: 40 }).expect(200);
+  await StoreOrder.updateOne({ _id }, { $set: { status: 'ready', readyAt: new Date(), fulfillment: 'pickup', debtCharge: 3 } });
+  const before = await agrees(owner, 'a pickup waiting');
+  await shop.put(`/api/store-orders/store/${_id}/picked-up`).expect(200);
+  const now = await agrees(owner, 'a pickup handed over');
+  const charged = (page) => ['storeCommission', 'commissionVat', 'insurance'].map((row) => rowOf(page, row).charged);
+  assert.deepEqual([charged(before), charged(now)], [[5, 0.8, 1], [5, 0.8, 4]]);
+  const { money } = (await owner.get(`/admin/stores/orders/${_id}/file`).expect(200)).body.file;
+  assert.deepEqual([money.pickup, money.done, money.commission.total], [true, true, 5.8]);
 });
 
 test('insurance: credit for a customer, cash back from his wallet, and what the platform pays itself', async () => {

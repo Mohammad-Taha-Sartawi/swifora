@@ -11,6 +11,7 @@ const StoreRating = require('../models/StoreRating');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
+const { markElsewhere } = require('./placeScope');
 const { VISIBLE, hiddenView, latestForTeam, recountStore } = require('./ratingVisibility');
 const { deliveryStage } = require('./storeHandover');
 const { executeTransaction } = require('./transaction');
@@ -136,6 +137,7 @@ async function storeRatings(storeId, { skip = 0, limit = 30, forTeam = false } =
   ]);
   const customers = await User.find({ _id: { $in: rows.map((row) => row.customerId) } })
     .select('fullName publicId').lean();
+  await markElsewhere(customers);
   const byId = new Map(customers.map((customer) => [String(customer._id), customer]));
   return {
     ...ratingSummary(store),
@@ -150,7 +152,7 @@ async function storeRatings(storeId, { skip = 0, limit = 30, forTeam = false } =
         comment: row.comment || '',
         createdAt: row.createdAt,
         customerName: forTeam ? name : (name.split(/\s+/)[0] || ''),
-        ...(forTeam ? { customerPublicId: customer.publicId || '', hidden: hiddenView(row) } : {}),
+        ...(forTeam ? { customerPublicId: customer.publicId || '', ...(customer.elsewhere ? { elsewhere: true } : {}), hidden: hiddenView(row) } : {}),
       };
     }),
   };

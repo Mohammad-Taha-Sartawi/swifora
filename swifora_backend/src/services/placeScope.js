@@ -404,6 +404,17 @@ async function hisHere(kind, ids) {
   return (id) => his.has(String(id));
 }
 
+/**
+ * Marks ([elsewhere]) those of [people], accounts read beside a record of
+ * his, whose own file is not his to open. Outside a scope, nobody.
+ */
+async function markElsewhere(people) {
+  if (!placesHere()) return;
+  const known = people.filter((person) => person?._id);
+  const his = await hisHere('account', known.map((person) => person._id));
+  for (const person of known) if (!his(person._id)) person.elsewhere = true;
+}
+
 /** The governorate of the record [kind]/[id], or '' when nobody knows or it is not there. */
 async function governorateOfRecord(kind, id) {
   for (const governorate of PRIMARY_GOVERNORATES) {
@@ -419,6 +430,7 @@ module.exports = {
   governorateOfRecord,
   hisHere,
   isThere,
+  markElsewhere,
   mayOpen,
   nameless,
   onlyHere,

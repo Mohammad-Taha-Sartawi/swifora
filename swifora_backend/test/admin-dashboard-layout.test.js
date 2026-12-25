@@ -137,6 +137,7 @@ test('an option opens in one window over the page, and goes back to it', () => {
       getElementById: () => ({ scrollTop: 0, textContent: '' }),
       querySelector: () => ({ querySelectorAll: () => [{ dataset: { page: 'drivers' } }] }),
     },
+    subjectTabOf: () => null,
     subjectHeadOf: (page) => (page in heads ? { dataset: heads[page] ? { door: heads[page] } : {} } : null),
     adminCanOpenPage: () => true,
     LIVE_PAGE_LOADERS: { drivers: () => calls.push('read drivers again') },

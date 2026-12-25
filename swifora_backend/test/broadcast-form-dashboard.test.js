@@ -34,6 +34,7 @@ function formPage({ answers = () => ({ body: { success: true, messages: [], stor
         readAsDataURL(file) { this.result = `data:image/jpeg;base64,${file.name}`; this.done(); }
       },
       adminCan: () => owner,
+      adminAccount: { governorates: [] },
       adminActionCapability: 'cap',
       adImageShapeProblem: async ([file]) => (file.square ? 'الصورة مش بالعرض.' : ''),
       lightAdImage: async (file) => ({ light: file.name }),

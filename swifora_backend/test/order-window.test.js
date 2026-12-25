@@ -226,6 +226,22 @@ test('the window shows only what can be done now', async () => {
   assert.match(going.parts.do.innerHTML, /الأغراض مع السائق/);
 });
 
+test('a store order delivered in another governorate: who is not his to write to has no button, in one line', async () => {
+  const shown = page({
+    ...FILE, kind: 'storeOrder', edit: null, deliveryElsewhere: true, driver: { currentId: '', canRemove: false, canAssign: false, withGoods: false }, widen: null,
+    people: { customer: { id: '1', name: 'سارة', elsewhere: true }, driver: null, store: { id: '3', name: 'ورد' } },
+  });
+  await shown.open();
+  assert.equal(shown.parts.customer.innerHTML, '');
+  assert.equal(shown.parts.driver.innerHTML, '');
+  assert.match(shown.parts.store.innerHTML, /messageOrderPerson/);
+  assert.match(shown.parts.do.innerHTML, /توصيل هالطلب من محافظة ثانية/);
+  assert.match(shown.parts.do.innerHTML, /الزبون من محافظة ثانية/);
+  const own = page(FILE);
+  await own.open();
+  assert.doesNotMatch(own.parts.do.innerHTML, /محافظة ثانية/);
+});
+
 test('a store order: the store’s step is offered to the team when there is one', async () => {
   const storeOrder = { ...FILE, kind: 'storeOrder', status: 'pending', edit: null, storeSteps: { accept: 'price', text: '2 <b>شاورما</b>', refuse: true, prepMinutes: [10] } };
   const shown = page(storeOrder);

@@ -7,7 +7,7 @@
 /** One rating. The customer is there only for whoever may see customers. */
 function driverRatingRow(driverId, item) {
   const who = item.customer
-    ? `<div class="line"><span>${item.customer.publicId ? quickAccountLink('user', item.customer.publicId, item.customer.name) : escapeHtml(item.customer.name)}</span></div>`
+    ? `<div class="line"><span>${quickAccountLink('user', fileKey(item.customer), item.customer.name)}</span></div>`
     : '';
   return `<div class="order-offer-row${item.hidden ? ' rating-hidden' : ''}" data-rating="${escapeHtml(item.id)}">
       <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(formatDisplayDate(item.at))}${item.orderNumber ? ` · الطلب <bdi dir="ltr">${escapeHtml(item.orderNumber)}</bdi>` : ''}</span></div>

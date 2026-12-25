@@ -60,6 +60,9 @@
     };
   }
 
+  /** A store that asked for the driver itself stands where the customer does. */
+  const roleOf = (file, who) => PEOPLE[who === 'customer' && file.byStore ? 'store' : who];
+
   function actionsHtml(file) {
     const { kind, id } = file;
     const button = (action, label, icon, tone = '') => accountActionButton(action, [kind, id], label, icon, tone);
@@ -77,6 +80,9 @@
     if (steps?.ready && !steps.waitingPrice) buttons.push(button('readyOrderForStore', '«جاهز» بدل المتجر', 'box', 'success'));
     if (file.edit) buttons.push(button('editOrderDetails', 'عدّل الطلب', 'pen', 'edit'));
     const notes = [];
+    const far = Object.keys(PEOPLE).filter((who) => file.people[who]?.elsewhere).map((who) => roleOf(file, who)[0]);
+    if (file.deliveryElsewhere) notes.push('توصيل هالطلب من محافظة ثانية، فسائقه وتفاصيله ما بيظهرولك.');
+    if (far.length) notes.push(`${far.join(' و')} من محافظة ثانية، فما في مراسلة إله من هون.`);
     if (steps?.frozen) {
       notes.push(`المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. فعّله أول، أو ${steps.refuse ? 'ارفض الطلب' : 'الغِ الطلب'}.`);
     }
@@ -109,7 +115,7 @@
   }
 
   /** «للزبون»…: a store that asked for the driver itself is the order's customer. */
-  const messageTo = (file, who) => PEOPLE[who === 'customer' && file.byStore ? 'store' : who][1];
+  const messageTo = (file, who) => roleOf(file, who)[1];
 
   /** «ابعت رسالة» beside each one on the order. */
   function drawMessageButtons(host, file) {
@@ -118,7 +124,8 @@
       const slot = overlay.querySelector(`[data-order-message="${who}"]`);
       if (!slot) return;
       const person = file.people[who];
-      slot.innerHTML = person
+      // Of another governorate: not this staff member's to write to.
+      slot.innerHTML = person && !person.elsewhere
         ? accountActionButton('messageOrderPerson', [file.kind, file.id, who], `رسالة ${messageTo(file, who)}`, 'paper-plane', 'order-message-btn')
         : '';
     });

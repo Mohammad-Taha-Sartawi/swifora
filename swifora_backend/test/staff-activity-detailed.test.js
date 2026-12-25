@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const { presentActivity, diffRecords } = require('../src/services/staffActivity');
+const { presentActivity, diffRecords, targetLabel } = require('../src/services/staffActivity');
 
 const root = path.join(__dirname, '..');
 const staffJs = fs.readFileSync(path.join(root, 'src/public/js/staff.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -35,6 +35,12 @@ test('an inner object is opened into named parts, before and after; bookkeeping 
     assert.doesNotMatch(`${row.from}${row.to}`, /[{}"]|T\d\d:/, 'no code, no raw dates');
     assert.notEqual(row.from, row.to);
   }
+});
+
+test('a report is named by what it is, never by its sender’s number in the database', () => {
+  const label = (reporter) => targetLabel('report', { reportType: 'driver', reporter, category: 'الابلاغ عن سائق' }, 'RPT-1');
+  assert.equal(label('6b2e02e89ce76c00f2a687d5'), 'بلاغ عن سائق (الابلاغ عن سائق)');
+  assert.equal(label('النظام (تلقائي)'), 'بلاغ عن سائق من النظام (تلقائي) (الابلاغ عن سائق)');
 });
 
 test('a value that did not really change, and the order timers, are not listed', () => {

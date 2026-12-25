@@ -158,13 +158,13 @@ async function incidentFile(report) {
     .map(({ at, text, kind }) => ({ at, text, kind }))
     .sort((a, b) => new Date(a.at) - new Date(b.at));
 
-  // A contact is for whoever may open the person's own file, or the order he
-  // is in.
+  // Contacts and where he lives are for whoever may open the person's own
+  // file, or the order he is in.
   const hisPerson = await hisHere('account', people.map((person) => person.id));
   const inOrder = (person) => !elsewhere && [order?.customerId, order?.providerId].some((id) => id && String(id) === person.id);
 
   return {
-    people: people.map((person) => (hisPerson(person.id) || inOrder(person) ? person : { ...withoutContacts(person), elsewhere: true })),
+    people: people.map((person) => (hisPerson(person.id) || inOrder(person) ? person : { ...withoutContacts(person), area: '', elsewhere: true })),
     order: elsewhere ? orderElsewhere(order) : order ? {
       _id: String(order._id),
       number: String(order._id).slice(-8).toUpperCase(),

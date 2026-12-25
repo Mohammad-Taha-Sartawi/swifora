@@ -124,7 +124,7 @@ const {
   isValidMobileEmail,
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
-const { onlyHere, readWhole } = require('../services/placeScope');
+const { markElsewhere, onlyHere, readWhole } = require('../services/placeScope');
 const {
   approvedPlanFields,
   billingState,
@@ -289,6 +289,7 @@ router.get('/:id/reports', async (req, res) => {
       .populate('customerId', 'fullName publicId')
       .lean();
     const orderMap = new Map(orders.map((order) => [order._id.toString(), order]));
+    await markElsewhere([...orders, ...deliveredOrders].map((order) => order.customerId));
 
     const maskPhone = (phone) => (
       phone ? `${String(phone).slice(0, -3)}***` : ''
@@ -305,7 +306,9 @@ router.get('/:id/reports', async (req, res) => {
       providerEarning: Number(order.providerEarning) || 0,
       ...(showPlatformMoney ? { platformCommission: Number(order.platformCommission) || 0 } : {}),
       customerId: order.customerId && typeof order.customerId === 'object'
-        ? { fullName: order.customerId.fullName || '', publicId: order.customerId.publicId || '' }
+        ? {
+          fullName: order.customerId.fullName || '', publicId: order.customerId.publicId || '', ...(order.customerId.elsewhere ? { elsewhere: true } : {}),
+        }
         : null,
       // An order the store asked for itself.
       byStore: order.byStore ? { storeId: order.byStore.storeId, name: order.byStore.name } : null,
@@ -445,6 +448,7 @@ router.get('/search', async (req, res) => {
       providerId: match._id,
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     }).lean());
+    const listed = onlyHere(orders);
     const orderCount = orders.length;
     const acceptedOrdersCount = orders.length;
     const [rejectedOrderIds, driverOffers] = await Promise.all([
@@ -562,7 +566,7 @@ router.get('/search', async (req, res) => {
           note: payment.note || '',
           paidAt: payment.paidAt || payment.createdAt,
         })),
-        transactions: onlyHere(orders).map(o => ({
+        transactions: listed.map(o => ({
           id: o._id.toString(),
           desc: `طلب #${o._id.toString().slice(-8)}`,
           amount: o.providerEarning || 0,
@@ -583,6 +587,8 @@ router.get('/search', async (req, res) => {
       netProfit,
       last30Profit,
       totalCommission,
+      // His totals count these, and the list is without them.
+      ...(listed.length < orders.length ? { ordersElsewhere: orders.length - listed.length } : {}),
     }));
   } catch (err) {
     sendInternalServerError(res, err);

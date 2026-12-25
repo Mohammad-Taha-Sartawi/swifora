@@ -501,6 +501,7 @@ async function restoreHolding(archiveId, hold) {
 module.exports = {
   DELETED_ACCOUNT_RETENTION_DAYS,
   DELETED_ACCOUNT_RETENTION_MS,
+  DELETED_LABEL,
   DeletedAccountRestoreConflict,
   archiveAccount,
   purgeDeletedAccount,

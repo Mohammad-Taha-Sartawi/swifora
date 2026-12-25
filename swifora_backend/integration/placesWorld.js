@@ -187,7 +187,7 @@ async function cross(here, there) {
     price: 31, providerEarning: 27, platformCommission: 4, acceptedAt: ago(0.03), completedAt: ago(0.02), createdAt: ago(0.04), ...fields,
   });
   const sale = (fields) => put('StoreOrder', {
-    description: `شراء ${FAR}`, phone: '0597920999', location: `عنوان ${FAR}`, status: 'completed', goodsPrice: 40, agreedAt: ago(0.03), createdAt: ago(0.04), ...fields,
+    description: `شراء ${FAR}`, phone: '0597920999', location: `عنوان ${FAR}`, status: 'ready', goodsPrice: 40, agreedAt: ago(0.03), createdAt: ago(0.04), ...fields,
   });
   const byHisDriver = await delivery({ customerId: theirs.user, providerId: his.driver });
   const underway = await delivery({ customerId: theirs.user, providerId: his.driver, status: 'fulfilling', completedAt: null, fulfillingAt: ago(2), acceptedAt: ago(2), createdAt: ago(2) });

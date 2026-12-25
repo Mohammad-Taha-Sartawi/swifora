@@ -37,6 +37,11 @@ function broadcastPlace(target) {
   return governorate ? { governorate, areas: pickedIn(box.querySelector('.pick-list')) } : null;
 }
 
+/** A staff member of some governorates did not choose which one yet: nothing goes to everybody from him. */
+function broadcastPlaceMissing(target) {
+  return adminAccount.governorates.length > 0 && !broadcastPlace(target);
+}
+
 /** « في نابلس: بيتا، حوارة», for the button and the question; '' for everywhere. */
 function broadcastPlaceText(target) {
   const place = broadcastPlace(target);

@@ -91,6 +91,7 @@ const { adminCancelStoreOrder } = require('../services/storeOrders');
 const { customerMinutesOf, storeMinutesOf } = require('../services/storeOrderTimes');
 const { openStateFilter, openWithoutPhone, storeOrderSearch } = require('../services/storeListing');
 const storePickup = require('../services/storePickup');
+const { hisHere } = require('../services/placeScope');
 const { cancelReadyPickupByAdmin } = require('../services/storePickupFlow');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const { storeRatings } = require('../services/storeRatings');
@@ -763,6 +764,10 @@ router.get('/orders', async (req, res) => {
     const storeById = byId(stores);
     const customerById = byId(customers);
     const orderById = byId(orders);
+    // Named here, but not his to open (a staff member of some governorates).
+    const [hisOrder, hisAccount] = await Promise.all([
+      hisHere('order', orders.map((row) => row._id)), hisHere('account', customers.map((row) => row._id)),
+    ]);
     return res.json({
       orders: rows.map((row) => {
         const customer = customerById.get(String(row.customerId)) || {};
@@ -793,6 +798,7 @@ router.get('/orders', async (req, res) => {
           storeName: storeById.get(String(row.storeId))?.name || 'متجر محذوف',
           customerName: customer.fullName || '',
           customerPublicId: customer.publicId || '',
+          ...(customer._id && !hisAccount(customer._id) ? { customerElsewhere: true } : {}),
           description: row.description,
           phone: row.phone,
           location: row.location,
@@ -806,6 +812,7 @@ router.get('/orders', async (req, res) => {
           answerMinutes: row.expiredWaitingFor === 'customer' ? customerMinutesOf(row) : storeMinutesOf(row),
           orderId: row.orderId ? String(row.orderId) : null,
           orderStatus: deliveryOrder?.status || null,
+          ...(deliveryOrder && !hisOrder(deliveryOrder._id) ? { deliveryElsewhere: true } : {}),
           // The hand-over (services/storeHandover.js).
           deliveryStage: deliveryStage(row, deliveryOrder),
           deliveryCancelReason: row.deliveryCancelReason

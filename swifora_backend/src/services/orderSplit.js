@@ -7,7 +7,7 @@
 //   the customer's total = the insurance + the commission + an earlier debt
 //                          + the driver's net + the store's net
 const { orderMoney } = require('./orderMoney');
-const { isPickup } = require('./storePickup');
+const { isPickup, pickupStage } = require('./storePickup');
 const DeliveryReturn = require('../models/DeliveryReturn');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
 const { commissionOfOrder } = require('./storeBilling');
@@ -71,7 +71,7 @@ function orderSplit({ order = null, storeOrder = null, line = null, insuranceLin
   return {
     pickup,
     over,
-    done: order ? order.status === 'completed' : storeOrder.status === 'handed_over',
+    done: order ? order.status === 'completed' : pickupStage(storeOrder) === 'handed_over',
     answered,
     byTeam,
     // «حساب عرض» (services/demoKits.js): nothing of it is counted.

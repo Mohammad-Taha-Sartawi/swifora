@@ -52,6 +52,7 @@ function page(files, { elements = {}, selectors = {}, ...globals } = {}) {
     accountSection: ({ key, fields, actions = [] }) => `<section ${key}>${fields}${actions.join('')}</section>`,
     accountFields: (rows) => rows.filter(Boolean).map((row) => row.join(': ')).join('; '),
     quickAccountLink: (kind, id, name) => `<a ${kind}:${escapeHtml(id)}>${escapeHtml(name)}</a>`,
+    fileKey: (account) => account.publicId || '',
     ...globals,
   });
   vm.runInContext(popupHelpers + files.map(js).join('\n'), context);

@@ -670,6 +670,8 @@ function showOptionPage(page, push) {
   document.getElementById('optionWindowName').textContent = pageNameOf(page);
   if (!wasOpen) {
     optionWindow.classList.add('show');
+    // The strip of tabs has no place to scroll before the window is shown.
+    subjectTabOf(page)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   } else if (typeof window.popupToTop === 'function') {
     // Something typed in another part of it still asks before closing.
     const { dirty } = optionWindow.dataset;
@@ -6543,7 +6545,7 @@ function reportReporterName(report) {
 function reportReporterLink(report) {
   const reporter = report.reporterId && typeof report.reporterId === 'object' ? report.reporterId : null;
   const kind = { provider: 'driver', customer: 'user', store: 'store' }[reporter?.role];
-  const key = reporter ? (reporter.publicId || (kind === 'store' ? '' : reporter._id)) : '';
+  const key = kind === 'store' && !reporter.publicId ? '' : fileKey(reporter);
   return kind && key ? quickAccountLink(kind, key, reportReporterName(report)) : escapeHtml(reportReporterName(report));
 }
 
@@ -6720,13 +6722,14 @@ function viewReportDetail(type, reportId) { openReplyModal(type, reportId); }
  * Where a report was sent from (the owner, 2026-12-18): the item of a
  * store, or an order, with a button to open it.
  */
-function reportContextHtml(report) {
+function reportContextHtml(report, order) {
   const parts = [];
   if (report.itemName) parts.push(`<span>🏷️ عن صنف: <strong>${escapeHtml(report.itemName)}</strong></span>`);
   const storeOrderId = String(report.storeOrderId || '');
   if (/^[a-f0-9]{24}$/.test(storeOrderId)) parts.push(`<span>من طلب متجر <strong dir="ltr">#${escapeHtml(storeOrderId.slice(-8))}</strong></span>`);
   const orderId = String(report.orderId || '');
-  if (/^[a-f0-9]{24}$/.test(orderId)) parts.push(accountActionButton('openOrderDetails', [orderId], 'تفاصيل الطلب', 'receipt', 'info'));
+  // Not one of another governorate: he may not open it.
+  if (/^[a-f0-9]{24}$/.test(orderId) && !order?.elsewhere) parts.push(accountActionButton('openOrderDetails', [orderId], 'تفاصيل الطلب', 'receipt', 'info'));
   if (!parts.length) return '';
   return `<div class="report-context"><strong>انبعت من:</strong> ${parts.join(' · ')}</div>`;
 }
@@ -6747,7 +6750,7 @@ function mapPointLink(point, label) {
 function incidentPersonHtml(person) {
   const kind = ROLE_KINDS[person.role];
   const name = kind && person.publicId
-    ? quickAccountLink(kind, person.publicId, person.name)
+    ? quickAccountLink(kind, fileKey(person), person.name)
     : escapeHtml(person.name);
   const phones = (person.phones || [])
     .map((phone) => `<a href="tel:${escapeHtml(phone.replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(phone)}</a>`)
@@ -6805,7 +6808,7 @@ function incidentHtml(report, incident, type) {
     ${order.elsewhere ? '<p class="incident-muted">الطلب من محافظة ثانية: تفاصيله ما بتظهرلك.</p>' : `<div class="incident-no-print">${accountActionButton('openOrderDetails', [order._id], 'تفاصيل الطلب كاملة', 'receipt', 'info')}</div>`}
   </div>` : '';
   const timeline = (incident.timeline || []).map((event) => `<li class="incident-event ${escapeHtml(event.kind || '')}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
-  return `${reportContextHtml(report)}<div id="incidentFile" class="incident-file">
+  return `${reportContextHtml(report, order)}<div id="incidentFile" class="incident-file">
     <div class="incident-print-head"><strong>ملف حادث — سويفورا</strong><span>طُبع: ${escapeHtml(formatDisplayDateTime(new Date()))}</span></div>
     <div class="incident-no-print incident-actions">${accountActionButton('printIncident', [], 'طباعة / حفظ PDF للسلطات', 'print', 'info')}</div>
     ${summary}
@@ -7767,7 +7770,9 @@ function renderBroadcastAudience(target) {
   const audience = selectedBroadcastAudience(target);
   const count = counts[audience];
   const label = document.querySelector(`button[data-admin-arg-1="${target}"] [data-broadcast-send-label]`);
-  if (label) {
+  if (label && broadcastPlaceMissing(target)) {
+    label.textContent = 'اختار المحافظة أول';
+  } else if (label) {
     label.textContent = `إرسال إلى ${BROADCAST_GROUP_NAMES[target][audience]}${broadcastPlaceText(target)}${count === undefined ? '' : ` (${count})`}`;
   }
 }
@@ -7825,6 +7830,12 @@ async function sendBroadcast(target) {
   if (extras.error) {
     resultDiv.className = 'broadcast-result error';
     resultDiv.textContent = extras.error;
+    return;
+  }
+
+  if (broadcastPlaceMissing(target)) {
+    resultDiv.className = 'broadcast-result error';
+    resultDiv.textContent = 'اختار المحافظة أول: رسالتك بتوصل لمحافظة وحدة من محافظاتك.';
     return;
   }
 
@@ -8973,6 +8984,10 @@ async function viewDriverOrdersViaDB(driverId) {
     const { driver, netProfit, last30Profit, totalCommission } = data;
     // Without "رؤية أرباح المنصة": the orders, with no amounts or totals.
     const moneyHidden = data.moneyHidden === true;
+    // A staff member of some governorates: the totals are of all his orders.
+    const elsewhere = data.ordersElsewhere
+      ? `<p class="order-window-note">المجاميع بتشمل كمان ${escapeHtml(adCount(data.ordersElsewhere, 'طلب واحد', 'طلبين', 'طلبات', 'طلب'))} من محافظات ثانية مش ظاهرة بالقائمة.</p>`
+      : '';
     document.getElementById('reportDriverName').textContent = `اسم السائق: ${driver.name} (${driver.driverId})`;
     const content = document.getElementById('reportContent');
     if (driver.financial && driver.financial.transactions && driver.financial.transactions.length > 0) {
@@ -8984,10 +8999,10 @@ async function viewDriverOrdersViaDB(driverId) {
         <div class="invoice-box">
           <table class="invoice-table"><thead><tr><th>رقم المعاملة</th><th>الوصف</th><th>التاريخ</th><th>الوقت</th>${moneyHidden ? '' : '<th>المبلغ</th>'}<th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>
           ${moneyHidden ? '' : `<div class="invoice-total"><span class="total-label">صافي الأرباح</span><span class="total-value">${shekels(netProfit)}</span></div>
-          <div data-presentation="p029"><span>آخر 30 يوم: ${shekels(last30Profit)}</span><span>عمولة المنصة: ${shekels(totalCommission)}</span></div>`}
+          <div data-presentation="p029"><span>آخر 30 يوم: ${shekels(last30Profit)}</span><span>عمولة المنصة: ${shekels(totalCommission)}</span></div>${elsewhere}`}
         </div>`;
     } else {
-      content.innerHTML = '<p data-presentation="p030">لا توجد معاملات مسجلة.</p>';
+      content.innerHTML = `<p data-presentation="p030">لا توجد معاملات مسجلة${data.ordersElsewhere ? ' بمحافظاتك' : ''}.</p>`;
     }
     document.getElementById('reportModal').classList.add('show');
   } catch (err) { adminAlert('حدث خطأ في تحميل التقرير'); }
@@ -9056,6 +9071,7 @@ function adminOrderCustomer(order) {
     publicId: customer.publicId || '',
     phone: primary.number || '',
     accountVerified: customer.accountVerified === true,
+    elsewhere: customer.elsewhere === true,
   };
 }
 
@@ -9072,6 +9088,7 @@ function adminOrderProvider(order) {
     publicId: provider.publicId || '',
     accountVerified: provider.accountVerified === true,
     phone: primary.number || '',
+    elsewhere: provider.elsewhere === true,
   };
 }
 
@@ -9293,8 +9310,8 @@ async function loadOrders(page) {
       return `<tr>
         <td>${quickOrderLink(id, id.slice(-8))}</td>
         <td>${escapeHtml(adminOrderTypeLabel(order.type))}${photo}</td>
-        <td>${storeRequestMark(order) || `${quickAccountLink('user', customer.publicId || customer.id, customer.name)}${verifiedBadge(customer)}`}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
-        <td>${quickAccountLink('driver', provider.publicId || provider.id, provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
+        <td>${storeRequestMark(order) || `${quickAccountLink('user', fileKey(customer), customer.name)}${verifiedBadge(customer)}`}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
+        <td>${quickAccountLink('driver', fileKey(provider), provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
         <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? `<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام${order.customerMustConfirm && order.status === 'fulfilling' ? '، بانتظار تأكيد الزبون' : ''}</small>` : ''}</td>
         <td>${Number(order.price) > 0 ? shekels(order.price) : '—'}</td>
@@ -9493,7 +9510,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
         const stage = item.stage === 'after_start' ? 'بعد بدء التوصيل (بلاغ للإدارة)' : `قبل بدء التوصيل (أُعيد الطلب ${order.byStore ? 'للمتجر' : 'للزبون'})`;
         const answer = item.stage === 'after_start' ? '' : (answers[item.customerAnswer] || `${receiver} لم يجب بعد`);
         html += `<div class="order-offer-row">
-          <div class="line"><strong>${quickAccountLink('driver', who.publicId || who._id, who.fullName || 'غير محدد')}${who.publicId ? ` (ID ${escapeHtml(who.publicId)})` : ''}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
+          <div class="line"><strong>${quickAccountLink('driver', fileKey(who), who.fullName || 'غير محدد')}${who.publicId ? ` (ID ${escapeHtml(who.publicId)})` : ''}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
           <div class="line"><span>${escapeHtml(returnReasons[item.reason] || item.reason || '')}${item.reasonNote ? `: «${escapeHtml(item.reasonNote)}»` : ''}</span><span class="muted">${escapeHtml(stage)}</span></div>
           ${answer ? `<div class="line"><span class="muted">${escapeHtml(answer)}</span></div>` : ''}
         </div>`;
@@ -9511,7 +9528,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
         const fromDriver = message.sender === 'provider';
         const driver = message.providerId && typeof message.providerId === 'object' ? message.providerId : {};
         const who = fromDriver
-          ? `السائق ${quickAccountLink('driver', driver.publicId || driver._id, driver.fullName || '')}${driver.publicId ? ` · ID ${adminCopyValue(driver.publicId, driver.publicId, 'ID')}` : ''}`
+          ? `السائق ${quickAccountLink('driver', fileKey(driver), driver.fullName || '')}${driver.publicId ? ` · ID ${adminCopyValue(driver.publicId, driver.publicId, 'ID')}` : ''}`
           : (order.byStore ? `المتجر ${escapeHtml(order.byStore.name || '')}` : `الزبون ${escapeHtml(customer.name || '')}`);
         const image = message.imageId
           ? `<a href="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" target="_blank" rel="noopener"><img class="order-chat-image" src="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" alt="صورة من المحادثة" loading="lazy"></a>`
@@ -9686,7 +9703,7 @@ async function openDriverReports(driverId) {
             : 'السائق رفض الطلب';
         html += `<div class="order-offer-row">
           <div class="line"><strong>${escapeHtml(adminOrderTypeLabel(entry.type))}</strong><span>${escapeHtml(reason)}</span></div>
-          <div class="line"><span class="muted">${storeRequestMark(entry) || `الزبون: ${quickAccountLink('user', customer.publicId || customer._id, customer.fullName || 'غير محدد')}`}${customer.publicId ? ` (ID ${escapeHtml(customer.publicId)})` : ''}</span><span class="muted">${escapeHtml(entry.phone || '')}</span></div>
+          <div class="line"><span class="muted">${storeRequestMark(entry) || `الزبون: ${quickAccountLink('user', fileKey(customer), customer.fullName || 'غير محدد')}`}${customer.publicId ? ` (ID ${escapeHtml(customer.publicId)})` : ''}</span><span class="muted">${escapeHtml(entry.phone || '')}</span></div>
           <div class="line"><span class="muted">${escapeHtml(entry.description || '')}</span><span class="muted">${escapeHtml(adminOrderDate(entry.reportAt))}</span></div>
         </div>`;
       });
@@ -11582,7 +11599,11 @@ async function loadAdStats() {
   try {
     const response = await adminFetch(`/admin/ads/stats?days=${encodeURIComponent(adStatsDays())}`);
     const data = await response.json();
-    if (!data.success) throw new Error('stats');
+    if (!data.success) {
+      totalsBox.innerHTML = '';
+      list.innerHTML = `<p class="settings-message error">${escapeHtml(data.message || 'تعذر تحميل بيانات التتبع. حاول مرة أخرى.')}</p>`;
+      return;
+    }
 
     const totals = data.totals || {};
     totalsBox.innerHTML = [
@@ -11638,7 +11659,10 @@ async function showAdDaily(id, title) {
   try {
     const response = await adminFetch(`/admin/ads/stats/${encodeURIComponent(id)}?days=${encodeURIComponent(adStatsDays())}`);
     const data = await response.json();
-    if (!data.success) throw new Error('daily');
+    if (!data.success) {
+      box.innerHTML = `<p class="settings-message error">${escapeHtml(data.message || 'تعذر تحميل التفاصيل اليومية.')}</p>`;
+      return;
+    }
     const days = Array.isArray(data.days) ? data.days : [];
     const rows = days.length === 0
       ? '<tr><td colspan="4">لا توجد مشاهدات أو ضغطات في هذه الفترة.</td></tr>'
@@ -12657,7 +12681,7 @@ async function loadStoreOrders(page) {
           : '');
       return `<tr>
         <td><strong>${quickAccountLink('store', order.storeId, order.storeName || '—')}</strong><br><small>${quickStoreOrderLink(order.id)}</small></td>
-        <td>${order.customerPublicId ? quickAccountLink('user', order.customerPublicId, order.customerName || '—') : escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>
+        <td>${order.customerPublicId ? quickAccountLink('user', order.customerElsewhere ? '' : order.customerPublicId, order.customerName || '—') : escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>
         <td>${escapeHtml(order.description)}<br><small>العنوان: ${escapeHtml(order.location)}</small></td>
         <td>${storeOrderPrice(order.goodsPrice)}</td>
         <td>${storeOrderStatusBadge(order)}${oldApp}${prep}${refused}${delivery}${cancelButton}</td>

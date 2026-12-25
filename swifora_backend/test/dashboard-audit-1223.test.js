@@ -129,6 +129,7 @@ function broadcast(options) {
         loadBroadcastArchive: () => {},
         // js/place-picks.js: everywhere.
         broadcastPlace: () => null,
+        broadcastPlaceMissing: () => false,
         broadcastPlaceText: () => '',
         broadcastPlaceQuery: () => '',
         // js/broadcast-form.js: no picture, no button, now.

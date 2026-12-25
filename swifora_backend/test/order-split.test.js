@@ -116,6 +116,11 @@ test('a pickup: the customer pays the store, which owes us the old debt too', ()
   assert.match(shown, /الزبون بيدفع للمتجر 55 ₪ 50 ₪ بضاعة \+ 1 ₪ تأمين \+ 4 ₪ دين قديم/);
   assert.match(shown, /حصتنا من الطلب 2\.16 ₪: من المتجر 2\.16 ₪/);
   assert.doesNotMatch(shown, /سائق/);
+  // Its status stays «جاهز» when the customer takes it (storePickupFlow.js).
+  const credit = (extra) => read(orderSplit({ storeOrder: shop({ fulfillment: 'pickup', ...extra }), line: line() })).join('|');
+  assert.match(credit(), /بيصير رصيد للزبون بعد التسليم/);
+  assert.match(credit({ handedOverAt: new Date() }), /صار رصيد للزبون/);
+  assert.doesNotMatch(credit({ handedOverAt: new Date() }), /بعد التسليم/);
 });
 
 test('the store’s commission let off, not booked yet, or none at all', () => {

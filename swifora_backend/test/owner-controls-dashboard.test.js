@@ -108,6 +108,8 @@ function run(name, { answer, elements = {}, panels = [], can = () => true, confi
       dispatchEvent: (event) => { (listeners[event.type] || []).forEach((handler) => handler(event)); calls.push({ event: event.type }); },
     },
     adminCan: can,
+    adminAccount: { governorates: [] },
+    adminCanAskOwner: () => false,
     adminConfirm: async (message) => { dialogs.push(message); return confirm; },
     adminDialog: async (options) => { dialogs.push(options.message); return options.kind === 'prompt' ? (confirm ? typed : null) : confirm; },
     adminFetch: async (url, init = {}) => {

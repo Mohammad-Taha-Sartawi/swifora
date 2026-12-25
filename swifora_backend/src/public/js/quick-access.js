@@ -20,10 +20,15 @@ function quickAccountLink(kind, id, label, extra = '') {
   return `<button type="button" class="qa-link${extra ? ` ${extra}` : ''}" data-open-account="${escapeHtml(`${kind}:${key}`)}" title="افتح الملف">${text}</button>`;
 }
 
+/** The key that opens [account]'s file; '' (its name, no link) when the server marked it as of another governorate. */
+function fileKey(account) {
+  return account && !account.elsewhere ? account.publicId || account._id || account.id || '' : '';
+}
+
 /** «طلب متجر» and the store's name, on an order the store asked for itself; else ''. */
 function storeRequestMark(order) {
   if (!order?.byStore) return '';
-  return `<span class="order-chip" data-tone="info">طلب متجر</span> ${quickAccountLink('store', order.byStore.storeId, order.byStore.name || 'متجر')}`;
+  return `<span class="order-chip" data-tone="info">طلب متجر</span> ${quickAccountLink('store', order.customerId?.elsewhere ? '' : order.byStore.storeId, order.byStore.name || 'متجر')}`;
 }
 
 /** A store order's number that opens it in a popup. */
@@ -238,7 +243,7 @@ function quickOrderLink(id, label) {
       <h2><i class="fas fa-bag-shopping" aria-hidden="true"></i> طلب من ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</h2>
       <div class="order-message-row"><span data-order-message="customer"></span><span data-order-message="driver"></span><span data-order-message="store"></span></div>
       <p class="sub">طلب ${escapeHtml(String(order.id).slice(-8))} · ${statusText}</p>
-      ${row('الزبون', order.customerPublicId ? quickAccountLink('user', order.customerPublicId, order.customerName || 'زبون') : escapeHtml(order.customerName || '—'))}
+      ${row('الزبون', order.customerPublicId ? quickAccountLink('user', order.customerElsewhere ? '' : order.customerPublicId, order.customerName || 'زبون') : escapeHtml(order.customerName || '—'))}
       ${row('جوال الزبون', order.phone ? `<a href="tel:${escapeHtml(String(order.phone).replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}
       ${row('الطلب', escapeHtml(order.description || ''), true)}
       ${row('العنوان', escapeHtml(order.location || ''))}
@@ -250,7 +255,7 @@ function quickOrderLink(id, label) {
       ${row('وقت التحضير', order.prepMinutes ? `${escapeHtml(order.prepMinutes)} دقيقة${order.agreedAt && order.readyAt ? ` · جهز فعلياً بـ${escapeHtml(Math.max(1, Math.round((new Date(order.readyAt) - new Date(order.agreedAt)) / 60000)))} دقيقة` : ''}` : '')}
       ${row('سبب الرفض', order.status === 'refused' ? escapeHtml(order.refuseReason || '') : '')}
       ${row('الإلغاء', cancelled)}
-      ${row('طلب التوصيل', order.orderId ? `${quickOrderLink(order.orderId)} · ${escapeHtml(label(typeof DELIVERY_ORDER_STATUS_LABELS === 'object' ? DELIVERY_ORDER_STATUS_LABELS : null, order.orderStatus))}` : '')}
+      ${row('طلب التوصيل', order.orderId ? `${order.deliveryElsewhere ? `<bdi dir="ltr">${escapeHtml(String(order.orderId).slice(-8))}</bdi>` : quickOrderLink(order.orderId)} · ${escapeHtml(label(typeof DELIVERY_ORDER_STATUS_LABELS === 'object' ? DELIVERY_ORDER_STATUS_LABELS : null, order.orderStatus))}` : '')}
       ${row('التسليم', order.deliveryStage ? escapeHtml(label(typeof STORE_DELIVERY_STAGE_LABELS === 'object' ? STORE_DELIVERY_STAGE_LABELS : null, order.deliveryStage)) : '')}
       ${row('مرحلة الاستلام', pickup && order.pickupStage ? escapeHtml(label(typeof STORE_PICKUP_STAGE_LABELS !== 'undefined' ? STORE_PICKUP_STAGE_LABELS : null, order.pickupStage)) : '')}
       ${row('وقت الطلب', order.createdAt && typeof formatDisplayDateTime === 'function' ? escapeHtml(formatDisplayDateTime(order.createdAt)) : '')}
