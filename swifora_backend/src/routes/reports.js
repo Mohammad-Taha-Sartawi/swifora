@@ -89,7 +89,7 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, readPicture, async 
       content,
       imageId,
     }));
-    alertAdmins(`${normalizedReportType}-report`);
+    alertAdmins(`${normalizedReportType}-report`, [['account', target._id]]);
 
     res.status(201).json({ success: true, report });
   } catch (err) {

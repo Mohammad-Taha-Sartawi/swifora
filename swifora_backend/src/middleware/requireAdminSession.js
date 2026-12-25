@@ -86,7 +86,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay alertsOff quietHours approvalExempt')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions permissionsVersion governorates mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay alertsOff quietHours approvalExempt')
     .lean();
 }
 
@@ -208,6 +208,8 @@ function createRequireAdminSession({
         permissions: permissionsOf(admin),
         // Already in today's: not to be split a second time.
         permissionsVersion: PERMISSIONS_VERSION,
+        // «كل المحافظات» is an empty list (services/staffPlaces.js).
+        governorates: admin.governorates || [],
         mustChangePassword: admin.mustChangePassword === true,
         mustSetupTwoFactor: mustSetupTwoFactor(admin),
         alertsOff: admin.alertsOff || [],

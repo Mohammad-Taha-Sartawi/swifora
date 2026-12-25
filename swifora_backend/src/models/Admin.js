@@ -29,6 +29,9 @@ const adminSchema = new mongoose.Schema(
       select: false,
     },
     adminTotpEnabledAt: { type: Date, default: null },
+    // The governorates he works on; none is all of them
+    // (services/staffPlaces.js).
+    governorates: { type: [String], default: [] },
     // Last accepted authenticator time step: each code works only once.
     adminTotpLastStep: { type: Number, default: null, select: false },
     lastLoginAt: { type: Date, default: null },

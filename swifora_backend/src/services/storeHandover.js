@@ -442,7 +442,7 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
   // Late requires: they load the order flow, which loads this file's users.
   const { announceOrderToDrivers } = require('./orderAnnouncement');
   const { alertAdmins } = require('./adminAlerts');
-  let alerted = 0;
+  const alerted = [];
   for (const order of waiting) {
     const storeOrder = await StoreOrder.findOneAndUpdate(
       { orderId: order._id, noDriverAlertAt: null },
@@ -450,7 +450,7 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
       { returnDocument: 'after' },
     ).lean();
     if (!storeOrder) continue;
-    alerted += 1;
+    alerted.push(['storeOrder', storeOrder._id]);
     let wider = order;
     if (!order.crossGovernorate && !order.sentWider) {
       wider = await Order.findOneAndUpdate(
@@ -478,8 +478,8 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
     ]);
     await emitStoreDeliveryChanged(io, { _id: order._id, storeOrderId: storeOrder._id });
   }
-  if (alerted > 0) alertAdmins('store-no-driver');
-  return alerted;
+  if (alerted.length > 0) alertAdmins('store-no-driver', alerted);
+  return alerted.length;
 }
 
 module.exports = {

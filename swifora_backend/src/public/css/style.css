@@ -1326,6 +1326,8 @@ tr.search-empty td { text-align: center; color: var(--text-muted); padding: 18px
 .staff-perm-head h3 { font-size: 17px; color: var(--text-strong); margin: 0; }
 .staff-perm-head h3 small { color: var(--text-muted); font-weight: 500; font-size: 13px; }
 .staff-hint { color: var(--text-muted); font-size: 13px; margin: 8px 0 12px; }
+/* The governorates a staff member works on, over his pages and his figures. */
+.places-line, .places-note { margin: 0 0 12px; color: var(--text-muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .staff-perm-from { color: var(--primary-text); font-weight: 600; margin-top: -4px; }
 .staff-perm-from[hidden] { display: none; }
 .staff-perm-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }

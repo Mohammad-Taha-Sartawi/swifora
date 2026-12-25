@@ -1080,7 +1080,7 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
         reason,
         reasonText,
       });
-      alertAdmins('deletion-request');
+      alertAdmins('deletion-request', [['account', user._id]]);
     } catch (err) {
       // Two taps at once: the other one created it.
       if (err?.code !== 11000) throw err;

@@ -17,6 +17,9 @@ const { wordsOf } = require('../services/readyTexts');
 const { CAME_BY, openTeamReport, peopleToChoose, readForm } = require('../services/teamReports');
 const { HolderError, hand, handBack, releaseIfGone, staffToChoose } = require('../services/reportHolders');
 const { accountNotesRoutes, removeNotesOf } = require('../services/accountNotes');
+const { mayOpen } = require('../services/placeScope');
+const { formRefusal } = require('../services/routePlaces');
+const { limitOf } = require('../services/staffPlaces');
 
 // Team notes on a report, by its database id (services/accountNotes.js).
 router.use(accountNotesRoutes('report'));
@@ -40,7 +43,9 @@ router.get('/find/people', async (req, res) => {
 
 router.post('/', supportImages.readPictures, async (req, res) => {
   try {
-    const { error, status, ...fields } = await readForm(req.body);
+    const notHis = await formRefusal(req.adminUser, 'teamReport', req.body);
+    if (notHis) return res.status(notHis.status).json({ success: false, message: notHis.message, code: notHis.code });
+    const { error, status, ...fields } = await readForm(req.body, limitOf(req.adminUser));
     if (error) return res.status(status).json({ success: false, message: error });
     const { report, existing } = await openTeamReport(fields, req.pictures || [], req.adminUser);
     // The staff log knows it by its number.
@@ -64,9 +69,15 @@ function sendHolderError(res, err) {
   return sendInternalServerFailure(res, err);
 }
 
-router.get('/find/staff', async (_req, res) => {
+// For one report: only those who have its governorate. (A page from before
+// that names none: those of all the governorates.)
+router.get('/find/staff', async (req, res) => {
   try {
-    res.json({ success: true, staff: await staffToChoose() });
+    const reportId = String(req.query.report || '');
+    if (!await mayOpen(limitOf(req.adminUser), 'report', reportId)) {
+      return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود' });
+    }
+    return res.json({ success: true, staff: await staffToChoose(reportId) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
@@ -258,7 +269,7 @@ router.put('/:id/status', async (req, res) => {
       report.expiresAt = null;
     }
     await report.save();
-    if (!report.closedAt) await releaseIfGone(report.holderId);
+    if (!report.closedAt) await releaseIfGone(report.reportId, report.holderId);
     await supportImages.keepReportPicturesUntil(report._id, report.expiresAt);
 
     const io = req.app.get('io');

@@ -44,7 +44,8 @@ const { dashboardAlertsOf } = require('./services/staffAlertSettings');
 const { outsideWork, runWorkTimeSweep } = require('./services/staffWorkTime');
 const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
-const { VIEW_PERMISSIONS } = require('./services/permissionRequests');
+const { dashboardAccount } = require('./services/dashboardAccount');
+const { supportRoomOf } = require('./services/supportLive');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
   watchSocketSessionExpiry,
@@ -682,7 +683,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion isOwner permissions permissionsVersion mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay',
+          'role status deleted sessionVersion isOwner permissions permissionsVersion governorates mustChangePassword adminTotpEnabled signedIn signedOutBefore workHours lastWorkDay',
         );
 
       if (
@@ -716,7 +717,8 @@ io.use(async (socket, next) => {
 
       // Support messages reach only accounts allowed to read the chats,
       // once a new password and two-factor sign-in are set up.
-      socket.adminCanReadChat = canReadSupportChat(admin);
+      // Those of some governorates hear of their conversations only.
+      socket.adminSupportRoom = canReadSupportChat(admin) ? supportRoomOf(admin) : '';
       socket.adminIsOwner = admin.isOwner === true;
     } else if (!(await mobileSocketSessionValid(identity))) {
       throw new Error(
@@ -759,7 +761,7 @@ io.on('connection', async (socket) => {
   });
 
   if (socket.userRole === 'admin') {
-    if (socket.adminCanReadChat) socket.join('support');
+    if (socket.adminSupportRoom) socket.join(socket.adminSupportRoom);
     socket.join('admins');
     socket.join(`admin:${socket.userId}`);
     // One browser of the account: signing it out cuts it alone.
@@ -972,17 +974,7 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
     adminAlertWishes: dashboardAlertsOf(req.adminUser),
     // What this account may see and do: the page hides the rest (the
     // server refuses it anyway, middleware/requireAdminPermission.js).
-    adminAccount: {
-      // Whose support conversation it is (js/support-lock.js).
-      id: req.adminUser?.id ? String(req.adminUser.id) : '',
-      fullName: req.adminUser?.fullName || '',
-      isOwner: req.adminUser?.isOwner === true,
-      permissions: req.adminUser?.permissions || [],
-      // What a staff member may ask the owner to see (permissionRequests.js).
-      viewPermissions: VIEW_PERMISSIONS,
-      mustChangePassword: req.adminUser?.mustChangePassword === true,
-      mustSetupTwoFactor: req.adminUser?.mustSetupTwoFactor === true,
-    },
+    adminAccount: dashboardAccount(req.adminUser),
   });
 });
 

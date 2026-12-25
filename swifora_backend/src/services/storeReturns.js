@@ -379,7 +379,10 @@ async function reportForTeam({ order, storeOrder, kind, reason = '' }) {
         unanswered: `${what}: السائق في طريقه لإرجاع البضاعة منذ أكثر من ${RETURN_ALERT_MS / MINUTE} دقيقة، ولم يؤكد المتجر الاسترجاع ولم يرفضه. تواصلوا مع المتجر والسائق.`,
       }[kind],
     });
-    require('./adminAlerts').alertAdmins({ refused: 'user-report', refused_other: 'driver-report', unanswered: 'store-report' }[kind]);
+    require('./adminAlerts').alertAdmins(
+      { refused: 'user-report', refused_other: 'driver-report', unanswered: 'store-report' }[kind],
+      [['account', subjectId]],
+    );
   } catch (error) {
     console.error('Store return report failed:', error.message);
   }

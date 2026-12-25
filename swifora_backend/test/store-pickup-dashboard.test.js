@@ -711,6 +711,7 @@ function permissionsOnSwitch({ permissions = [], isOwner = false, mustChangePass
       permissions: new Set(permissions),
       // As index.ejs hands them over (data-view-permissions).
       viewPermissions: new Set(VIEW_PERMISSIONS),
+      notForHim: new Set(),
       mustChangePassword,
       mustSetupTwoFactor: false,
     },

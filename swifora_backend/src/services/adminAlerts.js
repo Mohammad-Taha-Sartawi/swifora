@@ -15,6 +15,8 @@ const webPush = require('web-push');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
 const { recipientsOf } = require('./alertRecipients');
 const { permissionLabel } = require('./permissionVersions');
+const { mayOpen } = require('./placeScope');
+const { limitOf, placesText } = require('./staffPlaces');
 
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
@@ -176,11 +178,31 @@ function defaultSender() {
     webPush.sendNotification(subscription, payload, options);
 }
 
+/** Of the limited staff among [admins], those one of [about] is in the governorates of. */
+async function thoseItIsFor(admins, about) {
+  const his = new Map();
+  for (const admin of admins) {
+    const limit = limitOf(admin);
+    const key = placesText(limit);
+    if (his.has(key)) continue;
+    let found = false;
+    for (const [kind, id] of about) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await mayOpen(limit, kind, id)) { found = true; break; }
+    }
+    his.set(key, found);
+  }
+  return admins.filter((admin) => his.get(placesText(limitOf(admin))));
+}
+
 /**
  * Tells the subscribed devices of whoever hears of [kind] now (or only
  * [adminId]'s; services/alertRecipients.js) that an item of it arrived. Never throws; callers do not wait for it.
+ * [about]: the records it is about, [[kind, id], …] (services/placeScope.js):
+ * a staff member of some governorates hears only of his, and of nothing
+ * without it.
  */
-async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '', page = '' } = {}) {
+async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '', page = '', about = [] } = {}) {
   const base = KINDS[kind];
   if (!base) return { sent: 0 };
   const message = { ...base, ...(body ? { body } : {}), ...(page ? { page } : {}) };
@@ -189,11 +211,24 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '',
   // A request names itself (tag): two requests close together are two alerts.
   const cooldownKey = `${kind}:${adminId || 'all'}:${tag}`;
   const cooldown = KIND_COOLDOWN_MS[kind] || COOLDOWN_MS;
-  if (now - (lastSentAt.get(cooldownKey) || 0) < cooldown) return { sent: 0, throttled: true };
-  lastSentAt.set(cooldownKey, now);
+  const waits = (key) => now - (lastSentAt.get(key) || 0) < cooldown;
+  const throttled = waits(cooldownKey);
+  if (throttled && (adminId || about.length === 0)) return { sent: 0, throttled: true };
+  if (!throttled) lastSentAt.set(cooldownKey, now);
 
   try {
-    const admins = await recipientsOf(kind, KIND_PERMISSIONS[kind] || 'owner', { adminId, now: new Date(now) });
+    const all = await recipientsOf(kind, KIND_PERMISSIONS[kind] || 'owner', { adminId, now: new Date(now) });
+    let admins = all;
+    if (!adminId) {
+      // Each limited member has a cooldown of his own: an item of another
+      // governorate, which he was not told of, must not hide his.
+      const ownKey = (admin) => `${cooldownKey}:${admin._id}`;
+      const limited = all.filter((admin) => limitOf(admin) !== null && !waits(ownKey(admin)));
+      const his = about.length > 0 && limited.length > 0 ? await thoseItIsFor(limited, about) : [];
+      his.forEach((admin) => lastSentAt.set(ownKey(admin), now));
+      admins = [...(throttled ? [] : all.filter((admin) => limitOf(admin) === null)), ...his];
+      if (throttled && admins.length === 0) return { sent: 0, throttled: true };
+    }
     const versions = new Map(admins.map((admin) => [String(admin._id), Number(admin.sessionVersion) || 0]));
     const subscriptions = await AdminPushSubscription.find({ adminId: { $in: [...versions.keys()] } }).lean();
     const current = subscriptions.filter(
@@ -279,12 +314,12 @@ function newCustomerAlertText(user) {
 }
 
 function alertNewCustomer(user) {
-  notifyAdmins('new-customer', { body: newCustomerAlertText(user) }).catch(() => {});
+  notifyAdmins('new-customer', { body: newCustomerAlertText(user), about: [['account', user?._id]] }).catch(() => {});
 }
 
-/** Fire-and-forget form for route handlers. */
-function alertAdmins(kind) {
-  notifyAdmins(kind).catch(() => {});
+/** Fire-and-forget form for route handlers; [about] as in notifyAdmins. */
+function alertAdmins(kind, about = []) {
+  notifyAdmins(kind, { about }).catch(() => {});
 }
 
 function setSenderForTesting(fn) {

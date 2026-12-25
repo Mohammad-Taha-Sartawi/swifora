@@ -1,5 +1,6 @@
 const ChatMessage = require('../models/ChatMessage');
 const { pushNotice } = require('./noticePush');
+const { toSupport } = require('./supportLive');
 const { signatureFor } = require('./supportSignature');
 const { pictureFields, pictureView, previewOf, withPicture } = require('./supportImages');
 
@@ -9,7 +10,7 @@ const { pictureFields, pictureView, previewOf, withPicture } = require('./suppor
  */
 function showToSupport(io, conversationId, line) {
   if (!io) return;
-  io.to('support').emit('support_staff_reply', {
+  toSupport(io, String(conversationId), 'support_staff_reply', {
     ...(line._id ? { _id: line._id } : {}),
     userId: String(conversationId),
     text: line.text,

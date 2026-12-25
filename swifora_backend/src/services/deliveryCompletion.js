@@ -72,16 +72,16 @@ async function autoConfirmDeliveriesAndNotify({ io = null, now = new Date() } = 
 async function alertUnconfirmedDeliveries({ now = new Date() } = {}) {
   const waiting = await Order.find({ ...await unconfirmedFilter(now), unconfirmedAlertAt: null })
     .select('_id completionRequestedAt').lean();
-  let told = 0;
+  const told = [];
   for (const order of waiting) {
     const claimed = await Order.updateOne(
       { _id: order._id, status: 'fulfilling', completionRequestedAt: order.completionRequestedAt, unconfirmedAlertAt: null },
       { $set: { unconfirmedAlertAt: now } },
     );
-    if (claimed.modifiedCount) told += 1;
+    if (claimed.modifiedCount) told.push(['order', order._id]);
   }
-  if (told) await notifyAdmins('delivery-unconfirmed').catch(() => {});
-  return told;
+  if (told.length > 0) await notifyAdmins('delivery-unconfirmed', { about: told }).catch(() => {});
+  return told.length;
 }
 
 module.exports = { alertUnconfirmedDeliveries, notifyOrderCompleted, autoConfirmDeliveriesAndNotify };

@@ -62,7 +62,7 @@ async function requestName({ io = null, driver, name }) {
       if (error?.code !== 11000 || tries >= 3) throw error;
     }
   }
-  require('./adminAlerts').alertAdmins('driver-name-change');
+  require('./adminAlerts').alertAdmins('driver-name-change', [['driver', driver._id]]);
   await tell(io, driver._id, { notice: 'name_waits', parts: { الاسم: name } });
   return true;
 }

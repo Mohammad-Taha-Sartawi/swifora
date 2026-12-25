@@ -86,7 +86,12 @@ async function openBroadcastWhere(target) {
   const select = box.querySelector('select');
   // Opened again with something chosen: it stays.
   if (select.value) return;
-  select.innerHTML = `<option value="">كل المحافظات</option>${pickableGovernorates.map((row) => `<option value="${escapeHtml(row.name)}">${escapeHtml(row.name)}</option>`).join('')}`;
+  // A staff member of some governorates writes to one of them.
+  const everywhere = adminAccount.governorates.length ? '— اختر محافظة —' : 'كل المحافظات';
+  select.innerHTML = `<option value="">${everywhere}</option>${pickableGovernorates.map((row) => `<option value="${escapeHtml(row.name)}">${escapeHtml(row.name)}</option>`).join('')}`;
+  if (adminAccount.governorates.length !== 1) return;
+  [select.value] = adminAccount.governorates;
+  select.dispatchEvent(new Event('change'));
 }
 
 document.querySelectorAll('[data-broadcast-where]').forEach((box) => {

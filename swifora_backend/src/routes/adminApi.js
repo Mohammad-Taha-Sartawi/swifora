@@ -29,6 +29,8 @@ const {
 } = require('../services/commissionSettings');
 const { getCompanyDetails, setCompanyDetails } = require('../services/companyDetails');
 const { dashboardStats } = require('../services/dashboardStats');
+const { nameless, placesHere } = require('../services/placeScope');
+const { placesText } = require('../services/staffPlaces');
 const { commissionReport } = require('../services/commissionReport');
 const { exemptedInPeriod } = require('../services/commissionExemptions');
 const { refundedInPeriod } = require('../services/customerRefunds');
@@ -113,8 +115,11 @@ router.get('/commission-report/export.csv', async (req, res) => {
     }
     const report = await commissionMonthReport(month);
     const [refunds, exempted] = await Promise.all([refundedInPeriod(report), exemptedInPeriod(report)]);
+    const limit = placesHere();
     return sendCsv(res, exportFileName(report), [
       ...commissionCsvRows(report), ...extraCsvRows(report, { refunds, exempted }),
+      // The sheet leaves the dashboard: it says it is not of the whole platform.
+      ...(limit ? [[], ['محافظات هذا الملف', placesText(limit)]] : []),
     ]);
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -132,7 +137,7 @@ router.get('/top-driver', async (req, res) => {
 
     if (topDriver.length > 0) {
       const driver = await User.findById(topDriver[0]._id, 'fullName').lean();
-      res.json({ name: driver ? (driver.fullName) : '---', earnings: topDriver[0].earnings || 0 });
+      res.json({ name: driver ? (driver.fullName) : nameless('---', 'سائق من محافظة ثانية'), earnings: topDriver[0].earnings || 0 });
     } else {
       res.json({ name: '---', earnings: 0 });
     }

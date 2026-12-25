@@ -12,6 +12,7 @@ const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
 const { findAccounts, looseNamePattern } = require('./accountSearch');
 const { wordsOf } = require('./readyTexts');
+const { runInPlaces } = require('./placeScope');
 const { withPictures } = require('./supportImages');
 
 const ROLES = Object.freeze({ driver: 'provider', user: 'customer', store: 'store' });
@@ -66,15 +67,16 @@ function accountOf(id, role) {
   return User.findOne({ _id: id, ...REAL, role: role || { $in: Object.values(ROLES) } }).select('fullName publicId role').lean();
 }
 
-/** The order with the [number] the dashboard shows, that [person] is part of. */
-async function orderOf(person, number) {
+/** The order with the [number] the dashboard shows, that [person] is part of; of the governorates of [limit]. */
+async function orderOf(person, number, limit) {
   const match = ORDER_NUMBER.exec(line(number));
   if (!match) return refuse('رقم الطلب مش مزبوط. اكتبه زي ما بيظهر بلوحة التحكم.');
   const endsWith = { $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: `${match[1].toLowerCase()}$` } } };
-  const [orders, storeOrders] = await Promise.all([
+  const find = () => Promise.all([
     Order.find({ $or: [{ customerId: person._id }, { providerId: person._id }], ...endsWith }).limit(2).select('storeOrderId').lean(),
     StoreOrder.find({ $or: [{ customerId: person._id }, { storeUserId: person._id }], ...endsWith }).limit(2).select('orderId').lean(),
   ]);
+  const [orders, storeOrders] = limit ? await runInPlaces(limit, {}, find) : await find();
   if (orders.length + storeOrders.length === 0) return refuse('ما لقينا طلب بهالرقم للحساب اللي البلاغ عنه.');
   if (orders.length + storeOrders.length > 1) return refuse('في أكثر من طلب بينتهي بهالرقم. اكتب الرقم كامل.');
   const [order] = orders;
@@ -82,8 +84,8 @@ async function orderOf(person, number) {
   return { orderId: storeOrders[0].orderId || null, storeOrderId: storeOrders[0]._id };
 }
 
-/** What the form asked for, checked: the report's fields, or { error, status }. */
-async function readForm(body) {
+/** What the form asked for, checked: the report's fields, or { error, status }. [limit]: the governorates of who opens it, null for all. */
+async function readForm(body, limit = null) {
   const type = line(body?.type);
   if (!ROLES[type]) return refuse('اختر عن مين البلاغ.');
   if (!KEY.test(line(body?.key))) return refuse('حدّث الصفحة وجرّب كمان مرة.');
@@ -102,7 +104,7 @@ async function readForm(body) {
   if (!from && !name) return refuse('اختر مين اشتكى، أو اكتب اسمه.');
   if (!from && name.length > NAME_MAX) return refuse(`الاسم أطول من ${NAME_MAX} حرف.`);
   if (from && String(from._id) === String(about._id)) return refuse('اللي اشتكى والمبلَّغ عنه نفس الحساب.');
-  const order = line(body.order) ? await orderOf(about, body.order) : {};
+  const order = line(body.order) ? await orderOf(about, body.order, limit) : {};
   if (order.error) return order;
 
   return {

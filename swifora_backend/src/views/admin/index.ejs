@@ -30,6 +30,8 @@
   // only hides what the account cannot use.
   const account = typeof adminAccount === 'object' && adminAccount ? adminAccount : { isOwner: true, permissions: [] };
   const isOwner = account.isOwner === true;
+  // The governorates of his work; none is all of them (services/staffPlaces.js).
+  const places = account.governorates || [];
 
   // The menu (the owner, 2026-12-23): six doors, and every option is a
   // window of its own with all its parts in it. A door opens a page (the
@@ -300,7 +302,7 @@
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
-<body data-freeze-notice="<%= locals.freezeNotice || '' %>" data-ready-texts="<%= locals.readyTexts || '{}' %>" data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+<body data-freeze-notice="<%= locals.freezeNotice || '' %>" data-ready-texts="<%= locals.readyTexts || '{}' %>" data-admin-id="<%= account.id || '' %>" data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-admin-places="<%= places.join('|') %>" data-not-for-him="<%= (account.notForHim || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
   <% if (!isOwner) { %><div id="workTimeWarning" class="idle-warning" role="alert" hidden></div><% } %>
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
@@ -390,6 +392,7 @@
         </div>
       </div>
     </header>
+    <% if (places.length) { %><p class="places-line"><i class="fas fa-location-dot" aria-hidden="true"></i> بتشتغل على: <%= places.join('، ') %></p><% } %>
 
     <!-- A subject's head: its title, its parts as tabs, a line saying what the
          open part is for, and a door's options as tiles. The heads of the
@@ -421,7 +424,7 @@
       <div class="home-layout">
         <section class="home-circle-wrap" aria-label="الحسابات">
           <div class="home-circle" id="homeCircle" role="img" aria-label="الحسابات">
-            <div class="home-circle-hole"><strong id="homeCircleTotal">0</strong><span>حساب بسويفورا</span></div>
+            <div class="home-circle-hole"><strong id="homeCircleTotal">0</strong><span><%= places.length ? 'حساب بمحافظاتك' : 'حساب بسويفورا' %></span></div>
           </div>
           <div class="home-circle-legend">
             <button type="button" class="home-circle-item home-circle-stores" data-goto-page="stores" data-home-kind="stores"><strong id="homeCircleStores">0</strong><small>المتاجر</small></button>
@@ -452,9 +455,9 @@
     <!-- المزيد ← أرقام المنصة: the platform's figures. -->
     <div id="page-dashboard" class="page-section">
       <div class="top-header">
-        <h1>لوحة القيادة <small>نظرة عامة على المنصة</small></h1>
+        <h1>لوحة القيادة <small>نظرة عامة على <%= places.length ? 'محافظاتك' : 'المنصة' %></small></h1>
       </div>
-
+      <%- include('partials/places-note', { places }) %>
 
       <p class="dash-problem" id="dashStatsProblem" role="alert" hidden></p>
 
@@ -513,6 +516,7 @@
     <!-- المزيد ← تقرير المنصة: js/platform-report.js -->
     <div id="page-platform-report" class="page-section">
       <div class="top-header"><h1>تقرير المنصة <small>أي فترة، مقارنة مع اللي قبلها</small></h1></div>
+      <%- include('partials/places-note', { places }) %>
       <div data-report-page="platform-report"></div>
     </div>
 
@@ -627,6 +631,7 @@
     <!-- العمولات -->
     <div id="page-commissions" class="page-section">
       <div class="top-header"><h1>إدارة العمولات <small>أرباح المنصة من العمولات المستحقة</small></h1></div>
+      <%- include('partials/places-note', { places }) %>
       <div class="search-container compact-search">
         <div class="search-box">
           <input type="search" dir="auto" id="commissionSearchInput" placeholder="اسم، ID، جوال، أو بريد" aria-label="بحث عن سائق في العمولات" autocomplete="off">
@@ -640,6 +645,7 @@
          month's report for the accountant (CSV). -->
     <div id="page-commission-report" class="page-section">
       <div class="top-header"><h1>تقرير العمولة <small>عمولة المنصة لكل سائق، وتقرير الشهر للمحاسب</small></h1></div>
+      <%- include('partials/places-note', { places }) %>
       <div class="report-period" role="group" aria-label="الفترة">
         <button type="button" class="report-period-btn" data-report-period="today" aria-pressed="false">اليوم</button>
         <button type="button" class="report-period-btn" data-report-period="month" aria-pressed="true">هذا الشهر</button>
@@ -651,6 +657,7 @@
     <!-- الفلوس ← مبيعات المتاجر: js/store-sales.js -->
     <div id="page-store-sales" class="page-section">
       <div class="top-header"><h1>مبيعات المتاجر <small>كل المتاجر بأي فترة</small></h1></div>
+      <%- include('partials/places-note', { places }) %>
       <div data-report-page="store-sales"></div>
     </div>
 
@@ -1314,6 +1321,7 @@
     <!-- المناطق -->
     <div id="page-areas" class="page-section">
       <div class="top-header"><h1>المناطق <small>توزيع المستخدمين والسائقين حسب المحافظات والمدن</small></h1></div>
+      <%- include('partials/places-note', { places }) %>
       <div class="areas-legend"><span class="legend-drivers"><i class="fas fa-car"></i> السائقون</span><span class="legend-users"><i class="fas fa-user"></i> الزبائن</span><span class="sort-note">اختر محافظة لعرض قرىها وأسماء المسجلين — مرتبة حسب الإجمالي تنازلياً</span></div>
       <div class="search-container compact-search">
         <div class="search-box">
@@ -1940,6 +1948,15 @@
               <h3>عبّي الصلاحيات من قالب</h3>
               <div id="staffTemplates"></div>
             </div>
+            <fieldset class="staff-places">
+              <legend>محافظات شغله</legend>
+              <div class="staff-places-choice">
+                <label class="staff-check"><input type="radio" name="staffPlaces" value="all" checked> <span>كل المحافظات</span></label>
+                <label class="staff-check"><input type="radio" name="staffPlaces" value="some"> <span>محافظات معيّنة بس</span></label>
+              </div>
+              <div id="staffPlacesList" class="pick-list" hidden></div>
+              <p class="staff-hint">بمحافظات معيّنة: بيشوف حسابات وطلبات محافظاته بس، وما بيغيّر إعدادات المنصة. واللي ما إله محافظة معروفة ما بيظهرله، بيظهر إلك ولموظفين «كل المحافظات».</p>
+            </fieldset>
             <div class="staff-perm-head">
               <h3>الصلاحيات <small id="staffPermCount"></small></h3>
               <label class="staff-check"><input type="checkbox" id="staffAllPerms"> تحديد كل الصلاحيات</label>
@@ -2149,6 +2166,7 @@
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
+  <% if (isOwner) { %><script src="/js/staff-places.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/staff-templates.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/approval-rules.js?v=<%= assetVersion %>"></script><% } %>

@@ -8,6 +8,7 @@ const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
 const { alertAdmins } = require('../services/adminAlerts');
 const { sendSupportMessage, showToSupport } = require('../services/supportMessage');
+const { toSupport } = require('../services/supportLive');
 const supportLock = require('../services/supportLock');
 const {
   answerGuestOutsideHours,
@@ -149,7 +150,7 @@ async function markSeen(req, userId, sender) {
   if (!io) return;
   const payload = { userId: String(userId), sender, readAt };
   if (sender === 'user') io.to(`user:${userId}`).emit('support_read', payload);
-  else io.to('support').emit('support_read', payload);
+  else toSupport(io, String(userId), 'support_read', payload);
 }
 
 router.get('/history', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
@@ -196,7 +197,7 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
         ...supportImages.pictureFields(imageId, text, 'user'),
       }),
     );
-    alertAdmins('support');
+    alertAdmins('support', [['conversation', req.userId]]);
 
     // Writing back means the support lines were seen.
     await markSeen(req, req.userId, 'admin');
@@ -209,7 +210,7 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
         'fullName publicId role',
       );
 
-      io.to('support').emit('support_message', {
+      toSupport(io, String(req.userId), 'support_message', {
         _id: msg._id,
         userId: req.userId,
         userName: user?.fullName || '',
@@ -685,7 +686,7 @@ router.post('/contact', publicContactLimiter, async (req, res) => {
     const io = req.app.get('io');
 
     if (io) {
-      io.to('support').emit('support_message', {
+      toSupport(io, conversationId, 'support_message', {
         _id: contact._id,
         userId: conversationId,
         userName: contact.name,
@@ -761,7 +762,7 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.to('support').emit('support_message', {
+      toSupport(io, contactConversationId(contact._id), 'support_message', {
         _id: saved._id,
         userId: contactConversationId(contact._id),
         userName: contact.name,

@@ -12,6 +12,7 @@ const Device = require('../models/Device');
 const { splitCommission } = require('./commissionLedger');
 const { reportPeriod, commissionTotal } = require('./commissionReport');
 const { orderStatBoundaries, normalizeOrderTypeCounts } = require('./orderStats');
+const { placesHere, readWhole } = require('./placeScope');
 
 const CACHE_MS = 45 * 1000;
 const BOOKED = ['accepted', 'fulfilling', 'completed'];
@@ -31,11 +32,12 @@ async function driverDues() {
     .select('commissionPaid commissionPaidAt commissionAdjustment insuranceDue')
     .lean();
   const byDriver = new Map(drivers.map((driver) => [String(driver._id), []]));
-  const orders = await Order.find({
+  // What a driver owes is over all his orders, those of other governorates too.
+  const orders = await readWhole(['Order'], () => Order.find({
     providerId: { $in: drivers.map((driver) => driver._id) },
     status: { $in: BOOKED },
     platformCommission: { $ne: 0 },
-  }).select('providerId platformCommission commissionBookedAt acceptedAt completedAt createdAt').lean();
+  }).select('providerId platformCommission commissionBookedAt acceptedAt completedAt createdAt').lean());
   for (const order of orders) byDriver.get(String(order.providerId))?.push(order);
 
   let pendingAmount = 0;
@@ -161,6 +163,10 @@ function createStatsCache({ compute = computeStats, maxAgeMs = CACHE_MS, clock =
   };
 }
 
+const sharedStats = createStatsCache();
+/** The figures; a staff member of some governorates gets theirs, worked out for him, never the shared answer. */
+const dashboardStats = (options) => (placesHere() ? computeStats() : sharedStats(options));
+
 module.exports = {
-  CACHE_MS, computeStats, createStatsCache, dashboardStats: createStatsCache(), driverDues,
+  CACHE_MS, computeStats, createStatsCache, dashboardStats, driverDues,
 };

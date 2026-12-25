@@ -44,7 +44,7 @@ async function noteFakePlace(driver, now = new Date()) {
     { _id: driver._id, 'fakePlace.alertDay': { $ne: today } },
     { $set: { 'fakePlace.alertDay': today } },
   );
-  if (alerted.modifiedCount === 1) alertAdmins('fake-place');
+  if (alerted.modifiedCount === 1) alertAdmins('fake-place', [['driver', driver._id]]);
 }
 
 /** For his file; null when it never happened. */

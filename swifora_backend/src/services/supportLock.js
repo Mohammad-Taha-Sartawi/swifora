@@ -11,6 +11,7 @@
 // (services/supportVoice.js). A conversation's key is the user's id, or
 // `contact:<id>` for a guest.
 const SupportLock = require('../models/SupportLock');
+const { toSupport } = require('./supportLive');
 
 const UNANSWERED_MS = 60 * 60 * 1000;
 
@@ -78,7 +79,7 @@ async function lockOf(key, now = new Date()) {
 /** Tells every dashboard with the support page who holds [key] now. */
 async function announce(io, key) {
   if (!io) return;
-  io.to('support').emit('support_lock', { userId: String(key), lock: lockView(await lockOf(key)) });
+  toSupport(io, String(key), 'support_lock', { userId: String(key), lock: lockView(await lockOf(key)) });
 }
 
 /** Throws when an employee other than [adminUser] holds [key]. */
@@ -177,10 +178,15 @@ async function endLock(io, key) {
   if (deletedCount) await announce(io, key);
 }
 
-/** Every conversation [adminId] holds is free: his time in the dashboard is over (services/staffWorkTime.js). */
-async function freeLocksOf(io, adminId) {
+/**
+ * Every conversation [adminId] holds is free: his time in the dashboard is
+ * over (services/staffWorkTime.js); or only those [which] says yes to.
+ */
+async function freeLocksOf(io, adminId, which = async () => true) {
   const held = await SupportLock.find({ adminId }).select('_id').lean();
   for (const { _id } of held) {
+    // eslint-disable-next-line no-await-in-loop
+    if (!await which(_id)) continue;
     // eslint-disable-next-line no-await-in-loop
     const { deletedCount } = await SupportLock.deleteOne({ _id, adminId });
     // eslint-disable-next-line no-await-in-loop

@@ -21,6 +21,7 @@ const {
   myRequests,
   pendingCount,
   present,
+  stillHis,
 } = require('../services/staffRequests');
 
 const router = express.Router();
@@ -43,8 +44,10 @@ function tellOwners(req, { created = false } = {}) {
 }
 
 // The staff member's dashboard says what the owner decided.
-function tellStaff(req, request) {
+async function tellStaff(req, request) {
   try {
+    // Limited since he asked, away from what he asked about: not told.
+    if (!await stillHis(request)) return;
     req.app.get('io')?.to(`admin:${request.adminId}`).emit('staff_request_decided', present(request));
   } catch (_) {
     // Their requests list shows it on the next load.

@@ -7,6 +7,7 @@ const { adminSessionLimits } = require('../middleware/requireAdminSession');
 const { mustSetupTwoFactor } = require('../services/adminAccounts');
 const { adminCan } = require('../services/adminPermissions');
 const { permissionsOf } = require('../services/permissionVersions');
+const { EVERYONE, limitedRooms, supportRoomOf } = require('../services/supportLive');
 
 // How often an open connection re-reads its session.
 const CHECK_EVERY_MS = 60 * 1000;
@@ -50,13 +51,14 @@ function canReadSupportChat(admin) {
 /**
  * After [admin]'s permissions changed: their open dashboards join or leave
  * the support room at once (the page also reloads to show the new menus,
- * but the room must not wait for it).
+ * but the room must not wait for it), and hear of their governorates only.
  */
 function applySupportChatAccess(io, admin) {
   if (!io || !admin?._id) return;
   const sockets = io.in(`admin:${admin._id}`);
-  if (canReadSupportChat(admin)) sockets.socketsJoin('support');
-  else sockets.socketsLeave('support');
+  const room = canReadSupportChat(admin) ? supportRoomOf(admin) : '';
+  [EVERYONE, ...limitedRooms(io)].filter((other) => other !== room).forEach((other) => sockets.socketsLeave(other));
+  if (room) sockets.socketsJoin(room);
 }
 
 /**

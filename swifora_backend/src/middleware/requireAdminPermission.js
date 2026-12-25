@@ -9,6 +9,7 @@ const {
   ruleFor,
 } = require('../services/adminPermissions');
 const { NEEDS_YES_MESSAGE, actionNeedsYes, kindNeedsYes } = require('../services/approvalRules');
+const { placeGate } = require('../services/routePlaces');
 const { logOnFinish, snapshot } = require('../services/staffActivity');
 const { StaffRequestError, matchFor, requireApproval } = require('../services/staffRequests');
 const {
@@ -44,6 +45,15 @@ async function requireAdminPermission(req, res, next) {
     // Two-factor sign-in is required: nothing else until it is turned on.
     if (admin.mustSetupTwoFactor && permission !== 'always') {
       return refuse(req, res, 403, TWO_FACTOR_MESSAGE, 'ADMIN_TWO_FACTOR_REQUIRED');
+    }
+
+    // A member of some governorates only: what is not his is not there,
+    // before anything can be asked of the owner, and also when an action the
+    // owner approved runs later (services/routePlaces.js).
+    const place = await placeGate(admin, matched, req);
+    if (place.refusal) {
+      logOnFinish(req, res, { matched, permission, before: null, denied: true });
+      return refuse(req, res, place.refusal.status, place.refusal.message, place.refusal.code);
     }
 
     // Reading: what the owner let this staff member see for now counts as
@@ -94,7 +104,7 @@ async function requireAdminPermission(req, res, next) {
       logOnFinish(req, res, { matched, permission, before });
     }
 
-    return next();
+    return place.run(next);
   } catch (error) {
     return next(error);
   }

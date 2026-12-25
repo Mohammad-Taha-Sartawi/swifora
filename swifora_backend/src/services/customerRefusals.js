@@ -190,7 +190,7 @@ async function recordStoreRefusal({ io = null, order, storeOrder, now = new Date
       category: 'رفض استلام طلبيات المتاجر',
       content: `جُمِّد الحساب تلقائياً: رفض الزبون استلام طلبية متجر بعد تجهيزها (أو لم يردّ على السائق) ${count === 1 ? 'مرة واحدة' : `${count} مرات`}، آخرها الطلب رقم ${order._id}${what}. راجع الحالات وفعّل الحساب من صفحة الزبائن إن لم يكن الخطأ منه.`,
     }).catch(() => {});
-    alertAdmins('user-report');
+    alertAdmins('user-report', [['account', customer._id]]);
   }
   return { count, frozen: true };
 }

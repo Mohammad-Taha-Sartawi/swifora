@@ -9,6 +9,7 @@
 // same amount) within APPROVAL_HOURS. Everything is in the staff activity
 // log: the request, the owner's decision, and the action done with it.
 const mongoose = require('mongoose');
+const Admin = require('../models/Admin');
 const StaffRequest = require('../models/StaffRequest');
 const User = require('../models/User');
 const Order = require('../models/Order');
@@ -17,9 +18,10 @@ const CommissionAction = require('../models/CommissionAction');
 const { splitCommission } = require('./commissionLedger');
 const { payableOf } = require('./wholeShekels');
 const { PAY_VIA_LABELS, payText, paymentExtras } = require('./paymentMethods');
-const { adminCan } = require('./adminPermissions');
+const { adminCan, ruleFor } = require('./adminPermissions');
 const { permissionLabel } = require('./permissionVersions');
 const moneyApprovals = require('./moneyApprovals');
+const { requestIsHis } = require('./routePlaces');
 const {
   VIEW_HOURS,
   createViewRequest,
@@ -745,9 +747,17 @@ async function listRequests({ status = '' } = {}, now = new Date()) {
   return rows.map((row) => present(row, now));
 }
 
+/** Whether [request] is about the work of [admin]: of who sent it, when not given. */
+async function stillHis(request, admin = null) {
+  const sender = admin || await Admin.findById(request.adminId).select('isOwner governorates').lean();
+  const { method, path } = request.call || {};
+  return requestIsHis(sender, request, path ? ruleFor(method, path) : null);
+}
+
 async function myRequests(admin, now = new Date()) {
   const rows = await StaffRequest.find({ adminId: admin.id }).sort({ createdAt: -1 }).limit(50).lean();
-  return rows.map((row) => present(row, now));
+  const his = await Promise.all(rows.map((row) => stillHis(row, admin)));
+  return rows.filter((_row, index) => his[index]).map((row) => present(row, now));
 }
 
 function pendingCount() {
@@ -775,4 +785,5 @@ module.exports = {
   pendingCount,
   present,
   requireApproval,
+  stillHis,
 };

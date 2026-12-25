@@ -21,6 +21,7 @@ const { groupName, readForm, readText, sendToGroup } = require('../services/broa
 const { formatDateTime } = require('../services/displayTime');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { PlaceError } = require('../services/placeChanges');
+const { formRefusal } = require('../services/routePlaces');
 
 const refuse = (res, status, message, code) => {
   res.status(status).json({ success: false, ...(code ? { code } : {}), message });
@@ -38,6 +39,9 @@ async function formOf(req, res) {
   // Only these audiences exist; anything else must not fall through to
   // "customers".
   if (!BROADCAST_AUDIENCES[req.params.target]) return refuse(res, 400, 'جهة الإرسال غير صالحة');
+  // A staff member of some governorates writes to one of them.
+  const notHis = await formRefusal(req.adminUser, 'groupMessage', req.body);
+  if (notHis) return refuse(res, notHis.status, notHis.message, notHis.code);
   const form = await readForm(req.body || {}, req.params.target);
   if (form.error) return refuse(res, form.status, form.error);
   return { ...form, target: req.params.target, image: req.picture || '' };

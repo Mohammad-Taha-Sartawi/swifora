@@ -198,8 +198,9 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
     // (services/accountBans.js).
     const blocks = await findBlocks({ device: requestDevice(req), phone });
 
+    let request;
     try {
-      await PendingStore.create({
+      request = await PendingStore.create({
         ownerName,
         email,
         password: await bcrypt.hash(body.password, PASSWORD_HASH_ROUNDS),
@@ -222,7 +223,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       throw error;
     }
     await hold.release();
-    alertAdmins('pending-store');
+    alertAdmins('pending-store', [['pendingStore', request._id]]);
     // A new request replaces an earlier refusal.
     await clearRejection(email);
     // The link that confirms the email (services/emailVerification.js).
@@ -574,7 +575,7 @@ router.post('/me/change-request', auth, requireRole('store'), async (req, res) =
     const store = await Store.findOne({ userId: req.userId }).select('_id').lean();
     if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
     const request = await changeRequests.submitRequest(store._id, req.userId, req.body);
-    alertAdmins('store-change');
+    alertAdmins('store-change', [['store', store._id]]);
     return res.status(201).json({ request: changeRequests.requestOut(request) });
   } catch (err) {
     if (changeRequests.sendChangeRequestError(res, err)) return undefined;

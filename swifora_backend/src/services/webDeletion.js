@@ -153,7 +153,7 @@ async function confirmDeletion(token, reasonText, now = new Date()) {
     throw error;
   }
   const { alertAdmins } = require('./adminAlerts');
-  alertAdmins('deletion-request');
+  alertAdmins('deletion-request', [['account', user._id]]);
   return 'sent';
 }
 

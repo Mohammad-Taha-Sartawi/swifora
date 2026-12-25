@@ -120,7 +120,7 @@ async function alertIfBlockedDevice(user, device) {
   const blocked = await AccountBan.exists({
     active: true, kind: 'device', key: { $in: hashes }, sourceUserId: { $ne: user._id },
   });
-  if (blocked) alertAdmins('blocked-device-login');
+  if (blocked) alertAdmins('blocked-device-login', [['account', user._id]]);
 }
 
 function adminFields(admin, prefix) {

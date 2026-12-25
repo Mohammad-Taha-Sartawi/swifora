@@ -147,7 +147,7 @@ test('the server applies these rules to every dashboard connection', () => {
   // Refused at connection time when the session is past its limits...
   assert.match(index, /if \(adminSessionProblem\(socket\.request\?\.session\?\.admin\)\)/);
   // ...joins the support room only when allowed...
-  assert.match(index, /socket\.adminCanReadChat = canReadSupportChat\(admin\);/);
+  assert.match(index, /socket\.adminSupportRoom = canReadSupportChat\(admin\) \? supportRoomOf\(admin\) : '';/);
   // ...and is watched while it stays open.
   assert.match(index, /watchAdminSocket\(socket\);/);
 });

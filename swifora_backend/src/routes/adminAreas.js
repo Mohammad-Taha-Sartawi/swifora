@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const { findAccounts } = require('../services/accountSearch');
+const { placesHere } = require('../services/placeScope');
 const {
   accountEntry,
   buildGovernorateStats,
@@ -37,9 +38,13 @@ router.get('/', async (req, res) => {
       ofRole(places, 'provider'), ofRole(places, 'customer'), { accounts: false },
     );
     const total = (role) => ofRole(places, role).reduce((sum, row) => sum + row.count, 0);
+    // The empty lines of the other governorates say nothing to a staff
+    // member of some of them.
+    const limit = placesHere();
+    const his = (name) => !limit || limit.includes(name);
     res.json({
-      stats,
-      governorateOrder,
+      stats: Object.fromEntries(Object.entries(stats).filter(([name]) => his(name))),
+      governorateOrder: governorateOrder.filter(his),
       totalDrivers: total('provider'),
       totalUsers: total('customer'),
     });

@@ -35,6 +35,7 @@ const paidCounter = require('../services/paidCounter');
 const { setOwnCommission } = require('../services/ownCommission');
 const { sendMoneyFailure } = require('../services/moneyFailure');
 const { actorOf } = require('../services/orderEvents');
+const { placesHere } = require('../services/placeScope');
 
 // Returned from the payment transaction when the dues changed meanwhile.
 const CHANGED = Symbol('commission changed');
@@ -151,8 +152,9 @@ router.get('/', async (req, res) => {
       unpaidDrivers,
       paidDrivers,
       driverRows,
-      lastResetAll: await latestUndoableBatch(),
-      paidCounterStart: paidCounter.startSummary(counter),
+      // Both are over all the drivers, with the platform's total in them.
+      lastResetAll: placesHere() ? null : await latestUndoableBatch(),
+      paidCounterStart: placesHere() ? null : paidCounter.startSummary(counter),
     });
   } catch (err) {
     sendInternalServerError(res, err);

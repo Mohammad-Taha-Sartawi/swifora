@@ -11,6 +11,7 @@
 const Order = require('../models/Order');
 const User = require('../models/User');
 const { primaryPhoneOf } = require('./phoneNumbers');
+const { nameless } = require('./placeScope');
 
 const DEFAULT_TIME_ZONE = 'Asia/Hebron';
 const BOOKED_STATUSES = ['accepted', 'fulfilling', 'completed'];
@@ -191,7 +192,7 @@ async function commissionReport(period, now = new Date()) {
     const driver = byId.get(row._id.toString());
     return {
       driverId: row._id.toString(),
-      name: driver ? driver.fullName : 'سائق محذوف',
+      name: driver ? driver.fullName : nameless('سائق محذوف', 'سائق من محافظة ثانية'),
       publicId: driver?.publicId || '',
       phone: primaryPhoneOf(driver),
       deleted: !driver,

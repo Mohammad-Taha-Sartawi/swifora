@@ -129,7 +129,7 @@ async function runLicenceReminders({ io = null, now = new Date() } = {}) {
     licenseNoticeStage: { $ne: 'expired' },
     licenseExpiresOn: { $gt: '', $lte: isoDay(new Date(now.getTime() + 30 * DAY_MS)) },
   }).select('_id licenseExpiresOn licenseNoticeStage').limit(500).lean();
-  let told = 0;
+  const told = [];
   for (const driver of drivers) {
     const stage = stageFor(daysLeft(driver.licenseExpiresOn, now));
     const before = driver.licenseNoticeStage || '';
@@ -156,10 +156,10 @@ async function runLicenceReminders({ io = null, now = new Date() } = {}) {
       parts: { اليوم: dayText(driver.licenseExpiresOn) },
       pinned: true,
     }).catch((error) => console.error('Licence notice failed:', error.message));
-    told += 1;
+    told.push(['driver', driver._id]);
   }
-  if (told > 0) alertAdmins('driver-licence');
-  return told;
+  if (told.length > 0) alertAdmins('driver-licence', told);
+  return told.length;
 }
 
 module.exports = {

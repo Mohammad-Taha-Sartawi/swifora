@@ -9,6 +9,7 @@ const Store = require('../models/Store');
 const User = require('../models/User');
 const { PLATFORMS } = require('./appUpdates');
 const { pageInfo } = require('./listPage');
+const { readWhole } = require('./placeScope');
 
 const ROLES = Object.freeze(['customer', 'provider', 'store']);
 
@@ -18,7 +19,8 @@ async function newestBuilds() {
   for (const platform of PLATFORMS) {
     const [notice, phone] = await Promise.all([
       AppUpdateNotice.findOne({ platform, withdrawnAt: null }).sort({ versionCode: -1 }).select('versionCode').lean(),
-      PushToken.findOne({ platform, appBuild: { $ne: null } }).sort({ appBuild: -1 }).select('appBuild').lean(),
+      // On anybody's phone: the build only.
+      readWhole(['PushToken'], () => PushToken.findOne({ platform, appBuild: { $ne: null } }).sort({ appBuild: -1 }).select('appBuild').lean()),
     ]);
     builds[platform] = Math.max(notice?.versionCode || 0, phone?.appBuild || 0) || null;
   }

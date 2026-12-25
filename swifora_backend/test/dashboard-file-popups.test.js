@@ -220,7 +220,7 @@ async function pressAsStaff(action, args, permissions = ['orders.view']) {
   const handlers = Object.fromEntries([action].map((name) => [name, (...given) => done.push(['handler', ...given])]));
   const context = vm.createContext({
     document, Element, adminActionHandlers: handlers, adminActionCapability: 'cap',
-    adminAccount: { isOwner: false, permissions: new Set(permissions), viewPermissions: new Set(VIEW_PERMISSIONS) },
+    adminAccount: { isOwner: false, permissions: new Set(permissions), viewPermissions: new Set(VIEW_PERMISSIONS), notForHim: new Set() },
     adminAccountRestricted: () => false,
     askOwnerToView: (permission) => done.push(['view', permission]),
     refuseAdminAttempt: () => done.push(['refused']),

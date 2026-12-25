@@ -41,7 +41,7 @@ async function recipientsOf(kind, permission, { adminId = null, now = new Date()
   const who = { role: 'admin', status: 'active', deleted: { $ne: true } };
   if (adminId) who._id = adminId;
   const admins = await Admin.find(who)
-    .select('_id sessionVersion isOwner permissions permissionsVersion workHours lastWorkDay alertsOff quietHours')
+    .select('_id sessionVersion isOwner permissions permissionsVersion governorates workHours lastWorkDay alertsOff quietHours')
     .lean();
   return admins.filter((admin) => hears(admin, kind, permission, now));
 }

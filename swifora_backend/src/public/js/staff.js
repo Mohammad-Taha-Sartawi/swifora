@@ -221,6 +221,7 @@
           <progress max="${account.isOwner ? 1 : Math.max(total, 1)}" value="${account.isOwner ? 1 : owned}" aria-hidden="true"></progress>
           <small>${account.isOwner ? 'كل الصلاحيات' : `${owned} من ${total} صلاحية`}</small>
         </span>
+        ${account.isOwner ? '' : `<span class="staff-tile-places"><i class="fas fa-location-dot" aria-hidden="true"></i> ${escapeHtml(staffPlaces.label(account.governorates))}</span>`}
       </button>`;
   }
 
@@ -272,6 +273,9 @@
       `<span><i class="fas fa-right-to-bracket" aria-hidden="true"></i> آخر دخول: ${escapeHtml(when(account.lastLoginAt))}</span>`,
       `<span><i class="fas fa-calendar-plus" aria-hidden="true"></i> أُنشئ: ${escapeHtml(when(account.createdAt))}</span>`,
     ];
+    if (!account.isOwner) {
+      facts.push(`<span><i class="fas fa-location-dot" aria-hidden="true"></i> بيشتغل على: ${escapeHtml(staffPlaces.label(account.governorates))}</span>`);
+    }
     if (account.status !== 'active' && account.frozenAt) {
       facts.push(`<span><i class="fas fa-snowflake" aria-hidden="true"></i> جُمّد: ${escapeHtml(when(account.frozenAt))}</span>`);
     }
@@ -485,6 +489,8 @@
     editorMsg.textContent = '';
     const template = account ? null : newestStaffAccount();
     renderPermissionGroups(account ? account.permissions : (template?.permissions || []));
+    // A new account is of all the governorates until the owner says.
+    staffPlaces.show(account?.governorates || []);
     permFrom.hidden = !template;
     permFrom.textContent = template
       ? `الصلاحيات المحددة منسوخة من آخر حساب أُضيف (${template.fullName}). أضف أو أزل ما تريد.`
@@ -510,6 +516,8 @@
     const permissions = permissionBoxes().filter((input) => input.checked).map((input) => input.value);
     if (fullName.length < 2) return editorError('اكتب اسم صاحب الحساب (حرفان على الأقل).');
     if (!state.editingId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return editorError('اكتب بريداً إلكترونياً صحيحاً.');
+    const governorates = staffPlaces.read();
+    if (!governorates) return editorError('علّم محافظة وحدة على الأقل، أو اختر «كل المحافظات».');
     if (!permissions.length
       && !(await adminConfirm('لم تحدد أي صلاحية: سيرى صاحب الحساب الرئيسية وإعدادات حسابه فقط. متابعة؟'))) return undefined;
 
@@ -519,7 +527,7 @@
       const response = await adminFetch(editing ? `/admin/staff/${encodeURIComponent(editing)}` : '/admin/staff', {
         method: editing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, permissions, permissionsVersion: state.permissionsVersion, ...(editing ? {} : { email }) }),
+        body: JSON.stringify({ fullName, permissions, permissionsVersion: state.permissionsVersion, governorates, ...(editing ? {} : { email }) }),
       });
       const data = await readJson(response);
       if (!response.ok || !data.success) return editorError(data.message || 'تعذر حفظ الحساب.');

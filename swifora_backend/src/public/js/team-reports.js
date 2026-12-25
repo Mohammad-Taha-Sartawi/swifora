@@ -252,7 +252,7 @@ const freeThisReport = (type, reportId, seen) => changeReportHolder(type, report
 async function openHolderChoice(type, reportId, seen) {
   let staff;
   try {
-    const res = await adminFetch('/admin/reports/find/staff');
+    const res = await adminFetch(`/admin/reports/find/staff?report=${encodeURIComponent(reportId)}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.message);
     staff = data.staff.filter((person) => person.id !== seen);
@@ -271,6 +271,6 @@ async function openHolderChoice(type, reportId, seen) {
     });
     return button;
   }));
-  if (!staff.length) document.getElementById('listModalContent').replaceChildren(reportEl('p', '', 'ما في موظف ثاني معه صلاحية البلاغات.'));
+  if (!staff.length) document.getElementById('listModalContent').replaceChildren(reportEl('p', '', 'ما في موظف ثاني معه صلاحية البلاغات ومحافظة هالبلاغ.'));
   showPopup(document.getElementById('listModal'));
 }

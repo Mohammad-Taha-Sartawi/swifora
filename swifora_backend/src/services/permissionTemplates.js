@@ -5,6 +5,7 @@
 const crypto = require('node:crypto');
 const { readFresh, saveOwnerValue } = require('./ownerSettings');
 const { PERMISSIONS_VERSION, expandPermissions } = require('./permissionVersions');
+const { cleanGovernorates, placesText } = require('./staffPlaces');
 
 const KEY = 'staff.permissionTemplates';
 const TEMPLATES_MAX = 30;
@@ -48,6 +49,8 @@ class TemplateError extends Error {
 
 const shown = (template, ready) => ({
   id: template.id, name: template.name, permissions: expandPermissions(template.permissions, template.permissionsVersion || PERMISSIONS_VERSION), ready,
+  // Without them it says nothing of the governorates, and the form keeps its own.
+  ...(template.governorates ? { governorates: template.governorates } : {}),
 });
 
 /** Every template, the ready ones first. */
@@ -72,6 +75,16 @@ function cleanPermissions(body) {
   return { permissions: expandPermissions(sent, body.permissionsVersion), permissionsVersion: PERMISSIONS_VERSION };
 }
 
+/** The governorates it carries ([] is all of them), or null for none said. */
+function cleanPlaces(body) {
+  if (body?.governorates === undefined || body.governorates === null) return null;
+  const { governorates, error } = cleanGovernorates(body.governorates);
+  if (error) throw new TemplateError(400, error);
+  return governorates;
+}
+
+const placesSaid = (places) => (places ? `، لـ${placesText(places)}` : '');
+
 function refuseTakenName(own, name, id = '') {
   if ([...READY, ...own].some((template) => template.id !== id && template.name === name)) {
     throw new TemplateError(409, `في قالب اسمه «${name}». اختار اسم ثاني.`);
@@ -93,11 +106,12 @@ async function changeOwn(adminId, change) {
 function addTemplate(adminId, body) {
   const name = cleanName(body?.name);
   const ticks = cleanPermissions(body);
+  const places = cleanPlaces(body);
   return changeOwn(adminId, (own) => {
     if (own.length >= TEMPLATES_MAX) throw new TemplateError(400, `أكثر إشي ${TEMPLATES_MAX} قالب. احذف واحد أول.`);
     refuseTakenName(own, name);
-    const template = { id: crypto.randomUUID(), name, ...ticks };
-    return { own: [...own, template], done: { id: template.id, message: `حفظت قالب صلاحيات «${name}» (${ticks.permissions.length} صلاحية)` } };
+    const template = { id: crypto.randomUUID(), name, ...ticks, ...(places ? { governorates: places } : {}) };
+    return { own: [...own, template], done: { id: template.id, message: `حفظت قالب صلاحيات «${name}» (${ticks.permissions.length} صلاحية${placesSaid(places)})` } };
   });
 }
 
@@ -107,17 +121,17 @@ function templateIn(own, id) {
   return template;
 }
 
-/** A new name, new ticks, or both. */
+/** A new name, new ticks (with the governorates said with them, or none), or both. */
 function changeTemplate(adminId, id, body) {
   const name = body?.name === undefined ? null : cleanName(body.name);
-  const ticks = body?.permissions === undefined ? null : cleanPermissions(body);
+  const ticks = body?.permissions === undefined ? null : { ...cleanPermissions(body), governorates: cleanPlaces(body) };
   return changeOwn(adminId, (own) => {
     const before = templateIn(own, id);
     if (name) refuseTakenName(own, name, id);
     const next = { ...before, ...(name ? { name } : {}), ...(ticks || {}) };
     const said = [
       next.name !== before.name && `اسمه كان «${before.name}»`,
-      ticks && `فيه ${ticks.permissions.length} صلاحية (كان ${before.permissions.length})`,
+      ticks && `فيه ${ticks.permissions.length} صلاحية (كان ${before.permissions.length})${placesSaid(ticks.governorates)}`,
     ].filter(Boolean).join('، ');
     return { own: own.map((template) => (template === before ? next : template)), done: { id, message: `غيّرت قالب صلاحيات «${next.name}»${said ? `: ${said}` : ''}` } };
   });

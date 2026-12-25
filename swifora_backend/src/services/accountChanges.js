@@ -58,7 +58,7 @@ async function recordAccountChanges({ user, before, admin = null, self = !admin,
       unseen: bell && change.field !== 'name',
     })));
     if (bell && changes.some((change) => change.field !== 'name')) {
-      require('./adminAlerts').alertAdmins('driver-phone-change');
+      require('./adminAlerts').alertAdmins('driver-phone-change', [['driver', user._id]]);
     }
     return changes;
   } catch (error) {

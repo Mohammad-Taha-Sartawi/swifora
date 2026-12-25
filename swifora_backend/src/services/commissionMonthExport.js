@@ -65,6 +65,7 @@ const DriverSubscriptionCharge = require('../models/DriverSubscriptionCharge');
 const { bookedInPeriodPipeline, reportTimeZone, zonedMidnight } = require('./commissionReport');
 const { commissionCutoff, commissionDueAt } = require('./commissionLedger');
 const { money } = require('./displayTime');
+const { nameless } = require('./placeScope');
 const { SOLD_STORE_ORDER } = require('./storeOrderSales');
 
 // Any month from the first one the platform could have up to this one
@@ -238,7 +239,7 @@ async function driverRows(period) {
     return {
       kind: 'driver',
       id,
-      name: driver ? (driver.fullName || '') : 'سائق محذوف',
+      name: driver ? (driver.fullName || '') : nameless('سائق محذوف', 'سائق من محافظة ثانية'),
       publicId: driver?.publicId || '',
       plan: planLabel(perOrder, onSubscription, driver?.commissionPlan || 'per_order'),
       orders: group.orders,

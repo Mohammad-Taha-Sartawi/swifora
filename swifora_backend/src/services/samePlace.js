@@ -11,7 +11,7 @@
 const { CITIES_BY_GOVERNORATE } = require('./palestineCities');
 const placeRegistry = require('./placeRegistry');
 const {
-  canonicalGovernorate, governorateAliases, legacyAreasForGovernorate, mainCityNames, townKey,
+  PRIMARY_GOVERNORATES, canonicalGovernorate, governorateAliases, legacyAreasForGovernorate, mainCityNames, townKey,
 } = require('./registrationLocation');
 
 const shippedTwice = new Map();
@@ -78,6 +78,17 @@ function placesOfGovernorate(governorate) {
 }
 
 /**
+ * Every place name that can only mean [governorate]: a village name that
+ * another governorate has too («Burqa»), or that the owner added in two, says
+ * nothing alone.
+ */
+function namesOnlyIn(governorate) {
+  const namesOf = (one) => [...legacyAreasForGovernorate(one), ...governorateAliases(one), ...mainCityNames(one)];
+  const elsewhere = new Set(PRIMARY_GOVERNORATES.filter((other) => other !== governorate).flatMap(namesOf));
+  return [...new Set(namesOf(governorate))].filter((name) => name && !elsewhere.has(name));
+}
+
+/**
  * [order] for [driver]'s app: a town he is in too is named as his account
  * names it. Installed apps compare the two words, and would warn him that
  * an order of his own city is outside it.
@@ -87,5 +98,5 @@ function inDriversWords(driver, order) {
 }
 
 module.exports = {
-  inDriversWords, placesOfGovernorate, sameTown, townFilter, townNames, townRooms,
+  inDriversWords, namesOnlyIn, placesOfGovernorate, sameTown, townFilter, townNames, townRooms,
 };

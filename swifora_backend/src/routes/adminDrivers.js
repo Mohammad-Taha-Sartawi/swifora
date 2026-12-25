@@ -124,6 +124,7 @@ const {
   isValidMobileEmail,
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
+const { onlyHere, readWhole } = require('../services/placeScope');
 const {
   approvedPlanFields,
   billingState,
@@ -438,10 +439,12 @@ router.get('/search', async (req, res) => {
     }
     const match = found.accounts[0];
 
-    const orders = await Order.find({
+    // His money is over all his orders; of those listed below, a staff
+    // member of some governorates gets theirs only.
+    const orders = await readWhole(['Order'], () => Order.find({
       providerId: match._id,
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
-    }).lean();
+    }).lean());
     const orderCount = orders.length;
     const acceptedOrdersCount = orders.length;
     const [rejectedOrderIds, driverOffers] = await Promise.all([
@@ -559,7 +562,7 @@ router.get('/search', async (req, res) => {
           note: payment.note || '',
           paidAt: payment.paidAt || payment.createdAt,
         })),
-        transactions: orders.map(o => ({
+        transactions: onlyHere(orders).map(o => ({
           id: o._id.toString(),
           desc: `طلب #${o._id.toString().slice(-8)}`,
           amount: o.providerEarning || 0,

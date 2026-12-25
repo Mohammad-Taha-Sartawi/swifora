@@ -138,7 +138,7 @@ async function sendMyPaper({ id, file, ...fields }) {
   }
   await recordActivity({ type: 'paper_sent', by: 'driver', providerId: id, note: PROVIDER_DOCUMENT_LABELS[kind] });
   // Quiet, and not for a demo account.
-  if (!before.demoKitId) alertAdmins('driver-paper');
+  if (!before.demoKitId) alertAdmins('driver-paper', [['driver', id]]);
 }
 
 module.exports = {

@@ -27,7 +27,8 @@ const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
 const { setEmailDomainLookupForTests } = require('../src/services/emailCheck');
 const { resetOwnerSettingsCacheForTesting } = require('../src/services/ownerSettings');
-const { forgetViewGrants, VIEW_PERMISSIONS } = require('../src/services/permissionRequests');
+const { dashboardAccount } = require('../src/services/dashboardAccount');
+const { forgetViewGrants } = require('../src/services/permissionRequests');
 const { forgetRecentForTesting } = require('../src/services/staffActivity');
 const { dashboardAlertsOf } = require('../src/services/staffAlertSettings');
 const { ADMIN_ROUTES } = require('../src/services/staffRequestRunner');
@@ -83,14 +84,8 @@ async function start(name) {
   app.get('/admin', ...gate, (req, res) => res.render('index', {
     page: 'dashboard',
     adminTimeFormat: '12h',
-    adminAccount: {
-      id: req.adminUser.id,
-      fullName: req.adminUser.fullName,
-      isOwner: req.adminUser.isOwner === true,
-      permissions: req.adminUser.permissions,
-      viewPermissions: VIEW_PERMISSIONS,
-      mustChangePassword: req.adminUser.mustChangePassword === true,
-    },
+    // (The tests' accounts have no two-factor sign-in to set up.)
+    adminAccount: { ...dashboardAccount(req.adminUser), mustSetupTwoFactor: false },
     adminSession: requireAdminSession.adminSessionView(req.session.admin),
     adminAlertWishes: dashboardAlertsOf(req.adminUser),
   }));

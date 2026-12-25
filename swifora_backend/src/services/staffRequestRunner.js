@@ -116,6 +116,8 @@ function runnerApp(app, { key, staff, request }) {
       timeFormat: staff.timeFormat === '24h' ? '24h' : '12h',
       isOwner: false,
       permissions: [...new Set([...permissionsOf(staff), ...expandPermissions([request.permission], request.permissionsVersion)])],
+      // As they are now, not as when he asked.
+      governorates: staff.governorates || [],
       mustChangePassword: false,
       mustSetupTwoFactor: false,
     };
@@ -229,7 +231,7 @@ async function sendForm({ port, method, path, form, key }) {
 async function runApprovedAction(app, request) {
   const staff = await Admin.findOne({
     _id: request.adminId, role: 'admin', status: 'active', deleted: { $ne: true },
-  }).select('_id email fullName isOwner permissions permissionsVersion timeFormat sessionVersion workHours lastWorkDay').lean();
+  }).select('_id email fullName isOwner permissions permissionsVersion governorates timeFormat sessionVersion workHours lastWorkDay').lean();
   // After his last day too; outside his hours the owner's yes still counts.
   if (!staff || outsideWork(staff) === 'ended') {
     return { ok: false, statusCode: 0, message: 'حساب الموظف لم يعد فعّالاً، فلم يُنفَّذ الإجراء.' };

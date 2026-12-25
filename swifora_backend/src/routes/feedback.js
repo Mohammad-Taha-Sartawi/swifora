@@ -63,7 +63,7 @@ router.post('/', feedbackLimiter, feedbackIpLimiter, async (req, res) => {
       category,
       message,
     });
-    alertAdmins('feedback');
+    alertAdmins('feedback', [['account', user._id]]);
 
     res.status(201).json({ success: true, id: String(feedback._id) });
   } catch (err) {

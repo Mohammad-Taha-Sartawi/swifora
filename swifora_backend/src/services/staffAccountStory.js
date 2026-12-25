@@ -4,6 +4,8 @@
 // and after would be cut before anybody could see the difference.
 const { permissionLabel, permissionsOf } = require('./permissionVersions');
 
+const { limitOf, placesText, sameGovernorates } = require('./staffPlaces');
+
 const named = (keys) => keys.map(permissionLabel).join('، ');
 
 /** [before] and [after]: the account's record; [more]: changes told by their own parts. */
@@ -17,6 +19,9 @@ function staffAccountStory(before, after, more = []) {
   const taken = had.filter((key) => !has.includes(key));
   if (added.length) changes.push({ field: 'permissions.added', label: 'صلاحيات انضافت', from: '—', to: named(added) });
   if (taken.length) changes.push({ field: 'permissions.taken', label: 'صلاحيات انشالت', from: named(taken), to: '—' });
+  if (!sameGovernorates(before.governorates, after.governorates)) {
+    changes.push({ field: 'governorates', label: 'محافظات شغله', from: placesText(limitOf(before)), to: placesText(limitOf(after)) });
+  }
   return { changes: [...changes, ...more], details: [] };
 }
 

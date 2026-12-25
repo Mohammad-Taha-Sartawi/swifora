@@ -134,7 +134,7 @@ async function systemReportAboutDriver(driverId, category, content) {
     category,
     content,
   });
-  alertAdmins('driver-report');
+  alertAdmins('driver-report', [['account', driverId]]);
 }
 
 /**
@@ -322,7 +322,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
           ? `${returnDoc.waitUntil ? 'ينتظر السائق الزبون 10 دقائق، ثم ' : ''}يعيد السائق البضاعة إلى المتجر، فيُغلق الطلب برمز الاسترجاع من المتجر أو برفض المتجر استرجاعها. إن سلّمها للزبون اكتمل الطلب كالمعتاد. لا تُلغِ الطلب ولا تُكمله إلا إذا تعثّر ذلك.`
           : 'الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.'}`,
       });
-      alertAdmins('user-report');
+      alertAdmins('user-report', [['account', order.customerId]]);
     }
   }
 

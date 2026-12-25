@@ -315,8 +315,8 @@ test('the dashboard sends a refused change to the owner, and hears the decision'
 test('the dashboard page carries what may be asked to see', () => {
   const view = read('src/views/admin/index.ejs');
   assert.match(view, /data-view-permissions="<%= \(account\.viewPermissions \|\| \[\]\)\.join\(' '\) %>"/);
-  const index = read('src/index.js');
-  assert.match(index, /viewPermissions: VIEW_PERMISSIONS,/);
+  const { dashboardAccount } = require('../src/services/dashboardAccount');
+  assert.deepEqual(dashboardAccount({ id: '1', permissions: ['orders.view'] }).viewPermissions, [...VIEW_PERMISSIONS]);
 });
 
 test('a request still waiting: the staff member may withdraw it (owner, 2026-12-17)', async () => {

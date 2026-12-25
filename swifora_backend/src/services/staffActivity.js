@@ -7,6 +7,7 @@ const { formatDateTime, palestineMoment } = require('./displayTime');
 const { permissionLabel } = require('./permissionVersions');
 const { describeActivity, detailsBesideChanges } = require('./activitySentence');
 const { PAY_VIA_LABELS } = require('./paymentMethods');
+const { wholePlatform } = require('./placeScope');
 
 const MODELS = {
   driver: 'User',
@@ -665,7 +666,8 @@ function logOnFinish(req, res, {
   // Written once: when the answer is sent, or when the browser goes away
   // before it (the action may still have happened).
   let written = false;
-  const write = async () => {
+  // Whole records, whoever the staff member is: the log is the owner's.
+  const write = () => wholePlatform(async () => {
     if (written) return;
     written = true;
     const cutOff = !res.writableFinished;
@@ -738,7 +740,7 @@ function logOnFinish(req, res, {
       view: reading && !denied && rule?.view === true,
       message: clip(message || (cutOff ? 'انقطع الاتصال قبل ما يوصل الرد للموظف' : '')),
     });
-  };
+  });
   res.on('finish', write);
   // The browser went away before the answer: the route may still be at work,
   // so the line is written a little later, with what it did.

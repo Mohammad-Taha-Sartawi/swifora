@@ -219,7 +219,7 @@ async function alertPickupOnOldApp(storeOrderId, { now = new Date() } = {}) {
     if (first.modifiedCount === 1) {
       // Late require, as storeHandover.js does.
       const { alertAdmins } = require('./adminAlerts');
-      alertAdmins('store-pickup-old-app');
+      alertAdmins('store-pickup-old-app', [['storeOrder', storeOrderId]]);
     }
   } catch (error) {
     console.error('Pickup old-app alert failed:', error.message);
@@ -294,7 +294,7 @@ async function closeUnconfirmedPickups(io, now, autoCloseMs) {
   const readyBefore = new Date(now.getTime() - autoCloseMs);
   const due = await StoreOrder.find({ ...openPickupFilter(), ...waitedSince('readyAt', readyBefore) })
     .select('_id').limit(SWEEP_BATCH).lean();
-  let closed = 0;
+  const closed = [];
   for (const row of due) {
     try {
       const updated = await closePickupUnsold({
@@ -305,7 +305,7 @@ async function closeUnconfirmedPickups(io, now, autoCloseMs) {
         now,
       });
       if (!updated) continue;
-      closed += 1;
+      closed.push(['storeOrder', updated._id]);
       emitChanged(io, updated);
       const storeName = await storeNameOf(updated.storeId);
       notify(io, {
@@ -326,12 +326,12 @@ async function closeUnconfirmedPickups(io, now, autoCloseMs) {
       console.error('Pickup automatic close failed:', error.message);
     }
   }
-  if (closed > 0) {
+  if (closed.length > 0) {
     // Late require, as storeHandover.js does.
     const { alertAdmins } = require('./adminAlerts');
-    alertAdmins('store-pickup-unconfirmed');
+    alertAdmins('store-pickup-unconfirmed', closed);
   }
-  return closed;
+  return closed.length;
 }
 
 /**

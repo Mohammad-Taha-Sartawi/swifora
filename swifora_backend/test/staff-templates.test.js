@@ -8,15 +8,17 @@ const vm = require('node:vm');
 const src = path.join(__dirname, '..', 'src');
 const read = (file) => fs.readFileSync(path.join(src, file), 'utf8');
 
-function page() {
+function page({ governorates = [], withPlaces = false } = {}) {
   const listeners = {};
   const inputs = ['orders.view', 'chat.view', 'stores.view'].map((value) => ({ value, checked: value === 'stores.view', dispatchEvent: () => { counted += 1; } }));
   let counted = 0;
-  const box = { innerHTML: '', addEventListener: (_type, run) => { listeners.click = run; }, querySelector: () => ({ open: false }) };
+  const box = { innerHTML: '', addEventListener: (_type, run) => { listeners.click = run; }, querySelector: () => ({ open: false, checked: withPlaces }) };
   const from = { hidden: true, textContent: '' };
   const sent = [];
+  const places = { shown: null, said: [] };
   class Element {}
   const context = {
+    staffPlaces: { read: () => governorates, show: (list) => { places.shown = [...list]; }, label: (list) => list.join('، ') },
     Element,
     Event: class {},
     document: {
@@ -24,7 +26,7 @@ function page() {
       addEventListener: (type, run) => { listeners[type] = run; },
     },
     escapeHtml: (text) => String(text).replace(/</g, '&lt;').replace(/"/g, '&quot;'),
-    adminAlert: () => {}, adminConfirm: async () => true, adminPrompt: async () => 'قالب جديد',
+    adminAlert: (text) => places.said.push(text), adminConfirm: async () => true, adminPrompt: async () => 'قالب جديد',
     adminFetch: async (url, init) => { sent.push([init.method, url, JSON.parse(init.body)]); return { ok: true, json: async () => ({ success: true, templates: [] }) }; },
   };
   vm.runInNewContext(read('public/js/staff-templates.js'), context);
@@ -33,8 +35,31 @@ function page() {
     button.closest = () => button;
     return listeners.click({ target: button });
   };
-  return { box, from, inputs, listeners, press, sent, counted: () => counted };
+  return { box, from, inputs, listeners, places, press, sent, counted: () => counted };
 }
+
+test('a template may say the governorates, or leave the form\'s own', async () => {
+  const load = (p) => p.listeners['admin:staff-loaded']({ detail: { permissionsVersion: 2, templates: [
+    { id: 'any', name: 'دعم', permissions: ['chat.view'], ready: false },
+    { id: 'north', name: 'دعم الشمال', permissions: ['chat.view'], ready: false, governorates: ['نابلس', 'جنين'] },
+  ] } });
+  const p = page({ governorates: ['نابلس'], withPlaces: true });
+  load(p);
+  assert.match(p.box.innerHTML, /دعم الشمال <small>نابلس، جنين<\/small>/);
+  await p.press('data-template-use', 'any');
+  assert.equal(p.places.shown, null);
+  await p.press('data-template-use', 'north');
+  assert.deepEqual(p.places.shown, ['نابلس', 'جنين']);
+  await p.press('data-template-save');
+  assert.deepEqual(p.sent[0][2].governorates, ['نابلس']);
+
+  // «معيّنة» with none ticked: said, and nothing sent.
+  const none = page({ governorates: null, withPlaces: true });
+  load(none);
+  await none.press('data-template-save');
+  assert.deepEqual(none.sent, []);
+  assert.match(none.places.said[0], /علّم محافظة/);
+});
 
 test('choosing one fills the ticks and sends nothing; saving sends what is ticked now', async () => {
   const p = page();

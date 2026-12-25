@@ -9,6 +9,7 @@
 const Store = require('../models/Store');
 const User = require('../models/User');
 const { PlaceError, wantedGovernorate } = require('./placeChanges');
+const { placesHere } = require('./placeScope');
 const { stoppablePlaces } = require('./placeStops');
 const { PRIMARY_GOVERNORATES, governorateKey, townKey } = require('./registrationLocation');
 
@@ -95,7 +96,8 @@ async function broadcastCounts(target, place) {
 
 /** Every governorate with its places, by the names of today: [{ name, places: [{ key, name }] }]. */
 async function placesToChoose() {
-  return Promise.all(PRIMARY_GOVERNORATES.map(async (governorate) => ({
+  // A staff member of some governorates writes to those only.
+  return Promise.all((placesHere() || PRIMARY_GOVERNORATES).map(async (governorate) => ({
     name: governorate,
     places: (await stoppablePlaces(governorate))
       .map((place) => ({ key: townKey(governorate, place.name), name: place.native || place.name }))

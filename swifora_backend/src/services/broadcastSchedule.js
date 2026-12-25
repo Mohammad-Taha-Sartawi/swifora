@@ -24,6 +24,7 @@ const { deleteAdImageByUrl } = require('./adImageStorage');
 const { BROADCAST_AUDIENCES, placesText } = require('./broadcastAudience');
 const { storeIsGone } = require('./broadcastButton');
 const { sendToGroup } = require('./broadcastSending');
+const { formRefusal } = require('./routePlaces');
 const { outsideWork } = require('./staffWorkTime');
 const { retentionEnd } = require('./dataRetention');
 const { noteProblem } = require('./serverProblems');
@@ -40,7 +41,7 @@ const PICTURES_EVERY_MS = DAY_MS;
 
 const PROBLEMS = Object.freeze({
   late: 'السيرفر كان واقف وقتها، ومرّ أكثر من 3 ساعات على موعدها.',
-  staff: 'الموظف اللي كانت باسمه ما عاد معه صلاحية يبعتها، أو حسابه وقف (مجمّد أو محذوف أو خلص آخر يوم إله).',
+  staff: 'الموظف اللي كانت باسمه ما عاد معه صلاحية يبعتها، أو هي مش لمحافظاته، أو حسابه وقف (مجمّد أو محذوف أو خلص آخر يوم إله).',
   nobody: 'ما كان في ولا حساب بالمجموعة اللي اخترتها.',
   store: 'المتجر اللي بيفتحه الزر انحذف.',
   cut: 'السيرفر وقف وهو بيبعتها، ومرّ أكثر من 3 ساعات، فوصلت لجزء منهم بس.',
@@ -165,8 +166,10 @@ function takeNext(worker, now) {
  */
 async function maySend(message, now) {
   const admin = await Admin.findOne({ _id: message.responsibleId, status: 'active', deleted: { $ne: true } })
-    .select('isOwner permissions permissionsVersion workHours lastWorkDay').lean();
+    .select('isOwner permissions permissionsVersion governorates workHours lastWorkDay').lean();
   if (!admin || outsideWork(admin, now) === 'ended') return false;
+  // Only to his governorates, even with a yes the owner gave before.
+  if (await formRefusal(admin, 'groupMessage', message)) return false;
   return message.ownerApproved
     || adminCan({ isOwner: admin.isOwner === true, permissions: permissionsOf(admin) }, broadcastPermission({ target: message.target }));
 }

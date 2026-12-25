@@ -196,7 +196,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 
     // Providers go through admin approval flow.
     if (role === 'provider') {
-      await PendingProvider.create({
+      const request = await PendingProvider.create({
         fullName: name,
         email: normalizedEmail,
         phone,
@@ -210,7 +210,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
       await hold.release();
-      alertAdmins('pending-driver');
+      alertAdmins('pending-driver', [['pendingProvider', request._id]]);
       await clearRejection(normalizedEmail);
       const emailVerification = isEmailVerificationOn()
         ? await sendVerificationEmail({ email: normalizedEmail, name, req })
@@ -250,7 +250,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       : null;
 
     if (blocks) {
-      alertAdmins('account-review');
+      alertAdmins('account-review', [['account', user._id]]);
       return res.status(201).json({ ...UNDER_REVIEW, emailVerification });
     }
     alertNewCustomer(user);
@@ -736,7 +736,7 @@ function socialComplete(provider) {
       const blocks = await findBlocks({ device, phone: cleanPhone });
 
       if (claims.role === 'provider') {
-        await PendingProvider.create({
+        const request = await PendingProvider.create({
           fullName,
           email,
           phone: cleanPhone,
@@ -752,7 +752,7 @@ function socialComplete(provider) {
           emailVerified: true,
           emailVerifiedAt: new Date(),
         });
-        alertAdmins('pending-driver');
+        alertAdmins('pending-driver', [['pendingProvider', request._id]]);
         await clearRejection(email);
         return res.status(201).json({
           pending: true,
@@ -780,7 +780,7 @@ function socialComplete(provider) {
       await keepAcceptance(req, user, accepted);
       await noteDevices(user, device).catch(() => {});
       if (blocks) {
-        alertAdmins('account-review');
+        alertAdmins('account-review', [['account', user._id]]);
         return res.status(201).json(UNDER_REVIEW);
       }
       alertNewCustomer(user);

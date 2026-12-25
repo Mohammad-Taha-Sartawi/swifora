@@ -716,6 +716,11 @@ const adminAccount = Object.freeze({
   // Permissions that show a page or a list: a staff member may ask the
   // owner to see them (services/permissionRequests.js VIEW_PERMISSIONS).
   viewPermissions: new Set((document.body.dataset.viewPermissions || '').split(/\s+/).filter(Boolean)),
+  // The governorates of his work; none is all of them. With some, what is
+  // for the whole platform is not his, and asking the owner does not give it
+  // (services/dashboardAccount.js).
+  governorates: (document.body.dataset.adminPlaces || '').split('|').filter(Boolean),
+  notForHim: new Set((document.body.dataset.notForHim || '').split(/\s+/).filter(Boolean)),
   mustChangePassword: document.body.dataset.mustChangePassword === '1',
   mustSetupTwoFactor: document.body.dataset.mustSetupTwoFactor === '1',
 });
@@ -782,7 +787,8 @@ function adminCanAskOwner(permission) {
     && !adminAccountRestricted()
     && typeof permission === 'string'
     && permission !== ''
-    && permission !== 'owner';
+    && permission !== 'owner'
+    && !adminAccount.notForHim.has(permission);
 }
 
 function adminCanAskToView(permission) {

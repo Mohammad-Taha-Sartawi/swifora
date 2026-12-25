@@ -2,7 +2,9 @@
 // services/permissionTemplates.js): pressing one fills the ticks below it,
 // which stay the owner's to change before saving. His own templates are
 // saved from the ticks on the screen, renamed, changed and deleted here.
-// Uses main.js: adminFetch, adminAlert, adminConfirm, adminPrompt, escapeHtml.
+// A template says which governorates too, or leaves them as they are.
+// Uses main.js: adminFetch, adminAlert, adminConfirm, adminPrompt, escapeHtml;
+// staff-places.js: staffPlaces.
 (function staffTemplates() {
   const box = document.getElementById('staffTemplates');
   const groups = document.getElementById('staffPermGroups');
@@ -25,11 +27,12 @@
         <p class="staff-hint">القالب بيعبّي العلامات بس. إذا غيّرت قالب أو حذفته، الموظفين اللي انعملوا منه بيضلّوا زي ما هم.</p>
         ${own.map((template) => `
           <div class="staff-template-own">
-            <b>${escapeHtml(template.name)}</b>
+            <b>${escapeHtml(template.name)}${template.governorates ? ` <small>${escapeHtml(staffPlaces.label(template.governorates))}</small>` : ''}</b>
             <button type="button" class="staff-btn" data-template-rename="${escapeHtml(template.id)}">غيّر الاسم</button>
             <button type="button" class="staff-btn" data-template-ticks="${escapeHtml(template.id)}">خلّيه زي المعلّم هلأ</button>
             <button type="button" class="staff-btn staff-btn-danger" data-template-delete="${escapeHtml(template.id)}">احذفه</button>
           </div>`).join('')}
+        <label class="staff-check staff-template-places"><input type="checkbox" data-template-places> <span>احفظ معه محافظات الشغل كمان</span></label>
         <button type="button" class="staff-btn" data-template-save><i class="fas fa-plus" aria-hidden="true"></i> احفظ المعلّم هلأ كقالب</button>
       </details>`;
   }
@@ -38,6 +41,7 @@
     const wanted = new Set(template.permissions);
     const inputs = ticks();
     inputs.forEach((input) => { input.checked = wanted.has(input.value); });
+    if (template.governorates) staffPlaces.show(template.governorates);
     // The form counts its ticks again, and knows it was changed.
     inputs[0]?.dispatchEvent(new Event('change', { bubbles: true }));
     from.hidden = false;
@@ -68,7 +72,15 @@
     }
   }
 
-  const chosen = () => ({ permissions: ticks().filter((input) => input.checked).map((input) => input.value), permissionsVersion: version });
+  /** The ticks, with the governorates when he wants them in it; null after saying what is missing. */
+  function chosen() {
+    const picked = { permissions: ticks().filter((input) => input.checked).map((input) => input.value), permissionsVersion: version };
+    if (!box.querySelector('[data-template-places]')?.checked) return picked;
+    const governorates = staffPlaces.read();
+    if (governorates) return { ...picked, governorates };
+    adminAlert('علّم محافظة وحدة على الأقل، أو اختر «كل المحافظات».');
+    return null;
+  }
   const path = (template) => `/${encodeURIComponent(template.id)}`;
 
   const PRESSES = {
@@ -79,7 +91,9 @@
     },
     async ticks(template) {
       const next = chosen();
-      if (await adminConfirm(`قالب «${template.name}» بيصير فيه ${next.permissions.length} صلاحية، زي المعلّم هلأ. الموظفين اللي عندك ما بيتغيّروا.`)) send(path(template), 'PUT', next);
+      if (!next) return;
+      const places = next.governorates ? `، لـ${staffPlaces.label(next.governorates)}` : '';
+      if (await adminConfirm(`قالب «${template.name}» بيصير فيه ${next.permissions.length} صلاحية${places}، زي المعلّم هلأ. الموظفين اللي عندك ما بيتغيّروا.`)) send(path(template), 'PUT', next);
     },
     async delete(template) {
       if (await adminConfirm(`حذف قالب «${template.name}»؟ الموظفين اللي انعملوا منه بيضلّوا زي ما هم.`)) send(path(template), 'DELETE');
@@ -90,8 +104,10 @@
     const button = event.target instanceof Element ? event.target.closest('button') : null;
     if (!button) return;
     if (button.hasAttribute('data-template-save')) {
+      const picked = chosen();
+      if (!picked) return;
       const name = await adminPrompt('شو اسم القالب؟ (مثلاً: دعم المسا)');
-      if (name !== null) send('', 'POST', { name, ...chosen() });
+      if (name !== null) send('', 'POST', { name, ...picked });
       return;
     }
     const [press, id] = ['use', 'rename', 'ticks', 'delete'].map((key) => [key, button.getAttribute(`data-template-${key}`)]).find(([, value]) => value) || [];

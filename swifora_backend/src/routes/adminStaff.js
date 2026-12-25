@@ -19,7 +19,9 @@ const { staffAccountStory } = require('../services/staffAccountStory');
 const { listTemplates } = require('../services/permissionTemplates');
 const { unseenStaffActivityFilter } = require('../services/adminAttention');
 const { presentActivity } = require('../services/staffActivity');
+const { PRIMARY_GOVERNORATES } = require('../services/registrationLocation');
 const { releaseIfNeeded } = require('../services/reportHolders');
+const { cleanGovernorates } = require('../services/staffPlaces');
 const { SUBJECT_TYPES, notQuietFilter, subjectOf } = require('../services/activitySentence');
 
 const { applySupportChatAccess } = require('../socket/adminSocketSession');
@@ -44,6 +46,8 @@ function accountView(admin, presence = null) {
     isOwner: admin.isOwner === true,
     status: admin.status === 'active' ? 'active' : 'frozen',
     permissions: permissionsOf(admin),
+    // [] is «كل المحافظات» (services/staffPlaces.js).
+    governorates: admin.governorates || [],
     mustChangePassword: admin.mustChangePassword === true,
     twoFactor: admin.adminTotpEnabled === true,
     lastLoginAt: admin.lastLoginAt || null,
@@ -97,6 +101,8 @@ router.get('/', async (req, res) => {
     res.json({
       accounts: admins.map((admin) => accountView(admin, presence.get(String(admin._id)))),
       groups: PERMISSION_GROUPS,
+      // To choose from: «كل المحافظات» or some of them.
+      governorates: PRIMARY_GOVERNORATES,
       permissionsVersion: PERMISSIONS_VERSION,
       templates: await listTemplates(),
     });
@@ -302,6 +308,8 @@ router.post('/', async (req, res) => {
     if (await Admin.exists({ email })) {
       return res.json({ success: false, message: 'يوجد حساب بهذا البريد الإلكتروني.' });
     }
+    const places = cleanGovernorates(req.body?.governorates);
+    if (places.error) return res.status(400).json({ success: false, message: places.error });
     const password = temporaryPassword();
     const admin = await Admin.create({
       fullName,
@@ -310,6 +318,7 @@ router.post('/', async (req, res) => {
       status: 'active',
       isOwner: false,
       ...sentPermissions(req.body),
+      governorates: places.governorates,
       mustChangePassword: true,
       temporaryPasswordSetAt: new Date(),
       createdBy: req.adminUser.id,
@@ -338,6 +347,12 @@ router.put('/:id', async (req, res) => {
     }
     if (req.body?.permissions !== undefined) {
       Object.assign(admin, sentPermissions(req.body));
+    }
+    // A page from before the governorates says nothing of them: they stay.
+    if (req.body?.governorates !== undefined) {
+      const places = cleanGovernorates(req.body.governorates);
+      if (places.error) return res.status(400).json({ success: false, message: places.error });
+      admin.governorates = places.governorates;
     }
     await admin.save();
     await releaseIfNeeded(req.app.get('io'), admin);

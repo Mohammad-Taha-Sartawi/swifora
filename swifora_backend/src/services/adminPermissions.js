@@ -521,6 +521,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
   // «استلام من المحل» (services/storePickup.js): before the '/admin/stores/:id' rules.
   R('GET', '/admin/stores/pickup', 'stores.view', 'عرض إعداد الاستلام من المحل'),
+  R('GET', '/admin/stores/section-kinds', 'stores.view', 'عرض أنواع أقسام المتاجر'),
   R('PUT', '/admin/stores/pickup', 'stores.pickup', 'تشغيل أو إيقاف الاستلام من المحل'),
   R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
