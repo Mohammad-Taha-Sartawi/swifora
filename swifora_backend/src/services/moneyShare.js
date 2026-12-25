@@ -4,6 +4,7 @@
 // part. Amounts are in agorot here.
 const MoneyShare = require('../models/MoneyShare');
 const { dayStart, formatDate, isoDay } = require('./displayTime');
+const { refuseClosedDays } = require('./moneyMonthLock');
 const { OrderActionError } = require('./orderEvents');
 
 const KEY = 'platform';
@@ -77,6 +78,7 @@ async function saveShare({ input, admin = {}, now = new Date() }) {
   if (input.version !== before.version) throw refuse(409, 'SHARE_CHANGED', CHANGED);
   const from = stepsWithin(before.steps, next.fromDay, '9999-12-31');
   const samePercent = from.length === 1 && from[0].percent === next.percent;
+  if (!samePercent) await refuseClosedDays([next.fromDay], 'اختار يوم من شهر مفتوح، أو افتح الشهر أول.');
   const changes = [
     !samePercent && ['percent', 'حصتك', `${before.percent}%`, `${next.percent}% من يوم ${formatDate(dayStart(next.fromDay))}`],
     before.ownerName !== next.ownerName && ['ownerName', 'اسمك', before.ownerName, next.ownerName],

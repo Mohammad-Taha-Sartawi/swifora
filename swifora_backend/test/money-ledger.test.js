@@ -264,9 +264,11 @@ test('the periods are Palestine days, and «من البداية» has no first o
   const { range } = moneyRange({ range: 'lastMonth' }, NOW);
   assert.deepEqual([range.fromDay, range.toDay, range.from.toISOString()], ['2026-11-01', '2026-11-30', '2026-10-31T22:00:00.000Z']);
   assert.ok(moneyRange({ from: '2026-12-09', to: '2026-12-01' }, NOW).error);
-  // An old difference has no day: only «من البداية» has it.
+  // An old difference has no day: it is in the first month with money, so
+  // that the months together are always «من البداية».
   const old = { events: [commission(1, 100)], due: 150 };
-  assert.equal(reportOf(old).totals[2].charged, 1);
+  assert.equal(reportOf(old).totals[2].charged, 1.5);
+  assert.equal(reportOf({ ...old, query: { from: '2026-12-02', to: '2026-12-24' } }).totals[2].charged, 0);
   assert.equal(reportOf({ ...old, query: { range: 'all' } }).totals[2].charged, 1.5);
   assert.equal(reportOf(old).totals[2].owed, 1.5);
 });

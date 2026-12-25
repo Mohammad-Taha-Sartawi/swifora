@@ -529,7 +529,7 @@ test('«تصفير» after his compensation paid his commission: the insurance m
 
 test('a month that is over keeps its figures when what was paid too much in it is used later', async (t) => {
   const setNow = clock(t);
-  setNow('2027-01-30T10:00:00Z');
+  setNow('2035-01-30T10:00:00Z');
   let owner = await h.dashboard();
   const [customer, driver] = [await h.account('customer'), await h.account('provider')];
   const { _id } = await h.order(customer, { createdAt: new Date() });
@@ -539,7 +539,7 @@ test('a month that is over keeps its figures when what was paid too much in it i
   const january = (await page(owner)).report;
   assert.equal(january.net.total, 5, 'all he paid waits for him, and none of it is VAT');
 
-  setNow('2027-02-02T10:00:00Z');
+  setNow('2035-02-02T10:00:00Z');
   owner = await h.dashboard();
   await owner.post(`/admin/insurance/customers/${customer.id}/credit`, { fromAccountId: String(driver.id), amount: 4, reason: REASON }).expect(200);
   await agrees(owner, 'used in February');
@@ -551,7 +551,7 @@ test('a month that is over keeps its figures when what was paid too much in it i
 
 test('a due typed for a driver with credit, then an older paid order cancelled: the typed change stays what it was', async (t) => {
   const setNow = clock(t);
-  setNow('2027-01-10T10:00:00Z');
+  setNow('2035-01-10T10:00:00Z');
   const owner = await h.dashboard();
   const [customer, driver] = [await h.account('customer'), await h.account('provider')];
   const ids = [];
@@ -562,23 +562,23 @@ test('a due typed for a driver with credit, then an older paid order cancelled: 
     ids.push(_id);
   }
   await payAll(owner, driver);
-  setNow('2027-01-10T10:05:00Z');
+  setNow('2035-01-10T10:05:00Z');
   await owner.post(`/admin/orders/${ids[0]}/cancel`, { reason: REASON }).expect(200);
-  setNow('2027-01-10T10:10:00Z');
+  setNow('2035-01-10T10:10:00Z');
   const { fullName, email, phoneNumbers } = await User.findById(driver.id).lean();
   const saved = await owner.put(`/admin/drivers/${driver.id}/profile`, {
     fullName, email, phone: phoneNumbers[0].number, governorate: h.GOVERNORATE, area: h.AREA, status: 'active', commissionDue: 3,
   });
   assert.equal(saved.body.success, true, saved.text);
   const typed = rowOf(await agrees(owner, 'typed'), 'manual').charged;
-  setNow('2027-01-10T10:15:00Z');
+  setNow('2035-01-10T10:15:00Z');
   await owner.post(`/admin/orders/${ids[1]}/cancel`, { reason: REASON }).expect(200);
   assert.equal(rowOf(await agrees(owner, 'the second cancelled'), 'manual').charged, typed);
 });
 
 test('a store order whose price went down after it was paid: the difference is off that order', async (t) => {
   const setNow = clock(t);
-  setNow('2027-01-28T10:00:00Z');
+  setNow('2035-01-28T10:00:00Z');
   let owner = await h.dashboard();
   const [customer, shop] = [await h.account('customer'), await h.store()];
   const base = `/admin/stores/${shop.storeId}/billing`;
@@ -593,7 +593,7 @@ test('a store order whose price went down after it was paid: the difference is o
   };
   const first = await place(100);
   await owner.post(`${base}/payments`, { payVia: 'cash' }).expect(200);
-  setNow('2027-02-01T10:00:00Z');
+  setNow('2035-02-01T10:00:00Z');
   owner = await h.dashboard();
   await CommissionSetting.updateOne({ key: 'platform' }, { $set: { vatPercent: 0 } });
   await place(200);
@@ -613,7 +613,8 @@ test('an amount with nothing behind it is a line of its own', async () => {
   await User.updateOne({ _id: driver.id }, { $set: { commissionAdjustment: 33 } });
   const now = await page(owner, 'range=all');
   assert.deepEqual(rowOf(now, 'old'), { key: 'old', charged: 33, received: 0, owed: 33 });
-  assert.equal(rowOf(await page(owner), 'old').charged, 0, 'it has no day');
+  assert.equal(rowOf(await page(owner), 'old').charged, 33, 'it has no day: the first month with money has it');
+  assert.equal(rowOf(await page(owner, 'range=lastMonth'), 'old').charged, 0);
 });
 
 test('the owner writes an expense, a withdrawal and an addition: once each, edited, cancelled, back', async () => {

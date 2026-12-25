@@ -3,6 +3,7 @@
 // nobody's name is asked. A new kind is one more line in KINDS.
 const MoneyEntry = require('../models/MoneyEntry');
 const { dayStart, formatDate, isoDay } = require('./displayTime');
+const { refuseClosedDays } = require('./moneyMonthLock');
 const { OrderActionError } = require('./orderEvents');
 const { PAY_VIA_LABELS, paymentExtras } = require('./paymentMethods');
 
@@ -56,8 +57,8 @@ function dayInput(value, now) {
   return day;
 }
 
-/** What was typed for an entry of [kind], checked. */
-function entryInput(kind, input = {}, now = new Date()) {
+/** The amount, what it is for, how it was paid and the note, checked: all but the day. */
+function amountFields(kind, input = {}) {
   const { purposes } = KINDS[kind];
   const amount = amountInput(input.amount);
   const purpose = purposes ? String(input.purpose || '') : '';
@@ -67,10 +68,14 @@ function entryInput(kind, input = {}, now = new Date()) {
   if (free && (text.length < 2 || text.length > TEXT_MAX)) {
     throw refuse(400, 'PURPOSE_REQUIRED', `اكتب لشو المبلغ، من حرفين إلى ${TEXT_MAX} حرف.`);
   }
-  const day = dayInput(input.day, now);
   const { payVia, note, error } = paymentExtras(input);
   if (error) throw refuse(400, 'INVALID_TEXT', error);
-  return { amount, purpose, purposeText: text, day, payVia, note };
+  return { amount, purpose, purposeText: text, payVia, note };
+}
+
+/** What was typed for an entry of [kind], checked. */
+function entryInput(kind, input = {}, now = new Date()) {
+  return { ...amountFields(kind, input), day: dayInput(input.day, now) };
 }
 
 const about = (entry) => `${KINDS[entry.kind].label} ${amountText(entry.amount)} (${purposeOf(entry)}) بيوم ${formatDate(dayStart(entry.day))}`;
@@ -90,6 +95,8 @@ function entryView(entry) {
     at: entry.at,
     byName: entry.adminName || '',
     cancelledAt: entry.cancelledAt || null,
+    // Written by itself: one month of «مصاريف كل شهر».
+    auto: Boolean(entry.ruleId),
     // What it was before each edit, newest first.
     history: (entry.history || []).toReversed().map(({ at, adminName, before }) => ({
       at,
@@ -103,10 +110,14 @@ function entryView(entry) {
   };
 }
 
+const WRITE_TODAY = 'اكتبه بتاريخ اليوم، أو افتح الشهر أول.';
+const LEAVE_IT = 'ما بيتغيّر إشي فيه: اكتب مبلغ جديد بتاريخ اليوم، أو افتح الشهر أول.';
+
 async function addEntry({ input = {}, admin = {}, now = new Date() }) {
   const kind = String(input.kind || '');
   if (!Object.hasOwn(KINDS, kind)) throw refuse(400, 'INVALID_KIND', 'اختار مصروف أو سحب أو زيادة.');
   const fields = entryInput(kind, input, now);
+  await refuseClosedDays([fields.day], WRITE_TODAY);
   const requestId = REQUEST_ID.test(String(input.requestId || '')) ? String(input.requestId) : null;
   let entry;
   try {
@@ -153,7 +164,9 @@ function changesBetween(before, after) {
 async function editEntry({ id, input = {}, admin = {}, now = new Date() }) {
   const before = await MoneyEntry.findById(id).lean();
   if (!before || before.version !== input.version || before.cancelledAt) throw await notChanged(id);
+  await refuseClosedDays([before.day], LEAVE_IT);
   const fields = entryInput(before.kind, input, now);
+  await refuseClosedDays([fields.day], WRITE_TODAY);
   const changes = changesBetween(before, { kind: before.kind, ...fields });
   if (changes.length === 0) return { entry: entryView(before), changes, message: 'ما تغيّر إشي.' };
   const was = Object.fromEntries(Object.keys(fields).map((field) => [field, before[field]]));
@@ -177,6 +190,8 @@ async function editEntry({ id, input = {}, admin = {}, now = new Date() }) {
 /** Cancels an entry, or puts it back ([cancelled]: what it becomes). */
 async function setCancelled({ id, version, cancelled, admin = {}, now = new Date() }) {
   if (!Number.isInteger(version)) throw refuse(400, 'VERSION_REQUIRED', 'حدّث الصفحة وجرّب كمان مرة.');
+  const before = await MoneyEntry.findById(id).select('day').lean();
+  if (before) await refuseClosedDays([before.day], LEAVE_IT);
   const entry = await MoneyEntry.findOneAndUpdate(
     { _id: id, version, cancelledAt: cancelled ? null : { $ne: null } },
     {
@@ -191,20 +206,32 @@ async function setCancelled({ id, version, cancelled, admin = {}, now = new Date
 
 const within = ({ fromDay, toDay }) => ({ day: { ...(fromDay ? { $gte: fromDay } : {}), $lte: toDay } });
 
-/** What counts in the days of [range]: [{ kind, day, amount }]. */
-function countedEntries(range) {
-  return MoneyEntry.find({ ...within(range), cancelledAt: null }).select('kind day amount').lean();
+/** Everything that counts: [{ kind, day, amount }]. */
+function countedEntries() {
+  return MoneyEntry.find({ cancelledAt: null }).select('kind day amount').lean();
 }
 
-/** The entries of the days of [range], the newest first, cancelled ones too. */
-async function listEntries(range) {
+/** The entries of the days of [range], the newest first, cancelled ones too; [all]: without the page's limit. */
+async function listEntries(range, { all = false } = {}) {
   const [rows, total] = await Promise.all([
-    MoneyEntry.find(within(range)).sort({ day: -1, at: -1, _id: -1 }).limit(LIST_LIMIT).lean(),
+    MoneyEntry.find(within(range)).sort({ day: -1, at: -1, _id: -1 }).limit(all ? 0 : LIST_LIMIT).lean(),
     MoneyEntry.countDocuments(within(range)),
   ]);
   return { entries: rows.map(entryView), total };
 }
 
 module.exports = {
-  KINDS, addEntry, countedEntries, editEntry, entryInput, listEntries, setCancelled,
+  KINDS,
+  LIST_LIMIT,
+  about,
+  addEntry,
+  amountFields,
+  amountText,
+  changesBetween,
+  countedEntries,
+  editEntry,
+  entryInput,
+  listEntries,
+  purposeOf,
+  setCancelled,
 };

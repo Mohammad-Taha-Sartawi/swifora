@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= doc.title %> — <%= doc.period %></title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/account-report.css">
+  <script src="/js/account-report.js" defer></script>
+</head>
+<body>
+<%# «اطبع» of «حساب المصاري»: services/moneyAccountFile.js moneyDocument. %>
+<%
+  const isMoney = (cell) => typeof cell === 'number';
+  const text = (cell) => (isMoney(cell) ? time.money(cell) : cell && cell.day ? time.formatDate(time.dayStart(cell.day)) : cell || '');
+%>
+<main class="doc">
+  <div class="toolbar no-print">
+    <button type="button" class="btn btn-primary" data-print>طباعة / حفظ PDF</button>
+  </div>
+  <header class="doc-head">
+    <div>
+      <p class="brand">سويفورا <span dir="ltr">Swifora</span></p>
+      <h1><%= doc.title %></h1>
+      <p class="muted"><%= doc.period %> · انطبع <span dir="ltr"><%= doc.issued %></span></p>
+      <% if (doc.status) { %><p class="notice"><%= doc.status %></p><% } %>
+    </div>
+  </header>
+  <% [...doc.parts, doc.entries].forEach(function (part) { %>
+    <section>
+      <h2><%= part.title %></h2>
+      <% if (part.rows.length === 0) { %><p class="muted"><%= part.empty %></p><% } else { %>
+      <table>
+        <thead><tr><% part.heads.forEach(function (head, index) { %><th<% if (part.rows.some(({ cells }) => isMoney(cells[index]))) { %> class="num"<% } %>><%= head %></th><% }); %></tr></thead>
+        <tbody>
+        <% part.rows.forEach(function ({ cells, tone }) { %>
+          <tr class="<%= tone === 'total' ? 'total-row' : tone === 'muted' ? 'muted' : '' %>">
+            <% part.heads.forEach(function (_, index) { const cell = cells[index]; %><td<% if (isMoney(cell)) { %> class="num" dir="ltr"<% } %>><%= text(cell) %></td><% }); %>
+          </tr>
+        <% }); %>
+        </tbody>
+      </table>
+      <% } %>
+      <% (part.notes || []).forEach(function (note) { const [words, amount] = [note].flat(); %>
+        <p class="muted small"><%= words %><% if (isMoney(amount)) { %>: <span dir="ltr"><%= text(amount) %></span> ₪<% } %></p>
+      <% }); %>
+    </section>
+  <% }); %>
+  <footer class="doc-foot muted">صادر من لوحة تحكم سويفورا. كل المبالغ بالشيكل، والأوقات بتوقيت فلسطين.</footer>
+</main>
+</body>
+</html>

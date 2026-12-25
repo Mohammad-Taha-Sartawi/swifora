@@ -21,6 +21,10 @@ const moneyEntrySchema = new mongoose.Schema({
   at: { type: Date, required: true },
   adminId: { type: mongoose.Schema.Types.ObjectId, default: null },
   adminName: { type: String, default: '' },
+  // Written by itself for its month ("2027-01") of a rule of «مصاريف كل شهر»
+  // (services/moneyRules.js), once: see the index.
+  ruleId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  ruleMonth: { type: String, default: null },
   // The page's number for one press: sent twice, saved once.
   requestId: { type: String, default: null },
   // Changes with every edit: two screens never write over each other.
@@ -39,6 +43,10 @@ const moneyEntrySchema = new mongoose.Schema({
 }, { versionKey: false });
 
 moneyEntrySchema.index({ day: 1 });
+moneyEntrySchema.index(
+  { ruleId: 1, ruleMonth: 1 },
+  { unique: true, partialFilterExpression: { ruleId: { $type: 'objectId' } } },
+);
 moneyEntrySchema.index(
   { requestId: 1 },
   { unique: true, partialFilterExpression: { requestId: { $type: 'string' } } },

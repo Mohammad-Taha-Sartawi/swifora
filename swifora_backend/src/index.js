@@ -445,6 +445,8 @@ function startOfferCleanup() {
     ['licence reminders', () => require('./services/driverLicence').runLicenceReminders({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
+    // «مصاريف كل شهر»: each month's entry on its day (services/moneyRules.js).
+    ['monthly expenses', () => require('./services/moneyRules').writeDueEntries()],
     // The owner's places: read again, and what was being saved while a name changed.
     ['place changes', () => refreshPlaces({ io })],
   ]);

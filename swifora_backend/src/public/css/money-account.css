@@ -8,6 +8,7 @@
 .ma-periods button { min-height: 44px; padding: 0 20px; border: 1px solid transparent; border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .ma-periods button:hover { border-color: var(--primary); }
 .ma-periods button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.ma-periods select { min-height: 44px; max-width: 100%; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14.5px; font-weight: 700; }
 .ma-days { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .ma-days[hidden] { display: none; }
 .ma-days label { display: grid; gap: 4px; color: var(--text-label); font-size: 13px; font-weight: 700; }
@@ -20,6 +21,12 @@
 #moneyAccountBody:empty { display: none; }
 #moneyAccountBody[aria-busy="true"] { opacity: 0.55; }
 .ma-range { color: var(--text-muted); font-size: 14px; }
+.ma-range strong { color: var(--text-strong); font-size: 16px; }
+.ma-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ma-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+a.ma-link { text-decoration: none; }
+.ma-card.ma-changed { border-inline-start: 6px solid var(--warning); }
+.ma-changed h4 { color: var(--text-strong); font-size: 15px; }
 
 .ma-squares { display: grid; gap: 14px; }
 .ma-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -46,6 +53,7 @@
 .ma-lines > div:last-child { border-bottom: 0; }
 .ma-lines dt { color: var(--text); }
 .ma-lines dd { margin: 0; color: var(--text-strong); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ma-line-total dt, .ma-line-total dd { color: var(--text-strong); font-weight: 800; }
 .ma-note { color: var(--text-muted); font-size: 13.5px; line-height: 1.8; }
 .ma-empty { padding: 14px 0; color: var(--text-muted); }
 .ma-failed { justify-items: start; }
@@ -69,11 +77,12 @@
 .ma-entry-addition .ma-entry-amount { color: var(--success-text); }
 .ma-entry-actions { display: flex; gap: 6px; }
 .ma-chip { width: fit-content; padding: 1px 10px; border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: 12.5px; font-weight: 700; }
+.ma-closed { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning-text); font-size: 14px; }
 .ma-entry.is-cancelled .ma-entry-amount, .ma-entry.is-cancelled .ma-entry-text > strong { color: var(--text-muted); text-decoration: line-through; }
 .ma-entry.is-cancelled .ma-entry-icon { background: var(--surface-3); color: var(--text-muted); }
 
 .ma-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-.ma-table th, .ma-table td { padding: 12px 10px; border-bottom: 1px solid var(--border-subtle); background: none; color: var(--text); text-align: start; font-weight: 400; }
+.ma-table th, .ma-table td { padding: 12px 10px; border-bottom: 1px solid var(--border-subtle); background: none; color: var(--text); text-align: start; font-weight: 400; white-space: normal; }
 .ma-table thead th { color: var(--text-label); font-size: 14px; font-weight: 700; vertical-align: top; }
 .ma-table small { color: var(--text-muted); font-size: 13px; font-weight: 400; }
 .ma-table thead small { display: block; font-size: 12.5px; line-height: 1.6; }
@@ -83,14 +92,18 @@
 
 .ma-form .form-group input, .ma-form .form-group select { width: 100%; max-width: none; }
 .ma-form .form-group input[dir="ltr"] { max-width: 200px; }
+.ma-tick { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text-strong); font-weight: 700; cursor: pointer; }
+.ma-tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
 
-.money-account button:focus-visible, .money-account summary:focus-visible, .money-account input:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.money-account button:focus-visible, .money-account summary:focus-visible, .money-account input:focus-visible, .money-account select:focus-visible, .money-account a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
 @media (max-width: 760px) {
   .ma-three, .ma-two { grid-template-columns: 1fr; }
   .ma-square > strong { font-size: 26px; }
   .ma-card { padding: 16px 14px; }
-  .ma-periods button { flex: 1 1 auto; padding: 0 14px; }
+  .ma-periods button, .ma-periods select { flex: 1 1 auto; padding: 0 14px; }
+  .ma-tools { width: 100%; }
+  .ma-tools .ma-link { flex: 1 1 auto; justify-content: center; }
   .ma-days label { flex: 1 1 120px; }
   .ma-days input { width: 100%; }
   .ma-add { flex: 1 1 100%; }

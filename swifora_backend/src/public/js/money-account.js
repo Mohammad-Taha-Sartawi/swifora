@@ -1,10 +1,12 @@
 // «حساب المصاري» (the owner only, 2026-12-24): all the platform's money for a
-// period, what is his and his partner's, and the expenses, withdrawals and
-// additions he writes. Every figure comes from the server
+// period, what is his and his partner's, the expenses, withdrawals and
+// additions he writes, «مصاريف كل شهر», the months he closes, and the file
+// for the accountant (2026-12-25). Every figure comes from the server
 // (routes/adminMoneyAccount.js); when it does not come, the page says so and
 // shows no figure at all.
 // Uses main.js: adminFetch, adminConfirm, adminAlert, escapeHtml, shekels,
-// formatDisplayDate, formatDisplayDateTime, PALESTINE_TIME_ZONE; order-window.js: openActionPopup;
+// formatDisplayDate, formatDisplayDateTime, PALESTINE_TIME_ZONE,
+// commissionMonthLabel; order-window.js: openActionPopup;
 // record-payment.js: PAY_VIA_LABELS, PAY_NOTE_MAX; report-period.js:
 // reportDaysText.
 (function moneyAccountPage() {
@@ -54,14 +56,17 @@
       ${notes.filter(Boolean).map((note) => `<p>${note}</p>`).join('')}
     </div>`;
 
-  function squaresHtml({ squares }) {
+  /** An amount that changed: up or down is always written. */
+  const change = (value) => `<span class="ma-money"><bdi dir="ltr">${value < 0 ? '−' : '+'}${shekels(Math.abs(value)).replace(' ₪', '')}</bdi> ₪</span>`;
+
+  function squaresHtml({ squares, month }) {
     const back = squares.insuranceGivenBack;
     return `<div class="ma-squares ma-three">${[
       square('all', 'كل اللي وصلنا', squares.received, ['عمولات واشتراكات وضرايب وتأمينات']),
       square('insurance', 'على جنب: التأمينات', squares.insurance, [
         'لأصحابها، ممنوع نتصرف فيها',
         back !== 0 && `وصلنا منها ${money(squares.insuranceReceived)} ورجّعنا لأصحابها ${money(back)}`,
-        `بمحافظ الزبائن هلأ ${money(squares.wallets)}`,
+        `${month?.closed ? 'كان بمحافظ الزبائن وقت التسكير' : 'بمحافظ الزبائن هلأ'} ${money(squares.wallets)}`,
       ]),
       square('ours', 'المجموع بدون التأمينات', squares.without, [`منه ضريبة ${money(squares.vat)}`]),
     ].join('')}</div>`;
@@ -134,37 +139,103 @@
     insurance: ['تأمينات الطلبات', 'لأصحابها'],
     total: ['المجموع الكامل', ''],
   });
-  const COLUMNS = Object.freeze([
+  const columnsOf = (closed) => [
     ['charged', 'انحسب', 'اللي انحسب عليهم بهالفترة'],
     ['received', 'وصلنا', 'اللي دفعوه بهالفترة'],
-    ['owed', 'لسا عندهم هلأ', 'اللي عليهم اليوم، مهما كانت الفترة'],
-  ]);
+    closed
+      ? ['owed', 'كان عندهم', 'اللي كان عليهم وقت ما تسكّر الشهر']
+      : ['owed', 'لسا عندهم هلأ', 'اللي عليهم اليوم، مهما كانت الفترة'],
+  ];
 
   function tableHtml(report) {
     const words = rowWords(report.vatPercents);
+    const closed = Boolean(report.month?.closed);
+    const columns = columnsOf(closed);
     const row = (cells, tone = '') => {
       const [name, note] = words[cells.key];
-      return `<tr${tone ? ` class="${tone}"` : ''}><th scope="row">${name}${note ? ` <small>${note}</small>` : ''}</th>${COLUMNS.map(([key, label]) => `<td data-label="${label}">${money(cells[key])}</td>`).join('')}</tr>`;
+      return `<tr${tone ? ` class="${tone}"` : ''}><th scope="row">${name}${note ? ` <small>${note}</small>` : ''}</th>${columns.map(([key, label]) => `<td data-label="${label}">${money(cells[key])}</td>`).join('')}</tr>`;
     };
     const [without, insurance, total] = report.totals;
     const notes = [
-      report.owedByGone !== 0 && `في كمان ${money(report.owedByGone)} على حسابات انحذفت، مش محسوبة بـ«لسا عندهم».`,
-      report.waiting !== 0 && `وإلهم عنا ${money(report.waiting)}، بتنزل من اللي بينحسب عليهم بعدين.`,
+      report.owedByGone !== 0 && `${closed ? 'كان في' : 'في'} كمان ${money(report.owedByGone)} على حسابات انحذفت، مش محسوبة بـ«${closed ? 'كان' : 'لسا'} عندهم».`,
+      report.waiting !== 0 && `${closed ? 'وكان إلهم' : 'وإلهم'} عنا ${money(report.waiting)}، بتنزل من اللي بينحسب عليهم بعدين.`,
     ].filter(Boolean);
     return `
       <section class="ma-card" aria-labelledby="maTableTitle">
         <h3 id="maTableTitle">من وين إجت كل المصاري</h3>
         <table class="ma-table">
-          <thead><tr><th scope="col">النوع</th>${COLUMNS.map(([, label, about]) => `<th scope="col">${label}<small>${about}</small></th>`).join('')}</tr></thead>
+          <thead><tr><th scope="col">النوع</th>${columns.map(([, label, about]) => `<th scope="col">${label}<small>${about}</small></th>`).join('')}</tr></thead>
           <tbody>${report.rows.map((cells) => row(cells)).join('')}${row(without, 'ma-total')}${row(insurance, 'ma-gold')}${row(total, 'ma-total')}</tbody>
         </table>
         ${notes.map((note) => `<p class="ma-note">${note}</p>`).join('')}
       </section>`;
   }
 
+  // ---- The months ----
+
+  /** The lines of what changed in a closed month: only what is not zero. */
+  function changeLines(changed, vatPercents) {
+    const words = rowWords(vatPercents);
+    const lines = [
+      ...changed.rows.flatMap(({ key, charged, received }) => [
+        charged !== 0 && [`${words[key][0]}: انحسب`, charged],
+        received !== 0 && [`${words[key][0]}: وصلنا`, received],
+      ]),
+      changed.givenBack !== 0 && ['تأمينات رجّعناها لأصحابها', changed.givenBack],
+      ...NET_LINES.filter(([key]) => changed.parts[key]).map(([key, name]) => [name, changed.parts[key]]),
+    ].filter(Boolean);
+    return `<dl class="ma-lines">${lines.map(([name, value]) => `<div><dt>${name}</dt><dd>${change(value)}</dd></div>`).join('')}
+      <div class="ma-line-total"><dt>الفرق بالصافي</dt><dd>${changed.net === 0 ? money(0) : change(changed.net)}</dd></div></dl>`;
+  }
+
+  /** «تغيّر بعد التسكير», under the closed month it is about. */
+  function changedHtml({ changed, vatPercents }) {
+    if (!changed) return '';
+    const counted = changed.countedIn.map(({ name, net }) => `بشهر ${escapeHtml(name)}${changed.countedIn.length > 1 ? ` (${net === 0 ? money(0) : change(net)})` : ''}`).join(' و');
+    return `
+      <section class="ma-card ma-changed" aria-labelledby="maChangedTitle">
+        <h3 id="maChangedTitle">تغيّر بعد التسكير</h3>
+        <p class="ma-note">هالفرق مش محسوب بالأرقام اللي فوق. انحسب ${counted}، عشان ما ينحسب مرتين وما يضيع.</p>
+        ${changeLines(changed, vatPercents)}
+      </section>`;
+  }
+
+  /** The same differences, in the figures of the month that counts them. */
+  function carriedHtml({ carried = [], vatPercents }) {
+    if (carried.length === 0) return '';
+    return `
+      <section class="ma-card ma-changed" aria-labelledby="maCarriedTitle">
+        <h3 id="maCarriedTitle">فروقات من شهور مسكّرة</h3>
+        <p class="ma-note">تغيّرت بعد ما تسكّرت شهورها، فانحسبت بأرقام هالفترة.</p>
+        ${carried.map((item) => `<h4>من شهر ${escapeHtml(item.name)}</h4>${changeLines(item, vatPercents)}`).join('')}
+      </section>`;
+  }
+
+  /** The buttons of the period: closing its month, the file and the printed page. */
+  function toolsHtml({ range, month }) {
+    const days = new URLSearchParams(range.key === 'all' ? { range: 'all' } : { from: range.fromDay, to: range.toDay });
+    const button = (action, icon, label) => `<button type="button" class="ma-link" data-ma-action="${action}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${label}</button>`;
+    return `<div class="ma-tools">${[
+      month?.closed && '<span class="ma-chip ma-closed"><i class="fas fa-lock" aria-hidden="true"></i> مسكّر</span>',
+      month?.canClose && button('close-month', 'lock', 'سكّر الشهر'),
+      month?.canOpen && button('open-month', 'lock-open', 'افتح الشهر'),
+      button('excel', 'file-excel', 'نزّل إكسل'),
+      `<a class="ma-link" href="${URL_BASE}/print?${escapeHtml(days.toString())}" target="_blank" rel="noopener"><i class="fas fa-print" aria-hidden="true"></i> اطبع</a>`,
+    ].filter(Boolean).join('')}</div>`;
+  }
+
+  /** Whether the figures on the screen can still change. */
+  function standsText({ today: now, report: { range, month }, months = [] }) {
+    if (month?.closed) return `هاي أرقام الشهر زي ما كانت لما تسكّر يوم ${escapeHtml(formatDisplayDateTime(month.closed.at))}، وما بتتغيّر.`;
+    if (range.key === 'all' || range.toDay >= now) return '';
+    const through = months.find((item) => item.closed)?.month || '';
+    if (range.toDay.slice(0, 7) <= through) return 'هالأيام من شهور مسكّرة، فأرقامها ما بتتغيّر.';
+    return `إذا انلغى بعدين طلب من هالفترة، أو تغيّر سعره أو انعفى من العمولة، أرقامها بتتغيّر معه.${month?.canClose ? ' سكّر الشهر لتثبت أرقامه.' : ''}`;
+  }
+
   const entryFacts = ({ title, day, payVia, note }) => [escapeHtml(title), formatDisplayDate(day), PAY_VIA_LABELS[payVia] || '', escapeHtml(note)].filter(Boolean).join(' · ');
 
-  function entryHtml(entry) {
+  function entryHtml(entry, away) {
     const { name, icon, sign } = KINDS[entry.kind] || { name: '', icon: 'circle', sign: '' };
     const button = (action, label) => `<button type="button" class="ma-small" data-ma-action="${action}" data-ma-id="${escapeHtml(entry.id)}">${label}</button>`;
     const before = entry.history.map((was) => `<li>${money(was.amount)} · ${entryFacts(was)} <small>(تعدّل ${escapeHtml(formatDisplayDateTime(was.at))})</small></li>`).join('');
@@ -176,14 +247,16 @@
           <span>${name} · ${formatDisplayDate(entry.day)}${entry.payVia ? ` · ${PAY_VIA_LABELS[entry.payVia] || ''}` : ''}</span>
           ${entry.note ? `<span class="ma-entry-note">${escapeHtml(entry.note)}</span>` : ''}
           ${entry.cancelledAt ? '<span class="ma-chip">ملغي، مش محسوب</span>' : ''}
+          ${entry.auto ? '<span class="ma-chip">انكتب لحاله</span>' : ''}
+          ${entry.locked && away ? '<span class="ma-chip">شهره مسكّر</span>' : ''}
           ${before ? `<details><summary>شو كان قبل التعديل</summary><ul>${before}</ul></details>` : ''}
         </div>
         <strong class="ma-entry-amount"><bdi dir="ltr">${sign}${shekels(entry.amount).replace(' ₪', '')}</bdi> ₪</strong>
-        <div class="ma-entry-actions">${entry.cancelledAt ? button('restore', 'رجّعه') : button('edit', 'عدّل') + button('cancel', 'الغي')}</div>
+        ${entry.locked ? '' : `<div class="ma-entry-actions">${entry.cancelledAt ? button('restore', 'رجّعه') : button('edit', 'عدّل') + button('cancel', 'الغي')}</div>`}
       </li>`;
   }
 
-  function entriesHtml(entries, total) {
+  function entriesHtml(entries, total, closed) {
     const buttons = Object.entries(KINDS)
       .map(([kind, { add, icon }]) => `<button type="button" class="ma-add ma-add-${kind}" data-ma-action="add" data-ma-kind="${kind}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${add}</button>`).join('');
     return `
@@ -192,9 +265,31 @@
         <div class="ma-adds">${buttons}</div>
         <p class="ma-note">أي مبلغ بينكتب هون بينحسب عليكم الثنين، مين ما دفعه.</p>
         ${entries.length
-    ? `<ul class="ma-entries">${entries.map(entryHtml).join('')}</ul>`
+    ? `<ul class="ma-entries">${entries.map((entry) => entryHtml(entry, !closed)).join('')}</ul>`
     : '<p class="ma-empty">ما في إشي مسجّل بهالفترة.</p>'}
         ${total > entries.length ? `<p class="ma-note">هاي آخر ${entries.length} من ${total}، وكلهم محسوبين. اختار فترة أقصر لتشوف الباقي.</p>` : ''}
+      </section>`;
+  }
+
+  /** «مصاريف كل شهر»: what writes itself, and when next. */
+  function rulesHtml(rules = []) {
+    if (rules.length === 0) return '';
+    const button = (action, label, id) => `<button type="button" class="ma-small" data-ma-action="${action}" data-ma-id="${escapeHtml(id)}">${label}</button>`;
+    return `
+      <section class="ma-card" aria-labelledby="maRulesTitle">
+        <h3 id="maRulesTitle">مصاريف كل شهر</h3>
+        <p class="ma-note">بتنكتب لحالها بيومها من كل شهر، وبتلاقيها بالقائمة وبتقدر تعدّلها أو تلغيها لحالها.</p>
+        <ul class="ma-entries">${rules.map((rule) => `
+          <li class="ma-entry">
+            <span class="ma-entry-icon"><i class="fas fa-rotate" aria-hidden="true"></i></span>
+            <div class="ma-entry-text">
+              <strong>${escapeHtml(rule.title)}</strong>
+              <span>يوم ${Number(rule.dayOfMonth)} من كل شهر · الجاي ${formatDisplayDate(rule.nextDay)}${rule.payVia ? ` · ${PAY_VIA_LABELS[rule.payVia] || ''}` : ''}</span>
+              ${rule.note ? `<span class="ma-entry-note">${escapeHtml(rule.note)}</span>` : ''}
+            </div>
+            <strong class="ma-entry-amount"><bdi dir="ltr">−${shekels(rule.amount).replace(' ₪', '')}</bdi> ₪</strong>
+            <div class="ma-entry-actions">${button('edit-rule', 'عدّل', rule.id)}${button('stop-rule', 'وقّفها', rule.id)}</div>
+          </li>`).join('')}</ul>
       </section>`;
   }
 
@@ -202,14 +297,22 @@
     return key === 'all' ? `من البداية لحد ${formatDisplayDate(toDay)}` : reportDaysText({ fromDay, toDay, days });
   }
 
-  function pageHtml({ today: now, report, share, entries, entriesTotal }) {
-    const over = report.range.key !== 'all' && report.range.toDay < now;
+  function pageHtml(data) {
+    const { report, share, entries, entriesTotal, rules } = data;
+    const { range, month } = report;
+    const stands = standsText(data);
     return `
-      <p class="ma-range">${rangeText(report.range)}</p>
-      ${over ? '<p class="ma-note">إذا انلغى بعدين طلب من هالفترة، أو تغيّر سعره أو انعفى من العمولة، أرقامها بتتغيّر معه.</p>' : ''}
+      <div class="ma-head">
+        <p class="ma-range">${month ? `<strong>${escapeHtml(month.name)}</strong> · ` : ''}${rangeText(range)}</p>
+        ${toolsHtml(report)}
+      </div>
+      ${stands ? `<p class="ma-note">${stands}</p>` : ''}
       ${squaresHtml(report)}
       ${netHtml(report, share)}
-      ${entriesHtml(entries, entriesTotal)}
+      ${changedHtml(report)}
+      ${carriedHtml(report)}
+      ${entriesHtml(entries, entriesTotal, Boolean(month?.closed))}
+      ${rulesHtml(rules)}
       ${tableHtml(report)}`;
   }
 
@@ -219,6 +322,7 @@
   const body = document.getElementById('moneyAccountBody');
   const message = document.getElementById('moneyAccountMessage');
   const daysForm = document.getElementById('moneyAccountDays');
+  const monthBox = document.getElementById('moneyAccountMonth');
   let query = null; // the period on the screen
   let shown = null; // what the server sent for it
   let asked = 0;
@@ -266,6 +370,8 @@
     shown = data;
     say('');
     body.innerHTML = pageHtml(data);
+    monthBox.innerHTML = `<option value="">شهر معيّن</option>${(data.months || [])
+      .map(({ month, name, closed }) => `<option value="${escapeHtml(month)}"${month === query.month ? ' selected' : ''}>${escapeHtml(name)}${closed ? ' (مسكّر)' : ''}</option>`).join('')}`;
     return true;
   }
 
@@ -310,11 +416,11 @@
    * A form in a popup. [submit] gives { ok, message, ... }; refused, what was
    * typed stays, and closing still asks before it is lost.
    */
-  function openForm(title, fields, submit) {
+  function openForm(title, fields, submit, save = 'احفظ') {
     const popup = openActionPopup(title, `
       <form class="payment-code-form ma-form" novalidate>${fields}
         <p class="form-error" role="alert"></p>
-        <button type="submit" class="action-btn success payment-code-submit"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button>
+        <button type="submit" class="action-btn success payment-code-submit"><i class="fas fa-check" aria-hidden="true"></i> ${save}</button>
       </form>`);
     const form = popup.content.querySelector('form');
     const error = form.querySelector('.form-error');
@@ -322,7 +428,7 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (button.disabled) return;
-      const values = Object.fromEntries([...form.elements].filter((box) => box.name).map((box) => [box.name, String(box.value).trim()]));
+      const values = Object.fromEntries([...form.elements].filter((box) => box.name).map((box) => [box.name, box.type === 'checkbox' ? box.checked : String(box.value).trim()]));
       button.disabled = true;
       error.textContent = '';
       const problem = await submit(values);
@@ -344,26 +450,46 @@
 
   const WRONG_DAY = 'اكتب اليوم هيك: يوم/شهر/سنة، مثل 13/12/2026.';
 
+  /** The boxes of an amount of [kind]: [day] is the box of its day. */
+  const amountBoxes = (kind, was, day) => [
+    field('المبلغ (₪)', 'amount', textBox('amount', was?.amount ?? '', 'data-number inputmode="decimal" dir="ltr" maxlength="10"')),
+    kind === 'expense'
+      ? field('لشو؟', 'purpose', select('purpose', [['', 'اختار'], ...Object.entries(PURPOSES)], was?.purpose || ''))
+      : '',
+    `<div data-ma-free${kind === 'expense' && was?.purpose !== 'other' ? ' hidden' : ''}>${field(kind === 'expense' ? 'شو هو؟' : 'لشو؟', 'purposeText', textBox('purposeText', was?.purposeText || '', 'maxlength="60" dir="auto"'))}</div>`,
+    day,
+    field('كيف؟ (إذا بدك)', 'payVia', select('payVia', [['', 'بدون تحديد'], ...Object.entries(PAY_VIA_LABELS)], was?.payVia || '')),
+    field('ملاحظة (إذا بدك)', 'note', textBox('note', was?.note || '', `maxlength="${PAY_NOTE_MAX}" dir="auto"`)),
+  ].join('');
+
+  /** What is wrong in the boxes of an amount, or ''. */
+  function amountProblem(kind, values) {
+    if (!(Number(values.amount) > 0)) return 'اكتب المبلغ.';
+    // «1,500»: the number box makes its comma a dot.
+    if (/\.\d{3}/.test(values.amount)) return 'اكتب المبلغ بدون فاصلة للألوف: 1500 مش 1,500. وبعد النقطة رقمين بالكثير.';
+    if (kind === 'expense' && !values.purpose) return 'اختار لشو المصروف.';
+    if ((kind !== 'expense' || values.purpose === 'other') && values.purposeText.length < 2) return 'اكتب لشو المبلغ.';
+    return '';
+  }
+
+  /** «غيره» asks what it is. */
+  const askWhat = (form) => form.querySelector('[name="purpose"]')?.addEventListener('change', (event) => {
+    form.querySelector('[data-ma-free]').hidden = event.target.value !== 'other';
+  });
+
+  const MONTHLY = `
+    <label class="ma-tick"><input type="checkbox" name="monthly"> بيتكرر كل شهر</label>
+    <p class="ma-note">بينكتب لحاله كل شهر بنفس اليوم. وإذا الشهر أقصر، بآخر يوم فيه.</p>`;
+
   /** «سجّل مصروف»، «سجّل سحب»، «زيد مصاري», and the edit of one ([entry]). */
   function openEntry(kind, entry = null) {
     const requestId = crypto.randomUUID();
     let version = entry?.version;
-    const { form } = openForm(entry ? KINDS[kind].edit : KINDS[kind].add, [
-      field('المبلغ (₪)', 'amount', textBox('amount', entry?.amount ?? '', 'data-number inputmode="decimal" dir="ltr" maxlength="10"')),
-      kind === 'expense'
-        ? field('لشو؟', 'purpose', select('purpose', [['', 'اختار'], ...Object.entries(PURPOSES)], entry?.purpose || ''))
-        : '',
-      `<div data-ma-free${kind === 'expense' && entry?.purpose !== 'other' ? ' hidden' : ''}>${field(kind === 'expense' ? 'شو هو؟' : 'لشو؟', 'purposeText', textBox('purposeText', entry?.purposeText || '', 'maxlength="60" dir="auto"'))}</div>`,
-      field('اليوم', 'day', dayBox('day', entry?.day || today())),
-      field('كيف؟ (إذا بدك)', 'payVia', select('payVia', [['', 'بدون تحديد'], ...Object.entries(PAY_VIA_LABELS)], entry?.payVia || '')),
-      field('ملاحظة (إذا بدك)', 'note', textBox('note', entry?.note || '', `maxlength="${PAY_NOTE_MAX}" dir="auto"`)),
-    ].join(''), async (values) => {
+    const { form } = openForm(entry ? KINDS[kind].edit : KINDS[kind].add, amountBoxes(kind, entry, field('اليوم', 'day', dayBox('day', entry?.day || today())))
+      + (kind === 'expense' && !entry ? MONTHLY : ''), async (values) => {
       const day = isoDay(values.day);
-      if (!(Number(values.amount) > 0)) return 'اكتب المبلغ.';
-      // «1,500»: the number box makes its comma a dot.
-      if (/\.\d{3}/.test(values.amount)) return 'اكتب المبلغ بدون فاصلة للألوف: 1500 مش 1,500. وبعد النقطة رقمين بالكثير.';
-      if (kind === 'expense' && !values.purpose) return 'اختار لشو المصروف.';
-      if ((kind !== 'expense' || values.purpose === 'other') && values.purposeText.length < 2) return 'اكتب لشو المبلغ.';
+      const problem = amountProblem(kind, values);
+      if (problem) return problem;
       if (!day) return WRONG_DAY;
       const sent = { ...values, day };
       const answer = entry
@@ -382,9 +508,102 @@
       version = now.version;
       return `هالمبلغ تغيّر من شاشة ثانية، وصار ${shekels(now.amount)} · ${now.title} · ${formatDisplayDate(now.day)}. إذا كبست «احفظ» بيصير زي ما كتبت إنت.`;
     });
-    form.querySelector('[name="purpose"]')?.addEventListener('change', (event) => {
-      form.querySelector('[data-ma-free]').hidden = event.target.value !== 'other';
+    askWhat(form);
+  }
+
+  /** «عدّل» of «مصاريف كل شهر»: it counts from the next one. */
+  function openRule(rule) {
+    const day = field('أي يوم من الشهر؟', 'dayOfMonth', textBox('dayOfMonth', rule.dayOfMonth, 'inputmode="numeric" dir="ltr" maxlength="2"'), 'من 1 إلى 31. وإذا الشهر أقصر، بينكتب بآخر يوم فيه.');
+    const { form } = openForm('عدّل مصروف كل شهر', `${amountBoxes('expense', rule, day)}
+      <p class="ma-note">التغيير بينحسب من المرة الجاية. اللي انكتب من قبل بيضل زي ما هو.</p>`, async (values) => {
+      const problem = amountProblem('expense', values);
+      if (problem) return problem;
+      if (!/^\d{1,2}$/.test(values.dayOfMonth) || Number(values.dayOfMonth) < 1 || Number(values.dayOfMonth) > 31) return 'اكتب يوم الشهر من 1 إلى 31.';
+      const answer = await send(`/rules/${encodeURIComponent(rule.id)}`, 'PUT', { ...values, version: rule.version });
+      if (answer.ok) { done(answer.message); return ''; }
+      if (!answer.code.startsWith('RULE_')) return answer.message;
+      // Changed or stopped on another screen: the list has it as it is now.
+      await load();
+      adminAlert(answer.message);
+      return '';
     });
+    askWhat(form);
+  }
+
+  /** Sends one press of a button; what the page has is read again also when it was refused. */
+  async function press(url, sent) {
+    const answer = await send(url, 'POST', sent);
+    if (answer.ok) { await done(answer.message); return; }
+    if (answer.code) await load();
+    adminAlert(answer.message);
+  }
+
+  async function stopRule(rule) {
+    if (!await adminConfirm(`توقيف مصروف كل شهر ${shekels(rule.amount)} (${rule.title})؟ ما بينكتب بعد اليوم، واللي انكتب من قبل بيضل.`)) return;
+    await press(`/rules/${encodeURIComponent(rule.id)}/stop`, { version: rule.version });
+  }
+
+  /** «سكّر الشهر»: its figures in front of him, and one press. */
+  async function closeMonth() {
+    const { report, share } = shown;
+    const { month, squares, net } = report;
+    if (month.closeFirst) {
+      const [year, number] = month.closeFirst.split('-').map(Number);
+      if (await adminConfirm(`الشهور بتتسكّر بالترتيب. لازم تسكّر ${commissionMonthLabel({ year, month: number })} أول. بدك تروح عليه؟`)) showMonth(month.closeFirst);
+      return;
+    }
+    const lines = [
+      ['كل اللي وصلنا', squares.received],
+      ['على جنب: التأمينات', squares.insurance],
+      ['المجموع بدون التأمينات', squares.without],
+      ...NET_LINES.filter(([key]) => net.parts[key] !== 0).map(([key, name]) => [name, net.parts[key]]),
+      [net.total < 0 ? 'خسارة عليكم' : 'الصافي إلكم', net.total],
+      [share.ownerName ? `حصة ${escapeHtml(share.ownerName)}` : 'حصتك', net.owner],
+      [share.partnerName ? `حصة ${escapeHtml(share.partnerName)}` : 'حصة شريكك', net.partner],
+    ];
+    openForm(`سكّر ${month.name}`, `
+      <dl class="ma-lines">${lines.map(([name, value]) => `<div><dt>${name}</dt><dd>${money(value)}</dd></div>`).join('')}</dl>
+      <p class="ma-note">هالأرقام بتثبت، والمصاريف والسحوبات والزيادات تبعت الشهر ما عاد بتتغيّر. وإذا تغيّر بعدين إشي منه، مثل طلب انلغى، الفرق بينحسب بأول شهر مفتوح.</p>`, async () => {
+      const answer = await send(`/months/${encodeURIComponent(month.key)}/close`, 'POST', { check: month.check });
+      if (answer.ok) { done(answer.message); return ''; }
+      if (!answer.code) return answer.message;
+      await load();
+      adminAlert(answer.message);
+      return '';
+    }, 'سكّر الشهر');
+  }
+
+  async function openMonth() {
+    const { month } = shown.report;
+    if (!await adminConfirm(`فتح شهر ${month.name}؟ أرقامه بترجع حسب وضع اليوم وبتصير تتغيّر، والأرقام اللي تسكّر عليها ما عاد بتظهر.`)) return;
+    await press(`/months/${encodeURIComponent(month.key)}/open`, { version: shown.monthsVersion });
+  }
+
+  /** «نزّل إكسل»: the period on the screen. */
+  async function downloadExcel(button) {
+    const { range } = shown.report;
+    const days = range.key === 'all' ? { range: 'all' } : { from: range.fromDay, to: range.toDay };
+    button.disabled = true;
+    try {
+      const res = await adminFetch(`${URL_BASE}/export.xlsx?${new URLSearchParams(days)}`);
+      if (!res.ok) {
+        const answer = await res.json().catch(() => ({}));
+        adminAlert(answer.message || 'ما قدرنا ننزّل الملف. جرّب كمان مرة.');
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `swifora-money-${range.key === 'all' ? 'all' : range.fromDay}-${range.toDay}.xlsx`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {
+      adminAlert(`ما قدرنا ننزّل الملف. ${NO_CONNECTION}`);
+    } finally {
+      button.disabled = false;
+    }
   }
 
   const changing = new Set(); // entries whose «الغي» or «رجّعه» is on its way
@@ -428,7 +647,15 @@
 
   // ---- The page's buttons ----
 
+  /** One month, from the list of months. */
+  function showMonth(month) {
+    page.querySelectorAll('[data-ma-period]').forEach((button) => button.setAttribute('aria-pressed', 'false'));
+    daysForm.hidden = true;
+    load({ month });
+  }
+
   function pressPeriod(key) {
+    monthBox.value = '';
     page.querySelectorAll('[data-ma-period]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.maPeriod === key)));
     daysForm.hidden = key !== 'days';
     if (key !== 'days') { load({ range: key }); return; }
@@ -451,11 +678,19 @@
     if (action === 'retry') { load(); return; }
     if (!shown) return;
     const entry = shown.entries.find((item) => item.id === id);
+    const rule = shown.rules?.find((item) => item.id === id);
     if (action === 'add') openEntry(kind);
     else if (action === 'share') openShare();
+    else if (action === 'excel') downloadExcel(button);
+    else if (action === 'close-month') closeMonth();
+    else if (action === 'open-month') openMonth();
+    else if (action === 'edit-rule' && rule) openRule(rule);
+    else if (action === 'stop-rule' && rule) stopRule(rule);
     else if (action === 'edit' && entry) openEntry(entry.kind, entry);
     else if (entry) setCancelled(entry, action === 'cancel');
   });
+
+  monthBox.addEventListener('change', () => { if (monthBox.value) showMonth(monthBox.value); });
 
   daysForm.addEventListener('submit', (event) => {
     event.preventDefault();

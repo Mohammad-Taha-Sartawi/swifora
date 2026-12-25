@@ -55,7 +55,7 @@ function element() {
 /** The script on a page of its own. [answers]: one for each request, in turn. */
 function load(answers = [], { now = '2026-12-24T12:00:00Z' } = {}) {
   const seen = { sent: [], alerts: [], confirmed: [], popup: null, yes: true };
-  const parts = Object.fromEntries(['moneyAccount', 'moneyAccountBody', 'moneyAccountMessage', 'moneyAccountDays'].map((id) => [id, element()]));
+  const parts = Object.fromEntries(['moneyAccount', 'moneyAccountBody', 'moneyAccountMessage', 'moneyAccountDays', 'moneyAccountMonth'].map((id) => [id, element()]));
   const buttons = ['today', 'month', 'lastMonth', 'all', 'days'].map((key) => Object.assign(element(), { dataset: { maPeriod: key } }));
   parts.moneyAccount.querySelectorAll = () => buttons;
   parts.moneyAccountDays.elements = { from: { value: '', focus: () => {} }, to: { value: '' } };
@@ -72,6 +72,7 @@ function load(answers = [], { now = '2026-12-24T12:00:00Z' } = {}) {
     reportDaysText: ({ fromDay, toDay }) => `${fromDay} ${toDay}`,
     PAY_VIA_LABELS: { cash: 'كاش', transfer: 'تحويل', wallet: 'محفظة' },
     PAY_NOTE_MAX: 300,
+    commissionMonthLabel: ({ year, month }) => `[${month}/${year}]`,
     adminFetch: async (url, options) => {
       seen.sent.push([options?.method || 'GET', url, options?.body ? JSON.parse(options.body) : null]);
       const next = await answers.shift();
@@ -114,6 +115,7 @@ function load(answers = [], { now = '2026-12-24T12:00:00Z' } = {}) {
   return {
     seen, press, buttons,
     days: parts.moneyAccountDays,
+    monthBox: parts.moneyAccountMonth,
     body: () => parts.moneyAccountBody.innerHTML,
     said: () => parts.moneyAccountMessage.textContent,
     refresh: async () => { context.refreshMoneyAccount(); await settle(); },
@@ -394,4 +396,149 @@ test('the shares: his percent from a day, with the version he read', async () =>
   await popup.save({ percent: '70', fromDay: '20/12/2026', ownerName: '', partnerName: 'سامر' });
   assert.deepEqual(page.seen.sent[1], ['PUT', '/admin/money-account/share', { percent: '70', fromDay: '2026-12-20', ownerName: '', partnerName: 'سامر', version: 2 }]);
   assert.equal(page.said(), 'انحفظت الحصص.');
+});
+
+// ---- The months, the monthly expenses and the file (2026-12-25) ----
+
+const november = { key: 'lastMonth', fromDay: '2026-11-01', toDay: '2026-11-30', days: 30 };
+const openNovember = { key: '2026-11', name: 'تشرين الثاني 2026', closed: null, canOpen: false, canClose: true, closeFirst: '', check: 'seen-1' };
+const closedNovember = { ...openNovember, closed: { at: 'T', byName: 'صاحب' }, canOpen: true, canClose: false, check: '' };
+const months = (closed) => [{ month: '2026-12', name: 'كانون الأول 2026', closed: false }, { month: '2026-11', name: 'تشرين الثاني 2026', closed }];
+const overMonth = (month = {}) => answer({ report: { range: november, month: { ...openNovember, ...month } }, months: months(false), monthsVersion: 4 });
+const shutMonth = (change = {}) => answer({ report: { range: november, month: closedNovember, ...change }, months: months(true), monthsVersion: 5, entries: [entry({ day: '2026-11-10', locked: true })], entriesTotal: 1 });
+
+test('«سكّر الشهر»: its figures are shown first, then sent with what he saw', async () => {
+  const page = load([overMonth(), 'offline', { success: true, message: 'تسكّر.' }, shutMonth()]);
+  await page.open();
+  assert.ok(words(page.body()).includes('سكّر الشهر لتثبت أرقامه'));
+  await page.press({ maAction: 'close-month' });
+  const { popup } = page.seen;
+  assert.equal(popup.title, 'سكّر تشرين الثاني 2026');
+  const text = words(popup.html);
+  for (const part of ['كل اللي وصلنا 1700.00 ₪', 'المصاريف −226.00 ₪', 'الصافي إلكم 1000.00 ₪', 'حصتك 600.00 ₪', 'سكّر الشهر']) assert.ok(text.includes(part), part);
+  await popup.save({});
+  assert.equal(popup.closed, false, 'not sent: it waits');
+  await popup.save({});
+  assert.deepEqual(page.seen.sent[2], ['POST', '/admin/money-account/months/2026-11/close', { check: 'seen-1' }]);
+  assert.deepEqual([popup.closed, page.said()], [true, 'تسكّر.']);
+});
+
+test('the figures changed before he pressed: they are read again, and it is not closed', async () => {
+  const page = load([overMonth(), { status: 409, success: false, code: 'FIGURES_CHANGED', message: 'تغيّرت.' }, overMonth({ check: 'seen-2' })]);
+  await page.open();
+  await page.press({ maAction: 'close-month' });
+  await page.seen.popup.save({});
+  assert.deepEqual([page.seen.popup.closed, page.seen.alerts], [true, ['تغيّرت.']]);
+  await page.press({ maAction: 'close-month' });
+  assert.equal(page.seen.popup.closed, false);
+});
+
+test('an earlier month is still open: he is taken to it', async () => {
+  const page = load([overMonth({ closeFirst: '2026-10' }), overMonth()]);
+  await page.open();
+  await page.press({ maAction: 'close-month' });
+  assert.match(page.seen.confirmed[0], /تسكّر \[10\/2026\] أول/);
+  assert.equal(page.seen.sent[1][1], '/admin/money-account?month=2026-10');
+  assert.equal(page.seen.popup, null);
+});
+
+test('a closed month says so, its entries have no buttons, and what changed since is under it', async () => {
+  const changed = {
+    rows: [{ key: 'driverCommission', charged: -5, received: 0 }], parts: { refunds: 45 }, givenBack: 0, net: 45,
+    countedIn: [{ month: '2026-12', name: 'كانون الأول 2026', net: 45 }],
+  };
+  const page = load([shutMonth({ changed }), { success: true, message: 'انفتح.' }, overMonth()]);
+  await page.open();
+  const text = words(page.body());
+  for (const part of ['مسكّر', 'وما بتتغيّر', 'كان بمحافظ الزبائن وقت التسكير', 'اللي كان عليهم وقت ما تسكّر', 'تغيّر بعد التسكير', 'انحسب بشهر كانون الأول 2026', 'عمولات السائقين: انحسب −5.00 ₪', 'مبالغ رجّعناها لزبائن +45.00 ₪', 'الفرق بالصافي +45.00 ₪']) assert.ok(text.includes(part), part);
+  assert.ok(!text.includes('لسا عندهم هلأ') && !page.body().includes('close-month'));
+  assert.ok(!/data-ma-action="(edit|cancel|restore)"/.test(page.body()));
+  assert.match(page.monthBox.innerHTML, /value="2026-11">تشرين الثاني 2026 \(مسكّر\)/);
+  await page.press({ maAction: 'open-month' });
+  assert.match(page.seen.confirmed[0], /فتح شهر تشرين الثاني 2026/);
+  assert.deepEqual(page.seen.sent[1], ['POST', '/admin/money-account/months/2026-11/open', { version: 5 }]);
+});
+
+test('the month that counts a difference shows where it is from; days of closed months are said to stay', async () => {
+  const carried = [{ month: '2026-11', name: 'تشرين الثاني 2026', rows: [], parts: {}, givenBack: 3, net: 0 }];
+  const page = load([answer({ report: { carried } }), answer({ report: { range: { ...november, key: 'days', toDay: '2026-11-20' }, month: null }, months: months(true), entries: [entry({ locked: true })] })]);
+  await page.open();
+  let text = words(page.body());
+  assert.ok(text.includes('فروقات من شهور مسكّرة') && text.includes('من شهر تشرين الثاني 2026') && text.includes('تأمينات رجّعناها لأصحابها +3.00 ₪') && text.includes('الفرق بالصافي 0.00 ₪'), text);
+  page.monthBox.value = '2026-11';
+  page.monthBox.fire('change');
+  await settle();
+  assert.equal(page.seen.sent[1][1], '/admin/money-account?month=2026-11');
+  assert.ok(page.buttons.every((button) => button.attributes['aria-pressed'] === 'false'));
+  text = words(page.body());
+  assert.ok(text.includes('من شهور مسكّرة، فأرقامها ما بتتغيّر') && text.includes('شهره مسكّر'));
+});
+
+test('«بيتكرر كل شهر» is sent as a yes or a no, and only an expense has it', async () => {
+  const page = load([answer(), { success: true, message: 'انسجّل.', entry: entry() }, answer()]);
+  await page.open();
+  await page.press({ maAction: 'add', maKind: 'withdrawal' });
+  assert.ok(!page.seen.popup.html.includes('name="monthly"'));
+  await page.press({ maAction: 'add', maKind: 'expense' });
+  assert.ok(page.seen.popup.html.includes('بيتكرر كل شهر'));
+  const { form } = page.seen.popup;
+  form.elements = [...Object.entries(good).map(([name, value]) => ({ name, value })), { name: 'monthly', type: 'checkbox', value: 'on', checked: true }];
+  form.fire('submit', { preventDefault: () => {} });
+  await settle();
+  assert.equal(page.seen.sent[1][2].monthly, true);
+});
+
+const rule = (change = {}) => ({ id: 'r1', amount: 300, purpose: 'other', purposeText: 'أجار <b>', title: 'أجار <b>', payVia: 'cash', note: '', dayOfMonth: 31, nextDay: '2027-01-31', version: 3, ...change });
+
+test('«مصاريف كل شهر»: listed with the next day, edited with its version, stopped after a yes', async () => {
+  const page = load([
+    answer({ rules: [rule()], entries: [entry({ auto: true })] }),
+    { success: true, message: 'تعدّل.' }, answer({ rules: [rule({ version: 4 })] }),
+    { status: 409, success: false, code: 'RULE_CHANGED', message: 'تغيّر من شاشة ثانية.' }, answer({ rules: [rule({ version: 5 })] }),
+    { success: true, message: 'وقف.' }, answer(),
+  ]);
+  await page.open();
+  const text = words(page.body());
+  assert.ok(text.includes('يوم 31 من كل شهر · الجاي 31/1/2027 · كاش') && text.includes('−300.00 ₪') && text.includes('انكتب لحاله'), text);
+  assert.ok(!page.body().includes('<b>'));
+  await page.press({ maAction: 'edit-rule', maId: 'r1' });
+  const { popup } = page.seen;
+  assert.ok(!popup.html.includes('name="day"') && popup.html.includes('value="31"'));
+  const boxes = { amount: '400', purpose: 'other', purposeText: 'أجار', payVia: '', note: '', dayOfMonth: '5' };
+  for (const dayOfMonth of ['', '0', '32', 'x']) {
+    await popup.save({ ...boxes, dayOfMonth });
+    assert.match(popup.error.textContent, /من 1 إلى 31/);
+  }
+  await popup.save(boxes);
+  assert.deepEqual(page.seen.sent[1], ['PUT', '/admin/money-account/rules/r1', { ...boxes, version: 3 }]);
+  await page.press({ maAction: 'stop-rule', maId: 'r1' });
+  assert.match(page.seen.confirmed[0], /300\.00 ₪/);
+  assert.deepEqual([page.seen.sent[3][2], page.seen.alerts.at(-1)], [{ version: 4 }, 'تغيّر من شاشة ثانية.']);
+  await page.press({ maAction: 'stop-rule', maId: 'r1' });
+  assert.deepEqual(page.seen.sent[5], ['POST', '/admin/money-account/rules/r1/stop', { version: 5 }]);
+  assert.equal(page.said(), 'وقف.');
+});
+
+test('the file and the print are of the period on the screen; a refusal is said', async () => {
+  const page = load([overMonth(), { status: 500, success: false, message: 'صار خلل.' }, answer({ report: { range: { key: 'all', fromDay: '', toDay: '2026-12-24' } } })]);
+  await page.open();
+  assert.ok(page.body().includes('href="/admin/money-account/print?from=2026-11-01&#38;to=2026-11-30"'));
+  await page.press({ maAction: 'excel' });
+  assert.equal(page.seen.sent[1][1], '/admin/money-account/export.xlsx?from=2026-11-01&to=2026-11-30');
+  assert.deepEqual(page.seen.alerts, ['صار خلل.']);
+  await page.press({ maPeriod: 'all' });
+  assert.ok(page.body().includes('print?range=all"'));
+});
+
+test('the file names every line as the page does', async () => {
+  const keys = ['driverCommission', 'storeCommission', 'driverSubscription', 'storeSubscription', 'commissionVat', 'subscriptionVat', 'manual', 'platform', 'credit', 'old'];
+  const parts = { received: 1, vat: -1, refunds: -1, platform: -1, expense: -1, withdrawal: -1, addition: 1 };
+  const full = answer({ report: { rows: keys.map((key) => ({ key, ...zero })), net: { ...answer().report.net, parts }, changed: null, carried: [] } });
+  const page = load([full]);
+  await page.open();
+  const text = words(page.body());
+  const { moneyDocument } = require('../src/services/moneyAccountFile');
+  const [, net, table] = moneyDocument({ ...full, entries: [] }).parts;
+  assert.equal(table.rows.length, 13);
+  for (const { cells } of [...net.rows, ...table.rows]) assert.ok(text.includes(cells[0]), cells[0]);
 });
