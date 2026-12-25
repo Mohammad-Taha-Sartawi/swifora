@@ -632,7 +632,7 @@ async function rebookStoreCommission(storeOrder, { previousPrice = null, now = n
       vatPercent: entry.vatPercent || 0,
       at: now,
       storeOrderId: null,
-      note: `فرق عمولة طلب بعد تعديل سعره${before != null ? ` من ${round2(before)}` : ''} إلى ${price} ₪`,
+      note: `فرق عمولة طلب #${String(storeOrder._id).slice(-8)} بعد تعديل سعره${before != null ? ` من ${round2(before)}` : ''} إلى ${price} ₪`,
     });
   } catch (error) {
     console.error('Store commission rebooking failed:', error.message);

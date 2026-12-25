@@ -4,7 +4,7 @@
 // (routes/adminMoneyAccount.js); when it does not come, the page says so and
 // shows no figure at all.
 // Uses main.js: adminFetch, adminConfirm, adminAlert, escapeHtml, shekels,
-// formatDisplayDate, formatDisplayDateTime; order-window.js: openActionPopup;
+// formatDisplayDate, formatDisplayDateTime, PALESTINE_TIME_ZONE; order-window.js: openActionPopup;
 // record-payment.js: PAY_VIA_LABELS, PAY_NOTE_MAX; report-period.js:
 // reportDaysText.
 (function moneyAccountPage() {
@@ -37,6 +37,12 @@
   function isoDay(text) {
     const match = String(text || '').trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
     return match ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : '';
+  }
+
+  /** Today in Palestine: a page left open past midnight writes on the new day. */
+  function today() {
+    const here = new Intl.DateTimeFormat('en-CA', { timeZone: PALESTINE_TIME_ZONE }).format(new Date());
+    return here > shown.today ? here : shown.today;
   }
 
   // ---- The page's parts, from what the server sent ----
@@ -83,22 +89,29 @@
       : '';
     const owner = share.ownerName ? `حصة ${escapeHtml(share.ownerName)}` : 'حصتك';
     const partner = share.partnerName ? `حصة ${escapeHtml(share.partnerName)}` : 'حصة شريكك';
-    const word = (name) => (loss ? `${name} من الخسارة` : name);
-    const tone = loss ? 'loss' : 'share';
+    // The percent changed inside the period: one may be up and the other down.
+    const apart = Math.min(net.owner, net.partner) < 0 && Math.max(net.owner, net.partner) > 0;
+    const side = (name, of, note) => {
+      const down = loss && net[of] <= 0;
+      return square(net[of] < 0 || down ? 'loss' : 'share', (down ? `${name} من الخسارة` : name) + percents(of), down ? Math.abs(net[of]) : net[of], [
+        note, !loss && net[of] < 0 && 'بالناقص: طلع من هالحصة أكتر من اللي دخلها',
+      ]);
+    };
     return `
       <section class="ma-card" aria-labelledby="maNetTitle">
         <div class="ma-card-head">
           <h3 id="maNetTitle">${loss ? 'خسارة عليكم' : 'الصافي إلكم'}: ${money(loss ? -net.total : net.total)}</h3>
           <button type="button" class="ma-link" data-ma-action="share"><i class="fas fa-percent" aria-hidden="true"></i> غيّر الحصص</button>
         </div>
-        ${loss ? '<p class="ma-loss-note" role="note">بهالفترة طلع أكتر من اللي دخل، فما في ربح ينقسم.</p>' : ''}
+        ${loss ? `<p class="ma-loss-note" role="note">بهالفترة طلع أكتر من اللي دخل${apart ? '' : '، فما في ربح ينقسم'}.</p>` : ''}
+        ${apart ? '<p class="ma-note">النسبة تغيّرت بهالفترة، وكل جزء انقسم على نسبة أيامه. عشان هيك واحد بالزايد والثاني بالناقص.</p>' : ''}
         <dl class="ma-lines">
           <div><dt>${net.parts.platform !== 0 ? 'المجموع بدون التأمينات، قبل التعويضات' : 'المجموع بدون التأمينات'}</dt><dd>${money(net.parts.received)}</dd></div>
           ${lines.map(([key, name]) => `<div><dt>${net.parts[key] < 0 ? 'ناقص' : 'زائد'} ${name}</dt><dd>${money(net.parts[key])}</dd></div>`).join('')}
         </dl>
         <div class="ma-squares ma-two">
-          ${square(tone, word(owner) + percents('owner'), Math.abs(net.owner), [changed || 'إنت بتحدد النسبة'])}
-          ${square(tone, word(partner) + percents('partner'), Math.abs(net.partner), ['بتتغيّر لحالها مع نسبتك'])}
+          ${side(owner, 'owner', changed || 'إنت بتحدد النسبة')}
+          ${side(partner, 'partner', 'بتتغيّر لحالها مع نسبتك')}
         </div>
       </section>`;
   }
@@ -115,7 +128,7 @@
     subscriptionVat: ['ضريبة الاشتراكات', percentList(vat.subscription) || 'اليوم 0%'],
     manual: ['تعديلات يدوية', 'زدناها أو نزّلناها بإيدنا'],
     platform: ['تعويضات من المنصة', 'نزّلناها لسائقين ومتاجر من حسابنا'],
-    credit: ['مدفوع زيادة', 'أكتر من اللي عليهم، بينحسب من الجاي'],
+    credit: ['مدفوع زيادة', 'أكتر من اللي عليهم، وبينزل لما ينحسب من الجاي'],
     old: ['فروقات قديمة', 'أرقام قديمة ما إلها تفاصيل'],
     without: ['المجموع بدون التأمينات', ''],
     insurance: ['تأمينات الطلبات', 'لأصحابها'],
@@ -189,9 +202,11 @@
     return key === 'all' ? `من البداية لحد ${formatDisplayDate(toDay)}` : reportDaysText({ fromDay, toDay, days });
   }
 
-  function pageHtml({ report, share, entries, entriesTotal }) {
+  function pageHtml({ today: now, report, share, entries, entriesTotal }) {
+    const over = report.range.key !== 'all' && report.range.toDay < now;
     return `
       <p class="ma-range">${rangeText(report.range)}</p>
+      ${over ? '<p class="ma-note">إذا انلغى بعدين طلب من هالفترة، أو تغيّر سعره أو انعفى من العمولة، أرقامها بتتغيّر معه.</p>' : ''}
       ${squaresHtml(report)}
       ${netHtml(report, share)}
       ${entriesHtml(entries, entriesTotal)}
@@ -225,6 +240,8 @@
 
   /** Reads the period [next], or the one on the screen again. Returns whether it came. */
   async function load(next = query) {
+    // «من يوم ليوم» with no days yet: nothing to read.
+    if (!next) return false;
     asked += 1;
     const mine = asked;
     // Figures of another period never stay under the new one's name.
@@ -310,6 +327,14 @@
       error.textContent = '';
       const problem = await submit(values);
       button.disabled = false;
+      // Closed meanwhile, or another form took its place: what is open stays,
+      // and what was not saved is still said.
+      if (!form.isConnected || !popup.overlay.classList.contains('show')) {
+        if (!problem) return;
+        await load();
+        adminAlert(`${title}: ${problem.startsWith('ما انحفظ') ? problem : `ما انحفظ. ${problem}`} تأكد من الصفحة قبل ما تكتبه كمان مرة.`);
+        return;
+      }
       if (!problem) { popup.close(); return; }
       error.textContent = problem;
       popup.overlay.dataset.dirty = '1';
@@ -329,12 +354,14 @@
         ? field('لشو؟', 'purpose', select('purpose', [['', 'اختار'], ...Object.entries(PURPOSES)], entry?.purpose || ''))
         : '',
       `<div data-ma-free${kind === 'expense' && entry?.purpose !== 'other' ? ' hidden' : ''}>${field(kind === 'expense' ? 'شو هو؟' : 'لشو؟', 'purposeText', textBox('purposeText', entry?.purposeText || '', 'maxlength="60" dir="auto"'))}</div>`,
-      field('اليوم', 'day', dayBox('day', entry?.day || shown.today)),
+      field('اليوم', 'day', dayBox('day', entry?.day || today())),
       field('كيف؟ (إذا بدك)', 'payVia', select('payVia', [['', 'بدون تحديد'], ...Object.entries(PAY_VIA_LABELS)], entry?.payVia || '')),
       field('ملاحظة (إذا بدك)', 'note', textBox('note', entry?.note || '', `maxlength="${PAY_NOTE_MAX}" dir="auto"`)),
     ].join(''), async (values) => {
       const day = isoDay(values.day);
       if (!(Number(values.amount) > 0)) return 'اكتب المبلغ.';
+      // «1,500»: the number box makes its comma a dot.
+      if (/\.\d{3}/.test(values.amount)) return 'اكتب المبلغ بدون فاصلة للألوف: 1500 مش 1,500. وبعد النقطة رقمين بالكثير.';
       if (kind === 'expense' && !values.purpose) return 'اختار لشو المصروف.';
       if ((kind !== 'expense' || values.purpose === 'other') && values.purposeText.length < 2) return 'اكتب لشو المبلغ.';
       if (!day) return WRONG_DAY;
@@ -344,11 +371,14 @@
         : await send('/entries', 'POST', { ...sent, kind, requestId });
       // Sent before, and the answer was lost on the way: it is written.
       if (answer.ok || answer.code === 'ALREADY_RECORDED') { done(answer.message, answer.entry); return ''; }
+      // The same, and the form was changed since: what is written is the first.
+      if (answer.code === 'RECORDED_DIFFERENT') { await load(); adminAlert(answer.message); return ''; }
       if (answer.code !== 'ENTRY_CHANGED') return answer.message;
       // Another screen changed it: what it is now, and saving again is over that.
       await load();
       const now = shown?.entries.find((item) => item.id === entry.id);
-      if (!now || now.cancelledAt) return 'هالمبلغ انلغى من شاشة ثانية، فما بيتعدّل.';
+      if (now?.cancelledAt) return 'هالمبلغ انلغى من شاشة ثانية، فما بيتعدّل.';
+      if (!now) return `هالمبلغ تغيّر من شاشة ثانية، ${shown ? 'ومش ظاهر بهالفترة' : 'وما قدرنا نجيب آخر نسخة منه'}. سكّر وافتحه من جديد.`;
       version = now.version;
       return `هالمبلغ تغيّر من شاشة ثانية، وصار ${shekels(now.amount)} · ${now.title} · ${formatDisplayDate(now.day)}. إذا كبست «احفظ» بيصير زي ما كتبت إنت.`;
     });
@@ -357,7 +387,15 @@
     });
   }
 
+  const changing = new Set(); // entries whose «الغي» or «رجّعه» is on its way
+
   async function setCancelled(entry, cancelled) {
+    if (changing.has(entry.id)) return;
+    changing.add(entry.id);
+    try { await sendCancelled(entry, cancelled); } finally { changing.delete(entry.id); }
+  }
+
+  async function sendCancelled(entry, cancelled) {
     if (cancelled && !await adminConfirm(`إلغاء ${KINDS[entry.kind].name} ${shekels(entry.amount)} (${entry.title})؟ بيضل بالقائمة وعليه «ملغي»، وما بينحسب. وبتقدر ترجّعه.`)) return;
     const answer = await send(`/entries/${encodeURIComponent(entry.id)}/${cancelled ? 'cancel' : 'restore'}`, 'POST', { version: entry.version });
     if (answer.ok) { await done(answer.message); return; }
@@ -371,7 +409,7 @@
     const steps = share.steps.filter((step) => step.fromDay);
     openForm('حصتك وحصة شريكك', [
       field('حصتك (%)', 'percent', textBox('percent', share.percent, 'data-number inputmode="decimal" dir="ltr" maxlength="6"'), 'والباقي لشريكك.'),
-      field('من أي يوم؟', 'fromDay', dayBox('fromDay', shown.today), 'الأيام اللي قبله بتضل على النسبة القديمة.'),
+      field('من أي يوم؟', 'fromDay', dayBox('fromDay', today()), 'الأيام اللي قبله بتضل على النسبة القديمة.'),
       field('اسمك (إذا بدك)', 'ownerName', textBox('ownerName', share.ownerName, 'maxlength="40" dir="auto"')),
       field('اسم شريكك (إذا بدك)', 'partnerName', textBox('partnerName', share.partnerName, 'maxlength="40" dir="auto"')),
       steps.length ? `<p class="ma-note">حصتك لهلأ: ${[`${percentText(share.steps[0].percent)} بالأول`, ...steps.map((step) => `${percentText(step.percent)} من ${formatDisplayDate(step.fromDay)}`)].join('، وبعدين ')}.</p>` : '',
@@ -432,6 +470,8 @@
     else if (daysForm.hidden) pressPeriod('month');
   });
 
+  // Back to the tab after a while (main.js LIVE_PAGE_LOADERS).
+  window.refreshMoneyAccount = () => { if (query) load(); };
   // For the tests, and the pictures of the page.
   window.moneyAccountHtml = pageHtml;
 }());

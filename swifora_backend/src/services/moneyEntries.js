@@ -40,9 +40,10 @@ function purposeOf({ kind, purpose, purposeText }) {
 }
 
 function amountInput(value) {
-  const amount = typeof value === 'string' && value.trim() ? Number(value.trim()) : value;
+  // «1,500» arrives from the number box as "1.500": never one and a half.
+  const amount = typeof value === 'string' && /^\d*\.?\d{0,2}$/.test(value.trim()) ? Number(value.trim() || NaN) : value;
   if (typeof amount !== 'number' || !(amount >= 0.01 && amount <= MAX_AMOUNT) || Math.round(amount * 100) / 100 !== amount) {
-    throw refuse(400, 'INVALID_AMOUNT', 'اكتب المبلغ من 0.01 إلى 1,000,000، ورقمين بعد الفاصلة بالكثير.');
+    throw refuse(400, 'INVALID_AMOUNT', 'اكتب المبلغ من 0.01 إلى 1,000,000، بدون فاصلة للألوف، ورقمين بعد النقطة بالكثير.');
   }
   return amount;
 }
@@ -114,6 +115,11 @@ async function addEntry({ input = {}, admin = {}, now = new Date() }) {
     });
   } catch (error) {
     if (error?.code !== 11000) throw error;
+    // Sent before and its answer lost: what is written is the first one.
+    const stored = await MoneyEntry.findOne({ requestId }).lean();
+    if (stored && (stored.kind !== kind || Object.keys(fields).some((field) => stored[field] !== fields[field]))) {
+      throw refuse(409, 'RECORDED_DIFFERENT', `انسجّل من قبل: ${about(stored)}. اللي كتبته هلأ ما انحفظ. إذا بدك تغيّره، عدّله من القائمة.`);
+    }
     throw refuse(409, 'ALREADY_RECORDED', 'هالمبلغ انسجّل من قبل.');
   }
   return { entry: entryView(entry), message: `انسجّل ${about(entry)}.` };

@@ -53,7 +53,7 @@ function element() {
 }
 
 /** The script on a page of its own. [answers]: one for each request, in turn. */
-function load(answers = []) {
+function load(answers = [], { now = '2026-12-24T12:00:00Z' } = {}) {
   const seen = { sent: [], alerts: [], confirmed: [], popup: null, yes: true };
   const parts = Object.fromEntries(['moneyAccount', 'moneyAccountBody', 'moneyAccountMessage', 'moneyAccountDays'].map((id) => [id, element()]));
   const buttons = ['today', 'month', 'lastMonth', 'all', 'days'].map((key) => Object.assign(element(), { dataset: { maPeriod: key } }));
@@ -62,6 +62,8 @@ function load(answers = []) {
   const listeners = {};
   const context = vm.createContext({
     URLSearchParams,
+    PALESTINE_TIME_ZONE: 'Asia/Hebron',
+    Date: class extends Date { constructor(...given) { super(...(given.length ? given : [now])); } },
     escapeHtml,
     crypto: { randomUUID: () => 'press-1' },
     shekels: (value) => `${Number(value).toFixed(2)} ₪`,
@@ -82,10 +84,16 @@ function load(answers = []) {
     openActionPopup: (title, html) => {
       const [form, error, button, free] = [element(), element(), element(), element()];
       form.elements = [];
+      form.isConnected = true;
+      // One popup for all the forms: a new one takes the place of the last.
+      if (seen.popup) seen.popup.form.isConnected = false;
+      const shown = new Set(['show']);
       form.querySelector = (selector) => ({ '.form-error': error, 'button[type="submit"]': button, '[data-ma-free]': free })[selector] || null;
       seen.popup = {
-        title, html, form, error, closed: false, overlay: { dataset: {} }, content: { querySelector: () => form },
-        close() { this.closed = true; },
+        title, html, form, error, closed: false, overlay: { dataset: {}, classList: { contains: (name) => shown.has(name) } }, content: { querySelector: () => form },
+        close() { this.closed = true; shown.clear(); },
+        /** Its × while it is saving: it does not ask. */
+        dismiss: () => shown.clear(),
         /** Types [values] and presses «احفظ». */
         async save(values) {
           form.elements = Object.entries(values).map(([name, value]) => ({ name, value }));
@@ -108,6 +116,7 @@ function load(answers = []) {
     days: parts.moneyAccountDays,
     body: () => parts.moneyAccountBody.innerHTML,
     said: () => parts.moneyAccountMessage.textContent,
+    refresh: async () => { context.refreshMoneyAccount(); await settle(); },
     open: async () => { listeners['admin:page-open']({ detail: { page: 'money-account' } }); await settle(); },
   };
 }
@@ -131,6 +140,31 @@ test('a loss is said to be one, and two percents in a period are both written', 
   assert.ok(!text.includes('الصافي إلكم'));
   await page.open();
   assert.ok(words(page.body()).includes('50%، وبعدين 60% من 10/12/2026'));
+});
+
+test('one partner up and the other down: each is said by its own sign', async () => {
+  const percents = [{ percent: 50, fromDay: '' }, { percent: 60, fromDay: '2026-12-20' }];
+  const net = { ...answer().report.net, total: 100, owner: 210, partner: -110, percents };
+  const page = load([answer({ report: { net } }), answer({ report: { net: { ...net, total: -100, owner: -210, partner: 110 } } }), answer({ report: { net: { ...net, total: -100, owner: -100, partner: 0 } } })]);
+  await page.open();
+  let text = words(page.body());
+  assert.ok(text.includes('الصافي إلكم: 100.00 ₪') && text.includes('حصتك 210.00 ₪') && text.includes('حصة شريكك −110.00 ₪'), text);
+  assert.ok(!text.includes('من الخسارة'));
+  await page.open();
+  text = words(page.body());
+  assert.ok(text.includes('خسارة عليكم: 100.00 ₪') && text.includes('حصتك من الخسارة 210.00 ₪') && text.includes('حصة شريكك 110.00 ₪'), text);
+  assert.ok(!text.includes('ما في ربح ينقسم'), 'one of them has some');
+  await page.open();
+  assert.ok(words(page.body()).includes('حصة شريكك من الخسارة 0.00 ₪'));
+});
+
+test('a period that is over says its figures can still change', async () => {
+  const over = answer({ report: { range: { key: 'lastMonth', fromDay: '2026-11-01', toDay: '2026-11-30', days: 30 } } });
+  const page = load([answer(), over]);
+  await page.open();
+  assert.ok(!words(page.body()).includes('بتتغيّر معه'));
+  await page.press({ maPeriod: 'lastMonth' });
+  assert.ok(words(page.body()).includes('بتتغيّر معه'));
 });
 
 test('nothing read: no figure, the reason, and a button that reads again', async () => {
@@ -196,6 +230,70 @@ test('an expense: what is missing is asked for, a refusal keeps what was typed, 
   assert.match(page.seen.alerts[0], /برّا الفترة المعروضة/);
 });
 
+const good = { amount: '50', purpose: 'ads', purposeText: '', day: '24/12/2026', payVia: '', note: '' };
+
+test('«1,500» is not one and a half: it is refused before it is sent', async () => {
+  const page = load([answer(), { success: true, message: 'انسجّل.', entry: entry() }, answer()]);
+  await page.open();
+  await page.press({ maAction: 'add', maKind: 'expense' });
+  for (const amount of ['1.500', '1.50000', '12.345']) {
+    await page.seen.popup.save({ ...good, amount });
+    assert.match(page.seen.popup.error.textContent, /بدون فاصلة للألوف/, amount);
+  }
+  assert.equal(page.seen.sent.length, 1);
+  await page.seen.popup.save({ ...good, amount: '1500.50' });
+  assert.equal(page.seen.sent[1][2].amount, '1500.50');
+});
+
+test('closed while it was saving: a failure is still told, and the next form stays', async () => {
+  const replies = [];
+  const late = () => new Promise((resolve) => { replies.push(resolve); });
+  const page = load([answer(), late(), answer(), late(), answer()]);
+  await page.open();
+  await page.press({ maAction: 'add', maKind: 'expense' });
+  await page.seen.popup.save(good);
+  page.seen.popup.dismiss();
+  replies[0]({ status: 500, success: false, message: 'ما انحفظ.' });
+  await settle();
+  assert.match(page.seen.alerts[0], /^سجّل مصروف: ما انحفظ.*الصفحة/);
+
+  await page.press({ maAction: 'add', maKind: 'expense' });
+  const first = page.seen.popup;
+  await first.save(good);
+  first.dismiss();
+  await page.press({ maAction: 'add', maKind: 'withdrawal' });
+  const second = page.seen.popup;
+  replies[1]({ success: true, message: 'انسجّل.', entry: entry() });
+  await settle();
+  assert.equal(second.closed, false, 'what is typed in it stays');
+  assert.equal(page.said(), 'انسجّل.');
+});
+
+test('saved while «من يوم ليوم» was pressed: said, and no other period is read under it', async () => {
+  let reply;
+  const page = load([answer(), new Promise((resolve) => { reply = resolve; })]);
+  await page.open();
+  await page.press({ maAction: 'add', maKind: 'expense' });
+  await page.seen.popup.save(good);
+  page.seen.popup.dismiss();
+  await page.press({ maPeriod: 'days' });
+  reply({ success: true, message: 'انسجّل.', entry: entry() });
+  await settle();
+  assert.equal(page.seen.sent.length, 2);
+  assert.deepEqual([page.body(), page.seen.alerts], ['', ['انسجّل.']]);
+});
+
+test('the first save arrived and its answer was lost, then the amount was changed: what is stored is said', async () => {
+  const said = 'انسجّل من قبل: مصروف 500.00 ₪.';
+  const page = load([answer(), 'offline', { status: 409, success: false, code: 'RECORDED_DIFFERENT', message: said }, answer({ entries: [entry({ amount: 500 })] })]);
+  await page.open();
+  await page.press({ maAction: 'add', maKind: 'expense' });
+  await page.seen.popup.save({ ...good, amount: '500' });
+  await page.seen.popup.save(good);
+  assert.deepEqual([page.seen.popup.closed, page.seen.alerts, page.said()], [true, [said], '']);
+  assert.ok(words(page.body()).includes('−500.00 ₪'), 'the list has it, to be edited');
+});
+
 test('a withdrawal asks what it is for, and nobody’s name', async () => {
   const page = load([answer(), { success: true, message: 'انسجّل السحب.', entry: entry({ kind: 'withdrawal' }) }, answer()]);
   await page.open();
@@ -236,6 +334,54 @@ test('cancelling asks first; changed on another screen, the edit says what it is
   await page.seen.popup.save(typed);
   assert.equal(page.seen.sent.filter(([method]) => method === 'PUT').at(-1)[2].version, 2);
   assert.equal(page.seen.popup.closed, true);
+});
+
+test('the edit says «انلغى» only about one that was', async () => {
+  const refused = { status: 409, success: false, code: 'ENTRY_CHANGED', message: 'تغيّر' };
+  const cases = [[answer({ entries: [] }), /مش ظاهر بهالفترة/], ['offline', /تغيّر من شاشة ثانية/], [answer({ entries: [entry({ cancelledAt: '2026-12-11' })] }), /انلغى/]];
+  for (const [read, said] of cases) {
+    const page = load([answer({ entries: [entry()] }), refused, read]);
+    await page.open();
+    await page.press({ maAction: 'edit', maId: 'e1' });
+    await page.seen.popup.save(good);
+    assert.match(page.seen.popup.error.textContent, said);
+    assert.equal(/انلغى/.test(page.seen.popup.error.textContent), String(said) === '/انلغى/');
+  }
+});
+
+test('«رجّعه» pressed twice is sent once', async () => {
+  let reply;
+  const page = load([answer({ entries: [entry({ cancelledAt: '2026-12-11' })] }), new Promise((resolve) => { reply = resolve; }), answer({ entries: [entry()] }), { success: true, message: 'انلغى.' }, answer()]);
+  await page.open();
+  await page.press({ maAction: 'restore', maId: 'e1' });
+  await page.press({ maAction: 'restore', maId: 'e1' });
+  reply({ success: true, message: 'رجع.' });
+  await settle();
+  assert.equal(page.seen.sent.filter(([method]) => method === 'POST').length, 1);
+  assert.deepEqual([page.seen.alerts, page.said()], [[], 'رجع.']);
+  await page.press({ maAction: 'cancel', maId: 'e1' });
+  assert.equal(page.seen.sent.filter(([method]) => method === 'POST').length, 2, 'and it can be changed again');
+});
+
+test('a page left open past midnight writes on today', async () => {
+  // 23:30 in London is already the 25th in Palestine.
+  const page = load([answer()], { now: '2026-12-24T23:30:00Z' });
+  await page.open();
+  const today = '25/12/2026';
+  await page.press({ maAction: 'add', maKind: 'withdrawal' });
+  assert.ok(page.seen.popup.html.includes(`value="${today}"`), page.seen.popup.html);
+  await page.press({ maAction: 'share' });
+  assert.ok(page.seen.popup.html.includes(`value="${today}"`));
+});
+
+test('back to the tab: the figures of the period are read again, and nothing before one was chosen', async () => {
+  const page = load([answer(), answer({ report: { net: { ...answer().report.net, total: 77 } } })]);
+  await page.open();
+  await page.refresh();
+  assert.ok(words(page.body()).includes('الصافي إلكم: 77.00 ₪'));
+  await page.press({ maPeriod: 'days' });
+  await page.refresh();
+  assert.equal(page.seen.sent.length, 2);
 });
 
 test('the shares: his percent from a day, with the version he read', async () => {

@@ -9,7 +9,7 @@
 //   platform      taken off what it owes, paid by the platform itself
 //   discount      taken off what it owes by hand (or a line given back)
 //   waive         «تصفير»: the commission and subscription it owed, forgiven
-//   setDue        a driver's due typed by hand: { from, to }
+//   setDue        a driver's due typed by hand: { from, to, by }
 // What takes money off pays what is owed at that moment (the insurance
 // first, then the oldest) and the rest waits for the next charges. So owing
 // and having something left never meet, and what is owed here is what the
@@ -17,7 +17,9 @@
 //
 // The answer is movements { col, at, row, net, vat }: 'charged' on the day
 // of the charge, 'received' on the day of the payment. All the received ones
-// together are exactly the payments.
+// together are exactly the payments. Money that waited is «مدفوع زيادة» on
+// the day it was paid and passes to a later charge on that charge's day, so a
+// month that is over keeps what it said.
 
 const ROWS = Object.freeze({
   insurance: 'insurance',
@@ -48,12 +50,18 @@ const time = (value) => {
 /** The VAT inside the first [part] agorot of a charge. */
 const vatWithin = (charge, part) => (charge.amount > 0 ? Math.round((charge.vat * part) / charge.amount) : 0);
 
+/** The row a compensation comes out of. */
+const giverOf = (lot) => (lot.source === 'platform' ? ROWS.platform : ROWS.insurance);
+
 /** One account's events, played: see the head of the file. */
 class Account {
   constructor() {
     this.movements = [];
     this.open = { insurance: [], other: [] };
     this.lots = [];
+    // What compensations paid of commissions since his last payment, which
+    // «تصفير» gives back: { charge, lot, part, vat, at }.
+    this.covered = [];
   }
 
   move(col, at, row, net, vat = 0) {
@@ -84,12 +92,12 @@ class Account {
     const lots = charge.kind === ROWS.insurance
       ? LOT_ORDER.flatMap((source) => this.lots.filter((lot) => lot.source === source))
       : [...this.lots];
-    lots.forEach((lot) => { if (charge.left > 0) this.settle(charge, lot); });
+    lots.forEach((lot) => { if (charge.left > 0) this.settle(charge, lot, { waited: true }); });
     this.lots = this.lots.filter((lot) => lot.left > 0);
   }
 
-  /** [lot] pays what it can of [charge]. */
-  settle(charge, lot) {
+  /** [lot] pays what it can of [charge]. [waited]: it was there before the charge. */
+  settle(charge, lot, { waited = false } = {}) {
     const part = Math.min(charge.left, lot.left);
     if (part <= 0) return;
     const before = charge.amount - charge.left;
@@ -97,14 +105,48 @@ class Account {
     charge.left -= part;
     lot.left -= part;
     if (lot.source === 'payment') {
-      this.move('received', lot.at, charge.kind, part - vat, vat);
+      const at = waited ? charge.at : lot.at;
+      this.move('received', at, charge.kind, part - vat, vat);
+      if (waited) this.move('received', at, ROWS.credit, -part);
     } else if (lot.source === 'platform' || (lot.source === 'compensation' && charge.kind !== ROWS.insurance)) {
       // No money moved: what the platform (or the insurance) gave him paid
       // his charge, so one row takes in exactly what the other gave.
       const at = Math.max(lot.at ?? 0, charge.at ?? 0);
       this.move('received', at, charge.kind, part - vat, vat);
-      this.move('received', at, lot.source === 'platform' ? ROWS.platform : ROWS.insurance, -part);
+      this.move('received', at, giverOf(lot), -part);
+      if (charge.kind !== ROWS.insurance) this.covered.push({ charge, lot, part, vat, at });
     }
+  }
+
+  /**
+   * «تصفير» at [at] of [amount] that compensations had paid: they are his
+   * again, the newest first. Returns what is left of it.
+   */
+  uncover(at, amount) {
+    let left = amount;
+    while (left > 0 && this.covered.length > 0) {
+      const paid = this.covered.at(-1);
+      const { charge, lot } = paid;
+      const part = Math.min(paid.part, left);
+      const vat = Math.round((paid.vat * part) / paid.part);
+      this.move('charged', charge.at, charge.kind, -(part - vat), -vat);
+      this.move('received', Math.max(at, paid.at), charge.kind, -(part - vat), -vat);
+      this.move('received', Math.max(at, paid.at), giverOf(lot), part);
+      charge.amount -= part;
+      charge.vat -= vat;
+      paid.part -= part;
+      paid.vat -= vat;
+      lot.left += part;
+      if (!this.lots.includes(lot)) this.lots.push(lot);
+      left -= part;
+      if (paid.part === 0) this.covered.pop();
+    }
+    if (left < amount) {
+      this.lots.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+      this.open.insurance.forEach((charge) => this.useLots(charge));
+      this.open.insurance = this.open.insurance.filter((charge) => charge.left > 0);
+    }
+    return left;
   }
 
   /** Something taken off what is owed: the insurance first, then the oldest. */
@@ -121,7 +163,11 @@ class Account {
       }
       if (done > 0) this.open[line].splice(0, done);
     });
-    if (lot.left > 0) this.lots.push(lot);
+    // A payment closes what came before it (commissionLedger.js).
+    if (source === 'payment') this.covered = [];
+    if (lot.left === 0) return;
+    this.lots.push(lot);
+    if (source === 'payment') this.move('received', at, ROWS.credit, lot.left);
   }
 
   /** Taken off by hand: less was charged, and nothing was received. */
@@ -150,13 +196,15 @@ class Account {
       left -= part;
       if (charge.left === 0) other.pop();
     }
+    if (left > 0) left = this.uncover(at, left);
     if (left > 0) this.discount({ at, amount: left });
   }
 
-  setDue({ at, from, to }) {
+  /** [by]: the change itself, kept since 2026-12-25; before it, a guess. */
+  setDue({ at, from, to, by: known = null }) {
     // A driver with money waiting is shown as owing nothing (from: 0).
     const now = this.owed() - this.waiting();
-    const by = to - (from === 0 && now < 0 ? now : from);
+    const by = known ?? to - (from === 0 && now < 0 ? now : from);
     if (by > 0) this.charge({ at, kind: ROWS.manual, amount: by });
     else if (by < 0) this.discount({ at, amount: -by });
   }
@@ -223,10 +271,6 @@ function playAccount(events, { due = null, settledUntil = null } = {}) {
     .sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || ORDER_AT_ONCE[a.type] - ORDER_AT_ONCE[b.type])
     .forEach((event) => account.play(event));
   const old = due === null ? 0 : account.close(due, settledUntil);
-  // Money handed over that no charge has used yet.
-  account.lots.forEach((lot) => {
-    if (lot.source === 'payment') account.move('received', lot.at, ROWS.credit, lot.left);
-  });
   const owed = {};
   const add = (row, net, vat) => {
     owed[row] ??= { net: 0, vat: 0 };
@@ -281,7 +325,7 @@ const EPOCH = 0;
  *   resets      { at, adjustment, orders: [{ at, amount, vat }] }, not undone
  *   charges     subscription { bookedAt, amount, vat }
  *   insurance   his InsuranceEntry lines
- *   changes     { at, from, to }, his due typed by hand
+ *   changes     { at, from, to, by }, his due typed by hand
  *   payments    { paidAt, amount }
  */
 function driverEvents({ orders = [], resets = [], charges = [], insurance = [], changes = [], payments = [] }) {
@@ -319,7 +363,7 @@ function driverEvents({ orders = [], resets = [], charges = [], insurance = [], 
   });
   events.push(...netReturns(collected, returned));
 
-  changes.forEach((row) => events.push({ type: 'setDue', at: time(row.at) ?? EPOCH, from: agorot(row.from), to: agorot(row.to) }));
+  changes.forEach((row) => events.push({ type: 'setDue', at: time(row.at) ?? EPOCH, from: agorot(row.from), to: agorot(row.to), by: Number.isFinite(row.by) ? agorot(row.by) : null }));
   payments.forEach((row) => events.push({ type: 'payment', at: time(row.paidAt) ?? EPOCH, amount: agorot(row.amount) }));
   return events;
 }

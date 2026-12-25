@@ -13,11 +13,12 @@ const NAME_MAX = 40;
 
 const refuse = (status, code, message) => new OrderActionError(status, code, message);
 
-/** [{ fromDay, percent }], oldest first; the first has fromDay ''. */
+/** [{ fromDay, percent }], oldest first, each unlike the one before it; the first has fromDay ''. */
 function shareSteps(changes = []) {
   return changes.reduce((steps, { fromDay, percent }) => [
     ...steps.filter((step) => step.fromDay < fromDay), { fromDay, percent },
-  ], [{ fromDay: '', percent: DEFAULT_PERCENT }]);
+  ], [{ fromDay: '', percent: DEFAULT_PERCENT }])
+    .filter((step, index, steps) => index === 0 || step.percent !== steps[index - 1].percent);
 }
 
 /** The steps that touch the days [fromDay] ('' for the beginning) to [toDay]. */

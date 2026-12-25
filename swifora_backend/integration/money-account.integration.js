@@ -3,7 +3,7 @@
 // what the page says was received is the payments not undone, and what it
 // says is still owed is what the dashboard shows, account by account. Then
 // the owner's entries, the partners' shares, and who may see any of it.
-const { after, before, beforeEach, test } = require('node:test');
+const { after, before, beforeEach, mock, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const h = require('./orderWindowHarness');
@@ -13,6 +13,7 @@ const CommissionExemption = require('../src/models/CommissionExemption');
 const CommissionPayment = require('../src/models/CommissionPayment');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const CustomerRefund = require('../src/models/CustomerRefund');
+const DemoKit = require('../src/models/DemoKit');
 const DriverSubscriptionCharge = require('../src/models/DriverSubscriptionCharge');
 const InsuranceEntry = require('../src/models/InsuranceEntry');
 const MoneyEntry = require('../src/models/MoneyEntry');
@@ -63,6 +64,12 @@ beforeEach(async () => {
   await insuranceSettings({ fresh: true });
 });
 after(async () => { await h.settle(); await h.stop(); });
+
+/** The server's clock, at [iso] from here on; [test] puts it back in the end. */
+function clock(t) {
+  t.after(() => mock.timers.reset());
+  return (iso) => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: new Date(iso) }); };
+}
 
 const page = async (owner, query = 'range=month') => (await owner.get(`${URL_BASE}?${query}`).expect(200)).body;
 const rowOf = ({ report }, key) => report.rows.find((row) => row.key === key) || report.totals.find((row) => row.key === key) || { charged: 0, received: 0, owed: 0 };
@@ -444,6 +451,162 @@ test('a demo account is in no figure, and a deleted one keeps what it paid', asy
   assert.equal(now.report.owedByGone, 3.8);
 });
 
+test('a demo kit is in no figure after its accounts are deleted too', async () => {
+  const owner = await h.dashboard();
+  const [customer, driver, shop] = [await h.account('customer'), await h.account('provider'), await h.store()];
+  await completed(owner, customer, driver);
+  await payAll(owner, driver);
+  await completed(owner, customer, driver);
+  await owner.put(`/admin/stores/${shop.storeId}/billing`, { enabled: true, plan: 'commission', commissionType: 'fixed', commissionValue: 5 }).expect(200);
+  await owner.post(`/admin/stores/${shop.storeId}/billing/adjustments`, { amount: 30, note: 'تجربة' }).expect(200);
+  await owner.post(`/admin/stores/${shop.storeId}/billing/payments`, { payVia: 'cash' }).expect(200);
+  assert.ok((await page(owner, 'range=all')).report.squares.received > 30, 'it is all counted while they are real accounts');
+  const kit = await DemoKit.create({
+    name: 'عرض', login: 'demo1', expiresAt: new Date(Date.now() + DAY), customerId: customer.id, providerId: driver.id, storeUserId: shop.id, storeId: shop.storeId,
+  });
+  await User.updateMany({ _id: { $in: [customer.id, driver.id, shop.id] } }, { $set: { demoKitId: kit._id } });
+  await Order.updateMany({}, { $set: { demoKitId: kit._id } });
+
+  for (const url of [`drivers/${driver.id}`, `stores/${shop.storeId}`, `users/${customer.id}`]) {
+    const gone = await owner.del(`/admin/${url}`);
+    assert.equal(gone.body.success, true, gone.text);
+  }
+  assert.equal(await User.countDocuments({ demoKitId: kit._id }), 0);
+  const { report } = await page(owner, 'range=all');
+  assert.deepEqual([report.squares.received, report.squares.insurance, report.squares.wallets, report.net.total, report.owedByGone, report.waiting], [0, 0, 0, 0, 0, 0]);
+  assert.ok([...report.rows, ...report.totals].every((row) => row.charged === 0 && row.received === 0 && row.owed === 0));
+});
+
+test('a deleted driver who had settled everything owes nothing, whether his payments were kept or not', async () => {
+  const owner = await h.dashboard();
+  const [customer, marked, removed, owing] = [await h.account('customer'), await h.account('provider'), await h.account('provider'), await h.account('provider')];
+  for (const driver of [marked, removed, owing]) await completed(owner, customer, driver);
+  // As on old accounts: marked as paid, with no payment row.
+  await User.updateMany({ _id: { $in: [marked.id, removed.id] } }, { $set: { commissionPaid: true, commissionPaidAt: new Date(), insuranceDue: 0, commissionAdjustment: 0 } });
+  await User.updateOne({ _id: marked.id }, { $set: { deleted: true } });
+  assert.equal((await page(owner, 'range=all')).report.owedByGone, 0, 'marked as deleted');
+  for (const driver of [removed, owing]) {
+    const gone = await owner.del(`/admin/drivers/${driver.id}`);
+    assert.equal(gone.body.success, true, gone.text);
+  }
+  assert.equal(await User.countDocuments({ _id: { $in: [removed.id, owing.id] } }), 0);
+  assert.equal((await page(owner, 'range=all')).report.owedByGone, 6.8, 'only the one who did owe');
+});
+
+test('«تصفير» after his compensation paid his commission: the insurance money is his again', async () => {
+  const owner = await h.dashboard();
+  const [customer, harmed, driver] = [await h.account('customer'), await h.account('provider'), await h.account('provider')];
+  const refused = await accepted(customer, harmed);
+  const opened = await openCaseFromReturn({ order: await Order.findById(refused).lean(), deliveryReturn: { reason: 'customer_refused' } });
+  await owner.post(`/admin/insurance/cases/${opened._id}/decide`, { decision: 'debt', providerAmount: 9, reason: REASON }).expect(200);
+  await Order.updateOne({ _id: refused }, { $set: { status: 'cancelled' } });
+  const carried = await h.order(customer);
+  await Order.updateOne({ _id: carried._id }, { $set: { debtCharge: 9 } });
+  await take(carried._id, customer, driver);
+  await owner.post(`/admin/orders/${carried._id}/complete`, { reason: REASON }).expect(200);
+  await payAll(owner, driver);
+  let now = await agrees(owner, 'the debt paid');
+  const kept = now.report.net.total;
+  const { insurance } = now.report.squares;
+
+  await accepted(customer, harmed);
+  now = await agrees(owner, 'the compensation used');
+  assert.equal(cents(now.report.squares.insurance), cents(insurance) - 580);
+  await owner.put(`/admin/commissions/reset/${harmed.id}`).expect(200);
+  now = await agrees(owner, 'reset');
+  assert.deepEqual([now.report.squares.insurance, now.report.net.total, now.report.waiting], [insurance, kept, 9]);
+  assert.equal(rowOf(now, 'manual').charged, 0);
+
+  // The same when the platform gave it, and with «تصفير الكل».
+  const helped = await h.account('provider');
+  await owner.post(`/admin/insurance/accounts/${helped.id}/compensate`, { amount: 9, reason: REASON }).expect(200);
+  await accepted(customer, helped);
+  assert.notEqual((await agrees(owner, 'the platform’s used')).report.net.parts.platform, 0);
+  await owner.put('/admin/commissions/reset-all').expect(200);
+  now = await agrees(owner, 'all reset');
+  assert.deepEqual([now.report.net.parts.platform, now.report.net.total, now.report.waiting], [0, kept, 18]);
+});
+
+test('a month that is over keeps its figures when what was paid too much in it is used later', async (t) => {
+  const setNow = clock(t);
+  setNow('2027-01-30T10:00:00Z');
+  let owner = await h.dashboard();
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const { _id } = await h.order(customer, { createdAt: new Date() });
+  await take(_id, customer, driver);
+  await payAll(owner, driver);
+  await owner.post(`/admin/orders/${_id}/cancel`, { reason: REASON }).expect(200);
+  const january = (await page(owner)).report;
+  assert.equal(january.net.total, 5, 'all he paid waits for him, and none of it is VAT');
+
+  setNow('2027-02-02T10:00:00Z');
+  owner = await h.dashboard();
+  await owner.post(`/admin/insurance/customers/${customer.id}/credit`, { fromAccountId: String(driver.id), amount: 4, reason: REASON }).expect(200);
+  await agrees(owner, 'used in February');
+  const after = (await page(owner, 'range=lastMonth')).report;
+  assert.deepEqual([after.net, after.squares.received, after.squares.insurance], [january.net, january.squares.received, january.squares.insurance]);
+  const february = (await page(owner)).report;
+  assert.deepEqual([february.squares.received, february.squares.insurance, february.net.total], [0, 4, -4], 'the passage is on its own day');
+});
+
+test('a due typed for a driver with credit, then an older paid order cancelled: the typed change stays what it was', async (t) => {
+  const setNow = clock(t);
+  setNow('2027-01-10T10:00:00Z');
+  const owner = await h.dashboard();
+  const [customer, driver] = [await h.account('customer'), await h.account('provider')];
+  const ids = [];
+  for (let i = 0; i < 2; i += 1) {
+    await User.updateOne({ _id: driver.id }, { $set: { isAvailable: true, blockedUntil: null } });
+    const { _id } = await h.order(customer, { createdAt: new Date() });
+    await take(_id, customer, driver);
+    ids.push(_id);
+  }
+  await payAll(owner, driver);
+  setNow('2027-01-10T10:05:00Z');
+  await owner.post(`/admin/orders/${ids[0]}/cancel`, { reason: REASON }).expect(200);
+  setNow('2027-01-10T10:10:00Z');
+  const { fullName, email, phoneNumbers } = await User.findById(driver.id).lean();
+  const saved = await owner.put(`/admin/drivers/${driver.id}/profile`, {
+    fullName, email, phone: phoneNumbers[0].number, governorate: h.GOVERNORATE, area: h.AREA, status: 'active', commissionDue: 3,
+  });
+  assert.equal(saved.body.success, true, saved.text);
+  const typed = rowOf(await agrees(owner, 'typed'), 'manual').charged;
+  setNow('2027-01-10T10:15:00Z');
+  await owner.post(`/admin/orders/${ids[1]}/cancel`, { reason: REASON }).expect(200);
+  assert.equal(rowOf(await agrees(owner, 'the second cancelled'), 'manual').charged, typed);
+});
+
+test('a store order whose price went down after it was paid: the difference is off that order', async (t) => {
+  const setNow = clock(t);
+  setNow('2027-01-28T10:00:00Z');
+  let owner = await h.dashboard();
+  const [customer, shop] = [await h.account('customer'), await h.store()];
+  const base = `/admin/stores/${shop.storeId}/billing`;
+  await owner.put(base, { enabled: true, plan: 'commission', commissionType: 'percent', commissionValue: 10 }).expect(200);
+  const place = async (goodsPrice) => {
+    const { _id } = await StoreOrder.create({
+      storeId: shop.storeId, storeUserId: shop.id, customerId: customer.id, description: '2 شاورما', phone: '0590000011', location: 'البيرة', status: 'pending', createdAt: new Date(),
+    });
+    await shop.put(`/api/store-orders/store/${_id}/price`, { goodsPrice }).expect(200);
+    await customer.put(`/api/store-orders/${_id}/agree`, { goodsPrice }).expect(200);
+    return _id;
+  };
+  const first = await place(100);
+  await owner.post(`${base}/payments`, { payVia: 'cash' }).expect(200);
+  setNow('2027-02-01T10:00:00Z');
+  owner = await h.dashboard();
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { vatPercent: 0 } });
+  await place(200);
+  await shop.put(`/api/store-orders/store/${first}/price-change`, { goodsPrice: 50 }).expect(200);
+  const agreed = await customer.put(`/api/store-orders/${first}/price-change/accept`, { goodsPrice: 50 });
+  assert.equal(agreed.status, 200, agreed.text);
+
+  await agrees(owner, 'the price went down');
+  const [january, february] = [await page(owner, 'range=lastMonth'), await page(owner)];
+  assert.deepEqual([rowOf(january, 'storeCommission').charged, rowOf(january, 'commissionVat').charged], [5, 0.8]);
+  assert.deepEqual([rowOf(february, 'storeCommission').charged, rowOf(february, 'commissionVat').charged], [20, 0]);
+});
+
 test('an amount with nothing behind it is a line of its own', async () => {
   const owner = await h.dashboard();
   const driver = await h.account('provider', { commissionAdjustment: 33 });
@@ -460,6 +623,11 @@ test('the owner writes an expense, a withdrawal and an addition: once each, edit
   const presses = await Promise.all([1, 2].map(() => add({ kind: 'expense', amount: '99.99', purpose: 'ads', note: '<b>فيسبوك</b>', payVia: 'cash', requestId: 'screen-one-0001' })));
   assert.deepEqual(presses.map((res) => res.status).sort(), [200, 409]);
   assert.equal(presses.find((res) => res.status === 409).body.code, 'ALREADY_RECORDED');
+  // The answer was lost, and the amount was changed before the second press.
+  const changed = await add({ kind: 'expense', amount: '9.99', purpose: 'ads', note: '<b>فيسبوك</b>', payVia: 'cash', requestId: 'screen-one-0001' });
+  assert.deepEqual([changed.status, changed.body.code], [409, 'RECORDED_DIFFERENT']);
+  assert.match(changed.body.message, /99\.99 ₪/);
+  assert.equal((await add({ kind: 'expense', amount: '1.500', purpose: 'ads' })).status, 400, '«1,500» as the box sends it');
   await add({ kind: 'withdrawal', amount: 50, purposeText: 'سلفة للبيت' }).expect(200);
   await add({ kind: 'addition', amount: 20, purposeText: 'رأس مال' }).expect(200);
   assert.equal((await add({ kind: 'gift', amount: 5, purposeText: 'هدية' })).status, 400);
@@ -511,6 +679,11 @@ test('the shares: from the chosen day on, once, and what was before keeps its pe
   assert.deepEqual([now.report.net.total, now.report.net.owner, now.report.net.partner], [300, 190, 110]);
   assert.deepEqual([now.share.percent, now.share.partnerName, now.report.net.percents.length], [70, 'سامر', 2]);
   assert.equal((await page(owner, `from=${yesterday}&to=${yesterday}`)).report.net.owner, 50);
+
+  // Put back on the same day: it never changed.
+  await put({ percent: 50, version: now.share.version }).expect(200);
+  const back = await page(owner, `from=${yesterday}&to=${today}`);
+  assert.deepEqual([back.report.net.percents, back.report.net.owner], [[{ percent: 50, fromDay: '' }], 150]);
 });
 
 test('the owner only: staff are refused everywhere, and the log says what he did', async () => {

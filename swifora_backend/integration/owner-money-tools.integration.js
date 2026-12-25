@@ -8,6 +8,7 @@ const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const h = require('./orderWindowHarness');
+const { isoDay } = require('../src/services/displayTime');
 const AccountActivity = require('../src/models/AccountActivity');
 const CommissionAction = require('../src/models/CommissionAction');
 const CommissionExemption = require('../src/models/CommissionExemption');
@@ -292,7 +293,7 @@ test('an unpaid order is let off its commission once, undone once, and the repor
   assert.deepEqual([side.side, side.can, side.active.reason, side.active.amount], ['driver', false, REASON, 1.16]);
   const report = (await owner.get('/admin/api/commission-report?period=today').expect(200)).body;
   assert.equal(report.exempted, 1.16);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay(new Date()); // in Palestine, as the reports
   const platform = (await owner.get(`/admin/api/platform-report?from=${today}&to=${today}`).expect(200)).body;
   assert.equal(platform.now.commission.exempted, 1.16);
   assert.ok(await AccountActivity.exists({ type: 'commission_exempted', providerId: driver.id }), 'his statement has the line');
@@ -729,7 +730,7 @@ test('money given back to a customer is a record: counted in the reports, cancel
   const file = (await owner.get(`/admin/orders/${order._id}/file`).expect(200)).body.file;
   assert.equal(file.refunds.length, 2);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay(new Date()); // in Palestine, as the reports
   const platform = async () => {
     const { body } = await owner.get(`/admin/api/platform-report?from=${today}&to=${today}`).expect(200);
     return body.now.commission;

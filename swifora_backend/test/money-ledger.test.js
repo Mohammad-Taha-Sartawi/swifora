@@ -46,12 +46,14 @@ test('a charge paid in many small parts gives exactly its VAT in the end', () =>
   assert.deepEqual(owed, {});
 });
 
-test('money above what is owed waits, then pays the next charges on the day it was paid', () => {
+test('money above what is owed waits, and moves to the next charges on their day: the day it was paid stays as it was', () => {
   const waiting = playAccount([commission(1, 200), paid(2, 500)], { due: -300 });
   assert.deepEqual(sums(waiting.movements, 'received'), { commission: [200, 0], credit: [300, 0] });
   assert.equal(waiting.waiting, 300);
   const later = playAccount([commission(1, 200), paid(2, 500), insurance(9, 100), commission(9, 250)], { due: 50 });
-  assert.deepEqual(sums(later.movements, 'received', ({ at }) => at === day(2)), { commission: [400, 0], insurance: [100, 0] });
+  assert.deepEqual(sums(later.movements, 'received', ({ at }) => at === day(2)), { commission: [200, 0], credit: [300, 0] });
+  assert.deepEqual(sums(later.movements, 'received', ({ at }) => at === day(9)), { commission: [200, 0], insurance: [100, 0], credit: [-300, 0] });
+  assert.deepEqual(sums(later.movements, 'received'), { commission: [400, 0], insurance: [100, 0] });
   assert.equal(owedAll(later.owed), 50);
 });
 
@@ -80,6 +82,26 @@ test('«تصفير» forgives the commission still owed, on its own day, and not
   assert.equal(sums(movements, 'charged', ({ at }) => at === day(5)).commission, undefined);
 });
 
+test('«تصفير» after a compensation paid the commission: it is the driver’s again, whoever gave it', () => {
+  const reset = (n, amount) => ({ type: 'waive', at: day(n), amount });
+  for (const type of ['compensation', 'platform']) {
+    const { movements, owed, waiting } = playAccount([{ type, at: day(1), amount: 900 }, commission(2, 580, 80), reset(5, 580)], { due: -900 });
+    assert.deepEqual([sums(movements, 'received'), owed, waiting], [{}, {}, 900], type);
+    assert.deepEqual(sums(movements, 'charged'), { [type === 'platform' ? 'platform' : 'insurance']: [-900, 0] }, type);
+    // The days before the reset keep what they said.
+    assert.deepEqual(sums(movements, 'received', ({ at }) => at < day(5)).commission, [500, 80], type);
+  }
+  // A part of the order was still owed, and insurance came meanwhile: what
+  // comes back to him pays it first.
+  const mixed = playAccount([{ type: 'compensation', at: day(1), amount: 300 }, commission(2, 580, 80), insurance(3, 200), reset(5, 580)], { due: -100 });
+  assert.deepEqual([sums(mixed.movements, 'received'), mixed.owed, mixed.waiting], [{}, {}, 100]);
+  assert.equal(sums(mixed.movements, 'charged').manual, undefined);
+  // What a payment closed since is closed: only the new order comes back.
+  const paidSince = playAccount([{ type: 'compensation', at: day(1), amount: 300 }, commission(2, 580, 80), paid(3, 280), commission(4, 580, 80), reset(5, 580)], { due: 0 });
+  assert.deepEqual(sums(paidSince.movements, 'received'), { commission: [500, 80], insurance: [-300, 0] });
+  assert.equal(paidSince.waiting, 0);
+});
+
 test('a due typed by hand is its own row, and what no row explains is «فروقات قديمة»', () => {
   const up = playAccount([commission(1, 100), { type: 'setDue', at: day(2), from: 100, to: 160 }, paid(3, 120)], { due: 40 });
   assert.deepEqual(sums(up.movements, 'received'), { commission: [100, 0], manual: [20, 0] });
@@ -88,6 +110,10 @@ test('a due typed by hand is its own row, and what no row explains is «فروق
   // Money was waiting for him: his page said 0.
   const credit = playAccount([paid(1, 50), { type: 'setDue', at: day(2), from: 0, to: 20 }], { due: 20 });
   assert.equal(owedAll(credit.owed), 20);
+
+  // The change itself is kept: right whatever was cancelled since.
+  const known = playAccount([paid(1, 1100), { type: 'setDue', at: day(2), from: 0, to: 300, by: 820 }], { due: -280 });
+  assert.deepEqual([sums(known.movements, 'charged'), known.owed, known.waiting], [{ manual: [820, 0] }, {}, 280]);
 
   const more = playAccount([commission(1, 100), paid(2, 130)], { due: 25 });
   assert.deepEqual(more.owed, { old: { net: 25, vat: 0 } });
@@ -127,7 +153,7 @@ test('any mix of events: received is exactly the payments, and owed is what the 
     for (let step = 0; step < 30; step += 1) {
       const amount = 1 + random(900);
       const at = day(1) + step * 1000;
-      const type = ['charge', 'charge', 'charge', 'payment', 'compensation', 'platform', 'discount', 'setDue'][random(8)];
+      const type = ['charge', 'charge', 'charge', 'payment', 'compensation', 'platform', 'discount', 'setDue', 'waive'][random(9)];
       if (type === 'charge') {
         const kind = ['commission', 'subscription', 'insurance'][random(3)];
         events.push({ type, kind, at, amount, vat: kind === 'commission' ? Math.round(amount * 0.138) : 0 });
@@ -216,6 +242,11 @@ test('each day keeps its percent, and a loss is split as it is', () => {
   assert.deepEqual([loss.net.total, loss.net.owner, loss.net.partner], [-10.01, -5.01, -5]);
 });
 
+test('a percent put back the same day is no change', () => {
+  assert.deepEqual(shareSteps([{ fromDay: '2026-12-24', percent: 60 }, { fromDay: '2026-12-24', percent: 50 }]), [{ fromDay: '', percent: 50 }]);
+  assert.deepEqual(shareSteps([{ fromDay: '2026-12-01', percent: 60 }, { fromDay: '2026-12-10', percent: 60 }, { fromDay: '2026-12-20', percent: 50 }]).map((step) => step.fromDay), ['', '2026-12-01', '2026-12-20']);
+});
+
 test('a change of the percent counts from its day, over the later ones it was written after', () => {
   assert.deepEqual(shareSteps([{ fromDay: '2026-12-10', percent: 40 }, { fromDay: '2026-12-01', percent: 70 }]), [{ fromDay: '', percent: 50 }, { fromDay: '2026-12-01', percent: 70 }]);
   const steps = shareSteps([{ fromDay: '2026-11-01', percent: 40 }, { fromDay: '2026-12-10', percent: 70 }]);
@@ -246,7 +277,9 @@ test('what is typed for an entry is checked', () => {
   assert.equal(entryInput('expense', { ...good, day: '' }, NOW).day, '2026-12-24');
   assert.equal(entryInput('withdrawal', { ...good, purposeText: 'سلفة' }, NOW).purpose, '');
   const refused = (kind, change) => assert.throws(() => entryInput(kind, { ...good, ...change }, NOW), (error) => error.status === 400, JSON.stringify(change));
-  for (const amount of [0, -5, 0.001, 12.345, 1000000.01, '', 'x', null, NaN, Infinity, '1e9']) refused('expense', { amount });
+  assert.equal(entryInput('expense', { ...good, amount: '1500' }, NOW).amount, 1500);
+  // «1,500» as the number box leaves it is not one and a half.
+  for (const amount of [0, -5, 0.001, 12.345, 1000000.01, '', 'x', null, NaN, Infinity, '1e9', '1e3', '0x10', '1,500', '1.500', '1.50000', '.']) refused('expense', { amount });
   for (const day of ['2026-12-25', '2023-12-31', '2026-02-30', '24/12/2026', 5]) refused('expense', { day });
   for (const purpose of ['', 'x', 'constructor', 'other']) refused('expense', { purpose });
   refused('addition', {});

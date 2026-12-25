@@ -2,10 +2,12 @@
 // (services/moneyLedger.js). Nothing is written, and no setting is read: what
 // was charged is what its row says.
 //
-// - Demo accounts («حساب عرض») are left out, with their orders.
+// - Demo accounts («حساب عرض») are left out, with their orders, deleted ones
+//   too: their kit (models/DemoKit.js) is never deleted.
 // - An account that is gone (deleted) keeps what it paid and was charged;
 //   what it still owes is counted apart, as the dashboard's lists of what is
-//   owed leave it out.
+//   owed leave it out. What a deleted driver had settled is read from his
+//   copy in «حسابات محذوفة», while it is kept.
 // - All is read as it was at one moment, so a payment recorded meanwhile is
 //   either whole in it or not in it at all.
 const mongoose = require('mongoose');
@@ -13,6 +15,8 @@ const AccountActivity = require('../models/AccountActivity');
 const CommissionAction = require('../models/CommissionAction');
 const CommissionExemption = require('../models/CommissionExemption');
 const CommissionPayment = require('../models/CommissionPayment');
+const DeletedAccount = require('../models/DeletedAccount');
+const DemoKit = require('../models/DemoKit');
 const DriverSubscriptionCharge = require('../models/DriverSubscriptionCharge');
 const InsuranceEntry = require('../models/InsuranceEntry');
 const Order = require('../models/Order');
@@ -25,6 +29,8 @@ const { agorot, driverEvents, playAccount, storeEvents, time } = require('./mone
 const BOOKED = ['accepted', 'fulfilling', 'completed'];
 const BOOKED_AT = 'commissionBookedAt acceptedAt completedAt createdAt';
 const ORDER_FIELDS = `providerId platformCommission commissionVat commissionVatPercent ${BOOKED_AT}`;
+// What says how much a driver owes (commissionLedger.js).
+const DUE_FIELDS = ['commissionPaid', 'commissionPaidAt', 'commissionAdjustment', 'insuranceDue'];
 // The database cannot answer for that one moment (an index was just made).
 const NO_SNAPSHOT = new Set([239, 246]);
 
@@ -46,7 +52,9 @@ const commissionRow = (order, amount) => ({ at: commissionDueAt(order), amount, 
 async function readRows(session) {
   const all = (Model, filter, fields) => Model.find(filter).select(fields).session(session).lean();
   const demo = await all(User, { demoKitId: { $ne: null } }, '_id');
-  const drivers = await all(User, { role: 'provider', demoKitId: null }, 'deleted commissionPaid commissionPaidAt commissionAdjustment insuranceDue');
+  const kits = await all(DemoKit, {}, 'customerId providerId storeUserId storeId');
+  const drivers = await all(User, { role: 'provider', demoKitId: null }, `deleted ${DUE_FIELDS.join(' ')}`);
+  const deleted = await all(DeletedAccount, { role: 'provider' }, `userId ${DUE_FIELDS.map((field) => `account.${field}`).join(' ')}`);
   const stores = await all(Store, {}, 'userId');
   const orders = await all(Order, { status: { $in: BOOKED }, platformCommission: { $gt: 0 }, demoKitId: null }, ORDER_FIELDS);
   const payments = await all(CommissionPayment, {}, 'driverId amount paidAt');
@@ -66,7 +74,8 @@ async function readRows(session) {
     { $match: { balance: { $gt: 0 } } },
   ]).session(session);
   return {
-    demo, drivers, stores, orders, payments, charges, resets, forgivenOrders, changes, lines, exemptions, insurance, givenBack, wallets,
+    demo: new Set([...demo.map((user) => user._id), ...kits.flatMap((kit) => [kit.customerId, kit.providerId, kit.storeUserId, kit.storeId])].map(String)),
+    drivers, deleted, stores, orders, payments, charges, resets, forgivenOrders, changes, lines, exemptions, insurance, givenBack, wallets,
   };
 }
 
@@ -104,10 +113,13 @@ function driverDue(driver, orders) {
 
 /** Every account played: { side, id, gone, due, movements, owed, waiting }. */
 function playAll(rows) {
-  const demo = new Set(rows.demo.map((user) => String(user._id)));
+  const { demo } = rows;
   const accounts = [];
 
-  const driverById = new Map(rows.drivers.map((driver) => [String(driver._id), driver]));
+  const driverById = new Map([
+    ...rows.deleted.map((copy) => [String(copy.userId), { ...copy.account, deleted: true }]),
+    ...rows.drivers.map((driver) => [String(driver._id), driver]),
+  ]);
   const orders = grouped(rows.orders, 'providerId');
   const payments = grouped(rows.payments, 'driverId');
   const charges = grouped(rows.charges, 'driverId');
@@ -134,19 +146,19 @@ function playAll(rows) {
       })),
       charges: charges.get(id),
       insurance: insurance.get(id),
-      changes: (changes.get(id) || []).filter((row) => row.meta).map((row) => ({ at: row.at, from: row.meta.from, to: row.meta.to ?? row.amount })),
+      changes: (changes.get(id) || []).filter((row) => row.meta).map((row) => ({ at: row.at, from: row.meta.from, to: row.meta.to ?? row.amount, by: row.meta.by })),
       payments: payments.get(id),
     });
     const gone = !driver || driver.deleted === true;
-    const due = gone ? null : driverDue(driver, own);
-    accounts.push({ side: 'driver', id, gone, due, ...playAccount(events, { due, settledUntil: gone ? null : time(commissionCutoff(driver)) }) });
+    const due = driver ? driverDue(driver, own) : null;
+    accounts.push({ side: 'driver', id, gone, due, ...playAccount(events, { due, settledUntil: driver ? time(commissionCutoff(driver)) : null }) });
   });
 
   const ownerOf = new Map(rows.stores.map((store) => [String(store._id), String(store.userId)]));
   const insuranceOf = insuranceFinder(rows.insurance);
   const exemptions = new Set(rows.exemptions.map((row) => String(row.creditId)));
   grouped(rows.lines, 'storeId').forEach((lines, id) => {
-    if (demo.has(ownerOf.get(id))) return;
+    if (demo.has(id) || demo.has(ownerOf.get(id))) return;
     const gone = !ownerOf.has(id);
     const due = gone ? null : lines.reduce((sum, line) => sum + agorot(line.amount), 0);
     accounts.push({ side: 'store', id, gone, due, ...playAccount(storeEvents(lines, { insuranceOf, exemptions }), { due }) });
@@ -172,7 +184,7 @@ function vatPercents(rows) {
  */
 async function readMoneyLedger() {
   const rows = await readAtOnce();
-  const demo = new Set(rows.demo.map((user) => String(user._id)));
+  const { demo } = rows;
   const accounts = playAll(rows);
   const movements = [];
   accounts.forEach((account) => account.movements.forEach((move) => {

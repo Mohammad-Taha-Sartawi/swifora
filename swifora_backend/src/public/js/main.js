@@ -13784,6 +13784,7 @@ const LIVE_PAGE_LOADERS = {
   users: () => loadUsersList(),
   commissions: () => loadCommissions(),
   'money-due': () => loadMoneyDue(),
+  'money-account': () => window.refreshMoneyAccount?.(),
   'insurance-cases': () => loadInsuranceCasesPage(),
   'insurance-wallets': () => loadInsuranceWallets(),
   'pending-providers': () => loadPendingProviders(),
