@@ -307,13 +307,19 @@ async function saveFreeMonth(kind, id, change, now = new Date()) {
   });
 }
 
-/** Reads { mode, days } of a change request, or { error }. */
+/**
+ * Reads { mode, days, tell } of a change request, or { error }. [tell]:
+ * whether the account gets a notice of this change (the owner, 2026-12-26);
+ * a page that does not say means yes. The reminders 3 days before the end
+ * and on the day are not this notice: they are always sent.
+ */
 function changeInput(body = {}) {
   const mode = String(body.mode || 'extend');
   if (!CHANGE_MODES.includes(mode)) return { error: 'اختار: تمديد أو تقصير أو إنهاء.' };
-  if (mode === 'end') return { mode, days: 0 };
+  const tell = body.tell !== false;
+  if (mode === 'end') return { mode, days: 0, tell };
   const days = extendDaysOf(body.days);
-  return days ? { mode, days } : { error: EXTEND_DAYS_ERROR };
+  return days ? { mode, days, tell } : { error: EXTEND_DAYS_ERROR };
 }
 
 /** Tells the account what changed in its free month. */
@@ -353,9 +359,9 @@ async function notifyExtended(io, userId, freeUntil, freeFrom = null) {
  * Extends the free month of every driver ([kind] 'drivers') or every store
  * ([kind] 'stores') by [days], each from its own end (or from today when it
  * is over or never had one; after a subscription month already charged),
- * and tells each account. Returns how many.
+ * and tells each account unless [tell] is false. Returns how many.
  */
-async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } = {}) {
+async function extendAllFreeMonths(kind, days, { io = null, now = new Date(), tell = true } = {}) {
   const User = require('../models/User');
   const Store = require('../models/Store');
   const stores = kind === 'stores';
@@ -377,7 +383,7 @@ async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } =
   for (let i = 0; i < done.length; i += 20) {
     await Promise.all(done.slice(i, i + 20).map(async ({ row, freeUntil, freeFrom }) => {
       const userId = stores ? row.userId : row._id;
-      await notifyExtended(io, userId, freeUntil, freeFrom);
+      if (tell) await notifyExtended(io, userId, freeUntil, freeFrom);
       if (stores && io && userId) io.to(`user:${userId}`).emit('store_billing_changed', {});
     }));
   }

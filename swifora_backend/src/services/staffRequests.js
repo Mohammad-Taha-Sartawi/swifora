@@ -420,7 +420,7 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: store ? 'store' : 'driver', id: account._id, label },
       details: change,
-      summary: `${freeMonthWhat(change)} ${store ? 'للمتجر' : 'للسائق'} ${label}.`,
+      summary: `${freeMonthWhat(change)} ${store ? 'للمتجر' : 'للسائق'} ${label}${change.tell ? '' : '، بدون إشعار'}.`,
     };
   }
   if (kind === 'driversFreeMonthAll' || kind === 'storesFreeMonthAll') {
@@ -430,7 +430,7 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: stores ? 'stores' : 'drivers', id: null, label },
       details: change,
-      summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (كل حساب من آخر يوم مجاني إله، أو من اليوم).`,
+      summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (كل حساب من آخر يوم مجاني إله، أو من اليوم)${change.tell ? '' : '، بدون إشعار'}.`,
     };
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
@@ -581,7 +581,7 @@ async function cancelRequest(admin, id) {
 /**
  * Takes this staff member's approval for exactly this action:
  * { grant } or { message } (no approval, or one for something else).
- * [match]: { targetId, actionId, amount, to, mode, days, graceDays, note,
+ * [match]: { targetId, actionId, amount, to, mode, days, tell, graceDays, note,
  * payKind, payVia, payNote } as the action is now.
  */
 async function claimApproval(admin, kind, match, now = new Date()) {
@@ -600,6 +600,8 @@ async function claimApproval(admin, kind, match, now = new Date()) {
   if (match.note !== undefined) filter['details.note'] = match.note === '' ? { $in: ['', null] } : match.note;
   if (match.mode !== undefined) filter['details.mode'] = match.mode;
   if (match.days !== undefined) filter['details.days'] = match.days;
+  // (An approval from before the choice was for the notice too.)
+  if (match.tell !== undefined) filter['details.tell'] = match.tell ? { $ne: false } : false;
   // An approval from before these were kept said nothing about them: it
   // still stands for the full payment it was given for.
   if (match.payKind !== undefined) filter['details.payKind'] = match.payKind === 'full' ? { $in: ['full', null] } : match.payKind;
@@ -621,7 +623,7 @@ async function claimApproval(admin, kind, match, now = new Date()) {
   }).lean();
   if (other) {
     return {
-      message: `موافقة المدير كانت على: ${other.summary} وما تحاول تنفيذه الآن مختلف (تغيّر المبلغ أو الأيام أو الملاحظة أو العملية). اطلب موافقة جديدة.`,
+      message: `موافقة المدير كانت على: ${other.summary} وما تحاول تنفيذه الآن مختلف (تغيّر المبلغ أو الأيام أو الإشعار أو الملاحظة أو العملية). اطلب موافقة جديدة.`,
     };
   }
   return { message: '' };
@@ -732,12 +734,10 @@ async function matchFor(kind, req, params = req.params) {
   }
   if (kind === 'driverFreeMonth' || kind === 'storeFreeMonth') {
     if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storeFreeMonth' ? 'المتجر غير موجود' : 'السائق غير موجود');
-    const { mode, days } = freeMonthChange(req.body);
-    return { targetId: new mongoose.Types.ObjectId(params.id), mode, days };
+    return { targetId: new mongoose.Types.ObjectId(params.id), ...freeMonthChange(req.body) };
   }
   if (kind === 'driversFreeMonthAll' || kind === 'storesFreeMonthAll') {
-    const { mode, days } = freeMonthChange(req.body, { all: true });
-    return { mode, days };
+    return freeMonthChange(req.body, { all: true });
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
 }

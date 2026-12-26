@@ -424,6 +424,17 @@ test('a free month change waits for the owner every time, as asked: one driver, 
   assert.equal(done.body.count, 1);
   await staff.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(403);
 
+  // Approved without a notice: only without one.
+  const quiet = await staff.post('/admin/staff-requests', {
+    kind: 'driverFreeMonth', targetId: String(driver._id), mode: 'extend', days: 4, tell: false, reason: REASON,
+  }).expect(200);
+  assert.match(quiet.body.request.summary, /، بدون إشعار\.$/);
+  assert.equal(quiet.body.request.details.tell, false);
+  await owner.post(`/admin/staff-requests/${quiet.body.request.id}/approve`).expect(200);
+  const loud = await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'extend', days: 4 }).expect(403);
+  assert.match(loud.body.message, /موافقة المدير كانت على.*بدون إشعار/);
+  await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'extend', days: 4, tell: false }).expect(200);
+
   // The owner needs none.
   await owner.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'shorten', days: 3 }).expect(200);
 });

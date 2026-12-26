@@ -367,3 +367,39 @@ test('a mistaken extension is undone: shortened, or the free month ended today; 
   assert.equal(freeMonth.isFreeAt(await Store.findById(store._id).lean(), new Date()), false);
   assert.match((await Notification.findOne({ userId: store.userId }).lean()).body, /خطة متجرك/);
 });
+
+test('the owner chooses that nobody is told: changed all the same, and the reminders before the end stay', async () => {
+  const driver = await account('provider', { freeUntil: new Date(Date.now() + 40 * DAY) });
+  const store = await storeOf({ freeUntil: new Date(Date.now() + 40 * DAY) });
+  const accounts = [[`/admin/drivers/${driver.id}/free-month`, driver.id, () => fresh(driver.id)], [`/admin/stores/${store._id}/free-month`, store.userId, () => Store.findById(store._id).lean()]];
+  for (const [url, userId, read] of accounts) {
+    /* eslint-disable no-await-in-loop */
+    const change = async (body) => (await request(app).put(url).send(body).expect(200)).body;
+    const told = () => Notification.countDocuments({ userId });
+    assert.equal((await change({ mode: 'extend', days: 10, tell: false })).notified, false);
+    near((await read()).freeUntil, Date.now() + 50 * DAY, 'extended');
+    await change({ mode: 'shorten', days: 48, tell: false });
+    near((await read()).freeUntil, Date.now() + 2 * DAY, 'shortened');
+    assert.equal(await told(), 0);
+    // Two days are left: the reminder of every account, not of the change.
+    await freeMonth.runFreeMonthNotices();
+    assert.deepEqual((await Notification.find({ userId }).lean()).map((one) => one.title), ['شهرك المجاني قرّب يخلص']);
+    assert.equal((await change({ mode: 'end', tell: false })).told, 'ended');
+    assert.equal(freeMonth.isFreeAt(await read(), new Date()), false);
+    await freeMonth.runFreeMonthNotices();
+    assert.equal(await told(), 1, 'ended without a word, by the sweep too');
+    // Said, or an open page from before the choice: told.
+    assert.equal((await change({ mode: 'extend', days: 5, tell: true })).notified, true);
+    assert.equal((await change({ mode: 'extend', days: 5 })).notified, true);
+    assert.equal(await told(), 3);
+    /* eslint-enable no-await-in-loop */
+  }
+  await Notification.deleteMany({});
+  for (const [list, count] of [['drivers', 1], ['stores', 1]]) {
+    // eslint-disable-next-line no-await-in-loop
+    const all = await request(app).put(`/admin/${list}/free-month`).send({ days: 5, tell: false }).expect(200);
+    assert.deepEqual([all.body.count, all.body.notified], [count, false]);
+  }
+  near((await fresh(driver.id)).freeUntil, Date.now() + 15 * DAY, 'everybody extended');
+  assert.equal(await Notification.countDocuments({}), 0);
+});

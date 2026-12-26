@@ -972,8 +972,8 @@ router.put('/free-month', async (req, res) => {
   try {
     const days = freeMonth.extendDaysOf(req.body?.days);
     if (!days) return fail(res, 400, freeMonth.EXTEND_DAYS_ERROR);
-    const count = await freeMonth.extendAllFreeMonths('stores', days, { io: req.app.get('io') });
-    return res.json({ success: true, count, days });
+    const count = await freeMonth.extendAllFreeMonths('stores', days, { io: req.app.get('io'), tell: req.body.tell !== false });
+    return res.json({ success: true, count, days, notified: req.body.tell !== false });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -981,7 +981,8 @@ router.put('/free-month', async (req, res) => {
 
 router.put('/:id/free-month', async (req, res) => {
   try {
-    // { mode: 'extend' | 'shorten' | 'end', days } (no mode: extend).
+    // { mode: 'extend' | 'shorten' | 'end', days, tell } (no mode: extend;
+    // tell false: the store gets no notice of it).
     const input = freeMonth.changeInput(req.body || {});
     if (input.error) return fail(res, 400, input.error);
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'المتجر غير موجود');
@@ -993,9 +994,9 @@ router.put('/:id/free-month', async (req, res) => {
     if (change.error) return fail(res, 400, change.error);
     await freeMonth.saveFreeMonth('stores', store._id, change, now);
     const io = req.app.get('io');
-    await freeMonth.notifyChanged(io, store.userId, change.told, change.freeUntil, 'store', change.freeFrom);
+    if (input.tell) await freeMonth.notifyChanged(io, store.userId, change.told, change.freeUntil, 'store', change.freeFrom);
     if (io && store.userId) io.to(`user:${store.userId}`).emit('store_billing_changed', {});
-    return res.json({ success: true, told: change.told, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, change.freeUntil) });
+    return res.json({ success: true, told: change.told, notified: input.tell, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, change.freeUntil) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

@@ -114,9 +114,9 @@ test('the free month is extended, shortened or ended; only a running one can be 
     assert.equal(freeMonth.changeFreeMonth(over, 'extend', 3, now).told, 'extended');
   }
 
-  assert.deepEqual(freeMonth.changeInput({ days: 7 }), { mode: 'extend', days: 7 }, 'no mode: extend, as before');
-  assert.deepEqual(freeMonth.changeInput({ mode: 'end' }), { mode: 'end', days: 0 });
-  assert.deepEqual(freeMonth.changeInput({ mode: 'shorten', days: '3' }), { mode: 'shorten', days: 3 });
+  assert.deepEqual(freeMonth.changeInput({ days: 7 }), { mode: 'extend', days: 7, tell: true }, 'no mode: extend, and told, as before');
+  assert.deepEqual(freeMonth.changeInput({ mode: 'end', tell: false }), { mode: 'end', days: 0, tell: false });
+  assert.deepEqual(freeMonth.changeInput({ mode: 'shorten', days: '3' }), { mode: 'shorten', days: 3, tell: true });
   assert.ok(freeMonth.changeInput({ mode: 'shorten', days: 0 }).error);
   assert.ok(freeMonth.changeInput({ mode: 'drop', days: 3 }).error);
 });
