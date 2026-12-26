@@ -418,8 +418,7 @@ test('the free month is ended for all at once: only those in one, and the commis
   const start = new Date(Date.now() - 1000);
   const monthly = await storeOf({ freeUntil: until, billing: { plan: 'subscription', subscriptionAmount: 150, enabled: true, cycleDays: 30, cycleStartedAt: start, cycleEndsAt: new Date(start.getTime() + 30 * DAY) } });
 
-  // Fewer days for all is not a thing: some would end and some not.
-  await request(app).put('/admin/drivers/free-month').send({ mode: 'shorten', days: 3 }).expect(400);
+  await request(app).put('/admin/drivers/free-month').send({ mode: 'drop', days: 3 }).expect(400);
   assert.equal(await User.countDocuments({ freeUntil: { $gt: new Date() } }), 3);
 
   const drivers = (await request(app).put('/admin/drivers/free-month').send({ mode: 'end' }).expect(200)).body;
@@ -451,4 +450,41 @@ test('the free month is ended for all at once: only those in one, and the commis
   assert.equal(await Notification.countDocuments({ userId: { $in: [free.userId, monthly.userId] } }), 0, 'without a word');
   // Again: nobody is left in one.
   assert.equal((await request(app).put('/admin/drivers/free-month').send({ mode: 'end' }).expect(200)).body.count, 0);
+});
+
+test('days are taken from all at once: from the end of each, and those with no more of them end today', async () => {
+  const inDays = (days) => new Date(Date.now() + days * DAY);
+  const [long, short, exact] = [await account('provider', { freeUntil: inDays(20) }), await account('provider', { freeUntil: inDays(4) }), await account('provider', { freeUntil: inDays(7) })];
+  const [never, over] = [await account('provider'), await account('provider', { freeUntil: inDays(-3) })];
+  for (const days of [0, 400, 'x', undefined]) await request(app).put('/admin/drivers/free-month').send({ mode: 'shorten', days }).expect(400); // eslint-disable-line no-await-in-loop
+  near((await fresh(long.id)).freeUntil, inDays(20).getTime(), 'nothing yet');
+
+  const cut = (await request(app).put('/admin/drivers/free-month').send({ mode: 'shorten', days: 7 }).expect(200)).body;
+  assert.deepEqual([cut.count, cut.ended, cut.failed, cut.mode, cut.days, cut.notified], [3, 2, 0, 'shorten', 7, true]);
+  near((await fresh(long.id)).freeUntil, inDays(13).getTime(), 'seven less');
+  near((await fresh(short.id)).freeUntil, Date.now(), 'ended today, not before');
+  near((await fresh(exact.id)).freeUntil, Date.now(), 'ended today');
+  near((await fresh(over.id)).freeUntil, inDays(-3).getTime(), 'over: as it was');
+  assert.equal((await fresh(never.id)).freeUntil ?? null, null);
+  const titles = async (one) => (await Notification.find({ userId: one.id }).lean()).map((note) => note.title);
+  assert.deepEqual([await titles(long), await titles(short), await titles(never), await titles(over)], [['تعدّل شهرك المجاني'], ['خلص شهرك المجاني'], [], []]);
+
+  const [store, small] = [await storeOf({ freeUntil: inDays(20) }), await storeOf({ freeUntil: inDays(2) })];
+  const stores = (await request(app).put('/admin/stores/free-month').send({ mode: 'shorten', days: 5, tell: false }).expect(200)).body;
+  assert.deepEqual([stores.count, stores.ended, stores.notified], [2, 1, false]);
+  near((await Store.findById(store._id).lean()).freeUntil, inDays(15).getTime(), 'store');
+  assert.equal(freeMonth.isFreeAt(await Store.findById(small._id).lean(), new Date()), false);
+  assert.equal(await Notification.countDocuments({ userId: { $in: [store.userId, small.userId] } }), 0);
+});
+
+test('one that cannot be saved is left as it was, and the rest go on', async (t) => {
+  const until = new Date(Date.now() + 20 * DAY);
+  const [bad, good] = [await account('provider', { freeUntil: until }), await account('provider', { freeUntil: until })];
+  const save = User.updateOne.bind(User);
+  t.mock.method(User, 'updateOne', (filter, ...rest) => { if (String(filter._id) === String(bad.id)) throw new Error('no'); return save(filter, ...rest); });
+  t.mock.method(console, 'error', () => {});
+  assert.deepEqual(await freeMonth.cutAllFreeMonths('drivers', 'shorten', 5), { count: 1, ended: 0, failed: 1 });
+  near((await fresh(bad.id)).freeUntil, until.getTime(), 'as it was');
+  near((await fresh(good.id)).freeUntil, until.getTime() - 5 * DAY, 'shortened');
+  assert.equal(await Notification.countDocuments({ userId: bad.id }), 0);
 });

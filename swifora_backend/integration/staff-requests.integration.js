@@ -418,7 +418,8 @@ test('a free month change waits for the owner every time, as asked: one driver, 
     kind: 'driversFreeMonthAll', targetId: '', mode: 'extend', days: 10, reason: REASON,
   }).expect(200);
   assert.match(all.body.request.summary, /لـكل السائقين/);
-  await staff.post('/admin/staff-requests', { kind: 'driversFreeMonthAll', mode: 'shorten', days: 3, reason: REASON }).expect(400);
+  await staff.post('/admin/staff-requests', { kind: 'driversFreeMonthAll', mode: 'shorten', days: 0, reason: REASON }).expect(400);
+  await staff.put('/admin/drivers/free-month', { mode: 'shorten', days: 3 }).expect(403);
   await owner.post(`/admin/staff-requests/${all.body.request.id}/approve`).expect(200);
   const done = await staff.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(200);
   assert.equal(done.body.count, 1);

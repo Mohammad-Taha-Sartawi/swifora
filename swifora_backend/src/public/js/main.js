@@ -9968,27 +9968,33 @@ async function editAllFreeMonths(list) {
   const who = list === 'stores' ? 'المتاجر' : 'السائقين';
   const mode = await adminSelect(`شو بدك تعمل بالشهر المجاني لكل ${who} مرة وحدة؟`, [
     { value: 'extend', label: 'تمديد: زيادة أيام للكل' },
+    { value: 'shorten', label: 'تقصير: إنقاص أيام عن الكل' },
     { value: 'end', label: 'إنهاء المجاني اليوم عن الكل' },
   ], 'extend');
   if (!mode) return;
   let days = 0;
   let tell = true;
+  const now = mode === 'extend' ? null : await freeMonthsNow(list);
+  if (now === 0) { adminAlert(`ما في حدا من ${who} بالشهر المجاني هلأ.`); return; }
+  const those = `كل ${who}${now === null ? '' : ` اللي عندهم مجاني (${now})`}`;
   if (mode === 'end') {
-    const now = await freeMonthsNow(list);
-    if (now === 0) { adminAlert(`ما في حدا من ${who} بالشهر المجاني هلأ.`); return; }
-    const sure = await adminConfirm(`أكيد بدك تنهي الشهر المجاني اليوم عن كل ${who}${now === null ? '' : ` اللي عندهم مجاني (${now})`}؟\nمن هلأ بتنحسب عليهم العمولة أو الاشتراك. وما في زر يرجّع لكل واحد أيامه اللي كانت ضايلة إله.`, freeMonthTell('خلص', { all: true }));
+    const sure = await adminConfirm(`أكيد بدك تنهي الشهر المجاني اليوم عن ${those}؟\nمن هلأ بتنحسب عليهم العمولة أو الاشتراك. وما في زر يرجّع لكل واحد أيامه اللي كانت ضايلة إله.`, freeMonthTell('خلص', { all: true }));
     if (!sure) return;
     tell = sure.checked;
   } else {
-    const answer = await adminPrompt(`كم يوم بدك تمدّد الشهر المجاني لكل ${who}؟ (من 1 لـ 365)\nكل حساب بتنضافله الأيام على آخر يوم مجاني إله، واللي ما إله أو خلص بيبلّش من اليوم.`, freeMonthTell('زاد', { all: true }));
+    const cut = mode === 'shorten';
+    const answer = await adminPrompt(cut
+      ? `كم يوم بدك تنقص من الشهر المجاني عن ${those}؟ (من 1 لـ 365)\nبينقصوا من آخر يوم مجاني لكل واحد، واللي ضايله قد هالأيام أو أقل بيخلص مجانيه اليوم.`
+      : `كم يوم بدك تمدّد الشهر المجاني لكل ${who}؟ (من 1 لـ 365)\nكل حساب بتنضافله الأيام على آخر يوم مجاني إله، واللي ما إله أو خلص بيبلّش من اليوم.`, freeMonthTell(cut ? 'نقص' : 'زاد', { all: true }));
     if (answer == null) return;
     tell = answer.checked;
     days = Number(String(answer.text).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
     if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
-    if (!await adminConfirm(`أكيد بدك تمدّد ${days} يوم لكل ${who}؟ ${tell ? 'كل واحد فيهم بيوصله إشعار.' : 'ما بيوصل إشعار لحدا.'}`)) return;
+    if (!await adminConfirm(`${cut ? `أكيد بدك تنقص ${days} يوم من المجاني عن ${those}؟ اللي بيخلص مجانيه بتنحسب عليه العمولة أو الاشتراك من هلأ.` : `أكيد بدك تمدّد ${days} يوم لكل ${who}؟`} ${tell ? 'كل واحد فيهم بيوصله إشعار.' : 'ما بيوصل إشعار لحدا.'}`)) return;
   }
   // Like the money actions: a staff member asks the owner every time.
-  const what = `${mode === 'end' ? 'إنهاء الشهر المجاني اليوم عن' : `تمديد الشهر المجاني ${days} يوم على`} كل ${who}${tell ? '' : '، بدون إشعار'}.`;
+  const doing = { end: 'إنهاء الشهر المجاني اليوم عن', shorten: `تقصير الشهر المجاني ${days} يوم عن`, extend: `تمديد الشهر المجاني ${days} يوم على` };
+  const what = `${doing[mode]} كل ${who}${tell ? '' : '، بدون إشعار'}.`;
   if (await askOwnerFirst(list === 'stores' ? 'storesFreeMonthAll' : 'driversFreeMonthAll', { targetId: '', mode, days, tell }, what)) return;
   try {
     const res = await adminFetch(`/admin/${list}/free-month`, {
@@ -10000,9 +10006,12 @@ async function editAllFreeMonths(list) {
     if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تعديل الشهر المجاني.'); return; }
     if (list === 'stores') loadStoresList(); else loadDriversList();
     const told = tell ? 'ووصلهم إشعار' : 'بدون إشعار';
-    adminAlert(mode === 'end'
-      ? `خلص الشهر المجاني اليوم عن ${data.count} من ${who}، ${told}.`
-      : `تمدّد الشهر المجاني ${days} يوم لـ ${data.count} من ${who}، ${told}.`);
+    const result = {
+      end: `خلص الشهر المجاني اليوم عن ${data.count} من ${who}`,
+      shorten: `نقص الشهر المجاني ${days} يوم عن ${data.count} من ${who}${data.ended > 0 ? `، ومنهم ${data.ended} خلص مجانيهم اليوم` : ''}`,
+      extend: `تمدّد الشهر المجاني ${days} يوم لـ ${data.count} من ${who}`,
+    };
+    adminAlert(`${result[mode]}، ${told}.${data.failed > 0 ? `\nوما زبط مع ${data.failed}، وضلّوا زي ما هم: عدّلهم واحد واحد من «تعديل المجاني».` : ''}`);
   } catch (_) {
     adminAlert('تعذر تعديل الشهر المجاني.');
   }
