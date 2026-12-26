@@ -33,7 +33,7 @@
   const shown = new Map();
 
   const pathOf = (kind, id) => `${PATHS[kind]}/${encodeURIComponent(id)}`;
-  const section = (title, body, extra = '') => `<div class="order-section-title">${title}</div><div class="order-window-block${extra}">${body}</div>`;
+  const section = (help, title, body, extra = '') => `<div class="order-section-title" data-help-part="${help}">${title}</div><div class="order-window-block${extra}">${body}</div>`;
   const overlayOf = (host) => host.closest('.modal-overlay');
   const isOpen = (host) => host.isConnected && overlayOf(host).classList.contains('show');
 
@@ -93,7 +93,7 @@
         ? 'انبعت لحاله لكل سائقين المحافظة، لأنه ما وصله عرض.'
         : `انبعت لكل سائقين المحافظة${file.widen.byName ? `: ${file.widen.byName}` : ''}${file.widen.at ? ` · ${formatDisplayDateTime(file.widen.at)}` : ''}`);
     }
-    return `${buttons.length ? `<div class="order-window-actions">${buttons.join('')}</div>` : ''}
+    return `${buttons.length ? `<p class="order-window-ask" data-help-part="order-window">شو بتقدر تعمل بهالطلب؟</p><div class="order-window-actions">${buttons.join('')}</div>` : ''}
       ${notes.map((note) => `<p class="order-window-note">${escapeHtml(note)}</p>`).join('')}`;
   }
 
@@ -106,12 +106,12 @@
       ${change.note ? `<p>السبب: ${escapeHtml(change.note)}</p>` : ''}
       <small>${change.askedAt ? `طلبه: ${escapeHtml(formatDisplayDateTime(change.askedAt))}` : 'وقته مش مسجّل (طلب قديم)'}${change.answeredAt && change.answer !== 'direct' ? ` · الجواب: ${escapeHtml(formatDisplayDateTime(change.answeredAt))}` : ''}</small>
     </li>`).join('');
-    return section(`تغييرات السعر <span class="order-chip" data-tone="neutral">${file.priceChanges.length}</span>`, `<ol class="order-price-changes">${rows}</ol>`);
+    return section('order-price-changes', `تغييرات السعر <span class="order-chip" data-tone="neutral">${file.priceChanges.length}</span>`, `<ol class="order-price-changes">${rows}</ol>`);
   }
 
   function timelineHtml(file) {
     const rows = file.timeline.map((event) => `<li class="incident-event ${escapeHtml(event.kind)}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
-    return rows ? section('شو صار ووقتيش', `<ol class="incident-timeline">${rows}</ol>`) : '';
+    return rows ? section('order-timeline', 'شو صار ووقتيش', `<ol class="incident-timeline">${rows}</ol>`) : '';
   }
 
   /** «للزبون»…: a store that asked for the driver itself is the order's customer. */
@@ -225,7 +225,7 @@
     const place = host.querySelector('.order-window-map');
     const mine = { map: null };
     state.map = mine;
-    place.innerHTML = section('السائق على الخريطة', `<div class="order-map-box" role="img" aria-label="خريطة: السائق ومكان الاستلام ومكان التسليم" hidden></div>
+    place.innerHTML = section('order-map', 'السائق على الخريطة', `<div class="order-map-box" role="img" aria-label="خريطة: السائق ومكان الاستلام ومكان التسليم" hidden></div>
       <div class="order-map-text"><p class="order-window-note">جاري تحميل مكان السائق...</p></div>`);
     const box = place.querySelector('.order-map-box');
     const text = place.querySelector('.order-map-text');

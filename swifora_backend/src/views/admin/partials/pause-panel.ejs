@@ -14,11 +14,11 @@
   </div>
   <form class="maintenance-form">
     <div class="legal-meta"><span><strong>إذا وقّفته:</strong> <%= pause.hint %></span></div>
-    <label for="pauseText-<%= key %>">الرسالة اللي بيشوفها الناس</label>
+    <label for="pauseText-<%= key %>" data-help-part="pause-text">الرسالة اللي بيشوفها الناس</label>
     <textarea id="pauseText-<%= key %>" class="maintenance-text" rows="2" maxlength="300" dir="auto" data-perm-disable="<%= permission %>"></textarea>
     <% if (pause.where) { %>
     <fieldset class="pause-where">
-      <legend>وين بيوقف؟ بدون اختيار: كل البلد</legend>
+      <legend data-help-part="pause-where">وين بيوقف؟ بدون اختيار: كل البلد</legend>
       <div class="pick-list" data-pause-where></div>
     </fieldset>
     <% } %>

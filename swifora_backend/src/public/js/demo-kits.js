@@ -102,7 +102,7 @@
       problems.push(['password', `كلمة السر 12 حرفاً على الأقل (كتبت ${String(body.password || '').trim().length}).`]);
     }
     const days = Number(body.days);
-    if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) problems.push(['days', `المدة من يوم إلى ${MAX_DAYS} يوماً.`]);
+    if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) problems.push(['days', `المدة من يوم إلى ${MAX_DAYS} يوم.`]);
     if (text(body.storeName).length < 2) problems.push(['storeName', 'اكتب اسم متجر العرض.']);
     if (!text(body.sectionId)) problems.push(['sectionId', 'اختار نوع المتجر.']);
     if (!text(body.governorate)) problems.push(['governorate', 'اختر المحافظة.']);
@@ -151,7 +151,7 @@
   function render() {
     list.innerHTML = kits.length
       ? kits.map(rowHtml).join('')
-      : '<p class="empty-state">ما في حساب عرض. اضغط «حساب عرض جديد».</p>';
+      : '<p class="empty-state">لسا ما في ولا حساب. اكبس «حساب جديد».</p>';
   }
 
   async function load() {
@@ -270,7 +270,7 @@
     button.disabled = true;
     try {
       await call(`/admin/demo-kits/${encodeURIComponent(kit.id)}/${action}`, body);
-      say({ stop: 'تم الإيقاف.', start: 'تم التشغيل.', extend: 'تم التمديد.', password: 'تغيّرت كلمة السر.' }[action], 'success');
+      say({ stop: 'توقّف الحساب.', start: 'رجع الحساب يشتغل.', extend: 'زادت المدة.', password: 'تغيّرت كلمة السر.' }[action], 'success');
       await load();
     } catch (err) {
       say(err.message, 'error');

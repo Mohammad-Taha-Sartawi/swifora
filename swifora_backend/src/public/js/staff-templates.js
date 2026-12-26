@@ -23,7 +23,7 @@
     box.innerHTML = `
       <div class="staff-template-row">${templates.map(button).join('')}</div>
       <details class="staff-template-more">
-        <summary>قوالبي (${own.length})</summary>
+        <summary data-help-part="staff-own-templates">قوالبي (${own.length})</summary>
         <p class="staff-hint">القالب بيعبّي العلامات بس. إذا غيّرت قالب أو حذفته، الموظفين اللي انعملوا منه بيضلّوا زي ما هم.</p>
         ${own.map((template) => `
           <div class="staff-template-own">

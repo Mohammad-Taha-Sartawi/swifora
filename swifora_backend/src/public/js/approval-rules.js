@@ -48,7 +48,7 @@
           <div class="staff-alert-kinds">${group.actions.map(row).join('')}</div>
         </details>`).join('')}
       <details class="approval-group" data-group="owner-only"${open.has('owner-only') ? ' open' : ''}>
-        <summary>إلك إنت بس <small>${page.ownerOnly.length} إجراء، ما بينعطوا لموظف</small></summary>
+        <summary data-help-part="approval-owner-only">إلك إنت بس <small>${page.ownerOnly.length} إجراء، ما بينعطوا لموظف</small></summary>
         <ul class="approval-owner">${page.ownerOnly.map((action) => `<li><i class="fas fa-lock" aria-hidden="true"></i> ${escapeHtml(action)}</li>`).join('')}</ul>
       </details>
       <div class="approval-save">
@@ -56,7 +56,7 @@
         <button type="button" class="staff-btn" data-approval-reset${page.usual ? ' disabled' : ''}>رجّع للعادي</button>
         <small>${page.usual ? 'هاي القائمة العادية.' : 'القائمة متغيّرة عن العادي.'}</small>
       </div>
-      <h3 class="approval-title">موظف بتثق فيه؟</h3>
+      <h3 class="approval-title" data-help-part="approval-trusted">موظف بتثق فيه؟</h3>
       <p class="staff-hint">الموظف المستثنى بيعمل الإجراءات اللي بتختارها لحاله بدون ما يستنى موافقتك. وكل إشي بيضل يتسجّل بالسجل.</p>
       ${page.staff.length ? `<ul class="staff-devices">${page.staff.map(staffLine).join('')}</ul>` : '<p class="staff-muted">ما عندك موظفين.</p>'}`;
   }

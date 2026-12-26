@@ -388,7 +388,7 @@ function signupPapersCell({ papers, licenseNotAvailable }) {
     lost: 'صوره انحذفت لما انرفض الطلب',
     full: 'صوره ما انحفظت لأن المساحة كانت مليانة: بيبعتها من تطبيقه بعد القبول',
   }[papers?.state] || 'ما بعت وثائق (نسخة قديمة)';
-  return `<span class="signup-papers-note">${words}</span>${licenseNotAvailable ? ' <span class="paid-badge">لا يملك رخصة</span>' : ''}`;
+  return `<span class="signup-papers-note">${words}</span>${licenseNotAvailable ? ' <span class="paid-badge">ما معه رخصة</span>' : ''}`;
 }
 
 /** [data]: the answer of GET /admin/drivers/pending/:id/documents. */

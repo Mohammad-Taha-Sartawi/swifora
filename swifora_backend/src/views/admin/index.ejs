@@ -71,7 +71,7 @@
     { id: 'support', icon: 'fa-headset', name: 'الدعم', desc: 'المحادثات والشكاوى والرسائل', tabs: [
       { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. اللي خلصت بتلاقيها بـ«المنتهية».' },
     ] },
-    { id: 'more', icon: 'fa-grip', name: 'المزيد', desc: 'التطبيق والأرقام والموظفون', tabs: [
+    { id: 'more', icon: 'fa-grip', name: 'المزيد', desc: 'التطبيق والأرقام والموظفين', tabs: [
       { page: 'more', name: 'المزيد', about: 'باقي صفحات اللوحة، كل خيار بشاشته. وتقدر تكتب اسم أي خيار في البحث فوق وبيفتح فوراً.' },
     ] },
 
@@ -117,7 +117,7 @@
     { id: 'store-images', door: 'accounts', icon: 'fa-images', name: 'صور بتستنى موافقتك', desc: 'صور المتاجر قبل ما تظهر', tabs: [
       { page: 'store-images', name: 'صور بتستنى موافقتك', old: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور بتستنى موافقتك', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
     ] },
-    { id: 'store-deals', door: 'accounts', icon: 'fa-tags', name: 'خصومات المتاجر', desc: 'الخصومات الشغّالة الآن', tabs: [
+    { id: 'store-deals', door: 'accounts', icon: 'fa-tags', name: 'خصومات المتاجر', desc: 'الخصومات الشغّالة هلأ', tabs: [
       { page: 'store-deals', name: 'خصومات المتاجر', old: 'عروض المتاجر', about: 'الأصناف اللي نزّل المتجر سعرها: بتظهر للزبون فوراً وبتنتهي لحالها. إذا في خصم غلط أو كذاب شيله واكتب السبب، وبيوصل للمتجر.' },
     ] },
     { id: 'store-sections', door: 'accounts', icon: 'fa-shapes', name: 'أنواع المتاجر', desc: 'مطاعم، بقالة، صيدليات…', tabs: [
@@ -200,7 +200,7 @@
       { page: 'maintenance', name: 'إيقاف التطبيق مؤقتاً', old: 'وضع الصيانة', about: 'بتوقف التطبيق كله عن كل الناس مع رسالة منك، أو بتوقف المتاجر أو الطلبات الجديدة بس. أخضر يعني شغّال، وأحمر يعني موقوف. لوحة التحكم بتضل شغّالة.' },
     ] },
     { id: 'figures', door: 'more', group: 'سويفورا', icon: 'fa-chart-pie', name: 'أرقام سويفورا', desc: 'الحسابات والطلبات والأرباح', tabs: [
-      { page: 'dashboard', name: 'أرقام سويفورا', old: 'أرقام سويفورا', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة سويفورا. اضغط أي رقم لفتح قائمته.' },
+      { page: 'dashboard', name: 'أرقام سويفورا', old: 'أرقام سويفورا', about: 'أرقام الحسابات، وطلبات هالشهر، وعمولة سويفورا. اضغط أي رقم لفتح قائمته.' },
     ] },
     { id: 'platform-report', door: 'more', group: 'سويفورا', icon: 'fa-scale-balanced', name: 'زدنا ولا نقصنا؟', desc: 'أي فترة مقارنة مع اللي قبلها', tabs: [
       { page: 'platform-report', name: 'زدنا ولا نقصنا؟', old: 'تقرير سويفورا', about: 'الطلبات والناس والإلغاءات والمحافظات بأي فترة لحد سنة، وجنبها نفس العدد من الأيام قبلها عشان تعرف زدنا ولا نقصنا.' },
@@ -260,7 +260,7 @@
       { page: 'order-types', name: 'إيقاف نوع من الطلبات', old: 'وقف نوع طلبات', about: 'توقف نوع واحد من الطلبات الجديدة بكل البلد أو بمحافظات بتختارها، مع رسالتك للزبون. الطلبات الجارية بتكمل عادي.' },
     ] });
     subjects.push({ id: 'late-orders', door: 'orders', icon: 'fa-hourglass-half', name: 'تنبيه الطلب المتأخر', desc: 'بعد كم ساعة بينبّهك', tabs: [
-      { page: 'late-orders', name: 'تنبيه الطلب المتأخر', old: 'متى الطلب طوّل', about: 'بعد كم ساعة بيظهر الطلب بقائمة «متأخرة» وبتنبيهات «يحتاج متابعة».' },
+      { page: 'late-orders', name: 'تنبيه الطلب المتأخر', old: 'متى الطلب طوّل', about: 'بعد كم ساعة بيظهر الطلب بقائمة «متأخرة» وبقائمة «بتستناك هلأ» بالرئيسية.' },
     ] });
     subjects.push({ id: 'cannot-deliver-limit', door: 'orders', icon: 'fa-ban', name: 'تراجع السائق عن الطلب', desc: 'كم مرة مسموحله، وبكم يوم', tabs: [
       { page: 'cannot-deliver-limit', name: 'تراجع السائق عن الطلب', old: 'حد «لا أستطيع التوصيل»', about: 'كم مرة بيقدر السائق يكبس «لا أستطيع التوصيل». لما يخلصوا بيختفي الزر من عنده وبتوصلكم شكوى عنه. ولتصفّر عدّاد سائق واحد افتح ملفه.' },
@@ -445,6 +445,7 @@
             <button type="button" class="home-circle-item home-circle-drivers" data-goto-page="drivers" data-home-kind="drivers"><strong id="homeCircleDrivers">0</strong><small>السائقين</small></button>
             <button type="button" class="home-circle-item home-circle-users" data-goto-page="users" data-home-kind="users"><strong id="homeCircleUsers">0</strong><small>الزبائن</small></button>
           </div>
+          <p class="home-circle-ask" data-help-part="home-circle">شو معنى الألوان؟</p>
           <p class="home-circle-note" id="homeCircleNote" role="status" hidden></p>
         </section>
         <section class="home-waiting" aria-labelledby="homeWaitingTitle">
@@ -502,11 +503,11 @@
       </section>
 
       <section class="dash-section" aria-labelledby="dashOrdersTitle" data-perm="dashboard.view">
-        <div class="dash-section-head"><h2 id="dashOrdersTitle"><i class="fas fa-box" aria-hidden="true"></i> طلبات هذا الشهر</h2></div>
+        <div class="dash-section-head"><h2 id="dashOrdersTitle"><i class="fas fa-box" aria-hidden="true"></i> طلبات هالشهر</h2></div>
         <div class="triple-metrics">
-          <div class="metric-card card-products"><div class="label"><span><i class="fas fa-shopping-bag"></i> طلبات المنتجات</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">أخذها سائق</span><span class="split-value" id="prodAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">ما أخذها حدا</span><span class="split-value" id="prodNotAccepted">0</span></div></div></div>
-          <div class="metric-card card-passengers"><div class="label"><span><i class="fas fa-user-friends"></i> مشاوير الأشخاص</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">أخذها سائق</span><span class="split-value" id="passAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">ما أخذها حدا</span><span class="split-value" id="passNotAccepted">0</span></div></div></div>
-          <div class="metric-card card-cargo"><div class="label"><span><i class="fas fa-truck"></i> نقل البضاعة</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">أخذها سائق</span><span class="split-value" id="cargoAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">ما أخذها حدا</span><span class="split-value" id="cargoNotAccepted">0</span></div></div></div>
+          <div class="metric-card card-products"><div class="label"><span><i class="fas fa-shopping-bag"></i> طلبات المنتجات</span><span>هالشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">أخذها سائق</span><span class="split-value" id="prodAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">ما أخذها حدا</span><span class="split-value" id="prodNotAccepted">0</span></div></div></div>
+          <div class="metric-card card-passengers"><div class="label"><span><i class="fas fa-user-friends"></i> مشاوير الأشخاص</span><span>هالشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">أخذها سائق</span><span class="split-value" id="passAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">ما أخذها حدا</span><span class="split-value" id="passNotAccepted">0</span></div></div></div>
+          <div class="metric-card card-cargo"><div class="label"><span><i class="fas fa-truck"></i> نقل البضاعة</span><span>هالشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">أخذها سائق</span><span class="split-value" id="cargoAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">ما أخذها حدا</span><span class="split-value" id="cargoNotAccepted">0</span></div></div></div>
         </div>
       </section>
 
@@ -517,7 +518,7 @@
           <div class="commission-stats">
             <div class="commission-period-row">
             <div class="commission-item total-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="today" data-admin-arg-3="تقرير عمولة سويفورا — اليوم"><span class="title"><i class="fas fa-coins"></i> عمولة سويفورا اليوم</span><span class="commission-date" id="commissionTodayDate">---</span><span class="number"><span id="totalCommission">0.00 ₪</span></span><span class="report-hint"><i class="fas fa-list"></i> اكبس بتشوف كم من كل سائق</span></div></div>
-            <div class="commission-item total-commission month-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="month" data-admin-arg-3="تقرير عمولة سويفورا — هذا الشهر"><span class="title"><i class="fas fa-calendar-alt"></i> عمولة سويفورا هذا الشهر</span><span class="commission-date" id="commissionMonthLabel">---</span><span class="number"><span id="monthCommission">0.00 ₪</span></span><span class="report-hint"><i class="fas fa-list"></i> اكبس بتشوف كم من كل سائق</span></div></div>
+            <div class="commission-item total-commission month-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="month" data-admin-arg-3="تقرير عمولة سويفورا — هالشهر"><span class="title"><i class="fas fa-calendar-alt"></i> عمولة سويفورا هالشهر</span><span class="commission-date" id="commissionMonthLabel">---</span><span class="number"><span id="monthCommission">0.00 ₪</span></span><span class="report-hint"><i class="fas fa-list"></i> اكبس بتشوف كم من كل سائق</span></div></div>
             </div>
             <div class="commission-item top-driver" data-presentation="p004"><div class="info"><span class="title"><i class="fas fa-trophy"></i> أكثر سائق ربح</span><span class="driver-name" id="topDriver">---</span><span class="driver-earnings">الأرباح: <span id="topDriverEarn">0.00 ₪</span></span></div></div>
             <div class="commission-item pending-payout" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="payouts" data-admin-arg-2="unpaid" data-admin-arg-3="سائقين لازم يدفعوا" data-presentation="p005"><div class="info"><span class="title"><i class="fas fa-hand-holding-usd"></i> سائقين لازم يدفعوا</span><span class="payout-count" id="pendingDrivers">0</span><span class="payout-amount">عليهم كلهم: <span id="pendingAmount">0.00 ₪</span></span></div></div>
@@ -558,7 +559,7 @@
             <option value="goods">نقل بضاعة</option>
           </select>
           <input id="orderAreaFilter" type="text" placeholder="المحافظة أو البلد (اختياري)" data-phone-hint="البلد">
-          <button id="orderSearchBtn"><i class="fas fa-search"></i> بحث</button>
+          <button id="orderSearchBtn" data-help-part="orders-filters"><i class="fas fa-search"></i> بحث</button>
         </div>
         <p class="search-help" id="orderSearchHelp">ابحث برقم الطلب زي ما هو بالقائمة (مثل 1a2b3c4d)، أو برقم حساب الزبون أو السائق (ID)، أو برقم التلفون (0599123456 أو ‎+970599123456)، أو بأي كلمة من وصف الطلب.</p>
       </div>
@@ -606,7 +607,7 @@
       <div class="dacc-page">
         <div class="dacc-tabs" role="tablist" aria-label="نوع الحسابات">
           <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-customer" aria-selected="true" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="customer"><i class="fas fa-user" aria-hidden="true"></i> الزبائن <span class="dacc-count" id="deletedAccountsCount-customer">0</span></button>
-          <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-provider" aria-selected="false" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="provider"><i class="fas fa-motorcycle" aria-hidden="true"></i> السائقون <span class="dacc-count" id="deletedAccountsCount-provider">0</span></button>
+          <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-provider" aria-selected="false" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="provider"><i class="fas fa-motorcycle" aria-hidden="true"></i> السائقين <span class="dacc-count" id="deletedAccountsCount-provider">0</span></button>
           <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-store" aria-selected="false" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="store"><i class="fas fa-store" aria-hidden="true"></i> المتاجر <span class="dacc-count" id="deletedAccountsCount-store">0</span></button>
         </div>
         <form class="dacc-search" id="deletedAccountsSearchForm" role="search" data-no-save>
@@ -662,7 +663,7 @@
       <%- include('partials/places-note', { places }) %>
       <div class="report-period" role="group" aria-label="الفترة">
         <button type="button" class="report-period-btn" data-report-period="today" aria-pressed="false">اليوم</button>
-        <button type="button" class="report-period-btn" data-report-period="month" aria-pressed="true">هذا الشهر</button>
+        <button type="button" class="report-period-btn" data-report-period="month" aria-pressed="true">هالشهر</button>
       </div>
       <p id="commissionReportSub" class="report-sub" role="status" aria-live="polite"></p>
       <div id="commissionReportContent"><p>جاري التحميل...</p></div>
@@ -838,7 +839,7 @@
       <div class="top-header"><h1>رسالة لكل السائقين <small>إشعار على تلفوناتهم</small></h1></div>
       <div class="broadcast-form">
         <fieldset class="broadcast-audience" data-broadcast-audience="drivers">
-          <legend>لمين الرسالة؟</legend>
+          <legend data-help-part="broadcast-to">لمين الرسالة؟</legend>
           <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="all" checked><span><b>كل السائقين</b><small data-audience-count="all">…</small></span></label>
           <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="verified"><span><b>السائقين اللي عليهم العلامة الزرقا <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
           <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="unverified"><span><b>السائقين اللي بدون العلامة</b><small data-audience-count="unverified">…</small></span></label>
@@ -869,7 +870,7 @@
       <div class="top-header"><h1>رسالة لكل الزبائن <small>إشعار على تلفوناتهم</small></h1></div>
       <div class="broadcast-form">
         <fieldset class="broadcast-audience" data-broadcast-audience="users">
-          <legend>لمين الرسالة؟</legend>
+          <legend data-help-part="broadcast-to">لمين الرسالة؟</legend>
           <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="all" checked><span><b>كل الزبائن</b><small data-audience-count="all">…</small></span></label>
           <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="verified"><span><b>الزبائن اللي عليهم العلامة الزرقا <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
           <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="unverified"><span><b>الزبائن اللي بدون العلامة</b><small data-audience-count="unverified">…</small></span></label>
@@ -900,7 +901,7 @@
       <div class="top-header"><h1>رسالة لكل المتاجر <small>إشعار على تلفوناتهم</small></h1></div>
       <div class="broadcast-form">
         <fieldset class="broadcast-audience" data-broadcast-audience="stores">
-          <legend>لمين الرسالة؟</legend>
+          <legend data-help-part="broadcast-to">لمين الرسالة؟</legend>
           <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="all" checked><span><b>كل المتاجر</b><small data-audience-count="all">…</small></span></label>
           <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="verified"><span><b>المتاجر اللي عليها العلامة الزرقا <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
           <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="unverified"><span><b>المتاجر اللي بدون العلامة</b><small data-audience-count="unverified">…</small></span></label>
@@ -934,7 +935,7 @@
         <div class="form-group"><label for="appUpdatePlatform">نوع التلفون</label><select id="appUpdatePlatform"><option value="android">أندرويد (Google Play)</option><option value="ios">آيفون (App Store)</option></select><small>كل نوع لحاله: ابعت لآيفون بس بعد ما توافق Apple وتنزل النسخة على App Store.</small></div>
         <div class="form-group"><label for="appUpdateVersionCode">رقم النسخة الجديدة</label><input type="text" data-number dir="ltr" autocomplete="off" id="appUpdateVersionCode" min="1" step="1" inputmode="numeric" placeholder="مثال: 3013"><small id="appUpdateNewestDevice" class="app-update-newest"></small></div>
         <div class="form-group"><label for="appUpdateTitle">عنوان الإشعار</label><input type="text" id="appUpdateTitle" maxlength="150" value="تحديث جديد لتطبيق سويفورا"></div>
-        <div class="form-group"><label for="appUpdateBody">نص الإشعار</label><textarea id="appUpdateBody" maxlength="1000">نسخة جديدة من التطبيق متوفرة الآن على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.</textarea></div>
+        <div class="form-group"><label for="appUpdateBody">نص الإشعار</label><textarea id="appUpdateBody" maxlength="1000">نزلت نسخة جديدة من التطبيق على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.</textarea></div>
         <label class="app-update-mandatory"><input type="checkbox" id="appUpdateMandatory"> تحديث إجباري: النسخ القديمة ما بتشتغل لحد ما تتحدّث</label>
         <button class="btn-send" id="appUpdateSendButton" data-admin-action="sendAppUpdate"><i class="fas fa-paper-plane"></i> ابعت إشعار التحديث</button>
         <div id="appUpdateResult" class="broadcast-result"></div>
@@ -1142,8 +1143,8 @@
           <select id="adStatsDays">
             <option value="1">اليوم</option>
             <option value="7" selected>آخر 7 أيام</option>
-            <option value="30">آخر 30 يوماً</option>
-            <option value="90">آخر 90 يوماً</option>
+            <option value="30">آخر 30 يوم</option>
+            <option value="90">آخر 90 يوم</option>
           </select>
           <button type="button" class="action-btn info" data-admin-action="loadAdStats" data-admin-arg-count="0"><i class="fas fa-rotate"></i> تحديث</button>
         </div>
@@ -1162,8 +1163,8 @@
           <input type="search" dir="auto" id="storeSearchInput" placeholder="ابحث باسم المتجر أو رقم حسابه أو هاتفه أو صاحبه" data-phone-hint="المتجر، ID، هاتفه، أو صاحبه" aria-label="بحث عن متجر" autocomplete="off">
           <select id="storeOpenFilter" aria-label="أي متاجر نعرض">
             <option value="">كل المتاجر</option>
-            <option value="open">المفتوحة الآن</option>
-            <option value="closed">المغلقة</option>
+            <option value="open">المفتوحة هلأ</option>
+            <option value="closed">المسكّرة</option>
             <option value="pinned">اللي حطيناها أول القائمة</option>
           </select>
         </div>
@@ -1205,7 +1206,7 @@
 
     <!-- خصومات وعروض المتاجر (services/storeDeals.js) -->
     <div id="page-store-deals" class="page-section">
-      <div class="top-header"><h1>خصومات المتاجر <small>الأصناف اللي عليها عروض الآن، الأكبر خصماً أولاً: بتظهر للزبون فوراً وبتنتهي لحالها</small></h1></div>
+      <div class="top-header"><h1>خصومات المتاجر <small>الأصناف اللي عليها خصم هلأ، والأكبر خصم أول: بتظهر للزبون فوراً وبتنتهي لحالها</small></h1></div>
       <div id="storeDealsList" class="store-images-grid"><p>جاري التحميل...</p></div>
     </div>
 
@@ -1260,7 +1261,7 @@
           <option value="expired">خلص الوقت وما حدا رد</option>
         </select>
         <select id="storeOrderFulfillmentFilter" aria-label="كيف بيوصل الطلب">
-          <option value="all">كل طرق التوصيل</option>
+          <option value="all">السائق والمحل وتوصيل المتجر</option>
           <option value="delivery">مع سائق بس</option>
           <option value="pickup">الزبون بيستلم بنفسه بس</option>
           <option value="store">المتجر بيوصّل بنفسه بس</option>
@@ -1374,7 +1375,7 @@
     <div id="page-areas" class="page-section">
       <div class="top-header"><h1>كم مسجّل بكل بلد <small>سائقين وزبائن بكل محافظة ومدينة</small></h1></div>
       <%- include('partials/places-note', { places }) %>
-      <div class="areas-legend"><span class="legend-drivers"><i class="fas fa-car"></i> السائقون</span><span class="legend-users"><i class="fas fa-user"></i> الزبائن</span><span class="sort-note">اكبس على محافظة بتشوف قراها وأسماء اللي مسجّلين فيها. الأكثر أول</span></div>
+      <div class="areas-legend"><span class="legend-drivers"><i class="fas fa-car"></i> السائقين</span><span class="legend-users"><i class="fas fa-user"></i> الزبائن</span><span class="sort-note">اكبس على محافظة بتشوف قراها وأسماء اللي مسجّلين فيها. الأكثر أول</span></div>
       <div class="search-container compact-search">
         <div class="search-box">
           <input type="search" dir="auto" id="areaSearchInput" placeholder="اسم، ID، جوال، أو إيميل" aria-label="بحث عن سائق أو زبون" autocomplete="off">
@@ -1581,7 +1582,7 @@
           <label for="offerMinPrice">أقل سعر توصيل (₪، رقم صحيح)</label>
           <input id="offerMinPrice" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
           <fieldset class="quick-prices">
-            <legend>أزرار الأسعار السريعة (₪)، من الأقل للأكثر</legend>
+            <legend data-help-part="quick-prices">أزرار الأسعار السريعة (₪)، من الأقل للأكثر</legend>
             <input id="offerQuick1" type="text" data-number inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" aria-label="زر السعر 1">
             <input id="offerQuick2" type="text" data-number inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" aria-label="زر السعر 2">
             <input id="offerQuick3" type="text" data-number inputmode="numeric" dir="ltr" maxlength="4" autocomplete="off" aria-label="زر السعر 3">
@@ -1624,7 +1625,7 @@
         <p>المحادثة المفتوحة بتضل بأسمائها وصفاتها لحد «تم الحل». التغيير للمحادثات الجديدة، والردود القديمة بتضل زي ما انبعتت.</p>
         <form id="supportNamesForm" novalidate>
           <fieldset class="support-names">
-            <legend>الموظفات (بالدور، اسم لكل محادثة)</legend>
+            <legend data-help-part="support-staff-names">الموظفات (بالدور، اسم لكل محادثة)</legend>
             <div id="supportNamesList"></div>
             <button type="button" class="action-btn" id="supportNamesAdd"><i class="fas fa-plus" aria-hidden="true"></i> ضيف اسم</button>
           </fieldset>
@@ -1775,7 +1776,7 @@
           <label for="storeTimesCustomer">مهلة الزبون ليوافق على السعر (من 5 إلى 240 دقيقة)</label>
           <input id="storeTimesCustomer" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off">
           <fieldset class="quick-prices">
-            <legend>أوقات التحضير بالدقايق، من الأقل للأكثر (من 5 إلى 180)</legend>
+            <legend data-help-part="store-prep-times">أوقات التحضير بالدقايق، من الأقل للأكثر (من 5 إلى 180)</legend>
             <input id="storeTimesPrep1" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 1">
             <input id="storeTimesPrep2" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 2">
             <input id="storeTimesPrep3" type="text" data-number inputmode="numeric" dir="ltr" maxlength="3" autocomplete="off" aria-label="وقت التحضير 3">
@@ -1996,15 +1997,15 @@
             <div class="staff-fields">
               <label for="staffName">الاسم الكامل</label>
               <input id="staffName" type="text" maxlength="120" autocomplete="off" required>
-              <label for="staffEmail">الإيميل (يستخدمه للدخول)</label>
+              <label for="staffEmail">الإيميل (بيدخل فيه على اللوحة)</label>
               <input id="staffEmail" type="email" maxlength="254" autocomplete="off" dir="ltr" required>
             </div>
             <div class="staff-templates">
-              <h3>عبّيها بكبسة حسب شغله</h3>
+              <h3 data-help-part="staff-templates">عبّيها بكبسة حسب شغله</h3>
               <div id="staffTemplates"></div>
             </div>
             <fieldset class="staff-places">
-              <legend>محافظات شغله</legend>
+              <legend data-help-part="staff-places">محافظات شغله</legend>
               <div class="staff-places-choice">
                 <label class="staff-check"><input type="radio" name="staffPlaces" value="all" checked> <span>كل المحافظات</span></label>
                 <label class="staff-check"><input type="radio" name="staffPlaces" value="some"> <span>محافظات معيّنة بس</span></label>
@@ -2013,7 +2014,7 @@
               <p class="staff-hint">بمحافظات معيّنة: بيشوف حسابات وطلبات محافظاته بس، وما بيغيّر إعدادات سويفورا. واللي ما إله محافظة معروفة ما بيظهرله، بيظهر إلك ولموظفين «كل المحافظات».</p>
             </fieldset>
             <div class="staff-perm-head">
-              <h3>شو مسموح إله <small id="staffPermCount"></small></h3>
+              <h3 data-help-part="staff-permissions">شو مسموح إله <small id="staffPermCount"></small></h3>
               <label class="staff-check"><input type="checkbox" id="staffAllPerms"> مسموح إله كل إشي</label>
             </div>
             <p class="staff-hint">علّم اللي مسموح إله. اللي ما بتعلّمه ما بيظهر عنده، ولو حاول ما بيزبط.</p>
@@ -2080,7 +2081,7 @@
             <label>النوع
               <select id="activityType">
                 <option value="">الكل</option>
-                <option value="accounts">السائقون والزبائن</option>
+                <option value="accounts">السائقين والزبائن</option>
                 <option value="orders">الطلبات</option>
                 <option value="ads">الإعلانات</option>
                 <option value="reports">الشكاوى والاقتراحات</option>

@@ -111,7 +111,7 @@
     return `
       <section class="ma-card" aria-labelledby="maNetTitle">
         <div class="ma-card-head">
-          <h3 id="maNetTitle">${loss ? 'خسارة عليكم' : 'الصافي إلكم'}: ${money(loss ? -net.total : net.total)}</h3>
+          <h3 id="maNetTitle" data-help-part="money-net">${loss ? 'خسارة عليكم' : 'الصافي إلكم'}: ${money(loss ? -net.total : net.total)}</h3>
           <button type="button" class="ma-link" data-ma-action="share"><i class="fas fa-percent" aria-hidden="true"></i> غيّر الحصص</button>
         </div>
         ${loss ? `<p class="ma-loss-note" role="note">بهالفترة طلع أكتر من اللي دخل${apart ? '' : '، فما في ربح ينقسم'}.</p>` : ''}
@@ -169,7 +169,7 @@
     ].filter(Boolean);
     return `
       <section class="ma-card" aria-labelledby="maTableTitle">
-        <h3 id="maTableTitle">من وين إجت كل المصاري</h3>
+        <h3 id="maTableTitle" data-help-part="money-table">من وين إجت كل المصاري</h3>
         <table class="ma-table">
           <thead><tr><th scope="col">النوع</th>${columns.map(([, label, about]) => `<th scope="col">${label}<small>${about}</small></th>`).join('')}</tr></thead>
           <tbody>${report.rows.map((cells) => row(cells)).join('')}${row(without, 'ma-total')}${row(insurance, 'ma-gold')}${row(total, 'ma-total')}</tbody>
@@ -201,7 +201,7 @@
     const counted = changed.countedIn.map(({ name, net }) => `بشهر ${escapeHtml(name)}${changed.countedIn.length > 1 ? ` (${net === 0 ? money(0) : change(net)})` : ''}`).join(' و');
     return `
       <section class="ma-card ma-changed" aria-labelledby="maChangedTitle">
-        <h3 id="maChangedTitle">تغيّر بعد التسكير</h3>
+        <h3 id="maChangedTitle" data-help-part="money-months">تغيّر بعد التسكير</h3>
         <p class="ma-note">هالفرق مش محسوب بالأرقام اللي فوق. انحسب ${counted}، عشان ما ينحسب مرتين وما يضيع.</p>
         ${changeLines(changed, vatPercents)}
       </section>`;
@@ -212,7 +212,7 @@
     if (carried.length === 0) return '';
     return `
       <section class="ma-card ma-changed" aria-labelledby="maCarriedTitle">
-        <h3 id="maCarriedTitle">فروقات من شهور مسكّرة</h3>
+        <h3 id="maCarriedTitle" data-help-part="money-months">فروقات من شهور مسكّرة</h3>
         <p class="ma-note">تغيّرت بعد ما تسكّرت شهورها، فانحسبت بأرقام هالفترة.</p>
         ${carried.map((item) => `<h4>من شهر ${escapeHtml(item.name)}</h4>${changeLines(item, vatPercents)}`).join('')}
       </section>`;
@@ -268,7 +268,7 @@
       .map(([kind, { add, icon }]) => `<button type="button" class="ma-add ma-add-${kind}" data-ma-action="add" data-ma-kind="${kind}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${add}</button>`).join('');
     return `
       <section class="ma-card" aria-labelledby="maEntriesTitle">
-        <h3 id="maEntriesTitle">المصاريف والسحوبات والزيادات</h3>
+        <h3 id="maEntriesTitle" data-help-part="money-entry">المصاريف والسحوبات والزيادات</h3>
         <div class="ma-adds">${buttons}</div>
         <p class="ma-note">أي مبلغ بينكتب هون بينحسب عليكم الثنين، مين ما دفعه.</p>
         ${entries.length
@@ -284,7 +284,7 @@
     const button = (action, label, id) => `<button type="button" class="ma-small" data-ma-action="${action}" data-ma-id="${escapeHtml(id)}">${label}</button>`;
     return `
       <section class="ma-card" aria-labelledby="maRulesTitle">
-        <h3 id="maRulesTitle">مصاريف كل شهر</h3>
+        <h3 id="maRulesTitle" data-help-part="money-rules">مصاريف كل شهر</h3>
         <p class="ma-note">بتنكتب لحالها بيومها من كل شهر، وبتلاقيها بالقائمة وبتقدر تعدّلها أو تلغيها لحالها.</p>
         <ul class="ma-entries">${rules.map((rule) => `
           <li class="ma-entry">

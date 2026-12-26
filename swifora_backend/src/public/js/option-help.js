@@ -8,7 +8,8 @@
 //   'store-pickup'      a page: its tile and the title of its window
 //   '#offerMinPrice'    a field, switch, tick box or heading, by its id
 //   '[data-x="y"]'      the same, by a selector (every match gets one)
-//   'any-other-name'    for a mark a script draws itself: optionHelpMark(name)
+//   'any-other-name'    a place marked data-help-part="name", in the page or in
+//                       what a script draws later
 // An entry:
 //   name      its title (a page and a field have their own)
 //   what      one or two sentences: what it is
@@ -175,12 +176,18 @@
   function beside(target, key) {
     const input = target.matches('input, select, textarea');
     const label = input
-      ? document.querySelector(`label[for="${CSS.escape(target.id)}"]`) || target.closest('label')
+      ? document.querySelector(`label[for="${CSS.escape(target.id)}"]`) || target.closest('label') || target.parentElement.querySelector(':scope > label')
       : target;
-    if (!label) return;
-    const words = entries[key].name || wordsOf(label);
+    // A list with no written label (a filter): the mark stands beside it.
+    const words = entries[key].name || (label ? wordsOf(label) : '');
     const button = mark(key, words);
     button.dataset.helpName = words;
+    if (!label) {
+      const row = el('div', 'help-row help-filter');
+      target.before(row);
+      row.append(target, button);
+      return;
+    }
     // The big switches: between the words and the switch.
     if (label.matches('.feature-switch')) {
       const title = document.getElementById(label.getAttribute('aria-labelledby')?.split(' ')[0]);
@@ -188,8 +195,11 @@
       label.before(button);
       return;
     }
-    if (label.matches('h1, h2, h3, h4, legend, strong, summary, p, span, th')) {
-      label.append(' ', button);
+    if (label.matches('h1, h2, h3, h4, h5, .order-section-title, legend, strong, summary, p, span, th')) {
+      // Next to the name itself, before a small note in the same heading.
+      const small = label.querySelector(':scope > small');
+      if (small) small.before(button, ' ');
+      else label.append(' ', button);
       return;
     }
     // A label or a button: its mark stands beside it, not inside it.
@@ -198,20 +208,23 @@
     row.append(label, button);
   }
 
+  /** The places that name their own words: data-help-part="name". */
+  function placeParts() {
+    document.querySelectorAll('[data-help-part]:not([data-help-done])').forEach((target) => {
+      target.dataset.helpDone = '';
+      if (entries[target.dataset.helpPart]) beside(target, target.dataset.helpPart);
+    });
+  }
+
   function place() {
+    placeParts();
     for (const [key] of Object.entries(entries)) {
       if (!/^[#[.]/.test(key)) continue;
       document.querySelectorAll(key).forEach((target) => beside(target, key));
     }
   }
   place();
+  // What the scripts draw later: an account's file, an order, the money.
+  new MutationObserver(placeParts).observe(document.body, { childList: true, subtree: true });
 
-  /** A mark for what a script draws: optionHelpMark('driver-freeze'). '' when it has no words. */
-  window.optionHelpMark = (key, name = '') => {
-    if (!entries[key]) return '';
-    const button = mark(key, name || entries[key].name);
-    if (name) button.dataset.helpName = name;
-    return button.outerHTML;
-  };
-  window.showOptionHelp = (key, name = '') => show([key], name, null);
 }());

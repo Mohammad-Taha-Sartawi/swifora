@@ -242,7 +242,7 @@ function storeItemPicturesHtml(item) {
   const add = pictures.length < max
     ? `<label class="action-btn store-item-add-picture"><i class="fas fa-upload" aria-hidden="true"></i> ضيف صورة<input type="file" accept="${STORE_ITEM_PICTURE_TYPES}" data-store-item-picture="${escapeHtml(item.id)}" hidden></label><small>بتظهر للزبائن فوراً، بلا مراجعة. JPG أو PNG أو WebP لحد 3 ميغابايت.</small>`
     : `<small>للصنف ${max} صور على الأكثر. احذف وحدة إذا بدك تضيف غيرها.</small>`;
-  return `<h3 class="edit-part-title">الصور <small>${pictures.length} من ${max}</small></h3>
+  return `<h3 class="edit-part-title" data-help-part="store-item-pictures">الصور <small>${pictures.length} من ${max}</small></h3>
     ${pictures.length ? `<div class="store-item-pictures">${pictures.map((image, index) => storeItemPictureHtml(item, image, index)).join('')}</div>` : '<p class="follow-up-empty">ما في صور لهالصنف.</p>'}
     ${refused.length ? `<p class="store-item-note">آخر صورة رفضناها للمتجر: ${escapeHtml(refused[0])}</p>` : ''}
     <div class="store-item-add">${add}</div>`;
@@ -277,7 +277,7 @@ function storeItemDetailsHtml(item) {
     ${row('الوصف', escapeHtml(item.description || '—'))}
     ${row('آخر تغيير', escapeHtml(item.updatedAt ? formatDisplayDateTime(item.updatedAt) : '—'))}
     ${storeItemPicturesHtml(item)}
-    <h3 class="edit-part-title">الخيارات</h3>
+    <h3 class="edit-part-title" data-help-part="store-item-options">الخيارات</h3>
     ${storeItemOptionsHtml(item.optionGroups || [])}`;
 }
 
@@ -436,7 +436,7 @@ function storeItemFormHtml(item, data) {
           <button type="button" class="action-btn" data-store-item-do="new-category"><i class="fas fa-plus" aria-hidden="true"></i> قسم جديد</button></div>
         <div class="form-group full-width"><label for="storeItemDescription">الوصف (اختياري)</label><textarea id="storeItemDescription" rows="3" maxlength="${limits.description}">${escapeHtml(item?.description || '')}</textarea></div>
       </div>
-      <h3 class="edit-part-title">الخيارات <small>مثل الحجم والإضافات، والزبون حر يختار أو لا</small></h3>
+      <h3 class="edit-part-title" data-help-part="store-item-options">الخيارات <small>مثل الحجم والإضافات، والزبون حر يختار أو لا</small></h3>
       <div id="storeItemGroups">${(item?.optionGroups || []).map((group) => storeItemGroupHtml(group, limits)).join('')}</div>
       <button type="button" class="action-btn" data-store-item-do="add-group"><i class="fas fa-plus" aria-hidden="true"></i> سؤال جديد للزبون</button>
       <div class="msg" id="storeItemMsg" role="alert"></div>

@@ -59,7 +59,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
 const ACCOUNT_TAB_GROUPS = Object.freeze([
   { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders', 'cannot-deliver', 'sales', 'driverRatings'] },
   { key: 'store', label: 'المتجر', icon: 'store', sections: ['store', 'hours', 'ratings', 'owner'] },
-  { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance', 'refunds'] },
+  { key: 'money', label: 'الفلوس والتأمين', icon: 'coins', sections: ['money', 'insurance', 'refunds'] },
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },
   { key: 'ratings', label: 'التقييمات', icon: 'star', sections: ['driver-ratings'] },
   { key: 'reports', label: 'الشكاوى', icon: 'flag', sections: ['reports', 'refusals'] },
@@ -81,7 +81,7 @@ function accountSupportSection(userId) {
   if (!userId || !adminCan('chat.view')) return '';
   return `
     <section class="acct-section acct-support" data-section="support" data-support-user="${escapeHtml(userId)}" aria-label="الدعم">
-      <h5><i class="fas fa-headset" aria-hidden="true"></i> الدعم<span class="acct-note">محادثته مع فريق الدعم، نفسها في «محادثات الدعم»</span></h5>
+      <h5 data-help-part="acct-support"><i class="fas fa-headset" aria-hidden="true"></i> الدعم<span class="acct-note">محادثته مع فريق الدعم، نفسها في «محادثات الدعم»</span></h5>
       <div class="acct-support-body"><p class="acct-notes-empty">جاري التحميل...</p></div>
     </section>`;
 }
@@ -240,7 +240,7 @@ function accountDirectSection(kind, userId) {
   const everyone = { drivers: 'لكل السائقين', users: 'لكل الزبائن', stores: 'لكل المتاجر' }[target];
   return `
     <section class="acct-section acct-direct" data-section="direct" data-direct-target="${escapeHtml(target)}" data-direct-user="${escapeHtml(userId)}" aria-label="رسالة له وحده">
-      <h5><i class="fas fa-bullhorn" aria-hidden="true"></i> رسالة له وحده<span class="acct-note">نفس «رسالة ${escapeHtml(everyone)}»، لكنها تصله هو وحده وتظهر عنده بالشكل نفسه</span></h5>
+      <h5 data-help-part="acct-direct"><i class="fas fa-bullhorn" aria-hidden="true"></i> رسالة له وحده<span class="acct-note">نفس «رسالة ${escapeHtml(everyone)}»، لكنها تصله هو وحده وتظهر عنده بالشكل نفسه</span></h5>
       ${canSend ? `
       <form class="acct-direct-form" novalidate>
         <div class="acct-direct-grid">

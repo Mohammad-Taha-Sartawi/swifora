@@ -93,9 +93,9 @@ function renderDriverPayment(content, driverId, driver, approved) {
   content.innerHTML = `
     <form class="payment-code-form" id="driverPaymentForm" novalidate>
       <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(driver.name)} · ID ${escapeHtml(driver.driverId || '')}</span></div>
-      <div class="row"><span class="label">عليه الآن</span><span class="value"><strong>${shekels(due)}</strong></span></div>
+      <div class="row"><span class="label">عليه هلأ</span><span class="value"><strong>${shekels(due)}</strong></span></div>
       <fieldset class="payment-kind">
-        <legend>كم دفع؟</legend>
+        <legend data-help-part="driver-paid">كم دفع؟</legend>
         <label class="checkbox-line"><input type="radio" name="driverPayKind" value="full"${partial ? '' : ' checked'}> كل اللي عليه</label>
         <label class="checkbox-line"><input type="radio" name="driverPayKind" value="partial"${partial ? ' checked' : ''}> جزء منه</label>
       </fieldset>

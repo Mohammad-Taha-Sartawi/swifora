@@ -37,7 +37,7 @@ function orderInvoiceHtml(invoice) {
     // A delivery's money part says it itself.
     invoice.paysStore && invoice.over && invoice.goods !== null && 'الطلب ملغي: هاي الأرقام اللي كانت رح تنحسب.',
   ].filter(Boolean);
-  return `<div class="order-section-title">فاتورة الطلبية</div>
+  return `<div class="order-section-title" data-help-part="order-invoice">فاتورة الطلبية</div>
     <div class="order-money-side order-invoice">
       <ul>${invoice.lines.map(line).join('')}</ul>
       ${rows.join('')}

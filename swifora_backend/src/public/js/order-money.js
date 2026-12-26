@@ -87,7 +87,7 @@ function orderMoneyHtml(file) {
     store && OWN_WHY[store.ownReason],
     money.storeUnknown && 'حساب المتجر على هالطلب مش محفوظ، فعمولته وصافيه مش مبيّنين.',
   ].filter(Boolean);
-  return `<div class="order-section-title">الفلوس</div><div class="order-window-block">
+  return `<div class="order-section-title" data-help-part="order-money">الفلوس</div><div class="order-window-block">
       <div class="order-boxes">${boxes.map(draw).join('')}</div>${line}
       ${notes.map((note) => `<p class="order-window-note">${escapeHtml(note)}</p>`).join('')}
     </div>`;

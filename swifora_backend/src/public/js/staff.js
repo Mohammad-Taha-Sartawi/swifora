@@ -60,7 +60,7 @@
   // Presence: who is in the dashboard right now (services/adminPresence.js)
   // ------------------------------------------------
   const PRESENCE = {
-    active: 'نشط الآن في لوحة التحكم',
+    active: 'شغّال على اللوحة هلأ',
     idle: 'فاتح لوحة التحكم — بلا حركة',
     hidden: 'فاتح لوحة التحكم — الشاشة مصغّرة أو في الخلفية',
     offline: 'خارج لوحة التحكم',
@@ -100,7 +100,7 @@
     }
     const count = (name) => staff.filter((account) => presenceState(account) === name).length;
     const parts = [
-      ['active', 'نشط الآن'],
+      ['active', 'شغّال هلأ'],
       ['idle', 'فاتح بلا حركة'],
       ['hidden', 'الشاشة مصغّرة'],
       ['offline', 'خارج اللوحة'],
@@ -187,7 +187,7 @@
   }
 
   const OUTSIDE_WORK = { hours: 'برّا دوامه هلأ', ended: 'خلصت مدته' };
-  const PRESENCE_SHORT = { active: 'نشط الآن', idle: 'فاتح بلا حركة', hidden: 'الشاشة مصغّرة', offline: 'خارج اللوحة' };
+  const PRESENCE_SHORT = { active: 'شغّال هلأ', idle: 'فاتح بلا حركة', hidden: 'الشاشة مصغّرة', offline: 'خارج اللوحة' };
 
   function initials(name) {
     const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -246,7 +246,7 @@
   function renderAccounts() {
     const staffCount = state.accounts.filter((account) => !account.isOwner).length;
     list.innerHTML = state.accounts.map(accountTile).join('')
-      + `<button type="button" class="staff-tile staff-tile-new" data-staff-action="new"><span class="staff-tile-avatar" aria-hidden="true"><i class="fas fa-plus"></i></span><span class="staff-tile-name">موظف جديد</span><small>${staffCount ? 'أنشئ حساباً وحدد صلاحياته' : 'ما في موظفون بعد: أنشئ أول حساب'}</small></button>`;
+      + `<button type="button" class="staff-tile staff-tile-new" data-staff-action="new"><span class="staff-tile-avatar" aria-hidden="true"><i class="fas fa-plus"></i></span><span class="staff-tile-name">موظف جديد</span><small>${staffCount ? 'اعمل حساب وحدد شو مسموح إله' : 'لسا ما في موظفين: اعمل أول حساب'}</small></button>`;
     filterTiles();
     renderPresenceSummary();
     renderPendingBanner();
@@ -271,13 +271,13 @@
 
     const facts = [
       `<span><i class="fas fa-right-to-bracket" aria-hidden="true"></i> آخر دخول: ${escapeHtml(when(account.lastLoginAt))}</span>`,
-      `<span><i class="fas fa-calendar-plus" aria-hidden="true"></i> أُنشئ: ${escapeHtml(when(account.createdAt))}</span>`,
+      `<span><i class="fas fa-calendar-plus" aria-hidden="true"></i> انعمل: ${escapeHtml(when(account.createdAt))}</span>`,
     ];
     if (!account.isOwner) {
       facts.push(`<span><i class="fas fa-location-dot" aria-hidden="true"></i> بيشتغل على: ${escapeHtml(staffPlaces.label(account.governorates))}</span>`);
     }
     if (account.status !== 'active' && account.frozenAt) {
-      facts.push(`<span><i class="fas fa-snowflake" aria-hidden="true"></i> جُمّد: ${escapeHtml(when(account.frozenAt))}</span>`);
+      facts.push(`<span><i class="fas fa-snowflake" aria-hidden="true"></i> تجمّد: ${escapeHtml(when(account.frozenAt))}</span>`);
     }
 
     // The everyday buttons in sight; the rare and harsh ones under «المزيد».
@@ -370,7 +370,7 @@
       const entries = (Array.isArray(data.entries) ? data.entries : []).slice(0, 6);
       body = entries.length
         ? `<ul class="staff-recent">${entries.map(recentLine).join('')}</ul>`
-        : '<p class="staff-muted">ما في له حركات بعد.</p>';
+        : '<p class="staff-muted">لسا ما عمل ولا حركة.</p>';
     } catch {
       body = '<p class="staff-muted">ما قدرنا نحمّل حركاته. جرّب كمان مرة.</p>';
     }

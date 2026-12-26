@@ -16,10 +16,10 @@ const INSURANCE_REASONS = Object.freeze({
 });
 const INSURANCE_CASE_STATES = Object.freeze({
   open: ['بيستنى قراركم', 'warn'],
-  waived: ['شُطب: لا شيء على الزبون', ''],
+  waived: ['سامحناه: ما عليه إشي', ''],
   debt: ['دين على الزبون', 'bad'],
-  paid: ['دُفع الدين كاملاً', 'good'],
-  forgiven: ['شُطب باقي الدين', ''],
+  paid: ['سدّ الدين كله', 'good'],
+  forgiven: ['سامحناه بالباقي', ''],
 });
 
 function insuranceMoney(value) {
@@ -71,12 +71,12 @@ function insuranceCaseHtml(c, kind) {
     ['إلى أين', escapeHtml(o.dropoff || '—')],
     [own ? 'شو قال المتجر' : 'شو قال السائق', `${escapeHtml(INSURANCE_REASONS[c.reason] || c.reason)} · ${insuranceWhen(c.reportedAt)}`],
     c.goodsKeptByDriver ? ['الأغراض', 'المتجر ما قبل يرجّعها: بقيت مع السائق'] : null,
-    c.status !== 'open' && c.status !== 'waived' ? ['المبلغ', `${insuranceMoney(c.total)} · دُفع ${insuranceMoney(c.paid)} · باقي ${insuranceMoney(c.left)}`] : null,
+    c.status !== 'open' && c.status !== 'waived' ? ['المبلغ', `${insuranceMoney(c.total)} · اندفع ${insuranceMoney(c.paid)} · باقي ${insuranceMoney(c.left)}`] : null,
     shared ? ['لمن', escapeHtml(shared)] : null,
     c.provider?.name ? ['السائق', escapeHtml(`${c.provider.name} (${c.provider.publicId || ''})`)] : null,
     c.store?.name ? ['المتجر', quickAccountLink('store', c.store.file, c.store.name)] : null,
     c.forgivenAt ? ['الشطب', `${insuranceMoney(c.forgiven)} · ${escapeHtml(c.forgivenBy || 'الفريق')} · ${insuranceWhen(c.forgivenAt)}${c.forgivenReason ? ` · ${escapeHtml(c.forgivenReason)}` : ''}${c.platformPaid ? ` · دفعت سويفورا للمتضرر ${insuranceMoney(c.platformPaid)}` : ''}`] : null,
-    c.decidedAt ? ['القرار', `${escapeHtml(c.decidedBy || 'الفريق')} · ${insuranceWhen(c.decidedAt)}${c.decisionReason ? ` · ${escapeHtml(c.decisionReason)}` : ''}${c.suspended ? ' · عُلّق الحساب' : ''}`] : null,
+    c.decidedAt ? ['القرار', `${escapeHtml(c.decidedBy || 'الفريق')} · ${insuranceWhen(c.decidedAt)}${c.decisionReason ? ` · ${escapeHtml(c.decisionReason)}` : ''}${c.suspended ? ' · تجمّد حسابه' : ''}`] : null,
   ].filter(Boolean);
   const decide = c.status === 'open' && adminCan('insurance.decide')
     ? insuranceDecideForm(c)
@@ -100,7 +100,7 @@ function insuranceDecideForm(c) {
     : c.storeId ? 'المتجر رجّع أغراضه: بالعادة ما إله تعويض، والسائق بنعوّضه عن المشوار.' : 'عوّض السائق عن المشوار.';
   return `
     <form class="ins-decide" data-case="${escapeHtml(c.id)}" novalidate>
-      <p class="ins-hint">${escapeHtml(hint)} المبلغ بينخصم من رصيد الزبون أول، والباقي بيدفعه مع طلباته الجاية (2 ₪ على الأقل كل مرة). واللي تضرّر بيوصله حقه فوراً.</p>
+      <p class="ins-hint" data-help-part="insurance-decide">${escapeHtml(hint)} المبلغ بينخصم من رصيد الزبون أول، والباقي بيدفعه مع طلباته الجاية (2 ₪ على الأقل كل مرة). واللي تضرّر بيوصله حقه فوراً.</p>
       <div class="ins-decide-grid">
         ${c.providerId ? '<label>تعويض السائق (₪)<input type="text" name="providerAmount" inputmode="decimal" dir="ltr" data-number maxlength="8"></label>' : ''}
         ${c.storeId ? '<label>تعويض المتجر (₪)<input type="text" name="storeAmount" inputmode="decimal" dir="ltr" data-number maxlength="8"></label>' : ''}
@@ -108,8 +108,8 @@ function insuranceDecideForm(c) {
         <label class="ins-check"><input type="checkbox" name="suspend"> جمّد حساب الزبون كمان (وافق يدفع ورجع ما استلم)</label>
       </div>
       <div class="ins-decide-actions">
-        <button type="submit" class="action-btn danger" data-decision="debt"><i class="fas fa-file-invoice" aria-hidden="true"></i> احسب المبلغ على الزبون</button>
-        <button type="submit" class="action-btn" data-decision="waive"><i class="fas fa-eraser" aria-hidden="true"></i> اشطبها: مش غلطة الزبون</button>
+        <button type="submit" class="action-btn danger" data-decision="debt"><i class="fas fa-file-invoice" aria-hidden="true"></i> دين على الزبون</button>
+        <button type="submit" class="action-btn" data-decision="waive"><i class="fas fa-eraser" aria-hidden="true"></i> سامحه: مش غلطة الزبون</button>
       </div>
       <p class="ins-message" role="status"></p>
     </form>`;
@@ -120,13 +120,13 @@ function insuranceForgiveForm(c) {
   const owed = (c.beneficiaries || []).reduce((sum, b) => sum + Math.max(0, (Number(b.amount) || 0) - (Number(b.paid) || 0)), 0);
   return `
     <form class="ins-forgive" data-case="${escapeHtml(c.id)}" novalidate>
-      <p class="ins-hint">باقي على الزبون ${escapeHtml(insuranceMoney(c.left))}. الشطب بيلغي الباقي عنه، واللي وصل للمتضرر بضل إله.</p>
+      <p class="ins-hint">باقي على الزبون ${escapeHtml(insuranceMoney(c.left))}. إذا سامحته ما بيضل عليه إشي، واللي وصل للسائق أو المتجر بيضل إله.</p>
       <div class="ins-decide-grid">
         <label class="ins-wide">السبب (يظهر للزبون)<input type="text" name="reason" maxlength="300"></label>
         ${owed > 0 ? `<label class="ins-check"><input type="checkbox" name="payHarmed" checked> سويفورا بتعوّض المتضرر الباقي (${escapeHtml(insuranceMoney(owed))})</label>` : ''}
       </div>
       <div class="ins-decide-actions">
-        <button type="submit" class="action-btn"><i class="fas fa-eraser" aria-hidden="true"></i> شطب الباقي عن الزبون</button>
+        <button type="submit" class="action-btn"><i class="fas fa-eraser" aria-hidden="true"></i> سامحه بالباقي</button>
       </div>
       <p class="ins-message" role="status"></p>
     </form>`;
@@ -164,7 +164,7 @@ function insuranceSummaryHtml(view) {
     <div class="ins-kpis">
       <div class="ins-kpi"><span>قبضه لسويفورا (تأمين ودين زبائن)</span><strong>${insuranceMoney(s.collected)}</strong></div>
       <div class="ins-kpi good"><span>وصله تعويضاً</span><strong>${insuranceMoney(s.compensation)}</strong></div>
-      <div class="ins-kpi ${s.charged > 0 ? 'bad' : ''}"><span>سُجّل عليه لزبائن</span><strong>${insuranceMoney(s.charged)}</strong></div>
+      <div class="ins-kpi ${s.charged > 0 ? 'bad' : ''}"><span>عليه لزبائن</span><strong>${insuranceMoney(s.charged)}</strong></div>
     </div>`;
 }
 
@@ -433,9 +433,9 @@ async function refundInsuranceCredit(button) {
 const INSURANCE_CASE_CHIPS = Object.freeze([
   ['open', 'بتستنى القرار'],
   ['debt', 'عليها دين'],
-  ['paid', 'دُفعت'],
-  ['forgiven', 'شُطب باقيها'],
-  ['waived', 'شُطبت'],
+  ['paid', 'سدّوا الدين'],
+  ['forgiven', 'سامحناهم بالباقي'],
+  ['waived', 'سامحناهم'],
   ['all', 'الكل'],
 ]);
 let insuranceCaseChip = 'open';

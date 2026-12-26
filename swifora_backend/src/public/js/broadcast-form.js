@@ -236,7 +236,9 @@ function buildBroadcastForm(target) {
   form.now = now.input;
   form.later = later.input;
   const when = broadcastEl('fieldset', 'broadcast-audience broadcast-when');
-  when.append(broadcastEl('legend', '', 'متى تنبعت؟'), now.option, later.option);
+  const whenTitle = broadcastEl('legend', '', 'متى تنبعت؟');
+  whenTitle.dataset.helpPart = 'broadcast-when';
+  when.append(whenTitle, now.option, later.option);
 
   form.when = broadcastEl('input');
   form.when.type = 'datetime-local';
@@ -247,7 +249,7 @@ function buildBroadcastForm(target) {
   const stop = broadcastEl('button', 'staff-btn', 'اترك التعديل');
   stop.type = 'button';
   stop.addEventListener('click', () => clearBroadcastForm(target));
-  form.banner.append(broadcastEl('span', '', 'عم تعدّل رسالة مجدولة.'), stop);
+  form.banner.append(broadcastEl('span', '', 'عم تعدّل رسالة لسا ما انبعتت.'), stop);
 
   form.preview = broadcastEl('div', 'broadcast-look');
   const look = broadcastEl('div', 'form-group');
@@ -453,7 +455,7 @@ async function changeScheduled(target, id, path) {
 
 async function confirmScheduledCancel(target, id) {
   const message = broadcastForms[target]?.waiting.get(id);
-  if (!message || !await adminConfirm(`بدك تلغي الرسالة المجدولة «${message.title}»؟ ما رح تنبعت لحدا.`)) return;
+  if (!message || !await adminConfirm(`بدك تلغي رسالة «${message.title}»؟ ما رح تنبعت لحدا.`)) return;
   await changeScheduled(target, id, 'cancel');
 }
 

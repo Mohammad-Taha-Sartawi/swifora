@@ -13,7 +13,7 @@
     const heard = kinds.length ? `${kinds.length - off.length} من ${kinds.length} نوع بيوصل${account.isOwner ? 'ك' : 'ه'}` : 'ما في تنبيهات للي مسموح إله.';
     box.innerHTML = `
       <section class="staff-detail-section">
-        <div class="staff-detail-section-head"><h3><i class="fas fa-bell" aria-hidden="true"></i> التنبيهات</h3>
+        <div class="staff-detail-section-head"><h3 data-help-part="staff-alerts"><i class="fas fa-bell" aria-hidden="true"></i> التنبيهات</h3>
           <button type="button" class="staff-btn" data-alerts-edit><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button></div>
         <p class="staff-muted">${heard}${off.length ? `. مطفي: ${off.map((kind) => escapeHtml(kind.title)).join('، ')}` : ''}</p>
         <p class="staff-muted">ساعات الهدوء: ${quietHours ? `من <b dir="ltr">${escapeHtml(quietHours.from)}</b> لـ <b dir="ltr">${escapeHtml(quietHours.to)}</b>` : 'بدون'}</p>

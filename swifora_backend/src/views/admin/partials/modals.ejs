@@ -126,7 +126,7 @@
 <!-- مودال تعديل بيانات المستخدم (الزبون) -->
 <div id="userEditModal" class="modal-overlay">
   <div class="modal-box driver-edit-modal">
-    <h2><i class="fas fa-user-edit"></i> عدّل بيانات الزبون</h2>
+    <h2 data-help-part="customer-edit"><i class="fas fa-user-edit"></i> عدّل بيانات الزبون</h2>
     <div class="sub" id="userEditSub">---</div>
     <form id="userEditForm">
       <input type="hidden" id="userEditId">
@@ -148,7 +148,7 @@
 
 <div id="storeEditModal" class="modal-overlay">
   <div class="modal-box driver-edit-modal">
-    <h2><i class="fas fa-store"></i> تعديل بيانات المتجر</h2>
+    <h2 data-help-part="store-edit"><i class="fas fa-store"></i> عدّل بيانات المتجر</h2>
     <div class="sub" id="storeEditSub">---</div>
     <!-- «اطلب تغيير بيانات المتجر»: what the store asked for, while editing from it. -->
     <div id="storeEditRequest" class="store-edit-request" hidden>
@@ -205,8 +205,8 @@
 <!-- مودال إعادة تعيين كلمة المرور -->
 <div id="resetPasswordModal" class="modal-overlay password-modal">
   <div class="modal-box">
-    <h2><i class="fas fa-key"></i> غيّر كلمة السر</h2>
-    <div class="sub">قم بغيّر كلمة السر الخاصة بحساب المدير.</div>
+    <h2 data-help-part="my-password"><i class="fas fa-key"></i> غيّر كلمة السر</h2>
+    <div class="sub">لحسابك إنت على لوحة التحكم.</div>
     <input type="password" id="currentPassword" placeholder="كلمة السر اللي بتدخل فيها هلأ">
     <input type="password" id="newPassword" placeholder="كلمة السر الجديدة">
     <input type="password" id="confirmPassword" placeholder="الجديدة كمان مرة">

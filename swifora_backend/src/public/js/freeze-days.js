@@ -10,7 +10,7 @@ const FREEZE_DAY_MS = 24 * 60 * 60 * 1000;
 /** The choice: open (as always), or for some days; [open]: what open means here. */
 function freezeLengthFields(days = '', open = 'مفتوح: لحد ما نشغّله إحنا') {
   return `<fieldset class="freeze-blocks freeze-length">
-        <legend class="freeze-label">لأي وقت؟</legend>
+        <legend class="freeze-label" data-help-part="freeze-length">لأي وقت؟</legend>
         <label><input type="radio" name="freezeLength" value="open"${days ? '' : ' checked'}> ${escapeHtml(open)}</label>
         <label><input type="radio" name="freezeLength" value="days"${days ? ' checked' : ''}> لعدد أيام، وبعدها بيرجع لحاله</label>
         <label class="freeze-days">كم يوم من هلأ؟ <input type="text" id="freezeDays" data-number inputmode="numeric" dir="ltr" autocomplete="off" maxlength="3" value="${escapeHtml(days)}"></label>

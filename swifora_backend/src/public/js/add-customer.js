@@ -10,15 +10,15 @@
 const ADD_CUSTOMER_FORM = `
   <p class="order-window-note">الحساب بيشتغل فوراً، بدون ما يسجّل من التطبيق. بيدخل بأول كلمة سر، وأول ما يدخل بينطلب منه يغيّرها.</p>
   <form class="order-action-form" id="addCustomerForm" autocomplete="off" novalidate>
-    <div class="form-group"><label for="addCustomerName">الاسم الكامل</label><input id="addCustomerName" name="fullName" type="text" maxlength="80" required></div>
-    <div class="form-group"><label for="addCustomerPhone">رقم الجوال</label><input id="addCustomerPhone" name="phone" type="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX" required></div>
-    <div class="form-group"><label for="addCustomerGovernorate">المحافظة</label><select id="addCustomerGovernorate" name="governorate" required><option value="">اختر المحافظة...</option></select></div>
+    <div class="form-group"><label for="addCustomerName" data-help-part="add-name">الاسم الكامل</label><input id="addCustomerName" name="fullName" type="text" maxlength="80" required></div>
+    <div class="form-group"><label for="addCustomerPhone" data-help-part="add-phone">رقم الجوال</label><input id="addCustomerPhone" name="phone" type="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX" required></div>
+    <div class="form-group"><label for="addCustomerGovernorate" data-help-part="add-place">المحافظة</label><select id="addCustomerGovernorate" name="governorate" required><option value="">اختر المحافظة...</option></select></div>
     <div class="form-group"><label for="addCustomerArea">القرية / المدينة</label>
       <input type="search" id="addCustomerAreaSearch" class="area-search" placeholder="ابحث عن القرية أو المدينة..." aria-label="ابحث عن القرية أو المدينة" autocomplete="off" disabled>
       <select id="addCustomerArea" name="area" required disabled><option value="">اختر القرية أو المدينة...</option></select>
     </div>
-    <div class="form-group"><label for="addCustomerEmail">الإيميل <small>(اختياري)</small></label><input id="addCustomerEmail" name="email" type="email" dir="ltr" maxlength="254" autocomplete="off"><small>إذا ما عنده إيميل اتركه فاضي، وبنعمله اسم دخول من رقم جواله.</small></div>
-    <div class="form-group"><label for="addCustomerPassword">أول كلمة سر</label><input id="addCustomerPassword" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 حرف أو أكثر" required></div>
+    <div class="form-group"><label for="addCustomerEmail" data-help-part="add-email">الإيميل <small>(اختياري)</small></label><input id="addCustomerEmail" name="email" type="email" dir="ltr" maxlength="254" autocomplete="off"><small>إذا ما عنده إيميل اتركه فاضي، وبنعمله اسم دخول من رقم جواله.</small></div>
+    <div class="form-group"><label for="addCustomerPassword" data-help-part="add-password">أول كلمة سر</label><input id="addCustomerPassword" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 حرف أو أكثر" required></div>
     <div class="form-group"><label for="addCustomerPasswordConfirm">كلمة السر كمان مرة</label><input id="addCustomerPasswordConfirm" name="passwordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></div>
     <button type="submit" class="action-btn info"><i class="fas fa-user-plus" aria-hidden="true"></i> إضافة الزبون</button>
     <p class="settings-message" id="addCustomerMessage" role="status"></p>
@@ -29,7 +29,7 @@ function existingAccountButton(existing) {
   if (!existing) return '';
   if (existing.pending) {
     const page = existing.kind === 'store' ? 'store-requests' : 'pending-providers';
-    return `<button type="button" class="link-button" data-go-page="${page}">افتح طلبات الانضمام</button>`;
+    return `<button type="button" class="link-button" data-go-page="${page}">افتح «تسجيلات جديدة»</button>`;
   }
   return quickAccountLink(existing.kind, existing.fileId, 'افتح الحساب الموجود');
 }

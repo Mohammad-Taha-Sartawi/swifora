@@ -99,7 +99,7 @@
         <p>${escapeHtml(name)} · العمولة العادية ${shekels(common)} على كل طلب${value === '' ? '' : `، وعمولته هلأ ${shekels(value)}`}.</p>
         ${OWN_WAITS[waits] ? `<p class="payment-code-hint">${escapeHtml(OWN_WAITS[waits])}</p>` : ''}
         <div class="form-group">
-          <label for="ownCommissionValue">عمولته على كل طلب (₪)</label>
+          <label for="ownCommissionValue" data-help-part="own-commission">عمولته على كل طلب (₪)</label>
           <input id="ownCommissionValue" name="value" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" maxlength="6" value="${escapeHtml(value)}">
           <small>من 0 إلى ${shekels(max)}، بأنصاف الشيكل (مثلاً 0.5). الضريبة عليها زي العادة.</small>
           <small>بتمشي على الطلبات اللي بينقبل عرضه عليها من هلأ وطالع. الطلبات القديمة ما بتتغيّر، وبيوصله إشعار.</small>

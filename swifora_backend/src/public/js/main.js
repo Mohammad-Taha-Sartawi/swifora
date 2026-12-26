@@ -1314,10 +1314,10 @@ const ALERT_SOURCES = [
   { badge: 'driverChangesBadge', label: 'أسماء وأرقام سائقين جديدة', text: 'سائق غيّر اسمه أو رقمه', page: 'driver-changes' },
   { badge: 'driverLicencesBadge', label: 'رخص سائقين خلصت أو قرّبت', text: 'رخصة سائق خلصت أو قرّبت', page: 'driver-licences' },
   { badge: 'paperReviewsBadge', label: 'وثائق سائقين بتستنى مراجعة', text: 'سائق بعت وثائقه وبتستنى مراجعتك', page: 'driver-paper-reviews' },
-  { badge: 'storeImagesBadge', label: 'صور متاجر للمراجعة', text: 'صورة متجر جديدة تنتظر المراجعة', page: 'store-images' },
-  { badge: 'driverReportsBadge', label: 'شكاوى عن سائقين', text: 'شكوى جديدة عن سائق', page: 'driver-reports' },
-  { badge: 'userReportsBadge', label: 'شكاوى عن زبائن', text: 'شكوى جديدة عن زبون', page: 'user-reports' },
-  { badge: 'storeReportsBadge', label: 'شكاوى عن متاجر', text: 'شكوى جديدة عن متجر', page: 'store-reports' },
+  { badge: 'storeImagesBadge', label: 'صور متاجر للمراجعة', text: 'صورة متجر جديدة بتستنى موافقتك', page: 'store-images' },
+  { badge: 'driverReportsBadge', label: 'شكاوى على سائقين', text: 'شكوى جديدة على سائق', page: 'driver-reports' },
+  { badge: 'userReportsBadge', label: 'شكاوى على زبائن', text: 'شكوى جديدة على زبون', page: 'user-reports' },
+  { badge: 'storeReportsBadge', label: 'شكاوى على متاجر', text: 'شكوى جديدة على متجر', page: 'store-reports' },
   { badge: 'deletionRequestsBadge', label: 'طلبات حذف حساب', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
   { badge: 'feedbackBadge', label: 'اقتراحات من الناس', text: 'اقتراح جديد', page: 'feedback' },
   { badge: 'staffActivityBadge', label: 'حركات الموظفين', text: 'حركة جديدة لموظف', page: 'staff-activity' },
@@ -2776,7 +2776,7 @@ document.addEventListener('click', (event) => {
 // 4. دوال مساعدة
 // ================================================
 function getStatusBadge(status) {
-  const map = { active: '<span class="status-badge-user active">نشط</span>', inactive: '<span class="status-badge-user inactive">مجمّد</span>', blocked: '<span class="status-badge-user inactive">مجمّد</span>', pending: '<span class="status-badge-user pending">قيد المراجعة</span>' };
+  const map = { active: '<span class="status-badge-user active">نشط</span>', inactive: '<span class="status-badge-user inactive">مجمّد</span>', blocked: '<span class="status-badge-user inactive">مجمّد</span>', pending: '<span class="status-badge-user pending">بيستنى موافقتكم</span>' };
   return map[status] || escapeHtml(status);
 }
 
@@ -3557,7 +3557,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
 
   container.innerHTML = `
     <div class="driver-inline-editor">
-      <h4><i class="fas fa-user-edit"></i> تعديل مباشر لبيانات السائق</h4>
+      <h4 data-help-part="driver-edit"><i class="fas fa-user-edit"></i> عدّل بيانات السائق</h4>
       <div class="sub">${escapeHtml(driver.name)} — ${escapeHtml(driver.driverId)}</div>
       <form id="inlineDriverForm">
         <input type="hidden" id="inlineDriverId" value="${escapeHtml(driver._id)}">
@@ -3877,7 +3877,7 @@ function accountSection({ key, icon, title, note = '', fields, actions = [], cou
   const buttons = actions.filter(Boolean);
   return `
     <section class="acct-section" data-section="${escapeHtml(key)}"${count > 0 ? ` data-index-count="${escapeHtml(count)}"` : ''} aria-label="${escapeHtml(title)}">
-      <h5><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(title)}${note ? `<span class="acct-note">${escapeHtml(note)}</span>` : ''}</h5>
+      <h5 data-help-part="acct-${escapeHtml(key)}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(title)}${note ? `<span class="acct-note">${escapeHtml(note)}</span>` : ''}</h5>
       ${fields}
       ${buttons.length ? `<div class="acct-actions">${buttons.join('')}</div>` : ''}
     </section>`;
@@ -3892,7 +3892,7 @@ function accountSection({ key, icon, title, note = '', fields, actions = [], cou
 function accountSummarySection(kpis, hint = '') {
   return `
     <section class="acct-section acct-summary" data-section="summary" aria-label="ملخّص">
-      <h5><i class="fas fa-chart-bar" aria-hidden="true"></i> ملخّص</h5>
+      <h5 data-help-part="acct-summary"><i class="fas fa-chart-bar" aria-hidden="true"></i> ملخّص</h5>
       <div class="acct-kpis">${kpis.filter(Boolean).join('')}</div>
       ${hint ? `<p class="acct-hint">${hint}</p>` : ''}
     </section>`;
@@ -4017,7 +4017,7 @@ function accountNotesSection(kind, id) {
   const subject = NOTE_SUBJECTS[kind];
   return `
     <section class="acct-section acct-notes" data-section="notes" data-notes-kind="${escapeHtml(kind)}" data-notes-id="${escapeHtml(id)}" aria-labelledby="acctNotesTitle-${escapeHtml(key)}">
-      <h5 id="acctNotesTitle-${escapeHtml(key)}"><i class="fas fa-note-sticky" aria-hidden="true"></i> ملاحظات الفريق <span class="acct-notes-total" hidden></span><span class="acct-note">يراها زملاؤك فقط، لا ${subject ? 'تصل للتطبيق' : 'يراها صاحب الحساب'}</span></h5>
+      <h5 id="acctNotesTitle-${escapeHtml(key)}" data-help-part="acct-notes"><i class="fas fa-note-sticky" aria-hidden="true"></i> ملاحظات الفريق <span class="acct-notes-total" hidden></span><span class="acct-note">بيشوفها فريقك بس${subject ? "، ما بتوصل للتطبيق" : "، مش صاحب الحساب"}</span></h5>
       <form class="acct-notes-form" novalidate>
         <textarea class="acct-notes-input" rows="2" maxlength="${ACCOUNT_NOTE_MAX}" aria-label="ملاحظة جديدة لزملائك" placeholder="اكتب ملاحظة لزملائك عن ${subject || 'هذا الحساب'} (مثلاً: اتصل يشتكي من تأخير، وعدناه بالمتابعة)"></textarea>
         <div class="acct-notes-form-row">
@@ -4042,7 +4042,7 @@ function accountInsuranceSection(kind, userId) {
   if (!userId || !adminCan('insurance.view')) return '';
   return `
     <section class="acct-section acct-insurance" data-section="insurance" data-insurance-kind="${escapeHtml(kind)}" data-insurance-id="${escapeHtml(userId)}" aria-label="رصيد التأمين">
-      <h5><i class="fas fa-shield-alt" aria-hidden="true"></i> رصيد التأمين<span class="acct-note">شو إله وشو عليه من شيكل التأمين، والطلبات اللي ما استلمها</span></h5>
+      <h5 data-help-part="acct-insurance"><i class="fas fa-shield-alt" aria-hidden="true"></i> رصيد التأمين<span class="acct-note">شو إله وشو عليه من شيكل التأمين، والطلبات اللي ما استلمها</span></h5>
       <div class="ins-body"><p class="ins-empty">جاري التحميل...</p></div>
     </section>`;
 }
@@ -4159,7 +4159,7 @@ async function addAccountNote(form) {
     }
     input.value = '';
     updateAccountNoteCount(input);
-    accountNotesMessage(section, 'أُضيفت الملاحظة، وسيراها زملاؤك.', 'success');
+    accountNotesMessage(section, 'انضافت الملاحظة، وفريقك بيشوفها.', 'success');
     await loadAccountNotes(section.parentElement);
   } catch (_) {
     accountNotesMessage(section, 'ما قدرنا نحفظ الملاحظة. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
@@ -4196,7 +4196,7 @@ function updateAccountNoteCount(input) {
 function accountDangerZone(button) {
   return `
     <div class="acct-danger" role="group" data-section="danger" aria-label="حذف الحساب">
-      <p><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> انتبه: هون بينحذف الحساب.</p>
+      <p data-help-part="acct-danger"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> انتبه: هون بينحذف الحساب.</p>
       ${button}
     </div>`;
 }
@@ -4210,7 +4210,7 @@ const ACCOUNT_STATUS_PERMISSION = Object.freeze({ driver: 'drivers.status', user
 function accountDevicesSection(kind, id) {
   return `
     <section class="acct-section acct-devices" data-section="devices" data-devices-kind="${escapeHtml(kind)}" data-devices-id="${escapeHtml(id)}" aria-label="تلفوناته والمنع">
-      <h5><i class="fas fa-mobile-alt" aria-hidden="true"></i> تلفوناته والمنع<span class="acct-note">صاحب الحساب ما بيشوف هالمعلومات</span></h5>
+      <h5 data-help-part="acct-devices"><i class="fas fa-mobile-alt" aria-hidden="true"></i> تلفوناته والمنع<span class="acct-note">صاحب الحساب ما بيشوف هالمعلومات</span></h5>
       <div class="acct-devices-body"><p class="acct-notes-empty">جاري تحميل الأجهزة...</p></div>
     </section>`;
 }
@@ -4227,7 +4227,7 @@ function accountDevicesHtml(kind, data) {
     const why = [data.reviewHold.device ? 'من جهاز ممنوع' : '', data.reviewHold.phone ? 'برقم ممنوع' : ''].filter(Boolean).join(' و');
     parts.push(`
       <div class="acct-review-hold" role="note">
-        <strong><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> حساب قيد المراجعة: سُجّل ${escapeHtml(why)} (${escapeHtml(data.reviewHold.atText)})</strong>
+        <strong><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> حساب بيستنى موافقتكم: تسجّل ${escapeHtml(why)} (${escapeHtml(data.reviewHold.atText)})</strong>
         ${data.reviewHold.sources.length ? `<p>الحساب الممنوع: ${data.reviewHold.sources.map(deviceAccountLink).join('، ')}</p>` : ''}
         <p>إذا صاحبه شخص ثاني (واحد من العيلة مثلاً) اكبس «شغّل الحساب».</p>
       </div>`);
@@ -4766,7 +4766,7 @@ function renderPaymentCodeWindow(driver) {
       ${head}
       ${driver.activeCode ? `<p class="payment-code-hint">معه رمز قبله بـ${shekels(driver.activeCode.amount)} لسا ما كتبه (بيشتغل لحد ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}). إذا عملت رمز جديد، القديم بيبطل يشتغل.</p>` : ''}
       <fieldset class="payment-kind">
-        <legend>كم دفع؟</legend>
+        <legend data-help-part="payment-code-form">كم دفع؟</legend>
         <label class="checkbox-line"><input type="radio" name="paymentKind" value="full" checked> كل اللي عليه</label>
         <label class="checkbox-line"><input type="radio" name="paymentKind" value="partial"> جزء من اللي عليه</label>
       </fieldset>
@@ -5031,8 +5031,8 @@ function renderUserResultFromDB(user) {
         key: 'driverRatings',
         icon: 'star',
         title: 'تقييمات السائقين له',
-        note: 'آخر 20 تقييماً، وكل المخفي',
-        fields: ratingRows('customer', id, user.ratings, 'ما قيّمه أي سائق بعد.'),
+        note: 'آخر 20 تقييم، وكل المخفي',
+        fields: ratingRows('customer', id, user.ratings, 'لسا ما قيّمه أي سائق.'),
       }),
       profileReportsSection(user.profileStatus, 'user', id),
       typeof storeRefusalsSection === 'function' ? storeRefusalsSection(user) : '',
@@ -5421,23 +5421,23 @@ function showDashboardStatsProblem(failed) {
 // account may see, each with its count and newest items.
 // ================================================
 const FOLLOW_UP_GROUPS = Object.freeze({
-  registrations: { title: 'طلبات انضمام السائقين', hint: 'بيستنوا تقبلهم أو ترفضهم', icon: 'fa-user-clock', tone: 'tone-warning', page: 'pending-providers' },
+  registrations: { title: 'سائقين جداد', hint: 'بيستنوا تقبلهم أو ترفضهم', icon: 'fa-user-clock', tone: 'tone-warning', page: 'pending-providers' },
   support: { title: 'محادثات الدعم', hint: 'رسائل لسا ما حدا قرأها', icon: 'fa-comments', tone: 'tone-primary', page: 'support-chat' },
-  'driver-reports': { title: 'شكاوى عن السائقين', hint: 'لسا ما انحلّت', icon: 'fa-flag', tone: 'tone-danger', page: 'driver-reports', reportType: 'driver' },
-  'user-reports': { title: 'شكاوى عن الزبائن', hint: 'لسا ما انحلّت', icon: 'fa-flag', tone: 'tone-danger', page: 'user-reports', reportType: 'user' },
+  'driver-reports': { title: 'شكاوى على سائقين', hint: 'لسا ما انحلّت', icon: 'fa-flag', tone: 'tone-danger', page: 'driver-reports', reportType: 'driver' },
+  'user-reports': { title: 'شكاوى على زبائن', hint: 'لسا ما انحلّت', icon: 'fa-flag', tone: 'tone-danger', page: 'user-reports', reportType: 'user' },
   'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'شوف شو عليه قبل ما توافق', icon: 'fa-user-slash', tone: 'tone-warning', page: 'deletion-requests' },
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لسا ما شفتها بسجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
-  'staff-requests': { title: 'طلبات الموظفين', hint: 'طلبات موظفين تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
+  'staff-requests': { title: 'طلبات الموظفين', hint: 'موظف بده موافقتك على إشي', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لسا ما شفتوها', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
   'overdue-orders': { title: 'طلبات متأخرة', hint: 'مع سائق وصار لهم أكثر من الوقت العادي، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
-  'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بيستنوا تقبلهم أو ترفضهم', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
-  'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
-  'driver-changes': { title: 'أسماء وأرقام السائقين', hint: 'سائق بدّه يغيّر اسمه، أو غيّر رقم تلفونه', icon: 'fa-signature', tone: 'tone-warning', page: 'driver-changes' },
-  'driver-licences': { title: 'رخص السائقين', hint: 'خلصت أو بتخلص خلال شهر', icon: 'fa-id-card', tone: 'tone-warning', page: 'driver-licences' },
-  'driver-paper-reviews': { title: 'وثائق سائقين للمراجعة', hint: 'سائق اختار مركبته وبعت وثائقها: قارن، واقبل أو ارفض', icon: 'fa-list-check', tone: 'tone-warning', page: 'driver-paper-reviews' },
-  'store-reports': { title: 'شكاوى عن المتاجر', hint: 'لسا ما انحلّت', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
-  'insurance-cases': { title: 'طلبات ما استلمها الزبون', hint: 'قرّر: ينحسب عليه المبلغ، أو ينشطب', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
-  'broadcasts-missed': { title: 'رسائل مجدولة ما انبعتت', hint: 'كان إلها موعد وما انبعتت: اختر لها وقت جديد أو ألغيها', icon: 'fa-clock', tone: 'tone-danger', page: 'broadcast-users' },
+  'store-requests': { title: 'متاجر جديدة', hint: 'بيستنوا تقبلهم أو ترفضهم', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
+  'store-changes': { title: 'متاجر بدها تعدّل بياناتها', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
+  'driver-changes': { title: 'سائقين غيّروا اسمهم أو رقمهم', hint: 'سائق بدّه يغيّر اسمه، أو غيّر رقم تلفونه', icon: 'fa-signature', tone: 'tone-warning', page: 'driver-changes' },
+  'driver-licences': { title: 'رخص خلصت أو قرّبت', hint: 'خلصت أو بتخلص خلال شهر', icon: 'fa-id-card', tone: 'tone-warning', page: 'driver-licences' },
+  'driver-paper-reviews': { title: 'وثائق بتستنى موافقتك', hint: 'سائق اختار مركبته وبعت وثائقها: قارن، واقبل أو ارفض', icon: 'fa-list-check', tone: 'tone-warning', page: 'driver-paper-reviews' },
+  'store-reports': { title: 'شكاوى على متاجر', hint: 'لسا ما انحلّت', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
+  'insurance-cases': { title: 'طلبات ما استلمها الزبون', hint: 'قرّر: دين على الزبون، ولا نسامحه', icon: 'fa-shield-alt', tone: 'tone-warning', page: 'insurance-cases' },
+  'broadcasts-missed': { title: 'رسائل إلها موعد وما انبعتت', hint: 'كان إلها موعد وما انبعتت: اختر لها وقت جديد أو ألغيها', icon: 'fa-clock', tone: 'tone-danger', page: 'broadcast-users' },
 });
 
 /** A small action button on a waiting item (قبول، رفض…). */
@@ -5541,7 +5541,7 @@ async function loadFollowUp() {
       || '<p class="follow-up-all-clear"><i class="fas fa-circle-check" aria-hidden="true"></i> كل الشغل ماشي، ما في إشي بستناك هلأ.</p>';
   } catch (err) {
     summary.hidden = false;
-    summary.textContent = 'ما قدرنا نحمّل ما يحتاج متابعة.';
+    summary.textContent = 'ما قدرنا نجيب اللي بيستناك.';
   }
 }
 
@@ -5639,7 +5639,7 @@ async function saveCommissionSettings(event) {
 
     valueEl.value = data.config.value;
     vatEl.value = data.config.vatPercent;
-    message.textContent = 'تم حفظ إعدادات العمولة بنجاح.';
+    message.textContent = 'انحفظت العمولة.';
     message.className = 'settings-message success';
   } catch (err) {
     message.textContent = 'ما قدرنا نحفظ إعدادات العمولة.';
@@ -6620,9 +6620,9 @@ function reportTargetLink(kind, publicId) {
 // The reports about drivers, customers ('user') and stores: where each list
 // goes and what its ID column is.
 const REPORT_LISTS = Object.freeze({
-  driver: { content: 'driverReportsContent', heading: 'الشكاوى عن السائقين', idLabel: 'ID السائق' },
-  user: { content: 'userReportsContent', heading: 'الشكاوى عن الزبائن', idLabel: 'ID الزبون' },
-  store: { content: 'storeReportsContent', heading: 'الشكاوى عن المتاجر', idLabel: 'ID المتجر' },
+  driver: { content: 'driverReportsContent', heading: 'الشكاوى على السائقين', idLabel: 'ID السائق' },
+  user: { content: 'userReportsContent', heading: 'الشكاوى على الزبائن', idLabel: 'ID الزبون' },
+  store: { content: 'storeReportsContent', heading: 'الشكاوى على المتاجر', idLabel: 'ID المتجر' },
 });
 
 function reloadReports(type) {
@@ -6702,7 +6702,7 @@ async function loadStoreReports() {
       const content = String(report.content || '');
       return `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${reportStatusButtons('store', report)}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
     }).join('');
-    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الشكوى</th><th>مين اشتكى</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>ما عليه شكاوى عن المتاجر.</p>'}</div>`;
+    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الشكوى</th><th>مين اشتكى</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>ما في شكاوى على متاجر.</p>'}</div>`;
     addReportChips(document.getElementById(list.content), reports);
   } catch (err) {
     console.error('Error loading store reports:', err);
@@ -6728,7 +6728,7 @@ async function loadDriverReports() {
       const targetId = report.reportedPublicId || '';
       rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('driver', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>الشكاوى عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الشكوى</th><th>مين اشتكى</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>الشكاوى على السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الشكوى</th><th>مين اشتكى</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('driverReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading driver reports:', err);
@@ -6749,7 +6749,7 @@ async function loadUserReports() {
       const targetId = report.reportedPublicId || '';
       rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td>${reportHolderCell(report)}<td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${reportStatusButtons('user', report)}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>الشكاوى عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الشكوى</th><th>مين اشتكى</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>الشكاوى على الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الشكوى</th><th>مين اشتكى</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>مع مين</th><th>المحتوى</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     addReportChips(document.getElementById('userReportsContent'), data.reports);
   } catch (err) {
     console.error('Error loading user reports:', err);
@@ -6923,7 +6923,7 @@ function renderChatThread(report) {
   const threadDiv = document.getElementById('chatThread');
   threadDiv.innerHTML = '';
   if (!report.replies || report.replies.length === 0) {
-    threadDiv.innerHTML = '<p data-presentation="p027">ما في ردود حتى الآن.</p>';
+    threadDiv.innerHTML = '<p data-presentation="p027">لسا ما في ردود.</p>';
     return;
   }
   report.replies.forEach(msg => {
@@ -7463,7 +7463,7 @@ function deletedAccountReason(account) {
 
 function deletedAccountPurgeChip(account) {
   const days = Math.max(0, Number(account.daysLeft) || 0);
-  const text = days === 0 ? 'بينمسح اليوم' : days === 1 ? 'بينمسح خلال يوم' : `بينمسح بعد ${days} يوماً`;
+  const text = days === 0 ? 'بينمسح اليوم' : days === 1 ? 'بينمسح خلال يوم' : `بينمسح بعد ${days} يوم`;
   return `<span class="dacc-chip" data-tone="${days <= 7 ? 'danger' : 'warn'}"><i class="fas fa-hourglass-half" aria-hidden="true"></i> ${escapeHtml(text)}</span>`;
 }
 
@@ -7762,7 +7762,7 @@ async function restoreDeletedAccount(id) {
     const res = await adminFetch(`/admin/deleted-accounts/${encodeURIComponent(id)}/restore`, { method: 'POST' });
     const data = await res.json();
     if (data.success) closeDeletedAccount();
-    adminAlert(data.message || (data.success ? 'تم رجّع الحساب' : 'ما قدرنا نرجّع الحساب'));
+    adminAlert(data.message || (data.success ? 'رجع الحساب' : 'ما قدرنا نرجّع الحساب'));
     loadDeletedAccounts();
   } catch (err) { adminAlert('صار خطأ'); }
 }
@@ -8094,7 +8094,7 @@ async function loadAppUpdates(page) {
 
     if (newest) {
       newest.textContent = [
-        data && data.newestDeviceBuild ? `أحدث نسخة على أجهزة أندرويد الآن: ${data.newestDeviceBuild}` : '',
+        data && data.newestDeviceBuild ? `أحدث نسخة على تلفونات أندرويد هلأ: ${data.newestDeviceBuild}` : '',
         data && data.newestIosBuild ? `على آيفون: ${data.newestIosBuild}` : '',
         data && data.iosReady === false ? '(إشعارات آيفون موقوفة: رابط App Store غير مضبوط)' : '',
       ].filter(Boolean).join(' · ');
@@ -8200,7 +8200,7 @@ function openFreezeWindow(kind, id, who) {
       </div>
       ${freezeLengthFields()}
       <fieldset class="freeze-blocks">
-        <legend class="freeze-label">عشان ما يرجع بحساب جديد</legend>
+        <legend class="freeze-label" data-help-part="freeze-blocks">عشان ما يرجع بحساب جديد</legend>
         <label><input type="checkbox" id="freezeBlockDevices" checked> امنع تلفونه (وأي تلفون دخل منه)</label>
         <label><input type="checkbox" id="freezeBlockPhone" checked> امنع رقم تلفونه</label>
         <small>أي حساب جديد من نفس التلفون أو الرقم بيستنى موافقتكم. والمنع بينشال لحاله لما تشغّل الحساب.</small>
@@ -9514,7 +9514,7 @@ function adminDeliveryPhotoHtml(order) {
   if (!order.deliveryPhotoAt) return '';
   const kept = Date.now() - new Date(order.deliveryPhotoAt).getTime() < 30 * 24 * 3600 * 1000;
   const src = `/admin/orders/${encodeURIComponent(String(order._id))}/delivery-photo`;
-  return `<div class="order-section-title">📷 صورة التسليم</div>${kept
+  return `<div class="order-section-title" data-help-part="order-photo">📷 صورة التسليم</div>${kept
     ? `<a href="${src}" target="_blank" rel="noopener"><img class="order-chat-image" src="${src}" alt="صورة التسليم" loading="lazy"></a><time class="order-chat-time">${escapeHtml(adminOrderDate(order.deliveryPhotoAt))}</time>`
     : '<p class="order-description">انحذفت الصورة بعد 30 يوم.</p>'}`;
 }
@@ -9554,7 +9554,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
       ['النوع', adminOrderTypeLabel(order.type)],
       ['السعر', `${shekels(order.price)}`],
       ['المنطقة', order.area || 'مش محدد'],
-      ['أُنشئ', adminOrderDate(order.createdAt)],
+      ['انعمل', adminOrderDate(order.createdAt)],
     ];
 
     // The order at a glance, then who is on it, then how it ended.
@@ -9571,7 +9571,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
       ${parts.top}
       ${adminOrderEnding(order)}
       ${adminDeliveryPhotoHtml(order)}
-      <div class="order-section-title">عروض السائقين <span class="order-chip" data-tone="info">${offers.length}</span></div>
+      <div class="order-section-title" data-help-part="order-offers">عروض السائقين <span class="order-chip" data-tone="info">${offers.length}</span></div>
       ${adminOrderOffersTable(order, offers)}
     `;
 
@@ -9586,7 +9586,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
       };
       const receiver = order.byStore ? 'المتجر' : 'الزبون';
       const answers = { received: `${receiver} قال: وصلني`, not_received: `${receiver} قال: ما وصلني` };
-      html += '<div class="order-section-title">السائق كبس «لا أستطيع التوصيل»</div>';
+      html += '<div class="order-section-title" data-help-part="order-cannot">السائق كبس «لا أستطيع التوصيل»</div>';
       returns.forEach((item) => {
         const who = item.providerId && typeof item.providerId === 'object' ? item.providerId : {};
         const stage = item.stage === 'after_start' ? 'بعد ما طلع فيه (وصل الخبر للفريق)' : `قبل ما يطلع فيه (رجع الطلب ${order.byStore ? 'للمتجر' : 'للزبون'})`;
@@ -9603,7 +9603,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
     // the customer on one side, each driver on the other, by time.
     const chat = Array.isArray(data.chat) ? data.chat : [];
     if (chat.length > 0) {
-      html += `<div class="order-section-title">المحادثة <span class="order-chip" data-tone="neutral">${chat.length}</span> <small class="order-section-note">للقراءة فقط</small></div>`;
+      html += `<div class="order-section-title" data-help-part="order-chat">المحادثة <span class="order-chip" data-tone="neutral">${chat.length}</span> <small class="order-section-note">للقراءة فقط</small></div>`;
       const safeOrderId = encodeURIComponent(String(order._id));
       html += '<div class="order-chat">';
       chat.forEach((message) => {
@@ -9628,12 +9628,12 @@ async function openOrderDetails(orderId, stillWanted = null) {
 
     // Not for this account to read: it may ask the owner to see it.
     if (data.chatHidden) {
-      html += `<div class="order-section-title">المحادثة</div><p class="order-chat-hidden">محادثة الزبون والسائق مش مسموحة لحسابك. ${accountActionButton('readOrderChat', [order._id], 'اقرا المحادثة', 'comments')}</p>`;
+      html += `<div class="order-section-title" data-help-part="order-chat">المحادثة</div><p class="order-chat-hidden">محادثة الزبون والسائق مش مسموحة لحسابك. ${accountActionButton('readOrderChat', [order._id], 'اقرا المحادثة', 'comments')}</p>`;
     }
 
     // Drivers who turned it down, or whose offer time ran out.
     if (rejections.length > 0) {
-      html += `<div class="order-section-title">سائقين رفضوا الطلب، أو خلص وقت عرضهم <span class="order-chip" data-tone="neutral">${rejections.length}</span></div>`;
+      html += `<div class="order-section-title" data-help-part="order-refused">سائقين رفضوا الطلب، أو خلص وقت عرضهم <span class="order-chip" data-tone="neutral">${rejections.length}</span></div>`;
       html += '<ul class="order-plain-list">';
       rejections.forEach((rejection) => {
         const driver = rejection.providerId && typeof rejection.providerId === 'object' ? rejection.providerId : {};
@@ -9830,7 +9830,7 @@ async function toggleAccountVerified(kind, id, currentVerified) {
     });
     const data = await res.json();
     adminAlert(data.success
-      ? (next ? 'صارت العلامة الزرقا تبيّن جنب اسمه بالتطبيق' : 'تم شيل العلامة الزرقا')
+      ? (next ? 'صارت العلامة الزرقا تبيّن جنب اسمه بالتطبيق' : 'انشالت العلامة الزرقا')
       : (data.message || 'ما قدرنا نغيّر العلامة الزرقا'));
     if (kind === 'store') {
       openStoreFile(id);
@@ -10116,13 +10116,13 @@ async function loadDriversList(page) {
 
     const filtered = listFiltered('drivers', data.total);
     if (drivers.length === 0 && filtered) {
-      container.innerHTML = `<div class="free-month-filter">${freeMonthFilterButton('drivers')}</div><p class="empty-state">ما في سائقين بهالفلترة.</p>`;
+      container.innerHTML = `<div class="free-month-filter"><span data-help-part="free-month">الأيام المجانية:</span>${freeMonthFilterButton('drivers')}</div><p class="empty-state">ما في سائقين بهالفلترة.</p>`;
       container.classList.add('show');
       return;
     }
     if (drivers.length === 0) {
       container.innerHTML = freeMonthFilter.drivers
-        ? `<div class="free-month-filter">${freeMonthFilterButton('drivers')}</div><p data-presentation="p030">ما في سائقين بالشهر المجاني هلأ.</p>`
+        ? `<div class="free-month-filter"><span data-help-part="free-month">الأيام المجانية:</span>${freeMonthFilterButton('drivers')}</div><p data-presentation="p030">ما في سائقين بالشهر المجاني هلأ.</p>`
         : '<p data-presentation="p030">لسا ما في سائقين مسجّلين.</p>';
       container.classList.add('show');
       return;
@@ -10147,7 +10147,7 @@ async function loadDriversList(page) {
     }).join('');
 
     container.innerHTML = `<h4 data-presentation="p017">قائمة السائقين</h4>
-      <div class="free-month-filter">${freeMonthFilterButton('drivers')}</div>
+      <div class="free-month-filter"><span data-help-part="free-month">الأيام المجانية:</span>${freeMonthFilterButton('drivers')}</div>
       <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>الحالة</th><th>التوفر</th><th>بلّش · صرله</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
     container.classList.add('show');
   } catch (err) {
@@ -10326,7 +10326,7 @@ async function renderCommissionReport(period, subEl, content, selectId) {
   const exportBar = commissionExportBar(data, selectId);
   const drivers = Array.isArray(data.drivers) ? data.drivers : [];
   if (drivers.length === 0) {
-    content.innerHTML = `${exportBar}<p>ما في عمولات في هذه الفترة بعد.</p>`;
+    content.innerHTML = `${exportBar}<p>ما في عمولات بهالفترة.</p>`;
     return;
   }
 
@@ -11425,7 +11425,7 @@ async function loadAds() {
     adsCache = ads;
 
     if (ads.length === 0) {
-      container.innerHTML = '<p class="settings-message">ما في إعلانات بعد. أضف أول إعلان من النموذج أعلاه.</p>';
+      container.innerHTML = '<p class="settings-message">لسا ما في إعلانات. أضف أول إعلان من النموذج أعلاه.</p>';
       return;
     }
 
@@ -11683,7 +11683,7 @@ async function sendAdForm({
     resetAdForm();
     document.getElementById('adForm').dataset.editingId = '';
     loadAds();
-    setAdFormMessage('تم حفظ الإعلان بنجاح.', 'success');
+    setAdFormMessage('انحفظ الإعلان.', 'success');
   } catch (err) {
     setAdFormMessage('ما قدرنا نحفظ الإعلان.', 'error');
   }
@@ -11758,7 +11758,7 @@ async function loadAdStats() {
 
     const ads = Array.isArray(data.ads) ? data.ads : [];
     if (ads.length === 0) {
-      list.innerHTML = '<p class="settings-message">ما في إعلانات بعد.</p>';
+      list.innerHTML = '<p class="settings-message">لسا ما في إعلانات.</p>';
       return;
     }
 
@@ -11946,7 +11946,7 @@ async function loadStoresList(page) {
     }
     if (stores.length === 0) {
       container.innerHTML = freeMonthFilter.stores
-        ? `<h3>المتاجر المقبولة</h3><div class="free-month-filter">${freeMonthFilterButton('stores')}</div><p data-presentation="p006">ما في متاجر بالشهر المجاني هلأ.</p>`
+        ? `<h3>المتاجر المقبولة</h3><div class="free-month-filter"><span data-help-part="free-month">الأيام المجانية:</span>${freeMonthFilterButton('stores')}</div><p data-presentation="p006">ما في متاجر بالشهر المجاني هلأ.</p>`
         : '<p data-presentation="p006">ما في متاجر مقبولة بعد. تظهر هنا بعد قبول طلبات التسجيل.</p>';
       return;
     }
@@ -11963,7 +11963,7 @@ async function loadStoresList(page) {
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
       </tr>`).join('');
     container.innerHTML = `<h3>المتاجر المقبولة</h3>
-      <div class="free-month-filter">${freeMonthFilterButton('stores')}</div>
+      <div class="free-month-filter"><span data-help-part="free-month">الأيام المجانية:</span>${freeMonthFilterButton('stores')}</div>
       <table class="commissions-table">
         <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>الطلبات</th><th>بلّش · صرله</th><th>شو بدك تعمل</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -12029,7 +12029,7 @@ function renderStoreFile(store) {
   const atStore = (Number(orders.active) || 0) + pickupWaiting;
   const approved = store.approvedAt ? formatDisplayDate(store.approvedAt) : '';
   const lastOrder = orders.last ? formatDisplayDate(orders.last) : '';
-  const openChip = store.open ? accountChip('مفتوح الآن', 'ok', 'door-open') : accountChip('مغلق', '', 'door-closed');
+  const openChip = store.open ? accountChip('مفتوح هلأ', 'ok', 'door-open') : accountChip('مسكّر', '', 'door-closed');
 
   container.innerHTML = accountPage({
     kind: 'store',
@@ -12140,7 +12140,7 @@ function renderStoreFile(store) {
         key: 'ratings',
         icon: 'star',
         title: 'تقييمات الزبائن',
-        note: 'آخر 20 تقييماً، وكل المخفي',
+        note: 'آخر 20 تقييم، وكل المخفي',
         fields: storeRatingsHtml(store.ratings, id),
       }),
       accountSection({
@@ -12225,7 +12225,7 @@ function storeHoursFields(hours) {
 /** "4.5 ★ (12 تقييم)", or that nobody rated it yet. */
 function storeRatingText(ratings) {
   const count = Number(ratings?.count) || 0;
-  if (!count) return 'لا تقييمات بعد';
+  if (!count) return 'لسا ما في تقييمات';
   return `${escapeHtml(Number(ratings.average).toFixed(1))} ★ (${escapeHtml(count)} تقييم)`;
 }
 
@@ -12504,7 +12504,7 @@ async function changeStoreEditImage(kind, file) {
     }
     const fresh = await adminFetch(`/admin/stores/${encodeURIComponent(id)}`).then((reply) => reply.json()).catch(() => null);
     if (fresh?.store) showStoreEditImages(fresh.store);
-    msg.textContent = file ? 'تم تغيير الصورة، وتظهر للزبائن الآن.' : 'تم حذف الصورة.';
+    msg.textContent = file ? 'تغيّرت الصورة، والزبائن بيشوفوها هلأ.' : 'تم حذف الصورة.';
     msg.className = 'msg success';
     afterStoreChange(id);
   } catch (_) {
@@ -12818,7 +12818,7 @@ async function loadStoreOrders(page) {
     if (orders.length === 0) {
       container.innerHTML = search
         ? '<p class="chat-empty">ما لقينا طلبات بهالبحث.</p>'
-        : '<p data-presentation="p006">ما في طلبات من المتاجر بهذه الحالة.</p>';
+        : '<p data-presentation="p006">ما في طلبات متاجر بهالحالة.</p>';
       return;
     }
     const rows = orders.map((order) => {
@@ -12922,7 +12922,7 @@ function storeMoney(value) {
 function storePlanText(billing) {
   if (billing.plan === 'subscription') {
     const pending = billing.pendingPlan ? ' (من الشهر الجاي بيصير يدفع على كل طلب)' : '';
-    return `اشتراك ${storeMoney(billing.subscriptionAmount)} ${Number(billing.cycleDays) === 30 ? 'كل شهر' : `كل ${escapeHtml(billing.cycleDays)} يوماً`}، ضريبته 0${pending}`;
+    return `اشتراك ${storeMoney(billing.subscriptionAmount)} ${Number(billing.cycleDays) === 30 ? 'كل شهر' : `كل ${escapeHtml(billing.cycleDays)} يوم`}، ضريبته 0${pending}`;
   }
   if (billing.plan === 'commission') {
     return billing.commissionType === 'fixed'
@@ -12975,7 +12975,7 @@ async function loadStoreBilling() {
       totals.innerHTML = `كل اللي على المتاجر: <strong>${storeMoney(data.totalOwed)}</strong> · لازم يدفعوا قريب: ${escapeHtml(grace)} · مجمّدة: ${escapeHtml(frozen)}`;
     }
     if (stores.length === 0) {
-      container.innerHTML = '<p class="store-billing-empty">ما في متاجر بعد.</p>';
+      container.innerHTML = '<p class="store-billing-empty">لسا ما في متاجر.</p>';
       return;
     }
     const rows = stores.map((row) => {
@@ -13263,14 +13263,14 @@ function renderStoreBillingDetail(id, name, billing) {
     <article class="acct-card" data-account="store-billing">
       <h2 class="store-billing-title"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> حساب ${escapeHtml(name || 'المتجر')} مع سويفورا</h2>
       <div class="acct-kpis">
-        ${accountKpi('عليه الآن', storeMoney(billing.owed), billing.owed > 0 ? 'warn' : '')}
+        ${accountKpi('عليه هلأ', storeMoney(billing.owed), billing.owed > 0 ? 'warn' : '')}
         ${accountKpi('الاشتراك', storePlanText(billing))}
         ${accountKpi('موعد الدفع', `${storeBillingStageBadge(billing)}${deadline ? `<br><small>${deadline}</small>` : ''}${billing.postponed && typeof postponedText === 'function' ? `<br><small>${postponedText(billing.postponed)}</small>` : ''}`)}
       </div>
       ${billing.stage !== 'off' && Number(billing.owed) > 0 ? `<div class="acct-quick">${freezePostponeParts('stores', id, name, billing.postponed)}</div>` : ''}
       <div class="store-billing-grid">
         ${canPlan ? `<section class="store-billing-box">
-          <h3><i class="fas fa-sliders" aria-hidden="true"></i> كيف بيدفعلنا</h3>
+          <h3 data-help-part="store-billing-plan"><i class="fas fa-sliders" aria-hidden="true"></i> كيف بيدفعلنا</h3>
           <label>النوع <select id="storeBillingPlan">
             ${storeBillingOption('none', 'بلا رسوم', billing.plan)}
             ${storeBillingOption('subscription', 'اشتراك ثابت كل شهر', billing.plan)}
@@ -13287,7 +13287,7 @@ function renderStoreBillingDetail(id, name, billing) {
           ${accountActionButton('saveStoreBillingPlan', [id], 'حفظ', 'save', 'edit')}
         </section>` : ''}
         ${canPay || canCode ? `<section class="store-billing-box">
-          <h3><i class="fas fa-money-bill-wave" aria-hidden="true"></i> الدفع</h3>
+          <h3 data-help-part="store-billing-pay"><i class="fas fa-money-bill-wave" aria-hidden="true"></i> المتجر دفع؟</h3>
           <label>المبلغ <select id="storeBillingPayKind">
             <option value="full">كل اللي عليه (${storeMoney(billing.owed)})</option>
             <option value="partial">دفعة جزئية</option>
@@ -13304,7 +13304,7 @@ function renderStoreBillingDetail(id, name, billing) {
           ${canPay && typeof storePaymentUndoPart === 'function' ? storePaymentUndoPart(id, billing.undoable) : ''}
         </section>` : ''}
         ${canPay ? `<section class="store-billing-box">
-          <h3><i class="fas fa-pen" aria-hidden="true"></i> زيد أو نزّل اللي على المتجر</h3>
+          <h3 data-help-part="store-billing-adjust"><i class="fas fa-pen" aria-hidden="true"></i> زيد أو نزّل اللي على المتجر</h3>
           <label>المبلغ (₪) <input id="storeBillingAdjustAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0.01" step="0.01"></label>
           <label>السبب <small>المتجر بيشوف السبب بحسابه</small> <input id="storeBillingAdjustNote" type="text" maxlength="300" dir="auto"></label>
           <div class="acct-quick">
@@ -13400,7 +13400,7 @@ async function makeStoreBillingCode(id) {
     const box = document.getElementById('storeBillingCodeResult');
     if (!box) return;
     box.innerHTML = `<div class="store-billing-code"><strong dir="ltr">${escapeHtml(data.code)}</strong>
-      <p>أرسل الرمز للمتجر ليكتبه في «حسابي مع المنصة» في تطبيقه. يؤكد ${storeMoney(data.amount)}${data.graceDays ? ` ويعطيه ${escapeHtml(data.graceDays)} يوماً للباقي` : ''}. يعمل مرة واحدة، لحد ${escapeHtml(formatDisplayDateTime(data.expiresAt))}، ولا يظهر مرة أخرى.</p></div>`;
+      <p>أرسل الرمز للمتجر ليكتبه في «حسابي مع المنصة» في تطبيقه. يؤكد ${storeMoney(data.amount)}${data.graceDays ? ` وبيعطيه ${escapeHtml(data.graceDays)} يوم ليدفع الباقي` : ''}. يعمل مرة واحدة، لحد ${escapeHtml(formatDisplayDateTime(data.expiresAt))}، ولا يظهر مرة أخرى.</p></div>`;
   }, 800);
 }
 
@@ -13420,7 +13420,7 @@ async function addStoreBillingAdjustment(id, direction) {
   storeBillingRequest(id, '/adjustments', {
     amount: String(subtract ? -amount : amount),
     note,
-  }, () => (subtract ? 'تم النزّله عنه.' : 'تمت الزيده عليه.'));
+  }, () => (subtract ? 'نزل المبلغ عنه.' : 'انزاد المبلغ عليه.'));
 }
 
 async function viewStoreInvoice(id, invoiceId) {
@@ -13815,7 +13815,7 @@ async function loadStoreImages() {
     if (!container || storeImagesStoreId) return;
     container.classList.remove('store-images-grid');
     if (stores.length === 0) {
-      container.innerHTML = '<p data-presentation="p006">ما في صور تنتظر المراجعة</p>';
+      container.innerHTML = '<p data-presentation="p006">ما في صور بتستنى موافقتك</p>';
       return;
     }
     const cards = stores.map((store) => {
@@ -13973,7 +13973,7 @@ async function loadStoreDeals() {
     if (!res.ok || data.success === false) throw new Error('deals');
     const list = Array.isArray(data.deals) ? data.deals : [];
     if (list.length === 0) {
-      container.innerHTML = '<p data-presentation="p006">ما في عروض الآن</p>';
+      container.innerHTML = '<p data-presentation="p006">ما في خصومات هلأ</p>';
       return;
     }
     container.innerHTML = list.map((deal) => {
@@ -14089,7 +14089,7 @@ async function loadStoreSections() {
         <td>${button('editStoreSection', section.id, 'info', 'fa-pen', 'تعديل')}${button('deleteStoreSection', section.id, 'danger', 'fa-trash', 'حذف')}</td>
       </tr>`).join('');
     const backToArrow = keepStoreSectionArrow();
-    container.innerHTML = `<h3>الأقسام</h3>
+    container.innerHTML = `<h3>الأنواع الموجودة</h3>
       <p>هاد ترتيبها عند الزبون بصفحة «تسوّق»، وكل كبسة على سهم بتنحفظ فوراً. النوع اللي ما فيه متاجر بيضل بعد الأقسام اللي فيها متاجر.</p>
       <table class="commissions-table">
         <thead><tr><th>الترتيب</th><th>القسم</th><th>الحالة</th><th>شو خانات الصنف</th><th>المتاجر</th><th>متاجر بتستنى موافقتك</th><th>شو بدك تعمل</th></tr></thead>
@@ -14591,7 +14591,7 @@ async function loadStaffRequests() {
     if (staffRequestsFilter === 'pending') setStaffRequestsBadge(requests.length);
     list.innerHTML = requests.length
       ? requests.map(staffRequestCard).join('')
-      : `<p class="follow-up-empty">${staffRequestsFilter === 'pending' ? 'ما في إشي بيستنى قرارك.' : 'ما في طلبات بعد.'}</p>`;
+      : `<p class="follow-up-empty">${staffRequestsFilter === 'pending' ? 'ما في إشي بيستنى قرارك.' : 'لسا ما في طلبات.'}</p>`;
   } catch (_) {
     list.innerHTML = '<p class="not-found">ما قدرنا نحمّل الطلبات.</p>';
   }
@@ -15543,7 +15543,7 @@ async function resolveChat(userId) {
     adminAlert(PERMISSION_DENIED_MESSAGE);
     return;
   }
-  if (!await adminConfirm('خلصت هالمحادثة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل لـ«المنتهية» وبتضل محفوظة سنة كاملة، ثم تُحذف تلقائياً. وتبقى ظاهرة في تطبيق المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي منه.')) return;
+  if (!await adminConfirm('خلصت هالمحادثة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل لـ«المنتهية» وبتضل محفوظة سنة كاملة، ثم تُحذف تلقائياً. وبتضل ظاهرة بتطبيقه لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي منه.')) return;
   try {
     const res = await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
     if (!res.ok) {
@@ -15559,7 +15559,7 @@ async function resolveChat(userId) {
     // Another conversation was opened meanwhile: it stays in front of us.
     if (activeChatUserId !== userId) return;
     activeChatUserId = null;
-    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">خلصت المحادثة، وانبعتله «تم إنهاء المحادثة»، وانتقلت المحادثة لـ«المنتهية» وبتضل سنة. تبقى عند المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.</p></div>';
+    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">خلصت المحادثة، وانبعتله «تم إنهاء المحادثة»، وانتقلت المحادثة لـ«المنتهية» وبتضل سنة. بتضل عنده لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.</p></div>';
   } catch (err) {
     console.error(err);
     adminAlert('ما زبط: ما في اتصال بالسيرفر. المحادثة لسا مفتوحة، جرّب كمان مرة.');

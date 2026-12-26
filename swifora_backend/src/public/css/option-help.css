@@ -4,11 +4,18 @@
   border: 0; border-radius: 50%; background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary-text);
   font: inherit; font-size: 15px; font-weight: 800; line-height: 1; cursor: pointer;
 }
+/* The phone rule for buttons (44px high) would make it an egg. */
+.main-content .help-mark, .help-mark { min-height: 28px; max-height: 28px; }
+.search-box .help-mark { flex: none; width: 28px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary-text); font-size: 15px; }
 /* A finger needs more room than the circle shows. */
 .help-mark::before { content: ''; position: absolute; inset: -8px; }
 .help-mark:hover { background: var(--primary); color: var(--on-primary); }
 .help-mark:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.home-circle-ask { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--on-navy-soft); font-size: 15px; font-weight: 700; }
+.home-circle-ask .help-mark { background: color-mix(in srgb, var(--on-navy) 20%, transparent); color: var(--on-navy); }
+.order-window-ask { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; color: var(--text-strong); font-weight: 800; }
 .help-row { display: flex; align-items: center; gap: 8px; }
+.help-filter > select { flex: 1; min-width: 0; }
 .help-row > label { margin-bottom: 0; }
 .perm-hidden + .help-mark, .help-row:has(> .perm-hidden), .help-row:has(> [hidden]) { display: none; }
 
@@ -54,6 +61,8 @@
 @media (max-width: 760px) {
   .option-cell > .option-tile, .subject-head .option-cell > .option-tile { padding-inline-end: 38px; }
   .option-cell > .help-mark { inset-inline-end: 6px; }
+  .home-circle-ask { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; font-size: 0; }
+  .home-circle-ask .help-mark { font-size: 15px; }
   .help-window { align-items: flex-end; }
   .help-window .help-box { width: 100%; max-height: 90vh; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; }
 }

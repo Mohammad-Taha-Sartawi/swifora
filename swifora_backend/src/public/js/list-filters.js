@@ -79,7 +79,7 @@ function drawListFilters(list) {
   if (!box) return;
   const select = (name, options = '', off = false) => `<select data-filter="${name}"${off ? ' disabled' : ''}>${options}</select>`;
   box.innerHTML = `<div class="list-filters-head">
-      <button type="button" class="order-action-btn" data-filter-toggle aria-expanded="false"><i class="fas fa-filter" aria-hidden="true"></i> فلترة <span data-filter-count></span></button>
+      <button type="button" class="order-action-btn" data-help-part="accounts-filters" data-filter-toggle aria-expanded="false"><i class="fas fa-filter" aria-hidden="true"></i> فلترة <span data-filter-count></span></button>
       <button type="button" class="order-action-btn" data-filter-clear hidden><i class="fas fa-xmark" aria-hidden="true"></i> شيل الفلترة</button>
       <strong data-filter-result role="status"></strong>
     </div>
