@@ -17,7 +17,7 @@ const {
   isValidProviderBootstrapPassword,
 } = require('../security/passwordPolicy');
 const { existingAccount, identityConflict, identityHold, phoneKey } = require('./accountIdentity');
-const { newAccountEmailProblem } = require('./emailCheck');
+const { teamEmailProblem } = require('./emailCheck');
 const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('./phoneNumbers');
 const { phoneSignInName } = require('./phoneSignIn');
 const { canonicalArea, canonicalGovernorate, isValidAreaForGovernorate } = require('./registrationLocation');
@@ -39,7 +39,7 @@ async function customerInput(body) {
   if (password !== body.passwordConfirm) return { message: 'كلمتين السر مش زي بعض.' };
   const email = normalizeMobileEmail(body.email);
   if (email) {
-    const problem = await newAccountEmailProblem(email);
+    const problem = await teamEmailProblem(email);
     if (problem) return { message: problem.error };
   }
   return { fields: { fullName, phone, governorate, area, password, email } };

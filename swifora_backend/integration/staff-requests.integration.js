@@ -226,7 +226,7 @@ test('a staff member resets a commission only after the owner approved that exac
   const [shown] = list.body.requests;
   assert.equal(shown.admin.name, 'موظف 1');
   assert.equal(shown.reason, REASON);
-  assert.equal(shown.kindLabel, 'تصفير عداد عمولة سائق');
+  assert.equal(shown.kindLabel, 'مسامحة سائق باللي عليه');
   assert.equal((await owner.get('/admin/staff-requests/count').expect(200)).body.count, 1);
 
   const approved = await owner.post(`/admin/staff-requests/${shown.id}/approve`).expect(200);

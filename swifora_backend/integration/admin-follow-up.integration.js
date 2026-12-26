@@ -356,7 +356,7 @@ test('orders a driver took long ago wait under "طلبات طوّلت", as the o
 
   // Their count on the orders tab, and the orders filter.
   assert.match(owner.html, /class="subject-tab" data-page="orders"[^\n]*id="overdueOrdersBadge"/);
-  assert.match(owner.html, /<option value="overdue">طوّلت \(تحتاج متابعة\)<\/option>/);
+  assert.match(owner.html, /<option value="overdue">متأخر \(بدّه متابعة\)<\/option>/);
 });
 
 // Only to show (the owner, 2026-12-18): the accounts on each kind of phone.

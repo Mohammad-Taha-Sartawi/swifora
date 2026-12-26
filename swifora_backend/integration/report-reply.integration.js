@@ -100,8 +100,8 @@ test('the detail: names, not ids; the order; the people a reply can reach', asyn
   assert.deepEqual(
     res.body.people.map((p) => [p.id, p.name, p.roleName, p.as, p.reporter]),
     [
-      [String(driver._id), 'محمود سائق', 'سائق', ['المبلِّغ', 'سائق الطلب'], true],
-      [String(customer._id), 'سلمى زبونة', 'زبون', ['المبلَّغ عنه', 'زبون الطلب'], false],
+      [String(driver._id), 'محمود سائق', 'سائق', ['اللي اشتكى', 'سائق الطلب'], true],
+      [String(customer._id), 'سلمى زبونة', 'زبون', ['اللي عليه الشكوى', 'زبون الطلب'], false],
     ],
   );
 });

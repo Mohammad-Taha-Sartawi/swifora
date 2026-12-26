@@ -166,11 +166,24 @@ async function newAccountEmailProblem(value) {
   return null;
 }
 
+/** The same check for the dashboard: the same codes, in the words the team uses. */
+async function teamEmailProblem(value) {
+  const problem = await newAccountEmailProblem(value);
+  if (!problem) return null;
+  const words = {
+    EMAIL_INVALID: 'الإيميل مش صحيح. اكتبه كامل، مثل name@gmail.com.',
+    EMAIL_DOMAIN_TYPO: `شكله في غلط بكتابة الإيميل. قصدك ${problem.suggestion}؟`,
+    EMAIL_DOMAIN_NOT_FOUND: 'الإيميل مش صحيح: اللي بعد @ مش موجود أو ما بيستقبل رسائل. تأكد منه.',
+  };
+  return { ...problem, error: words[problem.code] || problem.error };
+}
+
 module.exports = {
   isCompleteEmail,
   suggestedEmailDomain,
   emailDomainStatus,
   newAccountEmailProblem,
+  teamEmailProblem,
   setEmailDomainLookupForTests,
   EMAIL_INCOMPLETE_MESSAGE,
 };

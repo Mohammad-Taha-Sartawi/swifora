@@ -146,7 +146,7 @@ const {
 const { planOf } = require('../services/commissionSettings');
 const { ownCommissionView } = require('../services/ownCommission');
 const { codeLockView } = require('../services/paymentCodeHours');
-const { newAccountEmailProblem } = require('../services/emailCheck');
+const { teamEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const { driverAnswerForAdmin, canSeeMoney, reasonForStaff, reasonTextsForAdmin } = require('../services/moneyVisibility');
@@ -687,7 +687,7 @@ router.post('/', async (req, res) => {
     // A complete, real email and a valid mobile number.
     const newDriverEmail = normalizeMobileEmail(driverEmail);
     const newDriverPhone = normalizePhoneNumber(driverPhone);
-    const driverEmailProblem = await newAccountEmailProblem(newDriverEmail);
+    const driverEmailProblem = await teamEmailProblem(newDriverEmail);
     if (driverEmailProblem) {
       return res.json({ success: false, message: driverEmailProblem.error });
     }
@@ -861,7 +861,7 @@ router.put('/:id/profile', async (req, res) => {
     // A changed email must be complete and real; the current one is kept
     // as it is.
     if (email !== driver.email) {
-      const emailProblem = await newAccountEmailProblem(email);
+      const emailProblem = await teamEmailProblem(email);
       if (emailProblem) return res.json({ success: false, message: emailProblem.error });
     }
 

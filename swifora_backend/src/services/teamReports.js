@@ -103,7 +103,7 @@ async function readForm(body, limit = null) {
   if (body.fromId && !from) return refuse('الحساب اللي اشتكى مش موجود. اختره من القائمة، أو اكتب اسمه بس.');
   if (!from && !name) return refuse('اختر مين اشتكى، أو اكتب اسمه.');
   if (!from && name.length > NAME_MAX) return refuse(`الاسم أطول من ${NAME_MAX} حرف.`);
-  if (from && String(from._id) === String(about._id)) return refuse('اللي اشتكى والمبلَّغ عنه نفس الحساب.');
+  if (from && String(from._id) === String(about._id)) return refuse('اللي اشتكى واللي الشكوى عليه نفس الحساب.');
   const order = line(body.order) ? await orderOf(about, body.order, limit) : {};
   if (order.error) return order;
 

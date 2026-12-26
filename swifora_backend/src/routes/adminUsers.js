@@ -56,7 +56,7 @@ const {
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
-const { newAccountEmailProblem } = require('../services/emailCheck');
+const { teamEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const {
@@ -269,7 +269,7 @@ router.put('/:id/profile', async (req, res) => {
     // A changed email must be complete and real; the current one is kept
     // as it is.
     if (email !== customer.email) {
-      const emailProblem = await newAccountEmailProblem(email);
+      const emailProblem = await teamEmailProblem(email);
       if (emailProblem) return res.json({ success: false, message: emailProblem.error });
     }
     if (!isValidPhoneNumber(phone) && phone !== primaryPhoneOf(customer)) {

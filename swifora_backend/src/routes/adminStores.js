@@ -56,7 +56,7 @@ const {
   isValidProviderBootstrapPassword,
 } = require('../security/passwordPolicy');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
-const { newAccountEmailProblem } = require('../services/emailCheck');
+const { teamEmailProblem } = require('../services/emailCheck');
 const { searchConditions } = require('../services/accountSearch');
 const { storeNamePattern, isSearchLongEnough } = require('../services/storeNameSearch');
 const {
@@ -452,7 +452,7 @@ router.post('/', async (req, res) => {
     }
     const plan = normalizePlan(body.commissionPlan) || DEFAULT_PLAN;
 
-    const emailProblem = await newAccountEmailProblem(email);
+    const emailProblem = await teamEmailProblem(email);
     if (emailProblem) return fail(res, 400, emailProblem.error);
     // One email and one number, one account (services/accountIdentity.js).
     await hold.take({ email, phones: [phone] });
@@ -1573,7 +1573,7 @@ router.put('/:id/profile', async (req, res) => {
       return fail(res, 409, 'انردّ على طلب التغيير من قبل. حدّث الصفحة.');
     }
     if (email !== owner.email) {
-      const emailProblem = await newAccountEmailProblem(email);
+      const emailProblem = await teamEmailProblem(email);
       if (emailProblem) return fail(res, 400, emailProblem.error);
     }
     // One email and one number, one account (services/accountIdentity.js);

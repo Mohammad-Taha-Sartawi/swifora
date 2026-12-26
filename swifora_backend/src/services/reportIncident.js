@@ -45,8 +45,8 @@ function personLabel(person) {
  */
 async function reportPeople(report, order) {
   const wanted = [
-    [idOf(report.reporterId), 'المبلِّغ'],
-    [idOf(report.reportedUserId), 'المبلَّغ عنه'],
+    [idOf(report.reporterId), 'اللي اشتكى'],
+    [idOf(report.reportedUserId), 'اللي عليه الشكوى'],
     [order?.customerId, 'زبون الطلب'],
     [order?.providerId, 'سائق الطلب'],
   ].filter(([id]) => id);
