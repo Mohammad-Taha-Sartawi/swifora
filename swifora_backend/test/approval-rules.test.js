@@ -152,6 +152,6 @@ test('the page: what is locked cannot be pressed, and a save names what leaves t
   save.closest = () => save;
   listeners.click({ target: save });
   await new Promise(setImmediate);
-  assert.match(question, /بدون موافقتك، وأي موظف عنده الصلاحية بيعملهم لحاله:\n- تسجيل دفعة من متجر/);
+  assert.match(question, /بدون موافقتك، وأي موظف مسموح إله بيعملهم لحاله:\n- تسجيل دفعة من متجر/);
   assert.deepEqual(sent.at(-1), ['PUT', '/admin/approval-rules', { on: [], version: 3 }]);
 });

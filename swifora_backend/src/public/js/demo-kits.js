@@ -96,25 +96,25 @@
     if (!/^[a-z0-9][a-z0-9._-]{1,30}$/.test(text(body.login))) {
       problems.push(['login', text(body.login).includes('@')
         ? 'اكتب الاسم بس، بدون @ وبدون demo.swifora.com (مثل: ahmad).'
-        : 'حروف إنجليزية صغيرة أو أرقام (من 2 إلى 31)، بدون مسافات. مثل: ahmad']);
+        : 'حروف إنجليزية صغيرة أو أرقام (من 2 لـ 31)، بدون مسافات. مثل: ahmad']);
     }
     if (String(body.password || '').trim().length < 12) {
       problems.push(['password', `كلمة السر 12 حرفاً على الأقل (كتبت ${String(body.password || '').trim().length}).`]);
     }
     const days = Number(body.days);
-    if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) problems.push(['days', `المدة من يوم إلى ${MAX_DAYS} يوم.`]);
+    if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) problems.push(['days', `المدة من يوم لـ ${MAX_DAYS} يوم.`]);
     if (text(body.storeName).length < 2) problems.push(['storeName', 'اكتب اسم متجر العرض.']);
     if (!text(body.sectionId)) problems.push(['sectionId', 'اختار نوع المتجر.']);
     if (!text(body.governorate)) problems.push(['governorate', 'اختر المحافظة.']);
     else if (!text(body.area)) problems.push(['area', 'اختر القرية أو المدينة.']);
-    if (!/^\+?\d{9,15}$/.test(text(body.phone).replace(/[\s-]/g, ''))) problems.push(['phone', 'رقم الجوال غير صحيح. مثل: 0599123456']);
+    if (!/^\+?\d{9,15}$/.test(text(body.phone).replace(/[\s-]/g, ''))) problems.push(['phone', 'رقم الجوال مش صحيح. مثل: 0599123456']);
     // Read as the server reads it (main.js storeLocationPoint).
     if (!text(body.location)) {
-      problems.push(['location', 'الصق رابط المكان من خرائط Google، أو الإحداثيات مثل: 31.90, 35.20']);
+      problems.push(['location', 'الصق رابط المكان من خرائط Google، أو أرقام المكان مثل: 31.90, 35.20']);
     } else if (!storeLocationPoint(body.location)) {
       problems.push(['location', /^https?:\/\/\S+$/i.test(text(body.location))
         ? 'هالرابط ما فيه الموقع (الرابط القصير من الجوال ما بيحمله). افتحه بالمتصفح، استنّى الخريطة تفتح، وانسخ الرابط من شريط العنوان فوق، أو الصق الإحداثيات مثل: 31.90, 35.20'
-        : 'الموقع غير مفهوم. الصق رابط المكان من خرائط Google، أو الإحداثيات مثل: 31.90, 35.20']);
+        : 'المكان مش مفهوم. الصق رابط المكان من خرائط Google، أو أرقام المكان مثل: 31.90, 35.20']);
     }
     return problems;
   }
@@ -258,7 +258,7 @@
     if (action === 'stop') {
       if (!await adminConfirm(`إيقاف حساب العرض «${kit.name}»؟ بيطلع من التطبيق فوراً، وبتقدر تشغّله بعدين.`)) return;
     } else if (action === 'start' || action === 'extend') {
-      const days = await adminPrompt(action === 'start' ? 'تشغيل لكم يوم؟ (1 إلى 90)' : 'تمديد كم يوم؟ (1 إلى 90)');
+      const days = await adminPrompt(action === 'start' ? 'تشغيل لكم يوم؟ (من 1 لـ 90)' : 'تمديد كم يوم؟ (من 1 لـ 90)');
       if (days === null || days === undefined || String(days).trim() === '') return;
       body = { days: Number(String(days).trim()) };
     } else if (action === 'password') {

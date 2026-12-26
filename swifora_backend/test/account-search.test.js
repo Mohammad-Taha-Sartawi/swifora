@@ -97,7 +97,7 @@ test('the dashboard pages have the search boxes and wire them', () => {
   }
   // Short enough to be read whole on a phone (2026-12-23).
   for (const id of ['driverSearchInput', 'userSearchInput']) {
-    assert.match(page, new RegExp(`id="${id}" placeholder="اسم، ID، جوال، أو بريد"`));
+    assert.match(page, new RegExp(`id="${id}" placeholder="اسم، ID، جوال، أو إيميل"`));
   }
   assert.match(main, /applyCommissionSearch\(\);\r?\n {2}\} catch/);
   assert.match(main, /Array\.isArray\(data\.matches\)/);

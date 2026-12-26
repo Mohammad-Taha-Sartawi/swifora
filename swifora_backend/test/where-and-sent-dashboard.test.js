@@ -171,7 +171,7 @@ test('«عدّل النص» sends the text with the version that was on the scre
 });
 
 test('the message that went by itself is signed as such in every support chat of the dashboard', () => {
-  assert.match(main, /const SUPPORT_AUTO_NAME = 'رسالة تلقائية/);
+  assert.match(main, /const SUPPORT_AUTO_NAME = 'رد لحاله/);
   assert.match(main.match(/function appendChatMessage\([\s\S]*?\n\}\n/)[0], /kind === 'auto'[\s\S]*SUPPORT_AUTO_NAME/);
   assert.match(main, /msg\.kind === 'auto' \? SUPPORT_AUTO_NAME/);
   assert.match(read('src/public/js/account-page.js'), /message\.kind === 'auto' \? SUPPORT_AUTO_NAME/);

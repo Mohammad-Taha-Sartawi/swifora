@@ -235,15 +235,15 @@ test('«المجمّدين والمحظورين»: every kind in words, a name o
   await document.fire('admin:page-open', { detail: { page: 'stopped-accounts' } });
   await settle();
   const html = elements.stoppedAccountsList.innerHTML;
-  for (const words of ['تجميد مفتوح', 'تجميد لأيام', 'مجمّد على المستحقات', 'ممنوع: المحادثة', 'رخصته خلصت', 'رقم أو جهاز محظور', 'حساب محذوف', 'من وقت مش مسجّل', 'مش مسجّل مين']) {
+  for (const words of ['تجميد مفتوح', 'تجميد لأيام', 'مجمّد لأنه ما دفع', 'ممنوع: المحادثة', 'رخصته خلصت', 'رقمه أو تلفونه ممنوع', 'حساب محذوف', 'من وقت مش مسجّل', 'مش مسجّل مين']) {
     assert.ok(html.includes(words), words);
   }
   assert.match(html, /<a driver:d1>سامي<\/a>/);
   assert.match(html, /<a store:s1>/);
   assert.match(html, /رقم <bdi dir="ltr">590000009<\/bdi>، جهاز/);
   assert.doesNotMatch(html, /<b>/);
-  assert.match(elements.stoppedKinds.innerHTML, /مجمّد على المستحقات/);
-  assert.doesNotMatch(elements.stoppedKinds.innerHTML, /خدمته موقوفة/);
+  assert.match(elements.stoppedKinds.innerHTML, /مجمّد لأنه ما دفع/);
+  assert.doesNotMatch(elements.stoppedKinds.innerHTML, /موقوفة عنه الطلبات/);
 });
 
 test('its filters start from page 1, add to each other, and money has other words without its permission', async () => {
@@ -252,7 +252,7 @@ test('its filters start from page 1, add to each other, and money has other word
   await settle();
   assert.equal(elements.stoppedRoles.innerHTML, '', 'one kind of account: nothing to choose');
   assert.doesNotMatch(elements.stoppedKinds.innerHTML, /المستحقات/);
-  assert.match(elements.stoppedKinds.innerHTML, /خدمته موقوفة/);
+  assert.match(elements.stoppedKinds.innerHTML, /موقوفة عنه الطلبات/);
   assert.match(elements.stoppedAccountsList.innerHTML, /data-stopped-page="2">التالي/);
   await press('[data-stopped-page]', { stoppedPage: '2' });
   await press('[data-stopped-field]', { stoppedField: 'kind', stoppedValue: 'partial' });

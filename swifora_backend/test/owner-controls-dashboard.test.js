@@ -47,7 +47,7 @@ test('the owner gets every page; staff never get the deadline page or its script
   assert.doesNotMatch(staff, /code-deadline/);
   assert.match(staff, /id="page-places"/);
   assert.match(owner, /data-pause-part="stores"[\s\S]*data-pause-part="orders"/);
-  assert.match(owner, /إشعار الزبائن والسائقين والمتاجر بنسخة جديدة/);
+  assert.match(owner, /خبّر الناس بنسخة جديدة/);
 });
 
 test('no inline style or markup from text: the new scripts stay within the page policy', () => {
@@ -173,7 +173,7 @@ test('the deadline: shown, put off with the day typed and the tick, and stopped'
   await page.el('codeDeadlineStop').fire('click');
   await settle();
   assert.equal(page.calls.at(-1).body.action, 'stop');
-  assert.match(page.el('codeDeadlineState').textContent, /الإلزام موقوف/);
+  assert.match(page.el('codeDeadlineState').textContent, /الموعد موقوف/);
   assert.equal(page.el('codeDeadlineSubmitText').textContent, 'شغّله من جديد');
   assert.equal(page.el('codeDeadlineStop').hidden, true);
 });
@@ -199,7 +199,7 @@ test('the old apps: counts, escaped names that open the right file, and whose na
   assert.match(html, /data-open-account="store:s3"/, 'a store opens by its own id');
   assert.match(html, /نسخة 3100/);
   assert.match(html, /نسخة قديمة بدون رقم/);
-  assert.match(html, /أسماء المتاجر مش من صلاحياتك/);
+  assert.match(html, /أسماء المتاجر مش مسموحة لحسابك/);
   assert.match(html, /<pager>/);
   assert.match(page.el('oldAppsNewest').textContent, /أندرويد: 3300 · آيفون: مش معروفة/);
   page.el('oldApps-android').value = '3202';
@@ -295,7 +295,7 @@ test('the banner says what is off and until when, and hides with nothing stopped
     places: [{ governorate: 'نابلس', area: 'Asira', name: 'عصيرة' }, { governorate: 'غزة', area: '', name: 'محافظة غزة' }],
   });
   assert.equal(banner.hidden, false);
-  assert.equal(page.el('pausesBannerText').textContent, 'موقوف الآن: المتاجر حتى [dt E]، عصيرة (نابلس)، محافظة غزة. بيوقف بموعده: الطلبات الجديدة من [dt S].');
+  assert.equal(page.el('pausesBannerText').textContent, 'موقوف هلأ: المتاجر حتى [dt E]، عصيرة (نابلس)، محافظة غزة. بيوقف بموعده: الطلبات الجديدة من [dt S].');
   assert.equal(links.places.hidden, false);
 });
 
@@ -326,7 +326,8 @@ test('a part is stopped after a question, with its message and times; switched b
   const puts = () => page.calls.filter((call) => call.method === 'PUT');
   assert.equal(puts()[0].url, '/admin/maintenance/orders');
   assert.deepEqual(puts()[0].body, { paused: true, text: 'الجو عاصف', startsAt: '', endsAt: '2026-12-24T22:00' });
-  assert.equal(panel.piece('.feature-switch').attributes['aria-checked'], 'true');
+  // Green and «شغّال» is a part that works (the owner, 2026-12-26).
+  assert.equal(panel.piece('.feature-switch').attributes['aria-checked'], 'false');
   await panel.piece('.feature-switch').fire('click');
   await settle();
   assert.equal(page.dialogs.length, 1);

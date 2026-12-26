@@ -163,7 +163,7 @@ test('the dashboard input: a yes/no switch and a text of at most 300 characters'
 
 test('the permission: settings.maintenance switches it, every account reads it', () => {
   assert.ok(ALL_PERMISSIONS.includes('settings.maintenance'));
-  assert.match(PERMISSION_LABELS.get('settings.maintenance'), /وضع الصيانة/);
+  assert.match(PERMISSION_LABELS.get('settings.maintenance'), /إيقاف التطبيق كله مؤقتاً/);
   assert.equal(requiredPermission(ruleFor('PUT', '/admin/maintenance')), 'settings.maintenance');
   assert.equal(requiredPermission(ruleFor('GET', '/admin/maintenance')), 'self');
   // Not a money permission, not given by settings.view.
@@ -192,7 +192,7 @@ test('the dashboard: a switch, the message, a confirmation before turning it on,
   assert.ok(page.indexOf('/js/maintenance.js') > page.indexOf('/js/main.js'), 'after main.js (its helpers)');
 
   const script = read('src/public/js/maintenance.js');
-  assert.match(script, /سيتوقف التطبيق عن العمل لكل المستخدمين/);
+  assert.match(script, /بدك توقف التطبيق كله عن الزبائن والسائقين والمتاجر/);
   assert.match(script, /kind: 'confirm',\s*danger: true/);
   assert.match(script, /adminFetch\('\/admin\/maintenance', \{\s*method: 'PUT'/);
   // Admin CSP rules: no inline handlers or styles, no HTML from text.

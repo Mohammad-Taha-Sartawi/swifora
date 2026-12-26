@@ -112,13 +112,13 @@ test('«تفاصيل»: the live file, the deleted file kept 3 months, or «ان
   assert.match(deletionStateHtml(deleted), />انحذف</);
   assert.match(deletionFileButton({ ...deleted, deletedAccountId: null }), /انمسح نهائياً/);
   const declined = driver({ status: 'declined', declineReason: 'عليك عمولة' });
-  assert.match(deletionStateHtml(declined), /مرفوض[\s\S]*data-deletion-file="r1"[\s\S]*السبب: عليك عمولة/);
+  assert.match(deletionStateHtml(declined), /رفضناها[\s\S]*data-deletion-file="r1"[\s\S]*السبب: عليك عمولة/);
 });
 
 test('the box on top of the file: what blocks it, «رفض الحذف وابعتله رسالة», and «احذف» only when clear', () => {
   const { deletionFileBoxHtml } = listHelpers();
   const blocked = deletionFileBoxHtml(driver({ hasUnpaidCommission: true, unpaidCommission: 120, reasonLabel: 'لم أعد أعمل' }));
-  assert.match(blocked, /طلب حذف حسابه · بانتظار قرارك/);
+  assert.match(blocked, /طلب حذف حسابه · بيستنى قرارك/);
   assert.match(blocked, /السبب: لم أعد أعمل/);
   assert.match(blocked, /data-admin-action="declineDeletionRequest"[^>]*>رفض الحذف وابعتله رسالة</);
   assert.doesNotMatch(blocked, /approveDeletionRequest/);
@@ -137,14 +137,14 @@ test('the refusal: what blocks it is picked, and the ready message says how to s
 
   const request = driver({ fullName: 'Hamode', hasUnpaidCommission: true, unpaidCommission: 120, inProgressOrders: 1 });
   const reasons = deletionRefusalReasons(request);
-  assert.deepEqual(reasons.filter((r) => r.picked).map((r) => r.text), ['عليك 120.00 ₪ عمولة للمنصة', 'عندك 1 طلب لسّا قيد التنفيذ']);
+  assert.deepEqual(reasons.filter((r) => r.picked).map((r) => r.text), ['عليك 120.00 ₪ عمولة لسويفورا', 'عندك 1 طلب لسّا قيد التنفيذ']);
   assert.equal(reasons.at(-1).picked, false);
 
   const reason = signupRejectionText(reasons.filter((r) => r.picked).map((r) => r.text), '');
-  assert.equal(reason, 'عليك 120.00 ₪ عمولة للمنصة، وعندك 1 طلب لسّا قيد التنفيذ');
+  assert.equal(reason, 'عليك 120.00 ₪ عمولة لسويفورا، وعندك 1 طلب لسّا قيد التنفيذ');
   const messages = deletionRefusalMessages(request, reason, reasons.filter((r) => r.picked).map((r) => r.fix));
   assert.deepEqual(messages.map((m) => m.label), ['مع طريقة السداد', 'قصيرة', 'اتصل فينا', 'رسالة من عندي']);
-  assert.equal(messages[0].text, 'أهلاً Hamode، ما قدرنا نحذف حسابك بسويفورا لأنه عليك 120.00 ₪ عمولة للمنصة، وعندك 1 طلب لسّا قيد التنفيذ. ادفع العمولة وخذ «رمز تأكيد الدفع»، وكمّل الطلبات اللي معك، وبعدها ابعت طلب الحذف من جديد من التطبيق. لأي سؤال ردّ على هالرسالة.');
+  assert.equal(messages[0].text, 'أهلاً Hamode، ما قدرنا نحذف حسابك بسويفورا لأنه عليك 120.00 ₪ عمولة لسويفورا، وعندك 1 طلب لسّا قيد التنفيذ. ادفع العمولة وخذ رمز الدفع، وكمّل الطلبات اللي معك، وبعدها ابعت طلب الحذف من جديد من التطبيق. لأي سؤال ردّ على هالرسالة.');
   assert.equal(messages.at(-1).text, '');
   // Nothing blocking: no steps message.
   assert.deepEqual(deletionRefusalMessages(request, 'بدنا نحكي معك', []).map((m) => m.label), ['قصيرة', 'اتصل فينا', 'رسالة من عندي']);

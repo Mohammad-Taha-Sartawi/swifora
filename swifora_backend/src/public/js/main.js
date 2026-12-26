@@ -128,7 +128,7 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
 }
 
 function adminConfirm(message, { checkbox = '', checked = false } = {}) {
-  const danger = /حذف|رفض|إلغاء|تصفير|مسح/.test(String(message));
+  const danger = /حذف|رفض|إلغاء|تصفير|مسح|[نت]لغي|صفّر|سامح|[نت]شيل/.test(String(message));
   return adminDialog({ message, kind: 'confirm', danger, checkbox, checked });
 }
 
@@ -142,7 +142,7 @@ async function offerWithdrawMyRequest(request) {
     `طلبك لسا بيستنى قرار المدير${when}:`,
     request?.summary || '',
     '',
-    'بدك تسحب الطلب؟ اضغط «تأكيد» لسحبه، أو «إلغاء» ليضل عند المدير.',
+    'بدك تسحب الطلب؟ اكبس «تأكيد» لتسحبه، أو «إلغاء» ليضل عند المدير.',
   ].join('\n'));
   if (!withdraw || !request?.id) return false;
   try {
@@ -1542,7 +1542,7 @@ function chimeOn(ctx) {
   } catch (_) {}
 }
 
-function showLocalAlertNotification(source, { body = 'اضغط لفتح الصفحة.' } = {}) {
+function showLocalAlertNotification(source, { body = 'اكبس بتفتح الصفحة.' } = {}) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const options = {
     body,
@@ -1708,16 +1708,16 @@ async function describeNotifyState() {
   const config = await loadPushConfig();
   if (!('Notification' in window)) {
     hint.textContent = isAppleMobile() && !isInstalledApp()
-      ? 'على iPhone: أضف اللوحة إلى الشاشة الرئيسية أولاً (مشاركة ← إضافة إلى الشاشة الرئيسية).'
-      : 'هذا المتصفح لا يدعم الإشعارات.';
+      ? 'عالآيفون: ضيف اللوحة على شاشة التلفون أول (مشاركة ← إضافة إلى الشاشة الرئيسية)، وبعدها افتحها من هناك.'
+      : 'هالمتصفح ما بيقدر يوصّل إشعارات.';
     return;
   }
   if (Notification.permission === 'denied') {
-    hint.textContent = 'الإشعارات ممنوعة لهذا الموقع في إعدادات المتصفح.';
+    hint.textContent = 'المتصفح مانع الإشعارات لهالموقع. اسمحله من إعدادات المتصفح.';
     return;
   }
   hint.textContent = config.enabled && pushSupported()
-    ? 'تصل حتى واللوحة مغلقة.'
+    ? 'بتوصل حتى واللوحة مسكّرة.'
     : 'تظهر ما دامت اللوحة مفتوحة، ولو في الخلفية.';
 }
 
@@ -1733,7 +1733,7 @@ async function setNotifyEnabled(enabled) {
   if (!('Notification' in window)) {
     if (box) box.checked = false;
     await describeNotifyState();
-    setAlertsStatus('لا يمكن تشغيل الإشعارات في هذا المتصفح.');
+    setAlertsStatus('ما بتشتغل الإشعارات على هالمتصفح.');
     return;
   }
   const permission = Notification.permission === 'granted'
@@ -1750,15 +1750,15 @@ async function setNotifyEnabled(enabled) {
   const pushed = await startPushAlerts();
   await describeNotifyState();
   setAlertsStatus(pushed
-    ? 'تم. ستصلك الإشعارات على هذا الجهاز حتى واللوحة مغلقة.'
-    : 'تم. ستصلك الإشعارات ما دامت اللوحة مفتوحة.');
+    ? 'تمام. بتوصلك الإشعارات على هالجهاز حتى واللوحة مسكّرة.'
+    : 'تمام. بتوصلك الإشعارات طول ما اللوحة مفتوحة.');
 }
 
 async function testAlert() {
   const settings = readAlertSettings();
   playAlertSound({ force: true });
   if (!settings.notify) {
-    setAlertsStatus(settings.sound ? 'هذا صوت التنبيه. شغّل «إشعارات الجهاز» لتجربة الإشعار أيضاً.' : 'الصوت والإشعارات متوقفة على هذا الجهاز.');
+    setAlertsStatus(settings.sound ? 'هاد صوت التنبيه. شغّل «إشعارات الجهاز» لتجرّب الإشعار كمان.' : 'الصوت والإشعارات مطفية على هالجهاز.');
     return;
   }
   if (adminAlertState.pushActive) {
@@ -1766,17 +1766,17 @@ async function testAlert() {
       const res = await adminFetch('/admin/push/test', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.sent > 0) {
-        setAlertsStatus('أُرسل إشعار تجريبي إلى أجهزتك.');
+        setAlertsStatus('بعتنا إشعار تجربة لأجهزتك.');
         return;
       }
       if (data.throttled) {
-        setAlertsStatus('انتظر قليلاً قبل التجربة مرة أخرى.');
+        setAlertsStatus('استنى شوي قبل ما تجرّب كمان مرة.');
         return;
       }
     } catch (_) {}
   }
-  showLocalAlertNotification({ text: 'تجربة تنبيه سويفورا', page: 'dashboard' }, { body: 'التنبيهات تعمل على هذا الجهاز.' });
-  setAlertsStatus('ظهر إشعار تجريبي على هذا الجهاز.');
+  showLocalAlertNotification({ text: 'تجربة تنبيه سويفورا', page: 'dashboard' }, { body: 'التنبيهات شغّالة على هالجهاز.' });
+  setAlertsStatus('طلع إشعار تجربة على هالجهاز.');
 }
 
 function setUpAlertsPanel() {
@@ -2373,7 +2373,7 @@ function emptyFields(fields) {
 /** «أكمل حقل "الاسم"» or «أكمل هذه الحقول: ...». */
 function missingFieldsMessage(fields) {
   const names = fields.map((field) => `«${fieldLabelText(field)}»`);
-  return names.length === 1 ? `أكمل حقل ${names[0]}.` : `أكمل هذه الحقول: ${names.join('، ')}.`;
+  return names.length === 1 ? `عبّي خانة ${names[0]}.` : `عبّي هالخانات: ${names.join('، ')}.`;
 }
 
 /**
@@ -2407,8 +2407,8 @@ function storeLocationProblem(value) {
     return 'هاد رابط قصير (زي اللي بيوصل عالواتساب) وما فيه مكان النقطة. الأسهل: اكبس «حدّد على الخريطة» وضع الدبوس على المتجر. أو افتح الرابط في المتصفح، وانتظر حتى تفتح الخريطة، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا.';
   }
   return /^https?:\/\/\S+$/i.test(String(value || '').trim())
-    ? `هذا الرابط لا يحمل إحداثيات المكان (الرابط القصير لا يحملها). افتحه، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا، أو الصق الإحداثيات مثل: ${example}`
-    : `الموقع غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: ${example}`;
+    ? `هالرابط ما فيه مكان النقطة (الرابط القصير هيك). افتحه، وانسخ الرابط الطويل من فوق بالمتصفح والصقه هون، أو الصق أرقام المكان مثل: ${example}`
+    : `المكان مش مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو أرقام المكان مثل: ${example}`;
 }
 
 // ---- إضافة متجر (owner, 2026-12-12): a side panel over المتاجر ----
@@ -2505,7 +2505,7 @@ document.getElementById('addStoreLocationCheck')?.addEventListener('click', () =
   const field = document.getElementById('addStoreLocation');
   const value = field.value.trim();
   if (!value) {
-    showStoreLocationNote('الصق رابط المكان أو الإحداثيات في الخانة أولاً، ثم اضغط «افتح الموقع على الخريطة».');
+    showStoreLocationNote('الصق رابط المكان أو أرقامه بالخانة أول، وبعدها اكبس «افتح الموقع على الخريطة».');
     markMissingFields([field], { focus: true });
     return;
   }
@@ -3359,7 +3359,7 @@ function renderAccountMatches(container, matches, more, role) {
   container.innerHTML = `<div class="search-matches">
     <h4>${escapeHtml(matches.length)} ${role === 'provider' ? 'سائقين' : 'مستخدمين'} بهالبحث — اختار الحساب</h4>
     <table class="orders-table"><thead><tr><th>الاسم</th><th>الجوال</th><th>الإيميل</th><th>المحافظة / المدينة</th><th>الحالة</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table>
-    ${more ? '<p class="more-matches">توجد نتائج أخرى. اكتب الرقم أو الإيميل كاملاً عشان تلاقيه أسرع.</p>' : ''}
+    ${more ? '<p class="more-matches">في نتائج كمان. اكتب الرقم أو الإيميل كاملاً عشان تلاقيه أسرع.</p>' : ''}
   </div>`;
   container.classList.add('show');
 }
@@ -3553,7 +3553,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
     ? 'blocked'
     : 'active';
   // «غير محدد» is how the server says none: the first one is no change to give a reason for.
-  const governorateNow = driver.governorate === 'مش محدد' ? '' : (driver.governorate || '');
+  const governorateNow = driver.governorate === 'غير محدد' ? '' : (driver.governorate || '');
 
   container.innerHTML = `
     <div class="driver-inline-editor">
@@ -3573,7 +3573,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>رقم المركبة</label><input id="inlineDriverVehiclePlate" type="text" maxlength="20" dir="auto" value="${escapeHtml(driver.vehiclePlate || '')}"><small>يظهر للزبون مع صورة السائق بعد قبول عرضه.</small></div>
           <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>عمومي: كل أنواع الطلبات. خصوصي: كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون اختار سيارة خاصة أو الاثنين معاً. ديلفري: منتجات وبضائع. الدراجة النارية أو الكهربائية: طلبات المنتجات بس.</small></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(governorateNow)}</select></div>
-          <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(governorateNow, driver.area === 'مش محدد' ? '' : (driver.area || ''))}</select></div>
+          <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(governorateNow, driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           ${governorateChangeBox('inlineDriver')}
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
           ${moneyHidden ? '' : `<div class="form-group"><label>العمولة اللي عليه لسويفورا (₪)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>إذا غيّرت الرقم هون، بينكتب بكشف حسابه إنه الفريق عدّله.</small></div>`}
@@ -4009,7 +4009,7 @@ const ACCOUNT_NOTE_PATHS = Object.freeze({
   report: '/admin/reports',
 });
 // What is no account: an order or a report, whose notes nobody outside sees.
-const NOTE_SUBJECTS = Object.freeze({ order: 'هذا الطلب', storeOrder: 'هذا الطلب', report: 'هالشكوى' });
+const NOTE_SUBJECTS = Object.freeze({ order: 'هالطلب', storeOrder: 'هالطلب', report: 'هالشكوى' });
 const ACCOUNT_NOTE_MAX = 1000;
 
 function accountNotesSection(kind, id) {
@@ -4119,7 +4119,7 @@ async function loadAccountNotes(container) {
       : '';
     list.innerHTML = data.notes.length
       ? data.notes.map(accountNoteItem).join('') + more
-      : '<li class="acct-notes-empty">ما في ملاحظات بعد. أول ملاحظة تكتبها يراها كل من يفتح هذا الملف.</li>';
+      : '<li class="acct-notes-empty">لسا ما في ملاحظات. اللي بتكتبه هون بيشوفه كل موظف بيفتح هالملف.</li>';
     total.textContent = data.total;
     total.hidden = data.total === 0;
     const archive = section.querySelector('.acct-notes-archive');
@@ -4248,7 +4248,7 @@ function accountDevicesHtml(kind, data) {
       <li class="acct-device-item${device.blocked ? ' blocked' : ''}">
         <div><i class="${device.platform === 'web' ? 'fas fa-globe' : `fab fa-${device.platform === 'ios' ? 'apple' : 'android'}`}" aria-hidden="true"></i> <strong>${device.platform === 'ios' ? 'iPhone' : device.platform === 'web' ? 'الرابط (ويب)' : 'Android'}</strong>${device.blocked ? ' <span class="acct-chip" data-tone="bad">ممنوع</span>' : ''}</div>
         <small>أول استخدام ${escapeHtml(device.firstSeenText)} · آخر استخدام ${escapeHtml(device.lastSeenText)}</small>
-        ${device.otherAccounts.length ? `<p class="acct-device-others"><i class="fas fa-users" aria-hidden="true"></i> حسابات أخرى على هذا الجهاز: ${device.otherAccounts.map(deviceAccountLink).join('، ')}</p>` : ''}
+        ${device.otherAccounts.length ? `<p class="acct-device-others"><i class="fas fa-users" aria-hidden="true"></i> حسابات ثانية على نفس الجهاز: ${device.otherAccounts.map(deviceAccountLink).join('، ')}</p>` : ''}
       </li>`).join('')}</ul>`
     : '<p class="acct-notes-empty">ما في أجهزة مسجّلة بعد. تظهر هنا بعد أول دخول من نسخة التطبيق الجديدة.</p>');
   return parts.join('');
@@ -4315,7 +4315,7 @@ async function liftAccountBlock(button) {
 
 function accountStatusChip(status) {
   if (status === 'active') return accountChip('نشط', 'ok', 'check');
-  if (status === 'pending') return accountChip('لسا ما انقبل', 'warn', 'hourglass-half');
+  if (status === 'pending') return accountChip('بيستنى موافقتكم', 'warn', 'hourglass-half');
   return accountChip('مجمّد', 'bad', 'snowflake');
 }
 
@@ -4414,7 +4414,7 @@ function renderDriverResultFromDB(data) {
   const joined = driver.joinDate ? ` · منذ ${formatDisplayDate(driver.joinDate)}` : '';
 
   const paymentLabel = hasDue
-    ? `<span class="unpaid-badge">غير مدفوع (${shekels(commission)})</span>`
+    ? `<span class="unpaid-badge">عليه (${shekels(commission)})</span>`
     : paymentStatus === 'reset'
       ? '<span class="reset-badge">تصفّر: سامحناه باللي عليه</span>'
       : paymentStatus === 'paid'
@@ -4503,7 +4503,7 @@ function renderDriverResultFromDB(data) {
         key: 'personal',
         icon: 'user',
         title: 'بياناته ووثائقه',
-        note: 'اضغط على البيانات لتعديلها',
+        note: 'اكبس على أي معلومة لتعدّلها',
         fields: accountFields([
           ['المحافظة', escapeHtml(driver.governorate || 'مش محدد')],
           ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'مش محدد')],
@@ -4603,7 +4603,7 @@ async function searchPaymentDriver(query) {
   const raw = String(query ?? input.value).trim();
   const container = document.getElementById('paymentDriverResult');
   if (!raw) {
-    adminAlert('أدخل ID السائق.');
+    adminAlert('اكتب رقم حساب السائق (ID).');
     return;
   }
   try {
@@ -4637,7 +4637,7 @@ function renderPaymentDriverMatches(container, matches, more) {
   container.innerHTML = `<div class="search-matches">
     <h4>${escapeHtml(matches.length)} سائقين بهالبحث — اختار السائق</h4>
     <table class="orders-table"><thead><tr><th>الاسم</th><th>ID</th><th>الجوال</th><th>شو بدك تعمل</th></tr></thead><tbody>${rows}</tbody></table>
-    ${more ? '<p class="more-matches">توجد نتائج أخرى. اكتب الـ ID كاملاً.</p>' : ''}
+    ${more ? '<p class="more-matches">في نتائج كمان. اكتب الـ ID كاملاً.</p>' : ''}
   </div>`;
   container.classList.add('show');
   container.querySelectorAll('[data-payment-driver]').forEach((button) => {
@@ -4689,7 +4689,7 @@ function renderPaymentDriver(driver) {
     </div>
     ${codes.length > 0 ? `
       <div class="commissions-table-container">
-        <h3>آخر رموز الدفع لهذا السائق</h3>
+        <h3>آخر رموز الدفع لهالسائق</h3>
         <table class="commissions-table"><thead><tr><th>وقت ما انعمل</th><th>المبلغ</th><th>الحالة</th><th>كم انخصم من اللي عليه</th></tr></thead><tbody>
           ${codes.map((code) => `<tr><td>${escapeHtml(formatDisplayDateTime(code.createdAt))}</td><td>${shekels(code.amount)}${code.kind === 'partial' ? ' (جزئي)' : ''}</td><td>${paymentCodeStatus(code)}</td><td>${code.usedAt ? `${shekels(code.paidAmount)}` : '—'}</td></tr>`).join('')}
         </tbody></table>
@@ -4913,7 +4913,7 @@ function billingFormFields(billing) {
       <small>بآخر 3 أيام من الشهر (أو المدة) بتوصله رسائل يدفع اللي عليه. وإذا بلّش الشهر الجديد وهو مش دافع، بيتجمّد حسابه لحد ما يدفع ويكتب رمز الدفع. الوضع هلأ: ${billingStatusHtml(state)}</small>
     </div>
     <div class="form-group"><label for="inlineDriverBillingPreset">كل كم بيدفع</label>
-      <select id="inlineDriverBillingPreset">${options}<option value="custom"${preset === 'custom' ? ' selected' : ''}>مدة أخرى (بالأيام)</option></select>
+      <select id="inlineDriverBillingPreset">${options}<option value="custom"${preset === 'custom' ? ' selected' : ''}>مدة ثانية (بالأيام)</option></select>
     </div>
     <div class="form-group" id="inlineDriverBillingDaysGroup"${preset === 'custom' ? '' : ' hidden'}><label for="inlineDriverBillingDays">عدد الأيام (1–365)</label>
       <input id="inlineDriverBillingDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="365" step="1" value="${escapeHtml(String(days))}">
@@ -4990,7 +4990,7 @@ function renderUserResultFromDB(user) {
   const orderCount = Number(user.orderCount ?? (user.orders ? user.orders.length : 0)) || 0;
   const reports = Number(user.profileStatus?.total) || 0;
   const rated = user.rating && user.rating.count > 0;
-  const joined = user.joinDate && user.joinDate !== 'مش محدد' ? formatDisplayDate(user.joinDate) : '';
+  const joined = user.joinDate && user.joinDate !== 'غير محدد' ? formatDisplayDate(user.joinDate) : '';
 
   container.innerHTML = accountPage({
     kind: 'user',
@@ -5538,7 +5538,7 @@ async function loadFollowUp() {
     // Only the kinds with something waiting (the owner, 2026-12-21: empty
     // boxes are no use).
     container.innerHTML = groups.filter((group) => Number(group.count) > 0).map(followUpGroupHtml).join('')
-      || '<p class="follow-up-all-clear"><i class="fas fa-circle-check" aria-hidden="true"></i> كل الشغل ماشي، ما في إشي بستناك هلأ.</p>';
+      || '<p class="follow-up-all-clear"><i class="fas fa-circle-check" aria-hidden="true"></i> كل الشغل ماشي، ما في إشي بيستناك هلأ.</p>';
   } catch (err) {
     summary.hidden = false;
     summary.textContent = 'ما قدرنا نجيب اللي بيستناك.';
@@ -5618,7 +5618,7 @@ async function saveCommissionSettings(event) {
     return;
   }
   if (String(vatEl.value).trim() === '' || !Number.isFinite(vatPercent) || vatPercent < 0 || vatPercent > 100) {
-    message.textContent = 'أدخل نسبة ضريبة القيمة المضافة من 0 إلى 100.';
+    message.textContent = 'اكتب نسبة ضريبة القيمة المضافة من 0 لـ 100.';
     message.className = 'settings-message error';
     return;
   }
@@ -5782,7 +5782,7 @@ function renderTimeFormatSettings() {
   const select = document.getElementById('timeFormatSelect');
   const preview = document.getElementById('timeFormatPreview');
   if (select) select.value = adminTimeFormat;
-  if (preview) preview.textContent = `الوقت الآن في فلسطين: ${formatDisplayTime(new Date())}`;
+  if (preview) preview.textContent = `الساعة هلأ بفلسطين: ${formatDisplayTime(new Date())}`;
 }
 
 async function saveTimeFormat(event) {
@@ -5850,7 +5850,7 @@ function renderLegalMeta(key) {
       ? 'هاد النص اللي بالتطبيق هلأ (لسا ما غيّرته من اللوحة).'
       : 'لسا ما في نص محفوظ.';
   updated.textContent = legalIsDirty(editor)
-    ? `${savedLabel} — تغييرات غير محفوظة`
+    ? `${savedLabel} — في تغييرات ما انحفظت`
     : savedLabel;
   updated.classList.toggle('legal-dirty', legalIsDirty(editor));
 }
@@ -5949,7 +5949,7 @@ async function loadCommissions() {
       const isReset = driver.paymentStatus === 'reset';
       const hasDue = Number(driver.commission) > 0;
       const statusText = hasDue
-        ? `<span class="status-unpaid">غير مدفوع (${shekels(driver.commission)})</span>`
+        ? `<span class="status-unpaid">عليه (${shekels(driver.commission)})</span>`
         : isReset
           ? '<span class="status-reset">تصفّر: سامحناه باللي عليه</span>'
           : isPaid
@@ -6237,7 +6237,7 @@ async function requestOwnerApproval(kind, match, what, previous = null) {
       await offerWithdrawMyRequest(data.request);
       return true;
     }
-    adminAlert(`وصل طلبك للمدير:\n${data.request.summary}\nلما يوافق، اضغط نفس الزر مرة ثانية لتنفيذه (مرة واحدة خلال 24 ساعة).`);
+    adminAlert(`وصل طلبك للمدير:\n${data.request.summary}\nلما يوافق، اكبس نفس الزر مرة ثانية وبيصير (مرة وحدة خلال 24 ساعة).`);
     return true;
   } catch (_) {
     adminAlert('انقطع الاتصال. الطلب ما انبعت.');
@@ -6298,7 +6298,7 @@ async function recordDriverPayment(driverId, driverName, payment) {
     targetId: driverId, payKind: payment.kind, amount: payment.amount, graceDays: payment.graceDays, payVia: payment.payVia, note: payment.note,
   };
   if (await askOwnerFirst('commissionPay', match, `تسجيل أن السائق${who}${due} بدون رمز، وبتطلع فاتورة بالمبلغ.`)) return;
-  if (!await adminConfirm(`تأكيد أن السائق${who}${due}؟ ستصدر فاتورة بالمبلغ.`)) return;
+  if (!await adminConfirm(`أكيد السائق${who}${due}؟ بتطلع فاتورة بالمبلغ.`)) return;
   if (payingDrivers.has(driverId)) return;
   payingDrivers.add(driverId);
   setPayButtonsBusy(driverId, true);
@@ -6312,7 +6312,7 @@ async function recordDriverPayment(driverId, driverName, payment) {
     if (data.success) {
       const invoiceNote = data.invoice?.code ? ` صدرت الفاتورة ${data.invoice.code}.` : '';
       adminAlert(data.action
-        ? `${data.message}.${invoiceNote} يمكنك التراجع من بطاقة السائق أو صفحة العمولات.`
+        ? `${data.message}.${invoiceNote} إذا غلطت، بتقدر تتراجع من ملف السائق أو من صفحة العمولات.`
         : data.message);
       if (document.getElementById('driverPaymentForm')) closeListModal();
       if (document.getElementById('page-money-due')?.classList.contains('active-page')) loadMoneyDue();
@@ -6376,7 +6376,7 @@ async function resetDriverCommission(driverId) {
         (Number(data.amount) > 0
           ? ` وإرجاع ${shekels(data.amount)} للسائق.`
           : '.') +
-        (data.action ? ' يمكنك التراجع من بطاقة السائق أو صفحة العمولات.' : ''),
+        (data.action ? ' إذا غلطت، بتقدر تتراجع من ملف السائق أو من صفحة العمولات.' : ''),
     );
     loadCommissions();
     loadDashboardStats();
@@ -6411,7 +6411,7 @@ async function resetAllCommissions() {
     adminAlert(
       `صفّرنا اللي على ${data.drivers} سائق (${shekels(data.amount)}). بتقدر تتراجع من صفحة «كم على كل سائق».`
         + (Number(data.skipped) > 0
-          ? ` و${data.skipped} سائق ما تصفّروا لأن اللي عليهم تغيّر بنفس اللحظة: حدّث الصفحة وتأكد منهم.`
+          ? ` و${data.skipped} سائق ما سامحناهم لأنه اللي عليهم تغيّر بنفس اللحظة: حدّث الصفحة وتأكد منهم.`
           : ''),
     );
     loadCommissions();
@@ -6491,7 +6491,7 @@ async function searchAreas(query) {
     const count = data.more ? `أكثر من ${data.hits.length}` : String(data.hits.length);
     renderAreaHits(data.hits, data.hits.length === 0
       ? 'ما لقينا سائق أو زبون بهالبحث.'
-      : `${count} نتيجة. اضغط على النتيجة لعرض محافظتها.`);
+      : `${count} نتيجة. اكبس على أي وحدة بتشوف محافظتها.`);
   } catch (err) {
     if (asked === areaSearchAsked) renderAreaHits([], 'ما قدرنا نبحث هلّق. جرّب كمان شوي.');
   }
@@ -6565,7 +6565,7 @@ function buildGovernorateDetail(gov, stats) {
     citiesHtml += `<div class="city-item"><div class="city-head"><span class="city-name">${escapeHtml(city.name)}</span><span class="city-counts"><span class="drivers" title="السائقين"><i class="fas fa-car"></i> ${escapeHtml(city.drivers)}</span><span class="users" title="الزبائن"><i class="fas fa-user"></i> ${escapeHtml(city.users)}</span></span></div>${accountsHtml ? `<div class="city-accounts">${accountsHtml}</div>` : ''}</div>`;
   });
   if (!citiesHtml) {
-    citiesHtml = '<div class="no-city">ما في بيانات مسجلة في هذه المحافظة.</div>';
+    citiesHtml = '<div class="no-city">ما في حدا مسجّل بهالمحافظة.</div>';
   }
   return `<h3>${escapeHtml(gov)}</h3>${citiesHtml}<div class="total-badge"><span class="label">إجمالي المحافظة</span><span class="total-counts"><span class="drivers" title="السائقين"><i class="fas fa-car"></i> ${escapeHtml(totalDrivers)}</span><span class="users" title="الزبائن" data-presentation="p022"><i class="fas fa-user"></i> ${escapeHtml(totalUsers)}</span></span></div>`;
 }
@@ -6589,7 +6589,7 @@ async function selectGovernorate(gov) {
     if (!res.ok) throw new Error(`Area accounts failed with HTTP ${res.status}`);
     show(data.stats);
   } catch (err) {
-    show(stats, '<div class="no-city">ما قدرنا نحمّل الأسماء. اضغط على المحافظة مرة ثانية.</div>');
+    show(stats, '<div class="no-city">ما قدرنا نحمّل الأسماء. اكبس على المحافظة كمان مرة.</div>');
   }
 }
 
@@ -7389,7 +7389,7 @@ async function approveDeletionRequest(requestId) {
   const warnings = [];
   // What still blocks it is refused by the server; the button is hidden then.
   if (Number(request.openOrders) > 0) {
-    warnings.push(`لديه ${request.openOrders} طلب لسا ما اكتمل، ورح ينلغى.`);
+    warnings.push(`عنده ${request.openOrders} طلب لسا ما اكتمل، ورح ينلغى.`);
   }
   const question = `${warnings.length ? `${warnings.join('\n')}\n\n` : ''}نحذف حساب ${request.fullName || ''} ؟ بينتقل لـ«حسابات محذوفة»، وبينمسح نهائياً بعد 3 شهور.`;
   if (!await adminConfirm(question)) return;
@@ -7836,7 +7836,7 @@ function renderBroadcastAudience(target) {
   if (label && broadcastPlaceMissing(target)) {
     label.textContent = 'اختار المحافظة أول';
   } else if (label) {
-    label.textContent = `إرسال إلى ${BROADCAST_GROUP_NAMES[target][audience]}${broadcastPlaceText(target)}${count === undefined ? '' : ` (${count})`}`;
+    label.textContent = `إرسال لـ${BROADCAST_GROUP_NAMES[target][audience]}${broadcastPlaceText(target)}${count === undefined ? '' : ` (${count})`}`;
   }
 }
 
@@ -7918,8 +7918,8 @@ async function sendBroadcast(target) {
     const howMany = count === undefined ? 'العدد ما قدرنا نعرفه هلّق' : broadcastCountText(target, count);
     const text = `«${title}»\n${body}${broadcastExtrasText(extras, target)}`;
     if (!await adminConfirm(extras.sendAt
-      ? `بتنبعت هالرسالة لحالها ${broadcastMomentText(extras.sendAt)} إلى: ${groupName} (هلأ ${howMany}، والعدد بينحسب وقتها).\n\n${text}\n\nبتقدر تعدّلها أو تلغيها لحد وقتها. أحفظها؟`
-      : `بتنبعت هالرسالة إلى: ${groupName} (${howMany}).\n\n${text}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 7 أيام، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
+      ? `بتنبعت هالرسالة لحالها ${broadcastMomentText(extras.sendAt)} لـ: ${groupName} (هلأ ${howMany}، والعدد بينحسب وقتها).\n\n${text}\n\nبتقدر تعدّلها أو تلغيها لحد وقتها. أحفظها؟`
+      : `هالرسالة بتنبعت لـ: ${groupName} (${howMany}).\n\n${text}\n\nبعد ما تنبعت بتقدر تعدّلها أو تسحبها من التطبيق لمدة 7 أيام، بس الإشعار اللي بيطلع على الجوالات ما بيرجع. أبعتها؟`)) return;
 
     const res = await adminFetch(...await broadcastCall(target, { title, body, audience, ...place }, extras));
     const data = await res.json();
@@ -7930,7 +7930,7 @@ async function sendBroadcast(target) {
       loadScheduledBroadcasts(target);
     } else if (data.success) {
       resultDiv.className = 'broadcast-result success';
-      resultDiv.innerHTML = `تم إرسال الرسالة إلى <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(broadcastPeople(target, data.count))}</strong>.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
+      resultDiv.innerHTML = `انبعتت الرسالة لـ <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(broadcastPeople(target, data.count))}</strong>.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
       // The new message is at the top of the first page.
       loadBroadcastArchive(target, 1);
       loadBroadcastCounts(target);
@@ -7981,7 +7981,7 @@ async function loadBroadcastArchive(target, page) {
 
     if (messages.length === 0) {
       container.innerHTML =
-        '<p>ما في رسائل مرسلة خلال آخر سنة.</p>';
+        '<p>ما بعتنا ولا رسالة بآخر سنة.</p>';
       return;
     }
 
@@ -8038,7 +8038,7 @@ async function sendAppUpdate() {
   }
   const question = mandatory
     ? `إرسال إشعار تحديث إجباري (لازم يحدّثوا) (${storeName}) للنسخة ${versionText}؟\nاللي نسخته أقدم ما بيقدر يستعمل التطبيق لحد ما يحدّثه. تأكد إنه النسخة الجديدة ظاهرة للناس بـ ${storeName}.`
-    : `إرسال إشعار تحديث (${storeName}) للنسخة ${versionText} إلى كل من عليه نسخة أقدم؟`;
+    : `إرسال إشعار تحديث (${storeName}) للنسخة ${versionText} لكل اللي عندهم نسخة أقدم؟`;
   if (!(await adminConfirm(question))) return;
 
   appUpdateSending = true;
@@ -8053,7 +8053,7 @@ async function sendAppUpdate() {
     const data = await res.json();
     if (data.success) {
       resultDiv.className = 'broadcast-result success';
-      resultDiv.innerHTML = `تم إرسال إشعار التحديث إلى <strong>${escapeHtml(data.count)}</strong> جهاز.<br><span>النسخة: ${escapeHtml(versionText)}${mandatory ? ' (إجباري)' : ''}</span>`;
+      resultDiv.innerHTML = `انبعت إشعار التحديث لـ <strong>${escapeHtml(data.count)}</strong> جهاز.<br><span>النسخة: ${escapeHtml(versionText)}${mandatory ? ' (إجباري)' : ''}</span>`;
       document.getElementById('appUpdateMandatory').checked = false;
       loadAppUpdates(1);
     } else {
@@ -8070,7 +8070,7 @@ async function sendAppUpdate() {
 }
 
 async function withdrawAppUpdate(id) {
-  if (!(await adminConfirm('نلغي إشعار التحديث؟ التطبيقات بتبطل تطلب هالنسخة، وإذا كان إجباري بيرجع من عليه نسخة أقدم إلى استخدام التطبيق.'))) return;
+  if (!(await adminConfirm('نلغي إشعار التحديث؟ التطبيقات بتبطل تطلب هالنسخة، وإذا كان إجباري، اللي عنده نسخة أقدم بيرجع يستعمل التطبيق.'))) return;
   try {
     const res = await adminFetch(`/admin/app-update/${encodeURIComponent(id)}/withdraw`, { method: 'POST' });
     const data = await res.json();
@@ -8096,7 +8096,7 @@ async function loadAppUpdates(page) {
       newest.textContent = [
         data && data.newestDeviceBuild ? `أحدث نسخة على تلفونات أندرويد هلأ: ${data.newestDeviceBuild}` : '',
         data && data.newestIosBuild ? `على آيفون: ${data.newestIosBuild}` : '',
-        data && data.iosReady === false ? '(إشعارات آيفون موقوفة: رابط App Store غير مضبوط)' : '',
+        data && data.iosReady === false ? '(ما بينبعت للآيفون: رابط App Store ناقص)' : '',
       ].filter(Boolean).join(' · ');
     }
 
@@ -8411,7 +8411,7 @@ async function openEditUser(userId) {
     fillEditGovernorateSelect(user.governorate || '', 'userEditGovernorate');
     fillEditAreaSelect(
       user.governorate || '',
-      user.area === 'مش محدد' ? '' : (user.area || ''),
+      user.area === 'غير محدد' ? '' : (user.area || ''),
       'userEditArea',
     );
     const msg = document.getElementById('userEditMsg');
@@ -8692,7 +8692,7 @@ async function uploadDriverDocument() {
     return;
   }
   if (file.type && !DRIVER_DOCUMENT_TYPES.includes(file.type)) {
-    setDriverDocumentStatus('نوع الملف غير مسموح. المسموح: صورة JPG أو PNG أو ملف PDF.', 'error');
+    setDriverDocumentStatus('هالنوع من الملفات ما بيزبط. بيزبط: صورة JPG أو PNG أو ملف PDF.', 'error');
     return;
   }
 
@@ -8867,7 +8867,7 @@ function renderProviderDocumentReview(
       : (
           complete
             ? 'الوثيقة المطلوبة مكتملة'
-            : 'الوثيقة المطلوبة غير مكتملة'
+            : 'الوثيقة المطلوبة ناقصة'
         );
 
   const completionClass =
@@ -9490,12 +9490,12 @@ function adminOrderOffersTable(order, offers) {
 function adminOrderEnding(order) {
   if (order.cancelledAt) {
     const who = order.cancelledBy === 'customer' ? (order.byStore ? 'المتجر صاحب الطلب' : 'الزبون') : (order.cancelledBy === 'store' ? 'المتجر' : (order.cancelledByAdminId?.fullName || 'الفريق'));
-    return `<div class="order-ending" data-tone="danger"><i class="fas fa-ban" aria-hidden="true"></i><div><strong>أُلغي ${escapeHtml(adminOrderDate(order.cancelledAt))} · ألغاه ${escapeHtml(who)}</strong><p>السبب: ${escapeHtml(order.cancelReason || 'غير مسجل')}</p></div></div>`;
+    return `<div class="order-ending" data-tone="danger"><i class="fas fa-ban" aria-hidden="true"></i><div><strong>انلغى ${escapeHtml(adminOrderDate(order.cancelledAt))} · لغاه ${escapeHtml(who)}</strong><p>السبب: ${escapeHtml(order.cancelReason || 'غير مسجل')}</p></div></div>`;
   }
   if (order.completedBy) {
     const who = order.completedBy === 'system' ? `لحاله (ما رد ${order.byStore ? 'المتجر' : 'الزبون'} على تأكيد الاستلام)` : (order.completedByAdminId?.fullName || 'الفريق');
     const reason = order.completedBy === 'admin' ? `<p>سبب الإكمال: ${escapeHtml(order.completeReason || 'غير مسجل')}</p>` : '';
-    return `<div class="order-ending" data-tone="success"><i class="fas fa-check-double" aria-hidden="true"></i><div><strong>أُنجز ${escapeHtml(adminOrderDate(order.completedAt))} · أكمله ${escapeHtml(who)}</strong>${reason}</div></div>`;
+    return `<div class="order-ending" data-tone="success"><i class="fas fa-check-double" aria-hidden="true"></i><div><strong>خلص ${escapeHtml(adminOrderDate(order.completedAt))} · كمّله ${escapeHtml(who)}</strong>${reason}</div></div>`;
   }
   return '';
 }
@@ -9603,7 +9603,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
     // the customer on one side, each driver on the other, by time.
     const chat = Array.isArray(data.chat) ? data.chat : [];
     if (chat.length > 0) {
-      html += `<div class="order-section-title" data-help-part="order-chat">المحادثة <span class="order-chip" data-tone="neutral">${chat.length}</span> <small class="order-section-note">للقراءة فقط</small></div>`;
+      html += `<div class="order-section-title" data-help-part="order-chat">المحادثة <span class="order-chip" data-tone="neutral">${chat.length}</span> <small class="order-section-note">للقراءة بس</small></div>`;
       const safeOrderId = encodeURIComponent(String(order._id));
       html += '<div class="order-chat">';
       chat.forEach((message) => {
@@ -9651,7 +9651,7 @@ async function openOrderDetails(orderId, stillWanted = null) {
       ['واقف لحد', escapeHtml(adminOrderDate(order.offerSuspendedUntil))],
       ['وقت ما اكتمل', order.completedBy ? '' : escapeHtml(adminOrderDate(order.completedAt))],
     ].filter(([, value]) => value);
-    html += '<div class="order-section-title">تفاصيل أخرى</div>';
+    html += '<div class="order-section-title">تفاصيل كمان</div>';
     html += more.map(([label, value]) => `<div class="row"><span class="label">${escapeHtml(label)}</span><span class="value">${value}</span></div>`).join('');
     html += adminDeliveryCodeRow(order) + parts.more;
 
@@ -9792,7 +9792,7 @@ async function openDriverReports(driverId) {
     }
 
     if (data.limited) {
-      html = `<p data-presentation="p030">يظهر آخر ${escapeHtml(String(data.limit || 200))} سجل فقط.</p>${html}`;
+      html = `<p data-presentation="p030">يظهر آخر ${escapeHtml(String(data.limit || 200))} للتذكير بس.</p>${html}`;
     }
     document.getElementById('driverReportSub').textContent = `السائق: ${data.provider.name} (${data.provider.publicId || ''})`;
     document.getElementById('driverReportContent').innerHTML = html;
@@ -9891,7 +9891,7 @@ function adminAccountStatusLabel(status) {
     active: 'نشط',
     inactive: 'مجمّد',
     blocked: 'مجمّد',
-    pending: 'لسا ما انقبل',
+    pending: 'بيستنى موافقتكم',
   };
   return map[status] || status || 'مش محدد';
 }
@@ -10033,19 +10033,19 @@ async function editFreeMonth(kind, id, state = '') {
     options.push({ value: 'end', label: 'إنهاء المجاني اليوم' });
   }
   const mode = await adminSelect(free
-    ? `شو بدك تعمل بالشهر المجاني لهذا ${label}؟`
-    : `هذا ${label} مش بالشهر المجاني هلأ. بتقدر تمدّدله (الأيام بتبلّش من اليوم):`, options, 'extend');
+    ? `شو بدك تعمل بالشهر المجاني له${label}؟`
+    : `ه${label} مش بالشهر المجاني هلأ. بتقدر تمدّدله (الأيام بتبلّش من اليوم):`, options, 'extend');
   if (!mode) return;
   let days = 0;
   let tell = true;
   if (mode === 'end') {
-    const sure = await adminConfirm(`أكيد بدك تنهي الشهر المجاني لهذا ${label} اليوم؟ من هلأ بتنحسب عليه العمولة أو الاشتراك.`, freeMonthTell('خلص'));
+    const sure = await adminConfirm(`أكيد بدك تنهي الشهر المجاني له${label} اليوم؟ من هلأ بتنحسب عليه العمولة أو الاشتراك.`, freeMonthTell('خلص'));
     if (!sure) return;
     tell = sure.checked;
   } else {
     const answer = await adminPrompt(mode === 'shorten'
-      ? `كم يوم بدك تقصّر الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبتنقص من آخر يوم مجاني، وإذا وصلت لليوم أو قبله بيخلص المجاني اليوم.`
-      : `كم يوم بدك تمدّد الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبينضافوا على آخر يوم مجاني، وإذا كان خالص بيبلّشوا من اليوم.`, freeMonthTell(mode === 'shorten' ? 'نقص' : 'زاد'));
+      ? `كم يوم بدك تقصّر الشهر المجاني له${label}؟ (من 1 لـ 365)\nبتنقص من آخر يوم مجاني، وإذا وصلت لليوم أو قبله بيخلص المجاني اليوم.`
+      : `كم يوم بدك تمدّد الشهر المجاني له${label}؟ (من 1 لـ 365)\nبينضافوا على آخر يوم مجاني، وإذا كان خالص بيبلّشوا من اليوم.`, freeMonthTell(mode === 'shorten' ? 'نقص' : 'زاد'));
     if (answer == null) return;
     tell = answer.checked;
     days = Number(String(answer.text).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -10054,8 +10054,8 @@ async function editFreeMonth(kind, id, state = '') {
   // Like the money actions: a staff member asks the owner every time.
   const quiet = tell ? '' : '، بدون إشعار';
   const what = mode === 'end'
-    ? `إنهاء الشهر المجاني اليوم لهذا ${label}${quiet}.`
-    : `${mode === 'shorten' ? 'تقصير' : 'تمديد'} الشهر المجاني ${days} يوم لهذا ${label}${quiet}.`;
+    ? `إنهاء الشهر المجاني اليوم له${label}${quiet}.`
+    : `${mode === 'shorten' ? 'تقصير' : 'تمديد'} الشهر المجاني ${days} يوم له${label}${quiet}.`;
   if (await askOwnerFirst(kind === 'store' ? 'storeFreeMonth' : 'driverFreeMonth', { targetId: id, mode, days, tell }, what)) return;
   try {
     const base = kind === 'store' ? '/admin/stores' : '/admin/drivers';
@@ -10133,7 +10133,7 @@ async function loadDriversList(page) {
       const busy = driver.blockedUntil && new Date(driver.blockedUntil) > new Date();
       const availability = driver.isAvailable
         ? '<span class="order-status-badge completed">متاح</span>'
-        : '<span class="order-status-badge cancelled">غير متاح</span>';
+        : '<span class="order-status-badge cancelled">مطفي الطلبات</span>';
       return `<tr>
         <td><strong>${quickAccountLink('driver', driver.publicId || driver._id, driver.fullName || 'مش محدد')}</strong>${verifiedBadge(driver)}${driver.publicId ? `<br><small>ID ${escapeHtml(driver.publicId)}</small>` : ''}</td>
         <td dir="ltr">${escapeHtml(driver.phone || '')}</td>
@@ -10488,7 +10488,7 @@ async function openListModal(type, filter, title) {
     ? 'السائقين اللي وقّفوا استقبال الطلبات'
     : isActive
       ? 'السائقين اللي بيستقبلوا طلبات هلأ'
-      : 'جميع السائقين';
+      : 'كل السائقين';
 
   content.innerHTML = '<p>جاري التحميل...</p>';
   modal.classList.add('show');
@@ -10537,7 +10537,7 @@ async function loadDriversModalPage(page) {
       const available = driver.isAvailable !== false;
       const availability = available
         ? '<span class="order-status-badge completed">متاح</span>'
-        : '<span class="order-status-badge cancelled">غير متاح</span>';
+        : '<span class="order-status-badge cancelled">مطفي الطلبات</span>';
       return `<tr>
         <td><strong>${quickAccountLink('driver', driver.publicId || driver._id, driver.fullName || 'مش محدد')}</strong>${driver.publicId ? `<br><small>ID ${escapeHtml(driver.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(driver.phone || '')}</td>
@@ -10639,12 +10639,12 @@ function emailConfirmButton(userId, state) {
 
 async function sendEmailConfirmation(userId) {
   if (!/^[a-f0-9]{24}$/i.test(String(userId))) return;
-  const ok = await adminConfirm('نرسل رابط تأكيد الإيميل لإيميل هالحساب؟ الرابط بيشتغل 24 ساعة، ويؤكّد به إيميله بضغطة.');
+  const ok = await adminConfirm('نبعت رابط تأكيد الإيميل لإيميل هالحساب؟ الرابط بيشتغل 24 ساعة، وبكبسة عليه بيتأكّد إيميله.');
   if (!ok) return;
   try {
     const response = await adminFetch(`/admin/email-confirmation/send/${encodeURIComponent(userId)}`, { method: 'POST' });
     const data = await response.json().catch(() => ({}));
-    await adminAlert(data.message || (response.ok ? 'أُرسل رابط التأكيد.' : 'ما قدرنا نبعت الرابط. جرّب كمان مرة.'));
+    await adminAlert(data.message || (response.ok ? 'انبعت رابط التأكيد.' : 'ما قدرنا نبعت الرابط. جرّب كمان مرة.'));
   } catch {
     await adminAlert('ما قدرنا نبعت الرابط. تأكد من الإنترنت وجرّب كمان مرة.');
   }
@@ -10675,7 +10675,7 @@ const INVOICE_METHOD_LABELS = {
   driver_code_partial: 'جزء من اللي عليه، برمز كتبه بالتطبيق',
 };
 // A method with no name here yet reads as this, never its raw code.
-const OTHER_METHOD_LABEL = 'طريقة أخرى';
+const OTHER_METHOD_LABEL = 'طريقة ثانية';
 
 // The driver's invoices (one per commission payment) in the list window.
 async function openDriverInvoices(driverId) {
@@ -10751,7 +10751,7 @@ function requirePasswordChange() {
   const title = modal.querySelector('h2');
   if (title && title.lastChild) title.lastChild.textContent = ' اختر كلمة سر جديدة';
   const sub = modal.querySelector('.sub');
-  if (sub) sub.textContent = 'هذه كلمة سر مؤقتة من المدير. اكتبها في الخانة الأولى، ثم اختر كلمة سر خاصة بك (12 حرفاً على الأقل) للمتابعة.';
+  if (sub) sub.textContent = 'هاي كلمة سر مؤقتة من المدير. اكتبها بالخانة الأولى، وبعدها اختار كلمة سر إلك (12 حرف أو أكثر) لتكمّل.';
   const current = document.getElementById('currentPassword');
   if (current) {
     current.placeholder = 'كلمة السر المؤقتة';
@@ -10872,7 +10872,7 @@ async function enableTwoFactor() {
   const input = document.getElementById('twoFactorCode');
   const code = (input.value || '').replace(/\s+/g, '');
   if (!/^\d{6}$/.test(code)) {
-    setTwoFactorMessage('اكتب الرمز المكوّن من 6 أرقام كما يظهر في التطبيق.', 'error');
+    setTwoFactorMessage('اكتب الرمز (6 أرقام) زي ما هو بالتطبيق.', 'error');
     return;
   }
   const button = document.getElementById('twoFactorEnableButton');
@@ -10931,12 +10931,12 @@ async function manageTwoFactor() {
     }
 
     if (status.enabled && status.required) {
-      adminAlert('القفل الثاني شغّال على حسابك، وهو لازم على كل حسابات لوحة التحكم.\n\nإذا ضاع تلفونك، ادخل برمز من رموز الطوارئ. وإذا فقدتها أيضاً، يعيد المسؤول تعيين كلمة سر حسابك فتبدأ الإعداد من جديد.');
+      adminAlert('القفل الثاني شغّال على حسابك، وهو لازم على كل حسابات لوحة التحكم.\n\nإذا ضاع تلفونك، ادخل برمز من رموز الطوارئ. وإذا ضاعت كمان، المدير بيعملك كلمة سر جديدة وبتبلّش من الأول.');
       return;
     }
 
     if (status.enabled) {
-      const password = await adminPrompt('أدخل كلمة سر المدير لتشيل القفل الثاني:', { password: true });
+      const password = await adminPrompt('اكتب كلمة سر المدير لتشيل القفل الثاني:', { password: true });
 
       if (password === null) return;
 
@@ -10982,7 +10982,7 @@ function adAudienceLabel(audience) {
 function adStatusBadge(isActive) {
   return isActive
     ? '<span class="order-status-badge completed">نشط</span>'
-    : '<span class="order-status-badge cancelled">متوقف</span>';
+    : '<span class="order-status-badge cancelled">مطفي</span>';
 }
 
 // «يبدأ / ينتهي» said plainly (the owner, 2026-12-21: «دائم» and a bare
@@ -11235,7 +11235,7 @@ function adLinkFromForm() {
     } catch (err) {
       // reported below
     }
-    setAdFormMessage('أدخل رابطاً صحيحاً يبدأ بـ https://', 'error');
+    setAdFormMessage('اكتب رابط صحيح بيبدأ بـ https://', 'error');
     return null;
   }
   return '';
@@ -11243,7 +11243,7 @@ function adLinkFromForm() {
 
 function adLinkLabel(link, storeName = '') {
   const value = String(link || '');
-  if (!value) return 'لا شيء';
+  if (!value) return 'ولا إشي';
   if (value.startsWith('app:')) {
     return `شاشة: ${AD_SCREEN_LABELS[value.slice(4)] || value.slice(4)}`;
   }
@@ -11308,7 +11308,7 @@ async function adImageShapeProblem(files) {
     }
     const ratio = width / height;
     if (!(ratio >= AD_IMAGE_MIN_RATIO && ratio <= AD_IMAGE_MAX_RATIO)) {
-      return `الصورة «${file.name}» عرضها ${width} بكسل وارتفاعها ${height} بكسل. يجب أن تكون أفقية بعرض شاشة الجوال كاملاً وارتفاع بين 160 و180 نقطة: عرضها بين ضعفي ارتفاعها و2.7 ضعفه، مثل عرض 1200 بكسل وارتفاع 540 بكسل.`;
+      return `الصورة «${file.name}» عرضها ${width} بكسل وارتفاعها ${height} بكسل. لازم تكون بالعرض: عرضها أكبر من ارتفاعها بمرتين لـ2.7 مرة، مثل عرض 1200 بكسل وارتفاع 540 بكسل.`;
     }
   }
   return '';
@@ -11496,7 +11496,7 @@ function editAd(id) {
   syncAdAudience();
 
   setAdFormMessage(
-    `أنت تعدّل إعلاناً موجوداً${Array.isArray(ad.images) && ad.images.length > 0 ? ` (${ad.images.length} صورة حالية)` : ''}. اضغط حفظ الإعلان لتحديثه.`,
+    `أنت تعدّل إعلاناً موجوداً${Array.isArray(ad.images) && ad.images.length > 0 ? ` (${ad.images.length} صورة حالية)` : ''}. اكبس «حفظ الإعلان» ليتغيّر.`,
     'success',
   );
   document.getElementById('page-ads').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -11588,7 +11588,7 @@ async function saveAd(event) {
     : 0;
 
   if (imageFiles.length > 5) {
-    setAdFormMessage('يمكن رفع 5 صور كحد أقصى للإعلان.', 'error');
+    setAdFormMessage('أكثر إشي 5 صور للإعلان.', 'error');
     return;
   }
 
@@ -11808,7 +11808,7 @@ async function showAdDaily(id, title) {
     }
     const days = Array.isArray(data.days) ? data.days : [];
     const rows = days.length === 0
-      ? '<tr><td colspan="4">ما في مشاهدات أو ضغطات في هذه الفترة.</td></tr>'
+      ? '<tr><td colspan="4">ما حدا شافه ولا كبس عليه بهالفترة.</td></tr>'
       : days.map((day) => `
         <tr>
           <td>${escapeHtml(formatDisplayDate(day.day))}</td>
@@ -11957,7 +11957,7 @@ async function loadStoresList(page) {
         <td dir="ltr">${escapeHtml(store.phone)}</td>
         <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
         <td>${storeMapLink(store.location)}</td>
-        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}${storeUnreachedMark(store)}${store.pin ? `<br>${storePinnedChip(store.pin)}` : ''}</td>
+        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">فاتح</span>' : '<span class="unpaid-badge">مسكّر</span>'}${storeUnreachedMark(store)}${store.pin ? `<br>${storePinnedChip(store.pin)}` : ''}</td>
         <td>${storeOrderCountsHtml(store.orders)}</td>
         ${freeMonthCell('store', store.id, store.freeMonth)}
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
@@ -12164,7 +12164,7 @@ function renderStoreFile(store) {
         note: 'المتجر المجمّد بيتسكّر، وما بيبين للزبائن، وما بيستقبل طلبات',
         fields: accountFields([
           ['حالة الحساب', getStatusBadge(store.status)],
-          ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+          ['المتجر هلأ', store.open ? 'فاتح وبيستقبل طلبات' : 'مسكّر'],
           store.pin && ['مثبّت أول القائمة', storePinText(store.pin)],
           store.openWithoutPhone && ['الإشعارات', 'ما في جوال مسجّل على حسابه: الطلب بييجي وهو ما بيعرف. اتصل فيه يفتح التطبيق ويسمح بالإشعارات.'],
           // «استلام من المحل»: can the store's app do it (not sent by an old server).
@@ -12217,7 +12217,7 @@ function storeHoursFields(hours) {
     const ranges = Array.isArray(hours[index]) ? hours[index] : [];
     const text = ranges.length
       ? ranges.map((range) => `${storeHourText(range.from)} – ${storeHourText(range.to)}`).join('، ')
-      : 'مغلق';
+      : 'مسكّر';
     return [day, escapeHtml(text)];
   }));
 }
@@ -12248,12 +12248,12 @@ function storeRatingsHtml(ratings, storeId) {
 function storePickupAppText(app, enabled) {
   if (!app) return '';
   if (app.oldPhones > 0) {
-    return `غير متاح: ${app.oldPhones} جوال على نسخة قديمة من التطبيق`
+    return `ما بيظهر عند هالمتجر: ${app.oldPhones} جوال على نسخة قديمة من التطبيق`
       + (app.lastOldAt ? `، آخر استعمال ${formatDisplayDate(app.lastOldAt)}` : '');
   }
   if (!app.capableAt) return 'لأ: المتجر لسا ما فتح النسخة الجديدة من التطبيق';
   return enabled === false
-    ? 'غير متاح الآن: الميزة متوقفة لكل المتاجر من «طلبات المتاجر» (تطبيق المتجر محدَّث وجاهز لها)'
+    ? 'مطفي هلأ عند كل المتاجر من «طلبات المتاجر» (تطبيق هالمتجر جاهز إله)'
     : 'متاح: تطبيق المتجر محدَّث';
 }
 
@@ -12304,7 +12304,7 @@ function restoreRating(kind, accountId, id) { putRatingBack(kind, accountId, id)
 // «مسح الجوالات القديمة» (services/storePickup.js): the store's phone on an
 // old app is gone, so «استلام من المحل» is not held back by it any more.
 async function clearStoreOldPhones(id) {
-  if (!await adminConfirm('امسحها بس إذا المتجر أكّدلك إنه الجوال القديم ما عاد يستعمله (بيع أو تعطّل أو حُدّث). بعدها لا يمنع هذا الجوال «استلام من المحل» عند هذا المتجر: يظهر للزبائن ما دامت الميزة مشغّلة من «طلبات المتاجر». متابعة؟')) return;
+  if (!await adminConfirm('امسحها بس إذا المتجر أكّدلك إنه الجوال القديم ما عاد يستعمله (انباع أو تعطّل أو تحدّث). بعدها بيرجع «استلام من المحل» يظهر للزبائن عند هالمتجر، ما دام الخيار مشغّل من «طلبات المتاجر». نمسحها؟')) return;
   storeRequest(id, '/pickup-app/old-phones', { method: 'DELETE' });
 }
 
@@ -12455,7 +12455,7 @@ async function openEditStore(id, fromRequest = '') {
     document.getElementById('storeEditRequestId').value = request ? request.id : '';
     document.getElementById('storeEditRequestText').textContent = request ? request.message : '';
     document.getElementById('storeEditRequestTime').textContent = request?.createdAt
-      ? `أُرسل ${formatDisplayDate(request.createdAt)}`
+      ? `انبعت ${formatDisplayDate(request.createdAt)}`
       : '';
     document.getElementById('storeEditSubmitText').textContent = request ? 'احفظ وخلّص الطلب' : 'حفظ التعديلات';
 
@@ -12538,11 +12538,11 @@ function renderHoursEditor(container, hours, { note = '', auto = null } = {}) {
     const ranges = set && Array.isArray(hours[day]) ? hours[day] : [];
     const [first = {}, second = {}] = ranges;
     return `<div class="hours-row"><span class="hours-day">${escapeHtml(name)}</span>
-      <span class="hours-range">${timeInput(day, 'from1', first.from, `${name}: من`)}<span aria-hidden="true">–</span>${timeInput(day, 'to1', first.to, `${name}: إلى`)}</span>
-      <span class="hours-range">${timeInput(day, 'from2', second.from, `${name}: فترة ثانية من`)}<span aria-hidden="true">–</span>${timeInput(day, 'to2', second.to, `${name}: فترة ثانية إلى`)}</span></div>`;
+      <span class="hours-range">${timeInput(day, 'from1', first.from, `${name}: من`)}<span aria-hidden="true">–</span>${timeInput(day, 'to1', first.to, `${name}: لـ`)}</span>
+      <span class="hours-range">${timeInput(day, 'from2', second.from, `${name}: فترة ثانية من`)}<span aria-hidden="true">–</span>${timeInput(day, 'to2', second.to, `${name}: فترة ثانية لـ`)}</span></div>`;
   }).join('');
   container.innerHTML = `<div class="hours-editor">
-    <label class="checkbox-line"><input type="checkbox" data-hours-none${set ? '' : ' checked'}> بلا ساعات دوام</label>
+    <label class="checkbox-line"><input type="checkbox" data-hours-none${set ? '' : ' checked'}> بدون ساعات دوام</label>
     ${auto === null ? '' : `<label class="checkbox-line"><input type="checkbox" data-hours-auto${auto ? ' checked' : ''}> لحاله: بيبلّش وبيوقف حسبها</label>`}
     <div class="hours-rows"${set ? '' : ' hidden'}>${rows}<small>اترك اليوم فاضي إذا كان عطلة، والفترة الثانية اختيارية.</small></div>
     ${note ? `<small>${escapeHtml(note)}</small>` : ''}
@@ -12564,7 +12564,7 @@ function readHoursEditor(container) {
       const start = value(day, from);
       const end = value(day, to);
       if (!start && !end) continue;
-      if (!start || !end) return { error: `أكمل وقت البداية والنهاية ليوم ${STORE_WEEKDAYS[day]}.` };
+      if (!start || !end) return { error: `اكتب وقت البداية والنهاية ليوم ${STORE_WEEKDAYS[day]}.` };
       if (start === end) return { error: `البداية والنهاية ليوم ${STORE_WEEKDAYS[day]} نفس الوقت.` };
       ranges.push({ from: start, to: end });
     }
@@ -12696,7 +12696,7 @@ const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
 const STORE_DELIVERY_STAGE_LABELS = Object.freeze({
   waiting_driver: 'بيستنى سائق',
   driver_on_way: 'السائق رايح على المتجر',
-  picked_up: 'السائق استلم البضاعة من المتجر (برمز التسليم)',
+  picked_up: 'السائق أخد البضاعة من المتجر',
   delivered: 'وصلت للزبون',
   returning: 'السائق بيرجّع البضاعة للمتجر',
   returned: 'السائق رجّع البضاعة، والمتجر أكّد إنه استلمها',
@@ -12714,7 +12714,7 @@ const STORE_PICKUP_STAGE_LABELS = Object.freeze({
 
 /** The words of a store order's state; a pickup has its own once ready, and one a driver took follows its delivery. */
 function storeOrderStatusText(order) {
-  if (order.status === 'refused' && order.refusedBy === 'admin') return 'رفضها الفريق بدل المتجر';
+  if (order.status === 'refused' && order.refusedBy === 'admin') return 'رفضه الفريق بدل المتجر';
   // «بوصّلها أنا»: the store's own delivery has its own words.
   if (order.fulfillment === 'store' && STORE_OWN_STAGE_LABELS[order.pickupStage]) return STORE_OWN_STAGE_LABELS[order.pickupStage];
   if (order.status === 'ready' && order.deliveryStage && order.deliveryStage !== 'waiting_driver' && STORE_DELIVERY_STAGE_LABELS[order.deliveryStage]) {
@@ -12812,7 +12812,7 @@ async function loadStoreOrders(page) {
         + (ownCounts.waiting > 0 ? ` · ${STORE_OWN_STAGE_LABELS.waiting_customer}: ${ownCounts.waiting}` : '')
         + (ownCounts.handedOver > 0 ? ` · ${STORE_OWN_STAGE_LABELS.handed_over}: ${ownCounts.handedOver}` : '');
       countsBox.innerHTML = storeOrdersStore
-        ? `<strong>طلبات متجر ${escapeHtml(storeOrdersStore.name)} فقط</strong> ${accountActionButton('showAllStoreOrders', [], 'عرض كل المتاجر', 'list')}<br>${escapeHtml(summary)}`
+        ? `<strong>طلبات متجر ${escapeHtml(storeOrdersStore.name)} بس</strong> ${accountActionButton('showAllStoreOrders', [], 'عرض كل المتاجر', 'list')}<br>${escapeHtml(summary)}`
         : escapeHtml(summary);
     }
     if (orders.length === 0) {
@@ -12847,7 +12847,7 @@ async function loadStoreOrders(page) {
       // The store pressed «جاهز» on this pickup from an old app and was
       // refused (routes/storeOrders.js): it stays until the store updates.
       const oldApp = order.oldAppBlockedAt
-        ? `<br><small><strong>حاول المتجر تجهيزه من تطبيق قديم (${escapeHtml(formatDisplayDate(order.oldAppBlockedAt))}): لا يكتمل حتى يحدّث المتجر التطبيق، أو ألغِ الطلب.</strong></small>`
+        ? `<br><small><strong>المتجر حاول يجهّزه من تطبيق قديم (${escapeHtml(formatDisplayDate(order.oldAppBlockedAt))}): ما بيكمل إلا لما المتجر يحدّث التطبيق، أو تلغي الطلب.</strong></small>`
         : '';
       // «وقت التحضير» the store gave, and when it was ready.
       const prep = order.prepMinutes
@@ -13233,7 +13233,7 @@ function storeBillingEntryRow(entry) {
     what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || (entry.method ? OTHER_METHOD_LABEL : ''))}${escapeHtml(payHowText(entry))})</small>`;
   }
   const state = entry.voided
-    ? `<small>ملغاة: ${escapeHtml(STORE_VOID_REASONS[entry.voidReason] || 'أُلغي التوصيل')}</small>`
+    ? `<small>ملغاة: ${escapeHtml(STORE_VOID_REASONS[entry.voidReason] || 'انلغى التوصيل')}</small>`
     : (entry.invoiced ? '<small>مفوترة</small>' : '');
   const vat = Number(entry.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(entry.vat)})</small>` : '';
   return `<tr><td>${what}${vat}</td><td dir="ltr">${storeMoney(entry.amount)}</td>${timeCell(entry.at)}<td>${state}</td></tr>`;
@@ -13400,7 +13400,7 @@ async function makeStoreBillingCode(id) {
     const box = document.getElementById('storeBillingCodeResult');
     if (!box) return;
     box.innerHTML = `<div class="store-billing-code"><strong dir="ltr">${escapeHtml(data.code)}</strong>
-      <p>أرسل الرمز للمتجر ليكتبه في «حسابي مع المنصة» في تطبيقه. يؤكد ${storeMoney(data.amount)}${data.graceDays ? ` وبيعطيه ${escapeHtml(data.graceDays)} يوم ليدفع الباقي` : ''}. يعمل مرة واحدة، لحد ${escapeHtml(formatDisplayDateTime(data.expiresAt))}، ولا يظهر مرة أخرى.</p></div>`;
+      <p>ابعت الرمز للمتجر ليكتبه بتطبيقه بصفحة «حسابي مع المنصة». بيأكّد إنه دفع ${storeMoney(data.amount)}${data.graceDays ? ` وبيعطيه ${escapeHtml(data.graceDays)} يوم ليدفع الباقي` : ''}. يعمل مرة واحدة، لحد ${escapeHtml(formatDisplayDateTime(data.expiresAt))}، وما بيظهر كمان مرة.</p></div>`;
   }, 800);
 }
 
@@ -13427,7 +13427,7 @@ async function viewStoreInvoice(id, invoiceId) {
   const modal = document.getElementById('listModal');
   const content = document.getElementById('listModalContent');
   document.getElementById('listModalTitle').textContent = 'فاتورة متجر';
-  document.getElementById('listModalSub').textContent = 'ما سدّده المتجر لسويفورا بهذه الدفعة';
+  document.getElementById('listModalSub').textContent = 'شو دفع المتجر لسويفورا بهالدفعة';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
   showPopup(modal);
   try {
@@ -13466,7 +13466,7 @@ async function viewStoreInvoice(id, invoiceId) {
       </tr>`).join('');
     const orders = `<h4>الطلبات (${(invoice.orders || []).length})</h4>${orderRows
       ? `<table class="commissions-table"><thead><tr><th>#</th><th>رقم الطلب</th><th>الموافقة</th><th>الزبون</th><th>الحالة</th><th>ثمن البضاعة</th><th>عمولة سويفورا</th></tr></thead><tbody>${orderRows}</tbody></table>`
-      : '<p>ما في طلبات في هذه الفترة.</p>'}`;
+      : '<p>ما في طلبات بهالفترة.</p>'}`;
     const printUrl = `/admin/stores/${encodeURIComponent(id)}/billing/invoices/${encodeURIComponent(invoiceId)}/print`;
     content.innerHTML = `<div class="store-invoice">
       <p><a class="order-action-btn details" href="${printUrl}" target="_blank" rel="noopener">عرض / طباعة PDF</a></p>
@@ -13494,7 +13494,7 @@ async function viewStoreOrderChat(id) {
   const modal = document.getElementById('listModal');
   const content = document.getElementById('listModalContent');
   document.getElementById('listModalTitle').textContent = 'محادثة الزبون والمتجر';
-  document.getElementById('listModalSub').textContent = 'للقراءة فقط: تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم';
+  document.getElementById('listModalSub').textContent = 'للقراءة بس: المحادثة بتتسكّر لما الطلب يصير جاهز';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
   showPopup(modal);
   try {
@@ -13506,7 +13506,7 @@ async function viewStoreOrderChat(id) {
     }
     const messages = Array.isArray(data.messages) ? data.messages : [];
     if (messages.length === 0) {
-      content.innerHTML = '<p class="not-found">ما في رسائل في هذه المحادثة.</p>';
+      content.innerHTML = '<p class="not-found">ما في رسائل بهالمحادثة.</p>';
       return;
     }
     const safeId = encodeURIComponent(String(id));
@@ -13551,7 +13551,7 @@ async function chooseStoreRequestSection(request) {
     return undefined;
   }
   if (sections.length === 0) {
-    adminAlert('لسا ما في أنواع متاجر. ضيف نوع من صفحة «أنواع المتاجر»، ثم اقبل الطلب.');
+    adminAlert('لسا ما في أنواع متاجر. ضيف نوع من صفحة «أنواع المتاجر»، وبعدها اقبل الطلب.');
     return undefined;
   }
   const what = request?.sectionNote ? `\nكتب المتجر أنه يبيع: «${request.sectionNote}»` : '';
@@ -13739,7 +13739,7 @@ async function askRejectionReason(what, role) {
 }
 
 async function rejectStoreRequest(id) {
-  const reason = await askRejectionReason('طلب هذا المتجر', 'store');
+  const reason = await askRejectionReason('طلب هالمتجر', 'store');
   if (!reason) return;
   try {
     const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/reject`, {
@@ -13953,7 +13953,7 @@ async function approveStoreImage(storeId, kind, itemId, pendingUrl) {
 }
 
 async function rejectStoreImage(storeId, kind, itemId, pendingUrl) {
-  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):', { ready: 'picture' });
+  const answer = await adminPrompt('ليش رفضت الصورة؟ (بيوصل المتجر عشان يحط صورة ثانية)', { ready: 'picture' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -13997,7 +13997,7 @@ async function loadStoreDeals() {
 }
 
 async function removeStoreDeal(storeId, itemId) {
-  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):', { ready: 'deal-remove' });
+  const answer = await adminPrompt('ليش شلت العرض؟ (بيوصل المتجر)', { ready: 'deal-remove' });
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
@@ -14045,7 +14045,7 @@ async function loadStoreSectionKinds() {
 function storeSectionKindText(section) {
   const kind = storeSectionKinds.find((item) => item.id === section.kind);
   const label = kind ? kind.label : (section.kind || '—');
-  return section.formKind ? label : `${label} (تلقائي)`;
+  return section.formKind ? label : `${label} (لحاله)`;
 }
 
 function setStoreSectionMessage(message, type = '') {
@@ -14527,7 +14527,7 @@ function staffRequestFacts(request) {
     rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
     if (details.tell !== undefined) rows.push(['إشعار للمستخدم', details.tell ? 'بيوصله' : 'بدون إشعار']);
   }
-  if (details.from !== undefined) rows.push([words ? 'الآن' : 'اللي عليه هلأ', value(details.from)]);
+  if (details.from !== undefined) rows.push([words ? 'هلأ' : 'اللي عليه هلأ', value(details.from)]);
   if (details.to !== undefined) rows.push(['يريد أن يصبح', value(details.to)]);
   if (details.amount !== undefined) rows.push(['المبلغ', shekels(details.amount)]);
   if (details.actionType) {
@@ -15543,7 +15543,7 @@ async function resolveChat(userId) {
     adminAlert(PERMISSION_DENIED_MESSAGE);
     return;
   }
-  if (!await adminConfirm('خلصت هالمحادثة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل لـ«المنتهية» وبتضل محفوظة سنة كاملة، ثم تُحذف تلقائياً. وبتضل ظاهرة بتطبيقه لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي منه.')) return;
+  if (!await adminConfirm('خلصت هالمحادثة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل لـ«المنتهية» وبتضل محفوظة سنة كاملة، وبعدها بتنمسح لحالها. وبتضل ظاهرة بتطبيقه لحد ما يشوف الرد، وبعدها 24 ساعة وبتختفي منه.')) return;
   try {
     const res = await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
     if (!res.ok) {
@@ -15559,7 +15559,7 @@ async function resolveChat(userId) {
     // Another conversation was opened meanwhile: it stays in front of us.
     if (activeChatUserId !== userId) return;
     activeChatUserId = null;
-    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">خلصت المحادثة، وانبعتله «تم إنهاء المحادثة»، وانتقلت المحادثة لـ«المنتهية» وبتضل سنة. بتضل عنده لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.</p></div>';
+    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">خلصت المحادثة، وانبعتله «تم إنهاء المحادثة»، وانتقلت المحادثة لـ«المنتهية» وبتضل سنة. بتضل عنده لحد ما يشوف الرد، وبعدها 24 ساعة وبتختفي من تطبيقه.</p></div>';
   } catch (err) {
     console.error(err);
     adminAlert('ما زبط: ما في اتصال بالسيرفر. المحادثة لسا مفتوحة، جرّب كمان مرة.');
@@ -15835,7 +15835,7 @@ function signupDecidedBefore(id) {
 }
 
 async function rejectProvider(id) {
-  const reason = await askRejectionReason('طلب هذا السائق', 'provider');
+  const reason = await askRejectionReason('طلب هالسائق', 'provider');
   if (!reason) return;
   decidingSignupPapers(id, true);
   try {

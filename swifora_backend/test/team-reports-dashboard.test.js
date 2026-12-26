@@ -50,10 +50,10 @@ test('the form: whom, from whom, and one report however many times it is pressed
   const { context, elements } = page;
   await context.openReportForm('driver');
   const window = elements.listModalContent;
-  assert.match(window.textContent, /اللي البلاغ عنه ما بيوصله إشي/);
+  assert.match(window.textContent, /اللي الشكوى عنه ما بيوصله إشي/);
   const said = () => window.querySelector('.form-error').textContent;
   await page.submit(window);
-  assert.equal(said(), 'اختر الحساب اللي البلاغ عنه.');
+  assert.equal(said(), 'اختر الحساب اللي الشكوى عنه.');
 
   await page.type(field(window, 'اختر الحساب'), 'سامي');
   await page.settle();

@@ -156,7 +156,7 @@ async function refuseDriverName(driverId, requestId) {
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3 || reason.length > 200) {
-    adminAlert('ما انرفض الاسم: اكتب السبب من 3 إلى 200 حرف.');
+    adminAlert('ما انرفض الاسم: اكتب السبب من 3 لـ 200 حرف.');
     return;
   }
   await answerDriverName(driverId, requestId, 'reject', { reason });

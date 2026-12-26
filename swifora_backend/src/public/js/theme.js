@@ -33,7 +33,7 @@
     for (var i = 0; i < buttons.length; i += 1) {
       var day = theme === 'day';
       buttons[i].setAttribute('aria-pressed', String(day));
-      buttons[i].setAttribute('aria-label', day ? 'التبديل إلى الوضع الليلي' : 'التبديل إلى الوضع النهاري');
+      buttons[i].setAttribute('aria-label', day ? 'حوّل للوضع الليلي' : 'حوّل للوضع النهاري');
       buttons[i].setAttribute('title', day ? 'الوضع الليلي' : 'الوضع النهاري');
       var icon = buttons[i].querySelector('i');
       if (icon) icon.className = day ? 'fas fa-moon' : 'fas fa-sun';

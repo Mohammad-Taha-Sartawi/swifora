@@ -66,3 +66,5 @@
   .help-window { align-items: flex-end; }
   .help-window .help-box { width: 100%; max-height: 90vh; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; }
 }
+/* A line that only names what is under it: «أي فترة بدك تشوف؟». */
+.help-line { margin: 0 0 8px; color: var(--text-label); font-size: 14px; font-weight: 700; }

@@ -693,7 +693,7 @@
     return `\u200E${hour % 12 || 12}:${pad(minute)}:${pad(second)} ${hour < 12 ? 'AM' : 'PM'}`;
   }
 
-  const RESULTS = { ok: 'تمّ', failed: 'ما نجح', denied: 'انمنع: مش مسموح إله', view: 'اطّلاع فقط' };
+  const RESULTS = { ok: 'تمّ', failed: 'ما نجح', denied: 'انمنع: مش مسموح إله', view: 'بيشوف بس' };
   const toneOf = (entry) => entry.tone || (entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok');
 
   // Each changed field: what it was, and what it became.
@@ -872,7 +872,7 @@
     const subjects = state.view === 'subjects';
     const params = activityParams(page);
     if (!params) {
-      setStatus('activityStatus', 'التاريخ غير صحيح. اكتبه هكذا: يوم/شهر/سنة، مثل 13/12/2026', 'error');
+      setStatus('activityStatus', 'التاريخ مش صحيح. اكتبه هيك: يوم/شهر/سنة، مثل 13/12/2026', 'error');
       return;
     }
     setStatus('activityStatus', 'جاري تحميل السجل…');

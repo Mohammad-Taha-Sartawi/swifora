@@ -204,7 +204,7 @@ test('the documents window lists every file and offers upload, view, download an
   // Deleting asks first, and says it cannot be undone.
   const deleteFn = main.match(/async function deleteDriverDocument\([\s\S]*?\n\}/)[0];
   assert.match(deleteFn, /await adminConfirm\(/);
-  assert.match(deleteFn, /لا يمكن التراجع عن الحذف/);
+  assert.match(deleteFn, /ما بترجع بعد الحذف/);
   assert.match(deleteFn, /if \(!confirmed\) return;[\s\S]*method: 'DELETE'/);
 
   // Uploading sends the kind, the description and one file.
@@ -225,7 +225,7 @@ test('the documents window lists every file and offers upload, view, download an
   assert.match(renderFn, /target="_blank" rel="noopener noreferrer"/);
   assert.match(renderFn, /\?download=1/);
   assert.match(renderFn, /escapeHtml\(description\)/);
-  assert.match(renderFn, /لا توجد وثائق لهذا السائق بعد/);
+  assert.match(renderFn, /لسا ما في وثائق لهالسائق/);
 
   // Applicants' documents stay view-only.
   assert.match(main, /if \(uploadForm\) uploadForm\.hidden = true;/);

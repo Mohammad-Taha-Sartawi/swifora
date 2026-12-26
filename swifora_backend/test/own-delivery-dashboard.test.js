@@ -58,16 +58,16 @@ test('the case of an order the store delivered itself: the store reported it, it
   const own = draw('insuranceCaseHtml(value)', c);
   assert.ok(own.includes(`data-open-store-order="${ID}"`));
   assert.doesNotMatch(own, /data-ins-order=/);
-  assert.match(own, /<dt>بلاغ المتجر<\/dt>/);
+  assert.match(own, /<dt>شو قال المتجر<\/dt>/);
   assert.doesNotMatch(own, /السائق/);
-  assert.match(own, /المتجر وصّل بنفسه[^<]*عوّضه عن المشوار/);
+  assert.match(own, /المتجر وصّلها بنفسه[^<]*عوّضه عن المشوار/);
   assert.match(own, /name="storeAmount"/);
 
   // An order a driver took, from a store too: as before.
   const driver = draw('insuranceCaseHtml(value)', { ...c, orderId: 'aaaaaaaaaaaaaaaaaaaaaaaa', providerId: 'd1' });
   assert.match(driver, /data-ins-order="aaaaaaaaaaaaaaaaaaaaaaaa"/);
-  assert.match(driver, /<dt>بلاغ السائق<\/dt>/);
-  assert.match(driver, /المتجر استرجع الأغراض: لا تعويض له عادةً، والسائق يُعوَّض عن المشوار\./);
+  assert.match(driver, /<dt>شو قال السائق<\/dt>/);
+  assert.match(driver, /المتجر رجّع أغراضه: بالعادة ما إله تعويض، والسائق بنعوّضه عن المشوار\./);
 });
 
 test('«فتح» on الرئيسية opens the order the case is about', () => {
@@ -83,10 +83,10 @@ test('the case names the store and opens its file; the account owner’s name on
 
 test('the label of a store order a driver took follows the delivery', () => {
   const badge = (deliveryStage, extra) => labels(draw('storeOrderStatusBadge(value)', { status: 'ready', fulfillment: 'delivery', deliveryStage, ...extra }));
-  assert.deepEqual(badge('waiting_driver'), ['جاهزة وأُرسلت للسائقين']);
-  assert.deepEqual(badge('driver_on_way'), ['السائق في الطريق للمتجر']);
+  assert.deepEqual(badge('waiting_driver'), ['جاهز، وراح للسائقين']);
+  assert.deepEqual(badge('driver_on_way'), ['السائق رايح على المتجر']);
   assert.deepEqual(badge('delivered'), ['وصلت للزبون']);
-  assert.deepEqual(badge('cancelled'), ['أُلغي التوصيل']);
+  assert.deepEqual(badge('cancelled'), ['انلغى التوصيل']);
   assert.match(draw('storeOrderStatusBadge(value)', { status: 'ready', deliveryStage: 'delivered' }), /class="paid-badge"/);
   assert.match(draw('storeOrderStatusBadge(value)', { status: 'ready', deliveryStage: 'cancelled' }), /class="unpaid-badge"/);
   // The top of its window says it too, not what was before.
@@ -137,10 +137,10 @@ test('a commission dropped because the customer did not take it says so', () => 
   assert.match(vm.runInContext("storeBillingEntryRow({ kind: 'own_delivery', voided: true, voidReason: 'store_delivery_not_received' })", row), /ملغاة: الزبون ما استلم/);
   // Cancelled before any delivery: who cancelled it.
   const why = (voidReason) => vm.runInContext(`storeBillingEntryRow({ kind: 'commission', voided: true, voidReason: '${voidReason}' })`, row).match(/ملغاة: ([^<]*)/)[1];
-  assert.equal(why('store_cancelled'), 'ألغاها المتجر أثناء التحضير');
-  assert.equal(why('customer_cancelled'), 'ألغاها الزبون');
-  assert.equal(why('admin_cancelled'), 'ألغتها الإدارة');
-  assert.equal(why('delivery_cancelled'), 'أُلغي التوصيل');
+  assert.equal(why('store_cancelled'), 'لغاه المتجر وهو بيحضّره');
+  assert.equal(why('customer_cancelled'), 'لغاه الزبون');
+  assert.equal(why('admin_cancelled'), 'لغاه فريق سويفورا');
+  assert.equal(why('delivery_cancelled'), 'انلغى التوصيل');
   // Whose order each line is.
   for (const kind of ['commission', 'own_delivery', 'insurance', 'insurance_debt']) {
     assert.match(vm.runInContext(`storeBillingEntryRow({ kind: '${kind}', storeOrderId: '${ID}' })`, row), /89abcdef/, kind);

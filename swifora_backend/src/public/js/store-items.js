@@ -154,6 +154,7 @@ function storeItemsPopup(id, label, body, boxClass) {
 
 function storeItemsListPopup() {
   return storeItemsPopup('storeItemsPopup', 'أصناف المتجر', `
+      <p class="help-line" data-help-part="store-items">شو يعني متوفر، ونفد، ومخفي؟</p>
       <div class="store-items-tools" hidden>
         <button type="button" class="action-btn info" data-store-item-do="new"><i class="fas fa-plus" aria-hidden="true"></i> صنف جديد</button>
         <input type="search" class="store-items-search" maxlength="60" placeholder="ابحث عن صنف بالاسم" aria-label="ابحث عن صنف بالاسم">
@@ -240,7 +241,7 @@ function storeItemPicturesHtml(item) {
   const max = storeItemsView.data?.limits?.images || 3;
   const refused = [item.image, ...(item.moreImages || [])].map((image) => image?.rejectReason).filter(Boolean);
   const add = pictures.length < max
-    ? `<label class="action-btn store-item-add-picture"><i class="fas fa-upload" aria-hidden="true"></i> ضيف صورة<input type="file" accept="${STORE_ITEM_PICTURE_TYPES}" data-store-item-picture="${escapeHtml(item.id)}" hidden></label><small>بتظهر للزبائن فوراً، بلا مراجعة. JPG أو PNG أو WebP لحد 3 ميغابايت.</small>`
+    ? `<label class="action-btn store-item-add-picture"><i class="fas fa-upload" aria-hidden="true"></i> ضيف صورة<input type="file" accept="${STORE_ITEM_PICTURE_TYPES}" data-store-item-picture="${escapeHtml(item.id)}" hidden></label><small>بتظهر للزبائن فوراً، بدون مراجعة. JPG أو PNG أو WebP لحد 3 ميغابايت.</small>`
     : `<small>للصنف ${max} صور على الأكثر. احذف وحدة إذا بدك تضيف غيرها.</small>`;
   return `<h3 class="edit-part-title" data-help-part="store-item-pictures">الصور <small>${pictures.length} من ${max}</small></h3>
     ${pictures.length ? `<div class="store-item-pictures">${pictures.map((image, index) => storeItemPictureHtml(item, image, index)).join('')}</div>` : '<p class="follow-up-empty">ما في صور لهالصنف.</p>'}

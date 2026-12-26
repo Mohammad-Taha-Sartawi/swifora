@@ -91,14 +91,14 @@ test('driver and user result HTML encodes displayed API fields', () => {
     // The cards' header and contact lines (accountHeader,
     // accountContactLine) escape the name, the id line, phone and email;
     // test/admin-account-card.test.js draws a name with markup in it.
-    '${escapeHtml(name || \'غير محدد\')}',
+    '${escapeHtml(name || \'مش محدد\')}',
     '${escapeHtml(sub)}',
     '<span dir="ltr">${escapeHtml(value)}</span>',
     'data-copy-text="${escapeHtml(value)}"',
-    '${escapeHtml(driver.governorate || \'غير محدد\')}',
-    '${escapeHtml(driver.city || driver.area || \'غير محدد\')}',
-    '${escapeHtml(user.governorate || \'غير محدد\')}',
-    '${escapeHtml(user.city || user.area || \'غير محدد\')}',
+    '${escapeHtml(driver.governorate || \'مش محدد\')}',
+    '${escapeHtml(driver.city || driver.area || \'مش محدد\')}',
+    '${escapeHtml(user.governorate || \'مش محدد\')}',
+    '${escapeHtml(user.city || user.area || \'مش محدد\')}',
   ]) {
     assert.ok(
       source.includes(marker),
@@ -141,7 +141,7 @@ test('commission and area HTML builders encode displayed database values', () =>
   for (const marker of [
     '${escapeHtml(driver.name)}',
     '${escapeHtml(driver.driverId)}',
-    '${escapeHtml(driver.phone || \'غير متوفر\')}',
+    '${escapeHtml(driver.phone || \'مش موجود\')}',
     '${shekels(driver.commission)}',
     'data-gov="${escapeHtml(String(gov))}"',
     '${escapeHtml(city.name)}',
@@ -219,8 +219,8 @@ test('documents, financial rows, orders, broadcast, and pending providers encode
     '${escapeHtml(provider.fullName)}',
     '${escapeHtml(provider.email)}',
     '${escapeHtml(provider.phone)}',
-    '${escapeHtml(provider.governorate || \'غير محدد\')}',
-    '${escapeHtml(provider.city || provider.area || \'غير محدد\')}',
+    '${escapeHtml(provider.governorate || \'مش محدد\')}',
+    '${escapeHtml(provider.city || provider.area || \'مش محدد\')}',
   ]) {
     assert.ok(
       source.includes(marker),

@@ -68,7 +68,7 @@ test('the copy button: the new way, the old way when there is no new one, and by
     const one = phone({ old });
     await one.press();
     assert.deepEqual([one.parts.repCopyText.textContent, one.seen.marked], ['انسخ الكود', 1], 'it stays marked');
-    assert.match(one.parts.repSaid.textContent, /اضغط عليه مطوّل/);
+    assert.match(one.parts.repSaid.textContent, /اكبس عليه مطوّل/);
   }
 });
 

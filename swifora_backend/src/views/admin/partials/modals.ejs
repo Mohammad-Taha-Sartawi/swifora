@@ -182,16 +182,16 @@
           <input id="storeEditGovernorateReason" type="text" maxlength="300" autocomplete="off" dir="auto">
           <p class="gov-warning" id="storeEditGovernorateWarning" role="status"></p>
         </div>
-        <div class="form-group full-width"><label for="storeEditLocation">الموقع على الخريطة</label><input id="storeEditLocation" type="text" maxlength="2000" dir="ltr" placeholder="31.90, 35.20"><button type="button" class="action-btn store-place-button" id="storeEditPlaceMap"><i class="fas fa-map-location-dot" aria-hidden="true"></i> حدّد على الخريطة</button><small>اتركه كما هو، أو حدّده على الخريطة، أو الصق رابط المكان من خرائط Google أو الإحداثيات. <span id="storeEditLocationNow"></span></small><small id="storeEditLocationNote" role="status" hidden></small></div>
+        <div class="form-group full-width"><label for="storeEditLocation">الموقع على الخريطة</label><input id="storeEditLocation" type="text" maxlength="2000" dir="ltr" placeholder="31.90, 35.20"><button type="button" class="action-btn store-place-button" id="storeEditPlaceMap"><i class="fas fa-map-location-dot" aria-hidden="true"></i> حدّد على الخريطة</button><small>اتركه زي ما هو، أو حدّده على الخريطة، أو الصق رابط المكان من خرائط Google أو أرقامه. <span id="storeEditLocationNow"></span></small><small id="storeEditLocationNote" role="status" hidden></small></div>
       </div>
       <h3 class="edit-part-title">ساعات الدوام</h3>
       <div id="storeEditHours"></div>
-      <h3 class="edit-part-title">صورة المتجر والغلاف <small>تتغيّر فوراً، بلا مراجعة</small></h3>
+      <h3 class="edit-part-title">صورة المتجر والغلاف <small>تتغيّر فوراً، بدون مراجعة</small></h3>
       <div class="store-edit-images">
-        <div class="store-edit-image" data-kind="logo"><img id="storeEditLogoImg" alt="صورة المتجر للمتجر" hidden><span class="muted" id="storeEditLogoNone">بلا صورة</span>
+        <div class="store-edit-image" data-kind="logo"><img id="storeEditLogoImg" alt="صورة المتجر للمتجر" hidden><span class="muted" id="storeEditLogoNone">بدون صورة</span>
           <label class="action-btn"><i class="fas fa-upload" aria-hidden="true"></i> تغيير الصورة<input type="file" id="storeEditLogoFile" accept="image/jpeg,image/png,image/webp" hidden></label>
           <button type="button" class="action-btn danger" id="storeEditLogoRemove"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button></div>
-        <div class="store-edit-image" data-kind="cover"><img id="storeEditCoverImg" alt="غلاف المتجر" hidden><span class="muted" id="storeEditCoverNone">بلا غلاف</span>
+        <div class="store-edit-image" data-kind="cover"><img id="storeEditCoverImg" alt="غلاف المتجر" hidden><span class="muted" id="storeEditCoverNone">بدون غلاف</span>
           <label class="action-btn"><i class="fas fa-upload" aria-hidden="true"></i> تغيير الغلاف<input type="file" id="storeEditCoverFile" accept="image/jpeg,image/png,image/webp" hidden></label>
           <button type="button" class="action-btn danger" id="storeEditCoverRemove"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button></div>
       </div>
@@ -224,7 +224,7 @@
     <div id="twoFactorSetupStep">
       <ol class="two-factor-steps">
         <li>نزّل على تلفونك تطبيق بيعطي رموز دخول، مثل Google Authenticator أو Microsoft Authenticator.</li>
-        <li>اضغط في التطبيق على «إضافة حساب» وامسح الرمز التالي، أو أدخل المفتاح يدوياً.</li>
+        <li>بالتطبيق اكبس «إضافة حساب» وصوّر هالرمز، أو اكتب المفتاح بإيدك.</li>
         <li>اكتب الرمز (6 أرقام) اللي بيطلع بالتطبيق.</li>
       </ol>
       <img id="twoFactorQr" class="two-factor-qr" alt="رمز QR لإضافة الحساب بتطبيق الرموز" width="200" height="200">

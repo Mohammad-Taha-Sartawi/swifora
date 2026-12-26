@@ -1,7 +1,7 @@
 // «استلام من المحل» in the dashboard: the owner's switch above the store
 // orders (js/store-pickup.js), the list with its filter, its own stage
 // words and the old-app warning, the order's popup, and the store's file
-// («مسح الجوالات القديمة»). The pieces are drawn by the real code of
+// («انسى الجوال القديم»). The pieces are drawn by the real code of
 // main.js, quick-access.js and store-pickup.js. The server's side:
 // test/store-pickup.test.js, integration/store-pickup.integration.js.
 const test = require('node:test');
@@ -143,15 +143,15 @@ test('the pages: the switch in its own window, the second filter, the script aft
   // The switch: shown to whoever sees the stores, switched with stores.pickup.
   assert.match(page, /<section id="storePickupPanel" class="maintenance-panel" data-perm-any="stores\.view" aria-labelledby="storePickupTitle">/);
   assert.match(page, /<div id="storePickupBar" class="feature-bar" data-state="loading">/);
-  assert.match(page, /<strong id="storePickupTitle">استلام من المحل<\/strong>/);
+  assert.match(page, /<strong id="storePickupTitle">الزبون بيستلم بنفسه \(استلام من المحل\)<\/strong>/);
   assert.match(page, /<button type="button" id="storePickupEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="storePickupTitle storePickupState" data-perm-disable="stores\.pickup" disabled>/);
   for (const id of ['storePickupStatus', 'storePickupState', 'storePickupMessage']) assert.ok(page.includes(`id="${id}"`), id);
 
   // The filters: the state, then delivery or pickup.
   const toolbar = orders.slice(orders.indexOf('class="feedback-toolbar"'), orders.indexOf('id="storeOrdersCounts"'));
-  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">\s*<option value="all">توصيل واستلام<\/option>\s*<option value="delivery">توصيل فقط<\/option>\s*<option value="pickup">استلام من المحل فقط<\/option>\s*<option value="store">توصيل المتجر بنفسه<\/option>\s*<\/select>/);
+  assert.match(toolbar, /<select id="storeOrderFulfillmentFilter" aria-label="كيف بيوصل الطلب">\s*<option value="all">السائق والمحل وتوصيل المتجر<\/option>\s*<option value="delivery">مع سائق بس<\/option>\s*<option value="pickup">الزبون بيستلم بنفسه بس<\/option>\s*<option value="store">المتجر بيوصّل بنفسه بس<\/option>\s*<\/select>/);
   assert.ok(toolbar.indexOf('id="storeOrderStatusFilter"') < toolbar.indexOf('id="storeOrderFulfillmentFilter"'));
-  assert.match(toolbar, /<option value="ready">جاهزة \(أُرسلت للسائقين أو بانتظار الزبون\)<\/option>/);
+  assert.match(toolbar, /<option value="ready">جاهز \(راح للسائقين أو بيستنى الزبون\)<\/option>/);
 
   // store-pickup.js uses main.js (adminFetch, adminDialog): loaded after it.
   assert.match(view, /<script src="\/js\/store-pickup\.js\?v=<%= assetVersion %>"><\/script>/);
@@ -167,7 +167,7 @@ test('the permissions the page names are the server\'s', () => {
   assert.ok(ALL_PERMISSIONS.includes('stores.pickup'));
   assert.equal(requiredPermission(ruleFor('GET', '/admin/stores/pickup')), 'stores.view');
   assert.equal(requiredPermission(ruleFor('PUT', '/admin/stores/pickup')), 'stores.pickup');
-  // «مسح الجوالات القديمة»: the button, its label and the route agree.
+  // «انسى الجوال القديم»: the button, its label and the route agree.
   const oldPhones = requiredPermission(ruleFor('DELETE', `/admin/stores/${ID}/pickup-app/old-phones`));
   assert.equal(oldPhones, 'stores.edit');
   assert.match(main, /\n {2}clearStoreOldPhones: 'stores\.edit',\n/);
@@ -178,7 +178,7 @@ test('the permissions the page names are the server\'s', () => {
 test('the words of a state: a pickup has its own once ready, a delivery keeps today\'s', () => {
   const page = ordersPage({});
   assert.deepEqual(JSON.parse(page.run('JSON.stringify(STORE_PICKUP_STAGE_LABELS)')), {
-    waiting_customer: 'جاهزة، بانتظار الزبون ليستلمها من المحل',
+    waiting_customer: 'جاهزة، وبتستنى الزبون ييجي يستلمها',
     handed_over: 'استلمها الزبون من المحل',
     no_show: 'الزبون ما إجا (ألغاها المتجر)',
   });
@@ -186,23 +186,23 @@ test('the words of a state: a pickup has its own once ready, a delivery keeps to
   const badge = (order) => page.run(`storeOrderStatusBadge(${JSON.stringify(order)})`);
 
   // Deliveries, and rows of a server from before the field: as today.
-  assert.equal(text({ status: 'ready' }), 'جاهزة وأُرسلت للسائقين');
-  assert.equal(text({ status: 'ready', fulfillment: 'delivery', pickupStage: null }), 'جاهزة وأُرسلت للسائقين');
-  assert.equal(text({ status: 'cancelled', pickupStage: null }), 'أُلغيت');
+  assert.equal(text({ status: 'ready' }), 'جاهز، وراح للسائقين');
+  assert.equal(text({ status: 'ready', fulfillment: 'delivery', pickupStage: null }), 'جاهز، وراح للسائقين');
+  assert.equal(text({ status: 'cancelled', pickupStage: null }), 'انلغى');
   assert.equal(text({ status: 'somethingNew' }), 'somethingNew');
-  assert.equal(badge({ status: 'ready', fulfillment: 'delivery', pickupStage: null }), '<span class="paid-badge">جاهزة وأُرسلت للسائقين</span>');
-  assert.equal(badge({ status: 'preparing' }), '<span class="reset-badge">قيد التحضير</span>');
-  assert.equal(badge({ status: 'refused' }), '<span class="unpaid-badge">رفضها المتجر</span>');
-  assert.equal(badge({ status: 'refused', refusedBy: null }), '<span class="unpaid-badge">رفضها المتجر</span>');
-  assert.equal(badge({ status: 'refused', refusedBy: 'admin' }), '<span class="unpaid-badge">رفضها الفريق بدل المتجر</span>');
-  assert.equal(badge({ status: 'expired', fulfillment: 'delivery' }), '<span class="unpaid-badge">انتهت المهلة</span>');
+  assert.equal(badge({ status: 'ready', fulfillment: 'delivery', pickupStage: null }), '<span class="paid-badge">جاهز، وراح للسائقين</span>');
+  assert.equal(badge({ status: 'preparing' }), '<span class="reset-badge">المتجر بيحضّره</span>');
+  assert.equal(badge({ status: 'refused' }), '<span class="unpaid-badge">رفضه المتجر</span>');
+  assert.equal(badge({ status: 'refused', refusedBy: null }), '<span class="unpaid-badge">رفضه المتجر</span>');
+  assert.equal(badge({ status: 'refused', refusedBy: 'admin' }), '<span class="unpaid-badge">رفضه الفريق بدل المتجر</span>');
+  assert.equal(badge({ status: 'expired', fulfillment: 'delivery' }), '<span class="unpaid-badge">خلص الوقت وما حدا رد</span>');
 
   // A pickup: before ready the usual words, then its own; always labelled.
   const label = ' <span class="reset-badge">استلام من المحل</span>';
-  assert.equal(text({ status: 'preparing', fulfillment: 'pickup', pickupStage: null }), 'قيد التحضير');
-  assert.equal(badge({ status: 'preparing', fulfillment: 'pickup', pickupStage: null }), `<span class="reset-badge">قيد التحضير</span>${label}`);
+  assert.equal(text({ status: 'preparing', fulfillment: 'pickup', pickupStage: null }), 'المتجر بيحضّره');
+  assert.equal(badge({ status: 'preparing', fulfillment: 'pickup', pickupStage: null }), `<span class="reset-badge">المتجر بيحضّره</span>${label}`);
   assert.equal(badge({ status: 'ready', fulfillment: 'pickup', pickupStage: 'waiting_customer' }),
-    `<span class="reset-badge">جاهزة، بانتظار الزبون ليستلمها من المحل</span>${label}`);
+    `<span class="reset-badge">جاهزة، وبتستنى الزبون ييجي يستلمها</span>${label}`);
   assert.equal(badge({ status: 'ready', fulfillment: 'pickup', pickupStage: 'handed_over' }),
     `<span class="paid-badge">استلمها الزبون من المحل</span>${label}`);
   assert.equal(badge({ status: 'cancelled', fulfillment: 'pickup', pickupStage: 'no_show' }),
@@ -222,18 +222,18 @@ test('the words of a state: a pickup has its own once ready, a delivery keeps to
 test('a store\'s counts in the stores list: pickups are not «أُرسلت للسائقين»', () => {
   const page = ordersPage({});
   const html = (orders) => page.run(`storeOrderCountsHtml(${JSON.stringify(orders)})`);
-  assert.equal(html({ total: 9, active: 1, ready: 5 }), '9 طلب<br><small>عند المتجر: 1 · أُرسلت للسائقين: 5</small>');
-  assert.equal(html({ total: 9, active: 1, ready: 5, pickup: 2 }), '9 طلب<br><small>عند المتجر: 1 · أُرسلت للسائقين: 3 · استلام من المحل: 2</small>');
-  assert.equal(html({ total: 0 }), '<small>لا توجد طلبات</small>');
-  assert.equal(html(undefined), '<small>لا توجد طلبات</small>');
+  assert.equal(html({ total: 9, active: 1, ready: 5 }), '9 طلب<br><small>عند المتجر: 1 · انبعتت للسائقين: 5</small>');
+  assert.equal(html({ total: 9, active: 1, ready: 5, pickup: 2 }), '9 طلب<br><small>عند المتجر: 1 · انبعتت للسائقين: 3 · استلام من المحل: 2</small>');
+  assert.equal(html({ total: 0 }), '<small>ما في طلبات</small>');
+  assert.equal(html(undefined), '<small>ما في طلبات</small>');
   assert.doesNotMatch(html({ total: 2, pickup: 2, ready: 2 }), /undefined|NaN/);
 
   // A pickup waiting for its customer is still at the store: it is in
   // «عند المتجر» (what keeps the store from being deleted), and named.
   assert.equal(html({ total: 3, active: 0, ready: 2, pickup: 2, pickupWaiting: 1 }),
-    '3 طلب<br><small>عند المتجر: 1 · أُرسلت للسائقين: 0 · استلام من المحل: 2 (بانتظار الزبون: 1)</small>');
+    '3 طلب<br><small>عند المتجر: 1 · انبعتت للسائقين: 0 · استلام من المحل: 2 (بيستنى الزبون: 1)</small>');
   assert.equal(html({ total: 9, active: 2, ready: 5, pickup: 3, pickupWaiting: 2 }),
-    '9 طلب<br><small>عند المتجر: 4 · أُرسلت للسائقين: 2 · استلام من المحل: 3 (بانتظار الزبون: 2)</small>');
+    '9 طلب<br><small>عند المتجر: 4 · انبعتت للسائقين: 2 · استلام من المحل: 3 (بيستنى الزبون: 2)</small>');
   // All of them handed over: the figures as they were.
   assert.equal(html({ total: 9, active: 1, ready: 5, pickup: 2, pickupWaiting: 0 }), html({ total: 9, active: 1, ready: 5, pickup: 2 }));
 });
@@ -250,15 +250,15 @@ test('the list asks with the chosen filter and counts the waiting pickups', asyn
   const counts = page.els.storeOrdersCounts.innerHTML;
   assert.match(counts, / · مرفوضة: \d+ · /, 'by the store or by the team for it');
   // Of the 5 ready, 3 are pickups: 2 went to the drivers.
-  assert.match(counts, /جاهزة وأُرسلت للسائقين: 2 · /);
-  assert.match(counts, / · استلام من المحل بانتظار الزبون: 1 · استلمها الزبون من المحل: 2$/);
-  assert.match(counts, /بانتظار سعر المتجر: 2 · /);
+  assert.match(counts, /جاهز، وراح للسائقين: 2 · /);
+  assert.match(counts, / · الزبون جاي يستلمها بنفسه: 1 · استلمها الزبون من المحل: 2$/);
+  assert.match(counts, /بيستنى رد المتجر: 2 · /);
 
   // A server from before the feature: the old figures, zero waiting.
   const old = ordersPage({ orders: [], counts: { ready: 5 } });
   await old.run('loadStoreOrders()');
   assert.deepEqual(old.asked, ['/admin/stores/orders?status=all&fulfillment=all&page=1']);
-  assert.match(old.els.storeOrdersCounts.innerHTML, /جاهزة وأُرسلت للسائقين: 5 · .* · استلام من المحل بانتظار الزبون: 0$/);
+  assert.match(old.els.storeOrdersCounts.innerHTML, /جاهز، وراح للسائقين: 5 · .* · الزبون جاي يستلمها بنفسه: 0$/);
   assert.doesNotMatch(old.els.storeOrdersCounts.innerHTML, /undefined|NaN/);
 
   // Both filters load the first page again when changed.
@@ -276,7 +276,7 @@ test('a pickup row: what the store collects, when it was ready and how it ended'
   const waiting = await list(pickupRow({
     status: 'ready', pickupStage: 'waiting_customer', adminCancellable: true, readyAt: '2026-12-22T11:00:00.000Z',
   }));
-  assert.match(waiting, /<span class="reset-badge">جاهزة، بانتظار الزبون ليستلمها من المحل<\/span> <span class="reset-badge">استلام من المحل<\/span>/);
+  assert.match(waiting, /<span class="reset-badge">جاهزة، وبتستنى الزبون ييجي يستلمها<\/span> <span class="reset-badge">استلام من المحل<\/span>/);
   assert.match(waiting, /<br><small>ثمن البضاعة: 30.00 ₪<\/small><br><small>تأمين الطلب: 1.00 ₪<\/small><br><small>دين تأمين على الزبون: 4.00 ₪<\/small><br><small>يقبض المتجر من الزبون: 35.00 ₪<\/small><br><small>جهزت: \[dt 2026-12-22T11:00:00\.000Z\]<\/small>/);
   assert.match(waiting, /<small>العنوان: استلام من المحل<\/small>/);
   assert.deepEqual(actions(waiting), ['cancelStoreOrderByAdmin']);
@@ -321,7 +321,7 @@ test('a pickup row: what the store collects, when it was ready and how it ended'
 
   // A pickup the team cancelled while it waited is a plain cancellation.
   const byTeam = await list(pickupRow({ status: 'cancelled', pickupStage: null, adminCancellable: false, cancelledBy: 'admin', cancelReason: 'طلب الزبون' }));
-  assert.match(byTeam, /<br><small>ألغتها الإدارة: طلب الزبون<\/small>/);
+  assert.match(byTeam, /<br><small>لغاه فريق سويفورا: طلب الزبون<\/small>/);
 });
 
 test('stuck on an old app: the warning in the state cell, and the cancel button', async () => {
@@ -331,7 +331,7 @@ test('stuck on an old app: the warning in the state cell, and the cancel button'
   });
   await page.run('loadStoreOrders(1)');
   const html = page.els.storeOrdersList.innerHTML;
-  assert.match(html, /<\/span><br><small><strong>حاول المتجر تجهيزه من تطبيق قديم \(\[d 2026-12-22T11:30:00\.000Z\]\): لا يكتمل حتى يحدّث المتجر التطبيق، أو ألغِ الطلب\.<\/strong><\/small>/);
+  assert.match(html, /<\/span><br><small><strong>المتجر حاول يجهّزه من تطبيق قديم \(\[d 2026-12-22T11:30:00\.000Z\]\): ما بيكمل إلا لما المتجر يحدّث التطبيق، أو تلغي الطلب\.<\/strong><\/small>/);
   assert.deepEqual(actions(html), ['cancelStoreOrderByAdmin']);
   // Printed from the row's own field only.
   assert.match(fn('loadStoreOrders'), /const oldApp = order\.oldAppBlockedAt\n/);
@@ -355,7 +355,7 @@ test('a delivery row is drawn as before', async () => {
   const page = ordersPage({ orders: [delivery], counts: {} });
   await page.run('loadStoreOrders(1)');
   const html = page.els.storeOrdersList.innerHTML;
-  assert.match(html, /<td><span class="reset-badge">استلم السائق البضاعة \(برمز التسليم\)<\/span><br><small>التوصيل: السائق في الطريق<\/small><\/td>/);
+  assert.match(html, /<td><span class="reset-badge">السائق أخد البضاعة من المتجر<\/span><br><small>التوصيل: السائق بالطريق<\/small><\/td>/);
   assert.doesNotMatch(html, /استلام من المحل|يقبض المتجر|تأمين الطلب|دين تأمين|جهزت|undefined/);
 
   // A row of a server from before the feature (none of the new fields).
@@ -365,13 +365,13 @@ test('a delivery row is drawn as before', async () => {
   const before = ordersPage({ orders: [old], counts: {} });
   await before.run('loadStoreOrders(1)');
   const oldHtml = before.els.storeOrdersList.innerHTML;
-  assert.match(oldHtml, /<td><span class="reset-badge">قيد التحضير<\/span><br><button type="button" class="action-btn"[^>]*data-admin-action="cancelStoreOrderByAdmin"/);
+  assert.match(oldHtml, /<td><span class="reset-badge">المتجر بيحضّره<\/span><br><button type="button" class="action-btn"[^>]*data-admin-action="cancelStoreOrderByAdmin"/);
   assert.doesNotMatch(oldHtml, /استلام من المحل|undefined/);
 
   // A store that cancelled while preparing still reads so.
   const cancelled = ordersPage({ orders: [row({ status: 'cancelled', adminCancellable: false, cancelledBy: 'store', cancelReason: 'نفد' })], counts: {} });
   await cancelled.run('loadStoreOrders(1)');
-  assert.match(cancelled.els.storeOrdersList.innerHTML, /<br><small>ألغاها المتجر أثناء التحضير: نفد<\/small>/);
+  assert.match(cancelled.els.storeOrdersList.innerHTML, /<br><small>لغاه المتجر وهو بيحضّره: نفد<\/small>/);
 });
 
 test('the order\'s popup: the pickup rows, its stage and the cancel button while it waits', () => {
@@ -385,9 +385,9 @@ test('the order\'s popup: the pickup rows, its stage and the cancel button while
   assert.equal(rowOf(waiting, 'تأمين الطلب'), '1.00 ₪');
   assert.equal(rowOf(waiting, 'دين تأمين على الزبون'), '4.00 ₪');
   assert.equal(rowOf(waiting, 'يقبض المتجر من الزبون'), '35.00 ₪');
-  assert.equal(rowOf(waiting, 'مرحلة الاستلام'), 'جاهزة، بانتظار الزبون ليستلمها من المحل');
+  assert.equal(rowOf(waiting, 'مرحلة الاستلام'), 'جاهزة، وبتستنى الزبون ييجي يستلمها');
   assert.equal(rowOf(waiting, 'العنوان'), 'استلام من المحل');
-  assert.match(waiting, /<span class="reset-badge">جاهزة، بانتظار الزبون ليستلمها من المحل<\/span> <span class="reset-badge">استلام من المحل<\/span>/);
+  assert.match(waiting, /<span class="reset-badge">جاهزة، وبتستنى الزبون ييجي يستلمها<\/span> <span class="reset-badge">استلام من المحل<\/span>/);
   assert.deepEqual(actions(waiting), ['cancelStoreOrderByAdmin']);
   assert.doesNotMatch(waiting, /طلب التوصيل|>التسليم<|للسائقين|undefined/);
 
@@ -416,8 +416,8 @@ test('the order\'s popup: the pickup rows, its stage and the cancel button while
   for (const name of ['طريقة الاستلام', 'تأمين الطلب', 'دين تأمين على الزبون', 'يقبض المتجر من الزبون', 'مرحلة الاستلام']) {
     assert.equal(rowOf(delivery, name), undefined, name);
   }
-  assert.equal(rowOf(delivery, 'التسليم'), 'استلم السائق البضاعة (برمز التسليم)');
-  assert.match(delivery, /<span class="reset-badge">استلم السائق البضاعة \(برمز التسليم\)<\/span><\/p>/);
+  assert.equal(rowOf(delivery, 'التسليم'), 'السائق أخد البضاعة من المتجر');
+  assert.match(delivery, /<span class="reset-badge">السائق أخد البضاعة من المتجر<\/span><\/p>/);
   assert.deepEqual(actions(delivery), []);
   assert.deepEqual(actions(popup(row({ status: 'preparing' }))), ['cancelStoreOrderByAdmin']);
   // The labels live in main.js: the popup guards them as it does the others.
@@ -426,7 +426,7 @@ test('the order\'s popup: the pickup rows, its stage and the cancel button while
 
 test('the store\'s bill names the debt line; the old phones are cleared with DELETE', () => {
   const labels = block(main, 'const STORE_BILLING_KIND_LABELS = Object.freeze({', '});');
-  assert.match(labels, /\n {2}insurance_debt: 'دين تأمين على زبون \(قبضه المتجر للمنصة\)',\n/);
+  assert.match(labels, /\n {2}insurance_debt: 'مبلغ قديم على زبون \(المتجر أخذه منه لسويفورا\)',\n/);
   assert.match(labels, /\n {2}insurance: 'تأمين طلب',\n/);
 
   const text = (app) => vm.runInNewContext(`${fn('storePickupAppText')}\nstorePickupAppText(${JSON.stringify(app)})`, {
@@ -434,10 +434,10 @@ test('the store\'s bill names the debt line; the old phones are cleared with DEL
   });
   assert.equal(text(null), '');
   assert.equal(text({ ready: false, capableAt: '2026-12-20', oldPhones: 2, lastOldAt: '2026-12-21' }),
-    'غير متاح: 2 جوال على نسخة قديمة من التطبيق، آخر استعمال [2026-12-21]');
-  assert.equal(text({ ready: false, capableAt: null, oldPhones: 1, lastOldAt: null }), 'غير متاح: 1 جوال على نسخة قديمة من التطبيق');
+    'ما بيظهر عند هالمتجر: 2 جوال على نسخة قديمة من التطبيق، آخر استعمال [2026-12-21]');
+  assert.equal(text({ ready: false, capableAt: null, oldPhones: 1, lastOldAt: null }), 'ما بيظهر عند هالمتجر: 1 جوال على نسخة قديمة من التطبيق');
   assert.equal(text({ ready: true, capableAt: '2026-12-20', oldPhones: 0, lastOldAt: null }), 'متاح: تطبيق المتجر محدَّث');
-  assert.equal(text({ ready: false, capableAt: null, oldPhones: 0, lastOldAt: null }), 'غير متاح: المتجر لم يفتح النسخة الجديدة من التطبيق بعد');
+  assert.equal(text({ ready: false, capableAt: null, oldPhones: 0, lastOldAt: null }), 'لأ: المتجر لسا ما فتح النسخة الجديدة من التطبيق');
 
   // The feature itself is switched off (as it ships): an updated app is
   // ready for it, but no customer is offered a pickup, so never «متاح».
@@ -445,13 +445,13 @@ test('the store\'s bill names the debt line; the old phones are cleared with DEL
     formatDisplayDate: (value) => `[${value}]`,
   });
   const updated = { ready: true, capableAt: '2026-12-20', oldPhones: 0, lastOldAt: null };
-  assert.equal(textWith(updated, false), 'غير متاح الآن: الميزة متوقفة لكل المتاجر من «طلبات المتاجر» (تطبيق المتجر محدَّث وجاهز لها)');
+  assert.equal(textWith(updated, false), 'مطفي هلأ عند كل المتاجر من «طلبات المتاجر» (تطبيق هالمتجر جاهز إله)');
   assert.doesNotMatch(textWith(updated, false), /^متاح/);
   assert.equal(textWith(updated, true), 'متاح: تطبيق المتجر محدَّث');
   // What stands in the store's own way is said whatever the switch.
   for (const enabled of [true, false]) {
-    assert.equal(textWith({ ready: false, capableAt: '2026-12-20', oldPhones: 2, lastOldAt: null }, enabled), 'غير متاح: 2 جوال على نسخة قديمة من التطبيق');
-    assert.equal(textWith({ ready: false, capableAt: null, oldPhones: 0, lastOldAt: null }, enabled), 'غير متاح: المتجر لم يفتح النسخة الجديدة من التطبيق بعد');
+    assert.equal(textWith({ ready: false, capableAt: '2026-12-20', oldPhones: 2, lastOldAt: null }, enabled), 'ما بيظهر عند هالمتجر: 2 جوال على نسخة قديمة من التطبيق');
+    assert.equal(textWith({ ready: false, capableAt: null, oldPhones: 0, lastOldAt: null }, enabled), 'لأ: المتجر لسا ما فتح النسخة الجديدة من التطبيق');
   }
   // The file hands the switch to it (routes/adminStores.js `pickupEnabled`).
   assert.match(fn('renderStoreFile'), /storePickupAppText\(store\.pickupApp, store\.pickupEnabled\)/);
@@ -459,13 +459,13 @@ test('the store\'s bill names the debt line; the old phones are cleared with DEL
   // The button asks first, then sends DELETE through storeRequest (which
   // shows the server's message and draws the file again).
   const handler = fn('clearStoreOldPhones');
-  assert.match(handler, /if \(!await adminConfirm\('امسح فقط إذا أكّد المتجر أن الجوال القديم لم يعد يُستعمل[^']*متابعة؟'\)\) return;\n {2}storeRequest\(id, '\/pickup-app\/old-phones', \{ method: 'DELETE' \}\);/);
-  assert.match(fn('renderStoreFile'), /store\.pickupApp\?\.oldPhones > 0\n\s+\? accountActionButton\('clearStoreOldPhones', \[id\], 'مسح الجوالات القديمة', 'mobile-screen-button'\)/);
+  assert.match(handler, /if \(!await adminConfirm\('امسحها بس إذا المتجر أكّدلك إنه الجوال القديم ما عاد يستعمله[^']*نمسحها؟'\)\) return;\n {2}storeRequest\(id, '\/pickup-app\/old-phones', \{ method: 'DELETE' \}\);/);
+  assert.match(fn('renderStoreFile'), /store\.pickupApp\?\.oldPhones > 0\n\s+\? accountActionButton\('clearStoreOldPhones', \[id\], 'انسى الجوال القديم', 'mobile-screen-button'\)/);
   // Its question promises nothing the switch may deny: customers see the
   // pickup only while the feature is switched on.
   const question = handler.match(/adminConfirm\('([^']*)'\)/)[1];
   assert.doesNotMatch(question, /بعدها يظهر «استلام من المحل» للزبائن عند هذا المتجر\./);
-  assert.match(question, /ما دامت الميزة مشغّلة من «طلبات المتاجر»/);
+  assert.match(question, /ما دام الخيار مشغّل من «طلبات المتاجر»/);
 });
 
 // ---- js/store-pickup.js, run against a stand-in for the page ----
@@ -584,14 +584,14 @@ test('the switch: read at the start, off until switched on, asks before switchin
   assert.equal(page.els.storePickupBar.dataset.state, 'off');
   assert.equal(page.toggle.attributes['aria-checked'], 'false');
   assert.equal(page.toggle.disabled, false);
-  assert.equal(page.els.storePickupState.textContent, 'متوقف');
-  assert.equal(page.els.storePickupStatus.textContent, 'متوقف: كل طلبات المتاجر توصيل.');
+  assert.equal(page.els.storePickupState.textContent, 'مطفي');
+  assert.equal(page.els.storePickupStatus.textContent, 'الخيار مخفي عن الزبون، وكل طلبات المتاجر بتوصل توصيل.');
 
   // Switching on: the question, then PUT { enabled: true } and the server's words.
   await page.click();
   assert.equal(page.dialogs.length, 1);
   assert.equal(page.dialogs[0].kind, 'confirm');
-  assert.equal(page.dialogs[0].message, 'سيظهر للزبائن خيار «استلام من المحل» عند المتاجر التي حدّثت تطبيقها. المتاجر على نسخة قديمة لا يظهر عندها. هل تريد التشغيل؟');
+  assert.equal(page.dialogs[0].message, 'الزبائن رح يشوفوا خيار «استلام من المحل» عند المتاجر اللي حدّثت تطبيقها. المتجر اللي نسخته قديمة ما بيظهر عنده. نشغّله؟');
   const sent = page.calls.at(-1);
   assert.equal(sent.method, 'PUT');
   assert.equal(sent.url, '/admin/stores/pickup');
@@ -599,8 +599,8 @@ test('the switch: read at the start, off until switched on, asks before switchin
   assert.equal(sent.headers['Content-Type'], 'application/json');
   assert.equal(page.els.storePickupBar.dataset.state, 'on');
   assert.equal(page.toggle.attributes['aria-checked'], 'true');
-  assert.equal(page.els.storePickupState.textContent, 'مفعّل');
-  assert.equal(page.els.storePickupStatus.textContent, 'مفعّل: الزبون يختار «استلام من المحل» عند المتاجر التي حدّثت تطبيقها.');
+  assert.equal(page.els.storePickupState.textContent, 'شغّال');
+  assert.equal(page.els.storePickupStatus.textContent, 'الزبون بيقدر يختار «استلام من المحل» عند المتاجر اللي حدّثت تطبيقها.');
   assert.equal(page.els.storePickupMessage.textContent, 'تم التشغيل');
   assert.equal(page.els.storePickupMessage.className, 'settings-message success');
   assert.equal(page.toggle.disabled, false);
@@ -655,8 +655,8 @@ test('the switch: nothing is sent once main.js locked it, unknown when it cannot
   const unknown = await pickupSwitch({ getFails: true });
   assert.equal(unknown.els.storePickupBar.dataset.state, 'unknown');
   assert.equal(unknown.toggle.disabled, true);
-  assert.equal(unknown.els.storePickupState.textContent, 'غير معروف');
-  assert.match(unknown.els.storePickupStatus.textContent, /تعذر معرفة حالة «استلام من المحل»/);
+  assert.equal(unknown.els.storePickupState.textContent, 'مش معروف');
+  assert.match(unknown.els.storePickupStatus.textContent, /ما قدرنا نعرف إذا شغّال أو مطفي/);
   assert.equal(unknown.els.storePickupStatus.className, 'feature-bar-message error');
   await unknown.click();
   assert.deepEqual(unknown.calls.map((call) => call.method), ['GET']);
@@ -774,10 +774,10 @@ test('the switch without stores.pickup: left open, the server refuses and the ow
   // Nothing changed: still off, and the switch can be pressed again.
   assert.equal(page.els.storePickupBar.dataset.state, 'off');
   assert.equal(page.toggle.attributes['aria-checked'], 'false');
-  assert.equal(page.els.storePickupState.textContent, 'متوقف');
+  assert.equal(page.els.storePickupState.textContent, 'مطفي');
   assert.equal(page.toggle.disabled, false);
   // No red refusal is left behind a request that went to the owner.
-  assert.equal(page.els.storePickupMessage.textContent, 'لم يتغيّر شيء: تشغيل أو إيقاف «استلام من المحل» يحتاج موافقة المدير.');
+  assert.equal(page.els.storePickupMessage.textContent, 'ما تغيّر إشي: تشغيله أو إيقافه بده موافقة المدير.');
   assert.equal(page.els.storePickupMessage.className, 'settings-message');
 
   // A refusal nobody can be asked about stays a refusal, in red.
@@ -808,8 +808,8 @@ test('the switch: an answer asked for before a save never undoes what the save s
   await page.release('GET');
   assert.equal(page.els.storePickupBar.dataset.state, 'on');
   assert.equal(page.toggle.attributes['aria-checked'], 'true');
-  assert.equal(page.els.storePickupState.textContent, 'مفعّل');
-  assert.equal(page.els.storePickupStatus.textContent, 'مفعّل: الزبون يختار «استلام من المحل» عند المتاجر التي حدّثت تطبيقها.');
+  assert.equal(page.els.storePickupState.textContent, 'شغّال');
+  assert.equal(page.els.storePickupStatus.textContent, 'الزبون بيقدر يختار «استلام من المحل» عند المتاجر اللي حدّثت تطبيقها.');
   assert.equal(page.toggle.disabled, false);
 
   // Two reads: the one asked first answers last, with what is no longer so.
@@ -867,14 +867,10 @@ test('switched on, the pickup switch has the colours of a feature that is on; th
   assert.match(bySelector('.feature-switch[aria-checked="true"] .feature-switch-label')[0].body, /color: var\(--success-text\)/);
   assert.match(bySelector('.feature-bar[data-state="on"] .feature-bar-icon')[0].body, /var\(--success/);
 
-  // The warning colours belong to the maintenance switch alone (on = the
-  // apps are stopped), by its id: never to every switch in the same box.
-  const warning = on.filter((rule) => /--warning/.test(rule.body));
-  assert.deepEqual(warning.map((rule) => rule.selector).sort(), [
-    '#maintenancePanel .feature-bar[data-state="on"] .feature-bar-icon',
-    '#maintenancePanel .feature-switch[aria-checked="true"] .feature-switch-label',
-    '#maintenancePanel .feature-switch[aria-checked="true"] .feature-switch-track',
-  ]);
+  // Every switch says the same since 2026-12-26 (the owner): on is green, a
+  // part that is stopped is red by its state, never by "on".
+  assert.deepEqual(on.filter((rule) => /--warning|--danger/.test(rule.body)).map((rule) => rule.selector), []);
+  assert.ok(rules.some((rule) => /\[data-state="stopped"\] \.feature-switch-track/.test(rule.selector) && /--danger/.test(rule.body)));
   // The pickup switch sits in the same box, under another id, and nothing
   // in the stylesheet paints it apart.
   assert.match(view, /<section id="maintenancePanel" class="maintenance-panel"/);
@@ -889,8 +885,8 @@ test('«بوصّلها أنا»: apart from the drivers’ and from «استلا
   });
   await page.run('loadStoreOrders(1)');
   const counts = page.els.storeOrdersCounts.innerHTML;
-  assert.match(counts, /جاهزة وأُرسلت للسائقين: 2 · /);
-  assert.match(counts, / · استلام من المحل بانتظار الزبون: 1 · المتجر بالطريق للزبون: 1 · المتجر وصّلها: 2$/);
+  assert.match(counts, /جاهز، وراح للسائقين: 2 · /);
+  assert.match(counts, / · الزبون جاي يستلمها بنفسه: 1 · المتجر بالطريق للزبون: 1 · المتجر وصّلها: 2$/);
   assert.equal(page.run('storeOrderCountsHtml({ total: 9, active: 1, ready: 6, pickup: 2, pickupWaiting: 2, ownDelivery: 3, ownWaiting: 1 })'),
-    '9 طلب<br><small>عند المتجر: 3 · أُرسلت للسائقين: 1 · استلام من المحل: 2 (بانتظار الزبون: 1) · بيوصّلها المتجر بنفسه: 3 (بالطريق: 1)</small>');
+    '9 طلب<br><small>عند المتجر: 3 · انبعتت للسائقين: 1 · استلام من المحل: 2 (بيستنى الزبون: 1) · بيوصّلها المتجر بنفسه: 3 (بالطريق: 1)</small>');
 });

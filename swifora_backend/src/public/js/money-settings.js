@@ -280,7 +280,7 @@
     return SETTINGS[name].parts(next)
       .map(([label, to], index) => [label, before[index][1], to])
       .filter(([, from, to]) => from !== to)
-      .map(([label, from, to]) => `${label}: من «${from}» إلى «${to}»`);
+      .map(([label, from, to]) => `${label}: من «${from}» لـ «${to}»`);
   }
 
   async function save(name, form) {

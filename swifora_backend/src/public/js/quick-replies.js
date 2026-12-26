@@ -36,12 +36,12 @@
     const shown = (replies || []).filter((r) => !q || r.title.includes(q) || r.text.includes(q));
     if (!replies.length) {
       list.append(el('p', 'quick-replies-empty', canManage
-        ? 'ما في ردود جاهزة بعد. اضغط «إدارة الردود» وأضف أول رد، مثلاً روابط التطبيق.'
+        ? 'ما في ردود جاهزة بعد. اكبس «إدارة الردود» وضيف أول رد، مثلاً روابط التطبيق.'
         : 'ما في ردود جاهزة بعد. صاحب سويفورا بيضيفها.'));
       return;
     }
     if (!shown.length) {
-      list.append(el('p', 'quick-replies-empty', 'ما في رد بهذا الاسم.'));
+      list.append(el('p', 'quick-replies-empty', 'ما في رد بهالاسم.'));
       return;
     }
     for (const reply of shown) {
@@ -135,7 +135,7 @@
     const text = el('textarea', 'admin-dialog-input');
     text.maxLength = 2000;
     text.rows = 4;
-    text.placeholder = 'نص الرد كما سيصل للمستخدم';
+    text.placeholder = 'نص الرد زي ما رح يوصل للشخص';
     text.setAttribute('aria-label', 'نص الرد');
     const note = el('p', 'signup-message-note');
     note.setAttribute('role', 'status');

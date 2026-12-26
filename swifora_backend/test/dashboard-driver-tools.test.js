@@ -326,7 +326,7 @@ test('a new name is approved, or refused with a reason; «شفتهم» marks wha
     ['/admin/drivers/d1/name-requests/n1/approve', {}],
     ['/admin/drivers/d1/name-requests/n1/reject', { reason: 'سبب للتجربة' }],
   ]);
-  assert.match(said.at(-1), /من 3 إلى 200/);
+  assert.match(said.at(-1), /من 3 لـ 200/);
   await settle();
   assert.match(content.innerHTML, /data-admin-action="approveDriverName" data-args="d1\|n1\|جديد"/);
   assert.match(content.innerHTML, /data-phone-changes-seen/);

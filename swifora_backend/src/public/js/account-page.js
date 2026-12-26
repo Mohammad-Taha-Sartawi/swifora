@@ -109,7 +109,7 @@ async function loadAccountSupport(card) {
       <dl class="acct-fields">
         <dt>آخر رسالة</dt><dd>${escapeHtml(conversation.lastMessage || '')}</dd>
         <dt>متى</dt><dd>${escapeHtml(conversation.lastTime ? formatDisplayDateTime(conversation.lastTime) : '—')}</dd>
-        <dt>غير مقروءة</dt><dd>${unread > 0 ? `<span class="acct-chip" data-tone="warn">${escapeHtml(unread)} رسالة جديدة</span>` : 'لا شيء'}</dd>
+        <dt>غير مقروءة</dt><dd>${unread > 0 ? `<span class="acct-chip" data-tone="warn">${escapeHtml(unread)} رسالة جديدة</span>` : 'ولا إشي'}</dd>
       </dl>
       <div class="acct-actions"><button type="button" class="action-btn chat" data-acct-support-open><i class="fas fa-comments" aria-hidden="true"></i> افتح المحادثة</button></div>`;
   } catch (_) {
@@ -246,7 +246,7 @@ function accountDirectSection(kind, userId) {
         <div class="acct-direct-grid">
           <div class="acct-direct-fields">
             <label>عنوان الرسالة<input type="text" class="acct-direct-title" maxlength="${ACCOUNT_DIRECT_TITLE_MAX}" autocomplete="off" placeholder="مثلاً: تنبيه من سويفورا"></label>
-            <label>نص الرسالة<textarea class="acct-direct-body" rows="4" maxlength="${ACCOUNT_DIRECT_BODY_MAX}" placeholder="اكتب الرسالة كما ستظهر في تطبيقه"></textarea></label>
+            <label>نص الرسالة<textarea class="acct-direct-body" rows="4" maxlength="${ACCOUNT_DIRECT_BODY_MAX}" placeholder="اكتب الرسالة زي ما بدك تظهر بتطبيقه"></textarea></label>
             <p class="acct-form-error" role="alert"></p>
             <div class="acct-actions"><button type="submit" class="action-btn chat"><i class="fas fa-paper-plane" aria-hidden="true"></i> إرسال له وحده</button></div>
           </div>

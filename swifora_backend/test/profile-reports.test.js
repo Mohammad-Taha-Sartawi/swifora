@@ -61,8 +61,8 @@ test('driver and customer details carry the profile status, with a clear action'
 test('the dashboard shows the status and asks before clearing', () => {
   const main = read('src/public/js/main.js');
   // The cards' "البلاغات" section (test/admin-account-card.test.js draws it).
-  assert.match(main, /title: 'البلاغات',/);
-  assert.match(main, /عدد البلاغات ضده/);
+  assert.match(main, /title: 'الشكاوى',/);
+  assert.match(main, /كم شكوى عليه/);
   assert.match(main, /profileReportsSection\(driver\.profileStatus, 'driver', id\),/);
   assert.match(main, /profileReportsSection\(user\.profileStatus, 'user', id\),/);
   assert.match(main, /accountActionButton\('clearProfileReports', \[role, id\]/);

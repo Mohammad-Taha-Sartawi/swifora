@@ -50,7 +50,7 @@
     const later = waiting(data);
     banner.hidden = now.length + later.length === 0;
     bannerText.textContent = [
-      now.length ? `موقوف الآن: ${now.join('، ')}.` : '',
+      now.length ? `موقوف هلأ: ${now.join('، ')}.` : '',
       later.length ? `بيوقف بموعده: ${later.join('، ')}.` : '',
     ].filter(Boolean).join(' ');
     const stopped = Object.entries(data.parts || {}).filter(([, state]) => state.enabled).map(([part]) => part);
@@ -73,7 +73,7 @@
 
   function statusLine(item) {
     const { state } = item;
-    if (state.active) return `موقوف الآن${until(state)}، والناس بيشوفوا رسالتك.${runningGoOn(item)}`;
+    if (state.active) return `موقوف هلأ${until(state)}، والناس بيشوفوا رسالتك.${runningGoOn(item)}`;
     if (state.enabled) return `شغّال هلأ، وبيوقف لحاله ${formatDisplayDateTime(state.startsAt)}${until(state)}.`;
     return 'شغّال عادي للكل.';
   }

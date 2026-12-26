@@ -14,7 +14,7 @@ test('opening a suggestion marks it read only for an account allowed to', () => 
 
 test('the payment confirmation names the driver and the amount', () => {
   assert.match(main, /async function markPaid\(driverId, driverName = '', amount = ''\)/);
-  assert.match(main, /adminConfirm\(`تأكيد أن السائق\$\{who\}\$\{due\}؟ ستصدر فاتورة بالمبلغ\.`\)/);
+  assert.match(main, /adminConfirm\(`أكيد السائق\$\{who\}\$\{due\}؟ بتطلع فاتورة بالمبلغ\.`\)/);
   assert.doesNotMatch(main, /هل أنت متأكد من تحديد السائق كمدفوع؟/);
   // The commissions table and the payouts list open the payment-code window
   // instead (owner, 2026-12-12): the driver confirms the amount with the code.

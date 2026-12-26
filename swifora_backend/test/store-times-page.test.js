@@ -43,13 +43,13 @@ test('the usual times go back in the boxes; only «حفظ» saves them, after sa
   await settle();
   const boxes = () => [part('storeTimesStore').value, part('storeTimesCustomer').value, ...[1, 2, 3, 6, 7].map((n) => part(`storeTimesPrep${n}`).value)];
   assert.deepEqual(boxes(), [20, 45, 5, 25, '', '', '']);
-  assert.match(part('storeTimesUsual').textContent, /^العادي: مهلة رد المتجر 10 دقيقة\. مهلة موافقة الزبون 30 دقيقة\. .*10، 15، 20، 30، 45، 60\.$/);
+  assert.match(part('storeTimesUsual').textContent, /^العادي: المتجر معه يرد 10 دقيقة\. الزبون معه يوافق 30 دقيقة\. .*10، 15، 20، 30، 45، 60\.$/);
 
   heard['storeTimesReset:click']();
   assert.deepEqual(boxes(), [10, 30, 10, 15, 20, 60, '']);
   assert.equal(sent.length, 0);
   heard['storeTimesForm:submit']({ preventDefault() {}, currentTarget: part('storeTimesForm') });
   await settle();
-  assert.match(asked[0], /مهلة رد المتجر: من «20 دقيقة» إلى «10 دقيقة»/);
+  assert.match(asked[0], /المتجر معه يرد: من «20 دقيقة» لـ «10 دقيقة»/);
   assert.deepEqual(sent, [{ storeMinutes: '10', customerMinutes: '30', prepChoices: ['10', '15', '20', '30', '45', '60'], version: 1 }]);
 });

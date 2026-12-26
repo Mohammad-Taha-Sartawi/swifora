@@ -521,12 +521,12 @@
   /** «عدّل» of «مصاريف كل شهر»: it counts from the next one. */
   function openRule(rule) {
     let { version } = rule;
-    const day = field('أي يوم من الشهر؟', 'dayOfMonth', textBox('dayOfMonth', rule.dayOfMonth, 'inputmode="numeric" dir="ltr" maxlength="2"'), 'من 1 إلى 31. وإذا الشهر أقصر، بينكتب بآخر يوم فيه.');
+    const day = field('أي يوم من الشهر؟', 'dayOfMonth', textBox('dayOfMonth', rule.dayOfMonth, 'inputmode="numeric" dir="ltr" maxlength="2"'), 'من 1 لـ 31. وإذا الشهر أقصر، بينكتب بآخر يوم فيه.');
     const { form } = openForm('عدّل مصروف كل شهر', `${amountBoxes('expense', rule, day)}
       <p class="ma-note">التغيير بينحسب من المرة الجاية. اللي انكتب من قبل بيضل زي ما هو.</p>`, async (values) => {
       const problem = amountProblem('expense', values);
       if (problem) return problem;
-      if (!/^\d{1,2}$/.test(values.dayOfMonth) || Number(values.dayOfMonth) < 1 || Number(values.dayOfMonth) > 31) return 'اكتب يوم الشهر من 1 إلى 31.';
+      if (!/^\d{1,2}$/.test(values.dayOfMonth) || Number(values.dayOfMonth) < 1 || Number(values.dayOfMonth) > 31) return 'اكتب يوم الشهر من 1 لـ 31.';
       const answer = await send(`/rules/${encodeURIComponent(rule.id)}`, 'PUT', { ...values, version });
       if (answer.ok) { done(answer.message); return ''; }
       if (!answer.code.startsWith('RULE_')) return answer.message;
@@ -648,7 +648,7 @@
       steps.length ? `<p class="ma-note">حصتك لهلأ: ${[`${percentText(share.steps[0].percent)} بالأول`, ...steps.map((step) => `${percentText(step.percent)} من ${formatDisplayDate(step.fromDay)}`)].join('، وبعدين ')}.</p>` : '',
     ].join(''), async (values) => {
       const fromDay = isoDay(values.fromDay);
-      if (values.percent === '' || !(Number(values.percent) >= 0 && Number(values.percent) <= 100)) return 'اكتب حصتك من 0 إلى 100.';
+      if (values.percent === '' || !(Number(values.percent) >= 0 && Number(values.percent) <= 100)) return 'اكتب حصتك من 0 لـ 100.';
       if (!fromDay) return WRONG_DAY;
       const answer = await send('/share', 'PUT', { ...values, fromDay, version: share.version });
       if (answer.ok) { done(answer.message); return ''; }

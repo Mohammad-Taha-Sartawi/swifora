@@ -49,7 +49,7 @@
 
   function stoppedHtml() {
     if (!data.stopped.length) return '';
-    return `<h3 class="places-heading">الموقوف الآن</h3><div class="money-due-list">${data.stopped.map((stop) => `<div class="money-due-row is-frozen"><div class="money-due-who">
+    return `<h3 class="places-heading">الموقوف هلأ</h3><div class="money-due-list">${data.stopped.map((stop) => `<div class="money-due-row is-frozen"><div class="money-due-who">
         <strong>${escapeHtml(stop.name)}${stop.area ? ` <small>(${escapeHtml(stop.governorate)})</small>` : ''}</strong>
         <small>من ${escapeHtml(formatDisplayDateTime(stop.since))}</small>
         ${stop.message ? `<small>الرسالة: ${escapeHtml(stop.message)}</small>` : ''}

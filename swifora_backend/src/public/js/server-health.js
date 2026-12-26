@@ -52,8 +52,8 @@
   function growthText(growth) {
     if (!growth) return 'بيبيّن بعد 3 أيام';
     if (growth.daysLeft === null || growth.bytesPerDay < 1024 * 1024) return 'ما عم تزيد تقريباً';
-    if (growth.daysLeft === 0) return `${size(growth.bytesPerDay)} في اليوم، وقد وصلت إلى حد الخطر`;
-    return `${size(growth.bytesPerDay)} في اليوم، وتصل إلى حد الخطر بعد ${days(growth.daysLeft)}`;
+    if (growth.daysLeft === 0) return `${size(growth.bytesPerDay)} في اليوم، ووصلت لحد الخطر`;
+    return `${size(growth.bytesPerDay)} في اليوم، وبتوصل لحد الخطر بعد ${days(growth.daysLeft)}`;
   }
 
   function showSizes(data) {

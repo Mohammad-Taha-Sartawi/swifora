@@ -78,7 +78,7 @@ test('asking says what happens first and sends the version on the screen; nobody
   assert.deepEqual([asked.length, elements.legalVersionsStatus.dataset.tone], [0, 'error']);
   await submit('terms', ['provider', 'store']);
   assert.match(asked[0], /السائقين والمتاجر|السائقين و/);
-  assert.match(asked[0], /بيبيّن مغلق عند الزبائن/);
+  assert.match(asked[0], /بيبيّن مسكّر عند الزبائن/);
   assert.deepEqual(calls.find(([method]) => method === 'POST'), ['POST', '/admin/legal-versions/terms/ask', { number: 2, roles: ['provider', 'store'] }]);
 });
 

@@ -30,8 +30,8 @@ test('a frozen account reads "مجمّد" in a red badge wherever it is listed',
   }
   assert.equal(text(context.getStatusBadge('active')), 'نشط');
   assert.equal(text(context.adminAccountStatusBadge('active')), 'نشط');
-  assert.equal(text(context.getStatusBadge('pending')), 'قيد المراجعة');
-  assert.equal(text(context.adminAccountStatusBadge('pending')), 'قيد المراجعة');
+  assert.equal(text(context.getStatusBadge('pending')), 'بيستنى موافقتكم');
+  assert.equal(text(context.adminAccountStatusBadge('pending')), 'بيستنى موافقتكم');
   assert.match(context.adminAccountStatusBadge('pending'), /order-status-badge pending/);
 });
 

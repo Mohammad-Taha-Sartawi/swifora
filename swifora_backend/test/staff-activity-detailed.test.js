@@ -159,7 +159,7 @@ test('the owner is named as such; a failed action says why and that nothing chan
   assert.match(failed, /data-result="failed">ما نجح</);
   assert.match(failed, /السبب: كلمة المرور قصيرة\. ما تغيّر شيء\./);
   const denied = page.activityEntry({ ...LINE, tone: 'denied', changes: [], details: [], note: 'ليس لديه صلاحية: حذف سائق' });
-  assert.match(denied, /مرفوض: بدون صلاحية/);
+  assert.match(denied, /انمنع: مش مسموح إله/);
 });
 
 test('every line is its own card with its own time to the second; a day starts with its heading', () => {

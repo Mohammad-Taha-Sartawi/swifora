@@ -117,7 +117,7 @@ test('the form names what is missing before sending', async () => {
 
   const other = openForm({ ...FULL, passwordConfirm: 'x' }, {});
   await other.state.submit();
-  assert.match(other.message.innerHTML, /غير متطابقتين/);
+  assert.match(other.message.innerHTML, /مش زي بعض/);
   const short = openForm({ ...FULL, password: 'abc', passwordConfirm: 'abc' }, {});
   await short.state.submit();
   assert.match(short.message.innerHTML, /12 حرف/);

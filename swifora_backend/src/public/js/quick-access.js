@@ -73,7 +73,7 @@ function quickOrderLink(id, label) {
       const found = stores.find((store) => String(store.publicId) === String(key)) || (stores.length === 1 ? stores[0] : null);
       if (found) return openStoreFile(found.id);
     } catch (_) { /* said below */ }
-    if (element) element.innerHTML = '<div class="not-found">ما لقينا هذا المتجر</div>';
+    if (element) element.innerHTML = '<div class="not-found">ما لقينا هالمتجر</div>';
     return undefined;
   }
   const borrowed = {};

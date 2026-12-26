@@ -28,7 +28,7 @@
   function show(copied) {
     // Not copied: it stays marked, to copy by hand.
     words.textContent = copied ? 'انتسخ الكود' : 'انسخ الكود';
-    said.textContent = copied ? '' : 'الكود معلّم. اضغط عليه مطوّل وانسخه.';
+    said.textContent = copied ? '' : 'الكود معلّم. اكبس عليه مطوّل وانسخه.';
     clearTimeout(back);
     back = setTimeout(function () { words.textContent = 'انسخ الكود'; }, 2500);
   }

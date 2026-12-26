@@ -386,7 +386,7 @@ function signupPapersCell({ papers, licenseNotAvailable }) {
   }
   const words = {
     lost: 'صوره انحذفت لما انرفض الطلب',
-    full: 'صوره ما انحفظت لأن المساحة كانت مليانة: بيبعتها من تطبيقه بعد القبول',
+    full: 'صوره ما انحفظت لأنه المساحة كانت مليانة: بيبعتها من تطبيقه بعد القبول',
   }[papers?.state] || 'ما بعت وثائق (نسخة قديمة)';
   return `<span class="signup-papers-note">${words}</span>${licenseNotAvailable ? ' <span class="paid-badge">ما معه رخصة</span>' : ''}`;
 }

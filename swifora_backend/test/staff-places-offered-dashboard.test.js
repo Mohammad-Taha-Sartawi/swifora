@@ -105,7 +105,7 @@ test('the driver’s orders: the totals say how many orders they count from else
   assert.match(await open({ ordersElsewhere: 2 }), /المجاميع بتشمل كمان طلبين من محافظات ثانية/);
   assert.match(await open({ ordersElsewhere: 5 }), /كمان 5 طلبات من/);
   assert.doesNotMatch(await open({ ordersElsewhere: 2, moneyHidden: true }), /المجاميع/, 'no totals, nothing to explain');
-  assert.match(await open({ ordersElsewhere: 2 }, []), /لا توجد معاملات مسجلة بمحافظاتك/);
+  assert.match(await open({ ordersElsewhere: 2 }, []), /ما في عمليات مسجّلة بمحافظاتك/);
 });
 
 test('a group message: he is asked for the governorate before anything is asked or sent', async () => {
@@ -139,8 +139,8 @@ test('a group message: he is asked for the governorate before anything is asked 
   assert.match(chosen.button, /في محافظة جنين/);
   // Of all the governorates: everywhere, as before.
   const all = await send([], '');
-  assert.match(all.asked[0], /إلى: كل السائقين \(/);
-  assert.match(all.button, /^إرسال إلى كل السائقين/);
+  assert.match(all.asked[0], /لـ: كل السائقين \(/);
+  assert.match(all.button, /^إرسال لـكل السائقين/);
 });
 
 test('the form empty again keeps the only governorate of who has one', () => {

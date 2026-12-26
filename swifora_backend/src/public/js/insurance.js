@@ -68,7 +68,7 @@ function insuranceCaseHtml(c, kind) {
       o.debtCharge ? `من دين سابق ${insuranceMoney(o.debtCharge)}` : '',
     ].filter(Boolean).join(' · ')],
     ['من أين', escapeHtml(o.pickup || '—')],
-    ['إلى أين', escapeHtml(o.dropoff || '—')],
+    ['لوين', escapeHtml(o.dropoff || '—')],
     [own ? 'شو قال المتجر' : 'شو قال السائق', `${escapeHtml(INSURANCE_REASONS[c.reason] || c.reason)} · ${insuranceWhen(c.reportedAt)}`],
     c.goodsKeptByDriver ? ['الأغراض', 'المتجر ما قبل يرجّعها: بقيت مع السائق'] : null,
     c.status !== 'open' && c.status !== 'waived' ? ['المبلغ', `${insuranceMoney(c.total)} · اندفع ${insuranceMoney(c.paid)} · باقي ${insuranceMoney(c.left)}`] : null,
@@ -163,7 +163,7 @@ function insuranceSummaryHtml(view) {
   return `
     <div class="ins-kpis">
       <div class="ins-kpi"><span>قبضه لسويفورا (تأمين ودين زبائن)</span><strong>${insuranceMoney(s.collected)}</strong></div>
-      <div class="ins-kpi good"><span>وصله تعويضاً</span><strong>${insuranceMoney(s.compensation)}</strong></div>
+      <div class="ins-kpi good"><span>تعويض وصله</span><strong>${insuranceMoney(s.compensation)}</strong></div>
       <div class="ins-kpi ${s.charged > 0 ? 'bad' : ''}"><span>عليه لزبائن</span><strong>${insuranceMoney(s.charged)}</strong></div>
     </div>`;
 }

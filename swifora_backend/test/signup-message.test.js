@@ -98,7 +98,7 @@ test('an approval whose email is not confirmed offers the link first, and says b
   assert.ok(choices[0].text.includes(link));
   assert.equal(choices.length, 5);
   assert.equal(choices.at(-1).text, '');
-  assert.match(signupMessageHint(contact), /عبر البريد[\s\S]*عبر رسالة/);
+  assert.match(signupMessageHint(contact), /عالإيميل[\s\S]*عبر رسالة/);
   // Confirmed already: no link and the usual texts.
   const plain = signupMessageChoices({ ...contact, confirmLink: '' });
   assert.equal(plain.length, 4);
@@ -152,7 +152,7 @@ test('after a refusal: as many ready texts as after an acceptance, each with the
 });
 
 test('the dashboard asks the refusal with the ready reasons, the kind passed', () => {
-  assert.match(main, /askRejectionReason\('طلب هذا السائق', 'provider'\)/);
-  assert.match(main, /askRejectionReason\('طلب هذا المتجر', 'store'\)/);
+  assert.match(main, /askRejectionReason\('طلب هالسائق', 'provider'\)/);
+  assert.match(main, /askRejectionReason\('طلب هالمتجر', 'store'\)/);
   assert.match(main, /askSignupRejection\(\{ role, what \}\)/);
 });

@@ -131,7 +131,7 @@ function renderDriverPayment(content, driverId, driver, approved) {
       if (late) {
         payment.graceDays = Number(document.getElementById('driverPayDays').value);
         if (!Number.isInteger(payment.graceDays) || payment.graceDays < 1 || payment.graceDays > PAYMENT_PARTIAL_MAX_DAYS) {
-          error.textContent = `اكتب كم يوم معه يدفع الباقي، من 1 إلى ${PAYMENT_PARTIAL_MAX_DAYS}.`;
+          error.textContent = `اكتب كم يوم معه يدفع الباقي، من 1 لـ ${PAYMENT_PARTIAL_MAX_DAYS}.`;
           return;
         }
       }
