@@ -45,10 +45,9 @@ test('profile location update stores governorate and area together', () => {
   assert.ok(start !== -1);
   assert.match(route, /isValidAreaForGovernorate/);
   assert.match(route, /INVALID_AREA/);
-  assert.match(route, /user\.governorate\s*=/);
-  assert.match(route, /user\.area\s*=/);
+  assert.match(route, /\$set: \{ governorate: [^}]+, area: [^}]+\}/);
   assert.doesNotMatch(route, /governorateLevel\s*=/);
-  assert.match(route, /publicMobileUser\(user\)/);
+  assert.match(route, /publicMobileUser\(saved\)/);
 });
 
 test('profile UI exposes governorate and city selection', () => {

@@ -452,6 +452,9 @@ class StoreRegistration {
   /// The commission plan picked: per_order or subscription.
   final String commissionPlan;
 
+  /// A rep's code, or empty (services/rep_code.dart).
+  final String repCode;
+
   const StoreRegistration({
     required this.ownerName,
     required this.email,
@@ -466,6 +469,7 @@ class StoreRegistration {
     required this.lat,
     required this.lng,
     this.commissionPlan = '',
+    this.repCode = '',
   });
 }
 
@@ -539,6 +543,9 @@ class StoreRequestException implements Exception {
   /// like the one above is counted on the server's clock, not the phone's.
   final DateTime? serverNow;
 
+  /// The governorate the refusal names (that of a rep's code), or ''.
+  final String governorate;
+
   const StoreRequestException(
     this.message, {
     this.code,
@@ -547,6 +554,7 @@ class StoreRequestException implements Exception {
     this.itemId,
     this.allowedAt,
     this.serverNow,
+    this.governorate = '',
   });
 
   @override
@@ -623,6 +631,7 @@ class StoreService {
       'privacyPolicy': 'true',
       if (store.commissionPlan.isNotEmpty)
         'commissionPlan': store.commissionPlan,
+      if (store.repCode.isNotEmpty) 'repCode': store.repCode,
       for (final entry in push.entries) entry.key: entry.value.toString(),
     });
     try {
@@ -969,6 +978,7 @@ class StoreService {
         data['error'] as String,
         code: data['code']?.toString(),
         attemptsLeft: (data['attemptsLeft'] as num?)?.toInt(),
+        governorate: '${data['governorate'] ?? ''}',
       );
     }
     return StoreRequestException(ErrorText.of(e));

@@ -33,7 +33,8 @@ function requestSummary(req) {
   const url = String(req.originalUrl || req.url || '');
   const summary = {
     method: req.method || '?',
-    path: url.split('?')[0] || '/',
+    // Whoever has a rep's private address reads his page (routes/repPage.js).
+    path: (url.split('?')[0] || '/').replace(/^\/rep\/.+/, '/rep/…'),
   };
   if (req.userId) summary.user = `${req.userRole || 'user'}:${req.userId}`;
   else if (req.session?.admin?.id) summary.user = `admin:${req.session.admin.id}`;

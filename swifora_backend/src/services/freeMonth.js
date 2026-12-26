@@ -207,12 +207,21 @@ async function runFreeMonthNotices({ io = null, now = new Date() } = {}) {
  */
 function extendFields(account, days, now = new Date(), chargedUntil = null) {
   const freeUntil = extendedFreeUntil(account?.freeUntil, days, now, chargedUntil);
-  const before = extendedFreeUntil(account?.freeUntil, days, now);
   return {
     freeUntil,
-    freeFrom: freeUntil > before ? new Date(chargedUntil) : null,
+    freeFrom: afterCharged(freeUntil, now, chargedUntil),
     set: { freeUntil, freeSoonNoticeAt: null, freeEndedNoticeAt: null },
   };
+}
+
+/**
+ * When the free days that end at [freeUntil] start, if the month the account
+ * is charged for comes first; null when they run from now. Asked again at
+ * every change of them: added to twice, they still start when it ends.
+ */
+function afterCharged(freeUntil, now, chargedUntil) {
+  const charged = chargedUntil ? new Date(chargedUntil) : null;
+  return charged && charged > now && new Date(freeUntil) > charged ? charged : null;
 }
 
 const NOT_FREE_ERROR = 'هذا الحساب مش بالشهر المجاني هلأ: ما في إشي تقصّره أو تنهيه.';
@@ -263,6 +272,9 @@ function changeFreeMonth(account, mode, days, now = new Date(), chargedUntil = n
     if (freeUntil > now) {
       return {
         freeUntil,
+        // By where they were: shortened to before the end of the charged
+        // month, none of them is left.
+        freeFrom: afterCharged(account.freeUntil, now, chargedUntil),
         set: { freeUntil, freeSoonNoticeAt: null, freeEndedNoticeAt: null, ...monthFields(account, freeUntil, now, chargedUntil) },
         told: 'changed',
       };
@@ -274,6 +286,25 @@ function changeFreeMonth(account, mode, days, now = new Date(), chargedUntil = n
     set: { freeUntil: now, freeSoonNoticeAt: now, freeEndedNoticeAt: now, ...monthFields(account, now, now, chargedUntil) },
     told: 'ended',
   };
+}
+
+/**
+ * Saves a change of changeFreeMonth on a driver or a store ([kind] as in
+ * chargedUntilOf), and on its rep's link with it: the rep's months are
+ * counted from the end of the free ones (services/repLinks.js).
+ */
+async function saveFreeMonth(kind, id, change, now = new Date()) {
+  const mongoose = require('mongoose');
+  const { executeTransaction } = require('./transaction');
+  const { keepFreeDays } = require('./repLinks');
+  const Model = kind === 'stores' ? require('../models/Store') : require('../models/User');
+  await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      await Model.updateOne({ _id: id }, { $set: change.set }, { session });
+      await keepFreeDays(kind === 'stores' ? 'store' : 'driver', [{ accountId: id, ...change }], { now, session });
+    },
+  });
 }
 
 /** Reads { mode, days } of a change request, or { error }. */
@@ -334,10 +365,14 @@ async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } =
     : await User.find({ role: 'provider', deleted: { $ne: true } }).select('_id freeUntil commissionPlan').lean();
   const charged = await chargedUntilOf(kind, rows, now);
   const done = rows.map((row) => ({ row, ...extendFields(row, days, now, charged.get(String(row._id))) }));
+  const { keepFreeDays } = require('./repLinks');
   for (let i = 0; i < done.length; i += 500) {
-    await Model.bulkWrite(done.slice(i, i + 500).map(({ row, set }) => ({
+    const batch = done.slice(i, i + 500);
+    await Model.bulkWrite(batch.map(({ row, set }) => ({
       updateOne: { filter: { _id: row._id }, update: { $set: set } },
     })), { ordered: false });
+    // Their reps' months wait for the new end too.
+    await keepFreeDays(stores ? 'store' : 'driver', batch.map(({ row, freeUntil, freeFrom }) => ({ accountId: row._id, freeUntil, freeFrom })), { now });
   }
   for (let i = 0; i < done.length; i += 20) {
     await Promise.all(done.slice(i, i + 20).map(async ({ row, freeUntil, freeFrom }) => {
@@ -352,6 +387,7 @@ async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } =
 const EXTEND_DAYS_ERROR = `اكتب عدد الأيام من 1 إلى ${MAX_EXTEND_DAYS}.`;
 
 module.exports = {
+  afterCharged,
   EXTEND_DAYS_ERROR,
   NOT_FREE_ERROR,
   changeFreeMonth,
@@ -360,6 +396,7 @@ module.exports = {
   notifyChanged,
   extendAllFreeMonths,
   notifyExtended,
+  saveFreeMonth,
   FREE_DAYS,
   NOTICE_DAYS_BEFORE,
   MAX_EXTEND_DAYS,

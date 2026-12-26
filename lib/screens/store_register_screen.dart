@@ -5,11 +5,13 @@ import '../services/legal_defaults.dart';
 import '../services/legal_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/rep_code.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/brand/signup_steps.dart';
 import '../widgets/commission_plan_picker.dart';
+import '../widgets/rep_code_field.dart';
 import '../widgets/store_section_picker.dart';
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
@@ -97,6 +99,10 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   final _sectionNoteController = TextEditingController();
   final _areaFieldKey = GlobalKey<FormFieldState<String>>();
 
+  /// The code of the rep who brought the store, if any.
+  final RepCodeDraft _repCode = RepCodeDraft();
+  final _repCodeKey = GlobalKey();
+
   late final StoreService _service = widget.service ?? StoreService();
 
   List<StoreSection> _sections = const [];
@@ -139,6 +145,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     final incomplete = showMissingFields(
       context,
       _formKey.currentState!.validateGranularly(),
+      names: RepCodeField.names(context),
       items: [
         if (_stepName == 'place' && _location == null)
           MissingItem(
@@ -161,6 +168,16 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _step -= 1);
     _scrollToTop();
+  }
+
+  /// The code is wrong and the store is past its step: back to it.
+  void _backToRepCode(String message) {
+    setState(() => _step = _steps.indexOf('place'));
+    AppFeedback.error(context, message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _repCodeKey.currentContext;
+      if (at != null) Scrollable.ensureVisible(at, alignment: 0.5);
+    });
   }
 
   GovernorateOption? get _governorate {
@@ -186,6 +203,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _sectionNoteController.dispose();
+    _repCode.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -226,6 +244,11 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   Future<void> _send() async {
     // Says which fields are missing or wrong (widgets/missing_fields.dart).
     if (!_checkStep()) return;
+    // Its answer came after the store had gone on.
+    if (_repCode.holdsUp) {
+      _backToRepCode(RepCodeField.problem(context, _repCode)!);
+      return;
+    }
     final agreed =
         await (widget.agreeToLegalDocuments ?? _agreeToLegalDocuments)(context);
     if (!agreed || !mounted) return;
@@ -250,6 +273,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
           lat: _location!.latitude,
           lng: _location!.longitude,
           commissionPlan: _commissionPlan ?? '',
+          repCode: _repCode.toSend,
         ),
       );
       if (!mounted) return;
@@ -263,7 +287,13 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
             : AppLocalization.get(context, 'store_request_sent'),
       ));
     } on StoreRequestException catch (e) {
-      if (mounted) AppFeedback.error(context, e.message);
+      if (!mounted) return;
+      if (RepCodeDraft.isRefusal(e.code)) {
+        _repCode.refuse(e.code!, governorate: e.governorate);
+        _backToRepCode(e.message);
+      } else {
+        AppFeedback.error(context, e.message);
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -565,6 +595,12 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             KeyedSubtree(key: _locationKey, child: _locationButton(context)),
+            const SizedBox(height: AppSpacing.lg),
+            RepCodeField(
+              key: _repCodeKey,
+              draft: _repCode,
+              governorate: _governorate?.areaValue,
+            ),
           ],
           if (_stepName == 'owner') ...[
             TextFormField(

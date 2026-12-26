@@ -16,7 +16,8 @@
   const NAMES = '.conv-name, .acct-name, .dacc-name, .acct-device-account';
   // Codes shown whole (payment codes, a staff member's first password).
   // An order's short number too (quick-access.js quickOrderNumber).
-  const WHOLE = '.qa-order, .payment-code-value, .store-billing-code, .staff-temp-password code';
+  // A rep's code too (reps.js).
+  const WHOLE = '.qa-order, .payment-code-value, .store-billing-code, .staff-temp-password code, .rep-code-text';
 
   // «12095 / 50000» under a text box: how many letters, not a number to copy.
   const LETTER_COUNT = /^\s*[\d,]+ \/ [\d,]+\s*$/;
@@ -124,7 +125,7 @@
   function markWhole(element) {
     if (element.nextElementSibling?.classList.contains('copy-mark') || element.closest('[data-copy-text]')) return;
     const text = element.textContent.trim();
-    if (text) element.after(mark(text, element.matches('.qa-order') ? 'رقم الطلب' : 'الرمز'));
+    if (text) element.after(mark(text, element.dataset.copyName || (element.matches('.qa-order') ? 'رقم الطلب' : 'الرمز')));
   }
 
   function scan(node) {

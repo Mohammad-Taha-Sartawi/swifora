@@ -172,6 +172,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         governorate: event.governorate,
         privacyPolicy: event.privacyPolicy,
         commissionPlan: event.commissionPlan,
+        repCode: event.repCode,
         papers: event.papers,
         onProgress: event.onProgress,
       );
@@ -194,7 +195,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       emit(AuthSuccess(user: user, token: token));
     } on AuthRequestException catch (e) {
       emit(
-        AuthError(message: e.message, code: e.code, papersPart: e.papersPart),
+        AuthError(
+          message: e.message,
+          code: e.code,
+          papersPart: e.papersPart,
+          governorate: e.governorate,
+        ),
       );
     } catch (e) {
       emit(AuthError(message: ErrorText.of(e)));

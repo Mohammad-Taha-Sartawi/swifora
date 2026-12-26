@@ -48,24 +48,34 @@ function grouped(rows, field) {
 
 const commissionRow = (order, amount) => ({ at: commissionDueAt(order), amount, vat: order.commissionVat });
 
-/** One query after the other: a session takes one at a time. */
-async function readRows(session) {
+/**
+ * One query after the other: a session takes one at a time. [only]: the rows
+ * of a few accounts and no other ({ drivers, stores, users }: ids, users the
+ * drivers and the stores' owners), for the reps' pages (services/reps.js).
+ */
+async function readRows(session, only = null) {
   const all = (Model, filter, fields) => Model.find(filter).select(fields).session(session).lean();
+  const among = (who, field) => (only ? { [field]: { $in: only[who] } } : {});
   const demo = await all(User, { demoKitId: { $ne: null } }, '_id');
   const kits = await all(DemoKit, {}, 'customerId providerId storeUserId storeId');
-  const drivers = await all(User, { role: 'provider', demoKitId: null }, `deleted ${DUE_FIELDS.join(' ')}`);
-  const deleted = await all(DeletedAccount, { role: 'provider' }, `userId ${DUE_FIELDS.map((field) => `account.${field}`).join(' ')}`);
-  const stores = await all(Store, {}, 'userId');
-  const orders = await all(Order, { status: { $in: BOOKED }, platformCommission: { $gt: 0 }, demoKitId: null }, ORDER_FIELDS);
-  const payments = await all(CommissionPayment, {}, 'driverId amount paidAt');
-  const charges = await all(DriverSubscriptionCharge, {}, 'driverId amount vat bookedAt');
-  const resets = await all(CommissionAction, { type: 'reset', undoneAt: null }, 'driverId at previous.commissionAdjustment orders');
+  const drivers = await all(User, { ...among('drivers', '_id'), role: 'provider', demoKitId: null }, `deleted ${DUE_FIELDS.join(' ')}`);
+  const deleted = await all(DeletedAccount, { ...among('drivers', 'userId'), role: 'provider' }, `userId ${DUE_FIELDS.map((field) => `account.${field}`).join(' ')}`);
+  const stores = await all(Store, among('stores', '_id'), 'userId');
+  const orders = await all(Order, { ...among('drivers', 'providerId'), status: { $in: BOOKED }, platformCommission: { $gt: 0 }, demoKitId: null }, ORDER_FIELDS);
+  const payments = await all(CommissionPayment, among('drivers', 'driverId'), 'driverId amount paidAt');
+  const charges = await all(DriverSubscriptionCharge, among('drivers', 'driverId'), 'driverId amount vat bookedAt periodFrom periodTo');
+  const resets = await all(CommissionAction, { ...among('drivers', 'driverId'), type: 'reset', undoneAt: null }, 'driverId at previous.commissionAdjustment orders');
   const forgiven = resets.flatMap((reset) => reset.orders.map((row) => row.orderId));
   const forgivenOrders = forgiven.length ? await all(Order, { _id: { $in: forgiven } }, ORDER_FIELDS) : [];
-  const changes = await all(AccountActivity, { type: 'commission_adjusted' }, 'providerId at amount meta');
-  const lines = await all(StoreBillingEntry, { voidedAt: null }, 'storeId kind amount vat vatPercent at storeOrderId note adminId');
+  const changes = await all(AccountActivity, { ...among('drivers', 'providerId'), type: 'commission_adjusted' }, 'providerId at amount meta');
+  const lines = await all(StoreBillingEntry, { ...among('stores', 'storeId'), voidedAt: null }, 'storeId kind amount vat vatPercent at storeOrderId note adminId periodFrom periodTo');
   const exemptions = await all(CommissionExemption, { side: 'store', active: true }, 'creditId');
-  const insurance = await all(InsuranceEntry, { role: { $in: ['provider', 'store'] }, kind: { $in: ['collected', 'charged', 'compensation'] }, state: 'settled' }, 'accountId role kind amount at orderId byPlatform');
+  const insurance = await all(InsuranceEntry, { ...among('users', 'accountId'), role: { $in: ['provider', 'store'] }, kind: { $in: ['collected', 'charged', 'compensation'] }, state: 'settled' }, 'accountId role kind amount at orderId byPlatform');
+  const played = {
+    demo: new Set([...demo.map((user) => user._id), ...kits.flatMap((kit) => [kit.customerId, kit.providerId, kit.storeUserId, kit.storeId])].map(String)),
+    drivers, deleted, stores, orders, payments, charges, resets, forgivenOrders, changes, lines, exemptions, insurance,
+  };
+  if (only) return played;
   const givenBack = await all(InsuranceEntry, { role: 'customer', kind: 'refund', state: 'settled' }, 'accountId amount at');
   // What customers have in their wallets now (insurance.walletsOverview).
   const wallets = await InsuranceEntry.aggregate([
@@ -73,19 +83,16 @@ async function readRows(session) {
     { $group: { _id: '$accountId', balance: { $sum: '$amount' } } },
     { $match: { balance: { $gt: 0 } } },
   ]).session(session);
-  return {
-    demo: new Set([...demo.map((user) => user._id), ...kits.flatMap((kit) => [kit.customerId, kit.providerId, kit.storeUserId, kit.storeId])].map(String)),
-    drivers, deleted, stores, orders, payments, charges, resets, forgivenOrders, changes, lines, exemptions, insurance, givenBack, wallets,
-  };
+  return { ...played, givenBack, wallets };
 }
 
-async function readAtOnce() {
+async function readAtOnce(only = null) {
   const session = await mongoose.startSession({ snapshot: true });
   try {
-    return await readRows(session);
+    return await readRows(session, only);
   } catch (error) {
     if (!NO_SNAPSHOT.has(error?.code)) throw error;
-    return await readRows(null);
+    return await readRows(null, only);
   } finally {
     await session.endSession();
   }
@@ -204,4 +211,7 @@ async function readMoneyLedger() {
   };
 }
 
-module.exports = { playAll, readMoneyLedger, readRows };
+/** The accounts of [only] (readRows) alone, played. */
+const readAccounts = async (only) => (only.users.length === 0 ? [] : playAll(await readAtOnce(only)));
+
+module.exports = { playAll, readAccounts, readMoneyLedger, readRows };

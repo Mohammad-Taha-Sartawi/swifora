@@ -29,6 +29,7 @@ const MODELS = {
   storeOrder: 'StoreOrder',
   staff: 'Admin',
   invoice: 'DriverInvoice',
+  rep: 'FieldRep',
 };
 
 // Shown as "changed" only, never with their values.
@@ -39,6 +40,8 @@ const SECRET_FIELDS = new Set([
   'adminTotpLastStep',
   'googleId',
   'appleId',
+  // A rep's private link (models/FieldRep.js).
+  'linkToken',
   // A store order's codes: for the store and its driver only.
   'handoverCode',
   'returnCode',
@@ -209,6 +212,9 @@ const FIELD_LABELS = {
   originalEmail: 'البريد قبل الحذف',
   // Request fields
   reason: 'السبب',
+  // «غيّر المحافظة» (services/governorateChanges.js).
+  governorateReason: 'سبب تغيير المحافظة',
+  leaveRep: 'بيبطّل تابع للمندوب',
   text: 'النص',
   reply: 'الرد',
   newPassword: 'كلمة المرور الجديدة',
@@ -481,6 +487,7 @@ function targetLabel(kind, record, id) {
     const to = { drivers: 'للسائقين', users: 'للزبائن', stores: 'للمتاجر' }[record.target] || '';
     return `رسالة جماعية${kind === 'broadcast' ? '' : ' مجدولة'} ${to}: «${record.title || ''}»`;
   }
+  if (kind === 'rep') return `مندوب: ${record.name || ''}`.trim();
   if (kind === 'store') return `متجر: ${record.name || ''}`.trim();
   const name = record.fullName || record.name || record.email || '';
   const role = record.role === 'provider' ? 'سائق' : record.role === 'customer' ? 'زبون' : '';
@@ -718,6 +725,9 @@ function logOnFinish(req, res, {
       ? responseBody.message
       : typeof responseBody?.error === 'string' ? responseBody.error : '';
     const details = story ? [...story.details] : req.method === 'GET' ? [] : requestDetails(req.body);
+    // What came of it beside the record's own changes, as the route knows it
+    // (the rep an account left: services/governorateChanges.js).
+    if (ok && !denied && req.activityMore) details.push(...req.activityMore);
     // A team note that was removed: what it said (services/accountNotes.js).
     if (ok && !denied && req.method === 'DELETE' && typeof responseBody?.note === 'string') {
       details.push({ key: 'note', label: FIELD_LABELS.note, value: clip(responseBody.note) });

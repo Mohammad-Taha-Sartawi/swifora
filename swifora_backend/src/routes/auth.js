@@ -58,6 +58,7 @@ const {
 const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
 const { createWithPapers, papersAnswer, signupForm } = require('../services/signupPapers');
 const { signupPushFrom } = require('../services/signupPush');
+const { hasCode, repOfCode } = require('../services/repCodes');
 const { acceptedAtSignUp, recordSignUp } = require('../services/legalConsent');
 const {
   isGoogleSignInConfigured,
@@ -178,6 +179,13 @@ router.post('/register', mobileRegistrationLimiter, ...signupForm, async (req, r
       });
     }
 
+    // A driver's code of a rep, optional: the wrong one is said now, and the
+    // sign-up may go on without it (services/repCodes.js).
+    const { rep, problem: repProblem } = role === 'provider' && hasCode(req.body.repCode)
+      ? await repOfCode(req.body.repCode, { governorate: registrationGovernorate, area: registrationArea })
+      : {};
+    if (repProblem) return res.status(400).json(repProblem);
+
     // One email and one number, one account, whatever its kind
     // (services/accountIdentity.js). A deleted account's are free again.
     await hold.take({ email: normalizedEmail, phones: [phone] });
@@ -208,6 +216,7 @@ router.post('/register', mobileRegistrationLimiter, ...signupForm, async (req, r
         area: registrationArea,
         governorate: registrationGovernorate,
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
+        repId: rep?._id || null,
         banMatch: holdRecord(blocks),
         signupPush: signupPushFrom(req.body),
         legalAccepted,
@@ -719,6 +728,11 @@ function socialComplete(provider) {
 
       const email = claims.email;
       const cleanPhone = phone.replace(/[\s-]/g, '');
+      // A driver's code of a rep, as in /register.
+      const { rep, problem: repProblem } = isDriver && hasCode(req.body.repCode)
+        ? await repOfCode(req.body.repCode, { governorate, area })
+        : {};
+      if (repProblem) return res.status(400).json(repProblem);
       // As in /register: one email and one number, one account.
       await hold.take({ email, phones: [cleanPhone] });
       const emailOwner = await emailHolder(email);
@@ -750,6 +764,7 @@ function socialComplete(provider) {
           area,
           governorate,
           commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
+          repId: rep?._id || null,
           banMatch: holdRecord(blocks),
           signupPush: signupPushFrom(req.body),
           legalAccepted,

@@ -80,6 +80,11 @@ function createIpActionLimiter({
   prefix,
   windowMs,
   limit,
+  // A page a person opens says it as a page (routes/repPage.js).
+  refuse = (_req, res) =>
+    res.status(429).json(
+      ACTION_RATE_LIMIT_RESPONSE,
+    ),
 }) {
   return rateLimit({
     windowMs,
@@ -92,10 +97,7 @@ function createIpActionLimiter({
           ? req.ip
           : 'unknown',
       )}`,
-    handler: (_req, res) =>
-      res.status(429).json(
-        ACTION_RATE_LIMIT_RESPONSE,
-      ),
+    handler: refuse,
   });
 }
 

@@ -126,6 +126,22 @@ test('statements and invoices add up, without the people and the words of anothe
   assert.ok(whole.text.includes(HEBRON.mark));
 });
 
+test('an account that left his rep for another governorate: its money, not whose it is nor where it went', async () => {
+  const { here, there, x, his, all } = await crossed();
+  const rep = `/admin/reps/${here.ids.rep}`;
+  for (const address of [rep, `${rep}/statement`, `${rep}/statement/print`, `${rep}/invoices/${x.repInvoice}`, `${rep}/invoices/${x.repInvoice}/print`]) {
+    // eslint-disable-next-line no-await-in-loop
+    const [mine, whole] = [await his.get(address).expect(200), await all.get(address).expect(200)];
+    quiet(mine, there);
+    for (const sign of [there.governorate, there.ids.driver, there.ids.store]) assert.ok(!mine.text.includes(sign), `${address} says ${sign}`);
+    assert.ok(mine.text.includes('حساب من محافظة ثانية'), address);
+    assert.ok(whole.text.includes(HEBRON.mark) && !whole.text.includes('حساب من محافظة ثانية'), address);
+    // The same lines with the same money.
+    const amounts = (res) => res.text.match(/\d+\.\d\d/g);
+    assert.deepEqual(amounts(mine), amounts(whole), address);
+  }
+});
+
 test('a phone or an email that is taken in another governorate: taken, not by whom', async () => {
   const { here, there, his, all } = await crossed();
   const customer = await User.findById(here.ids.user).lean();

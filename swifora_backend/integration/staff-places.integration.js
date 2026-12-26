@@ -12,6 +12,7 @@ process.env.UPLOAD_ROOT ||= fs.mkdtempSync(path.join(os.tmpdir(), 'swifora-place
 
 const h = require('./staffHarness');
 const { FAR, cross, populate, put } = require('./placesWorld');
+const { unzip } = require('./xlsxReader');
 const { ALL_PERMISSIONS, ROUTE_RULES } = require('../src/services/adminPermissions');
 const { isoDay } = require('../src/services/displayTime');
 const { PERMISSIONS_VERSION } = require('../src/services/permissionVersions');
@@ -51,6 +52,7 @@ function partOf(name, rule, world) {
     kind: rule.path.includes('account-reports') ? 'customer' : rule.path.includes('images/:kind') ? 'logo' : 'driver_license',
   };
   if (place.kind === 'refund') return ids.refund;
+  if (place.kind === 'rep' && name === 'invoiceId') return ids.repInvoice;
   if (rule.path.startsWith('/admin/ratings/')) return { store: ids.storeRating, driver: ids.rating, customer: ids.customerRating }[rule.path.split('/')[3]];
   if (rule.path.startsWith('/admin/customer-refunds')) return ids.refund;
   return values[name] ?? '1';
@@ -61,7 +63,22 @@ const addressOf = (rule, world, parts = world) => rule.path.replace(/:([a-zA-Z]+
   return encodeURIComponent(place.param === name ? world.ids[place.kind] : partOf(name, rule, parts));
 });
 
-const textOf = (res) => (Buffer.isBuffer(res.body) ? res.body.toString('utf8') : `${res.text || ''}`) + JSON.stringify(res.headers);
+/** What a file says: an Excel one by the sheets inside it. */
+const fileText = (bytes) => (bytes.subarray(0, 2).toString('latin1') === 'PK' ? Object.values(unzip(bytes)).join('\n') : bytes.toString('utf8'));
+const bytesOf = (res, done) => {
+  const parts = [];
+  res.on('data', (part) => parts.push(part));
+  res.on('end', () => {
+    const bytes = Buffer.concat(parts);
+    if (!/json/.test(res.headers['content-type'])) return done(null, bytes);
+    // Refused: words, as from any other address.
+    res.text = bytes.toString('utf8');
+    return done(null, JSON.parse(res.text));
+  });
+};
+/** [address] as [who] gets it, an Excel file as its bytes. */
+const read = (who, address) => (address.includes('.xlsx') ? who.get(address).buffer(true).parse(bytesOf) : who.get(address));
+const textOf = (res) => (Buffer.isBuffer(res.body) ? fileText(res.body) : `${res.text || ''}`) + JSON.stringify(res.headers);
 function clean(res, world, what) {
   const said = decodeURIComponent(textOf(res).replace(/%(?![0-9a-fA-F]{2})/g, '%25'));
   for (const sign of [...world.signs, ...Object.values(world.ids)]) assert.ok(!said.includes(sign), `${what} says ${sign}`);
@@ -92,7 +109,7 @@ test('nothing of another governorate is in any answer: lists, counts, searches, 
   for (const rule of routes('GET', 'rows', 'same')) {
     for (const address of listAddresses(rule, there)) {
       // eslint-disable-next-line no-await-in-loop
-      const res = await his.get(address);
+      const res = await read(his, address);
       asked += 1;
       if (res.status >= 500) problems.push(`${address}: ${res.status} ${res.text.slice(0, 200)}`);
       try { clean(res, there, address); } catch (error) { problems.push(error.message); }
@@ -101,19 +118,19 @@ test('nothing of another governorate is in any answer: lists, counts, searches, 
   for (const rule of routes('GET', 'record')) {
     const foreign = addressOf(rule, there);
     // eslint-disable-next-line no-await-in-loop
-    const res = await his.get(foreign);
+    const res = await read(his, foreign);
     asked += 1;
     if (res.status !== 404) problems.push(`${foreign}: ${res.status}`);
     else if (res.body.message !== NOT_FOUND && res.body.error !== NOT_FOUND) problems.push(`${foreign}: ${res.text.slice(0, 200)}`);
     // His own record, with a part (a picture, an invoice, a note) of the other one.
     // eslint-disable-next-line no-await-in-loop
-    const mixed = await his.get(addressOf(rule, here, there));
+    const mixed = await read(his, addressOf(rule, here, there));
     if (mixed.status >= 500) problems.push(`${keyOf(rule)} mixed: ${mixed.status}`);
     try { clean(mixed, there, `${keyOf(rule)} mixed`); } catch (error) { problems.push(error.message); }
     // His own: as anybody with all the governorates gets it.
     const own = addressOf(rule, here);
     // eslint-disable-next-line no-await-in-loop
-    const [mine, theirs] = [await his.get(own), await all.get(own)];
+    const [mine, theirs] = [await read(his, own), await read(all, own)];
     if (mine.status !== theirs.status || mine.status >= 500) problems.push(`${own}: ${mine.status} for him, ${theirs.status} for all`);
   }
   assert.deepEqual(problems, []);
@@ -157,7 +174,7 @@ test('a record of his that touches another governorate names nothing of it but t
   const problems = new Set();
   let asked = 0;
   const ask = async (rule, address) => {
-    const res = await his.get(address);
+    const res = await read(his, address);
     asked += 1;
     if (res.status >= 500) problems.add(`${address}: ${res.status}`);
     const said = decodeURIComponent(textOf(res).replace(/%(?![0-9a-fA-F]{2})/g, '%25'));
@@ -261,9 +278,16 @@ test('where everything is of his governorate he gets exactly what the others get
   // The fields in any order, and without the time of asking.
   const sorted = (value) => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])) : value);
-  const plain = (res) => (res.body && Object.keys(res.body).length ? JSON.stringify(sorted(res.body)) : res.text || '')
-    .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'T')      // The sheet of a limited member ends by saying so.
-      .replace(/\r\n"محافظات هذا الملف",[^\n]*\n/, '');
+  // A sheet by what is written in it, not by its packed bytes.
+  const written = (res) => (Buffer.isBuffer(res.body) && res.body.subarray(0, 2).toString() === 'PK' ? { sheet: unzip(res.body) } : res.body);
+  const plain = (res) => (res.body && Object.keys(res.body).length ? JSON.stringify(sorted(written(res))) : res.text || '')
+    // The test's server has another port each time (a rep's private link).
+    .replace(/http:\/\/127\.0\.0\.1:\d+/g, '')
+    .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'T')
+    // An invoice prints its time, and a minute may pass between two.
+    .replace(/\d\d\/\d\d\/\d{4} \d{1,2}:\d\d (?:AM|PM)/g, 'T')
+    // The sheet of a limited member ends by saying so.
+    .replace(/\r\n"محافظات هذا الملف",[^\n]*\n/, '');
   const different = [];
   const gotten = new Map();
   const compare = (address, mine, theirs) => {
@@ -284,7 +308,7 @@ test('where everything is of his governorate he gets exactly what the others get
     const addresses = ROUTE_PLACES[keyOf(rule)].as === 'record' ? [addressOf(rule, here)] : listAddresses(rule, here);
     for (const address of addresses) {
       // eslint-disable-next-line no-await-in-loop
-      const [mine, theirs] = [await his.get(address), await all.get(address)];
+      const [mine, theirs] = [await read(his, address), await read(all, address)];
       gotten.set(address, mine);
       if (!compare(address, mine, theirs)) break;
     }
@@ -295,9 +319,9 @@ test('where everything is of his governorate he gets exactly what the others get
   let grown = 0;
   for (const [address, before_] of gotten) {
     // eslint-disable-next-line no-await-in-loop
-    compare(`${address} with Hebron there`, await his.get(address), before_);
+    compare(`${address} with Hebron there`, await read(his, address), before_);
     // eslint-disable-next-line no-await-in-loop
-    if (/^\/admin\/(api\/attention|drivers)$/.test(address)) grown += plain(await all.get(address)) !== plain(before_) ? 1 : 0;
+    if (/^\/admin\/(api\/attention|drivers)$/.test(address)) grown += plain(await read(all, address)) !== plain(before_) ? 1 : 0;
   }
   assert.deepEqual(different, []);
   assert.equal(grown, 2, 'the others see it at once');

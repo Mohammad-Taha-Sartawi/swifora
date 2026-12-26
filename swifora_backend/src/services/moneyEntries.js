@@ -30,12 +30,16 @@ const KINDS = Object.freeze({
   withdrawal: { sign: -1, label: 'سحب', purposes: null },
   addition: { sign: 1, label: 'زيادة', purposes: null },
 });
+// «دفعتله» of a rep: an expense like the others, but never typed here.
+const REPS_PURPOSE = 'reps';
+const REPS_LABEL = 'المندوبين';
 
 const refuse = (status, code, message) => new OrderActionError(status, code, message);
 const amountText = (amount) => `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₪`;
 
 /** «السيرفر والتطبيق», or the text typed for it. */
 function purposeOf({ kind, purpose, purposeText }) {
+  if (purpose === REPS_PURPOSE) return REPS_LABEL;
   const ready = KINDS[kind]?.purposes?.[purpose];
   return ready && purpose !== 'other' ? ready : purposeText || ready || '';
 }
@@ -97,6 +101,8 @@ function entryView(entry) {
     cancelledAt: entry.cancelledAt || null,
     // Written by itself: one month of «مصاريف كل شهر».
     auto: Boolean(entry.ruleId),
+    // A payment to a rep: it is undone on his page, not here.
+    rep: Boolean(entry.repPaymentId),
     // What it was before each edit, newest first.
     history: (entry.history || []).toReversed().map(({ at, adminName, before }) => ({
       at,
@@ -143,6 +149,36 @@ async function notChanged(id) {
     : refuse(404, 'ENTRY_NOT_FOUND', 'هالمبلغ مش موجود.');
 }
 
+/** Refuses a change of what was paid to a rep: his balance goes with it. */
+function refuseRepEntry(entry) {
+  if (entry?.repPaymentId) throw refuse(409, 'REP_PAYMENT', 'هاد المبلغ اندفع لمندوب. إذا في غلط، تراجع عن الدفعة من صفحة المندوبين.');
+}
+
+/** The expense of a payment to a rep, in the payment's own transaction. */
+async function writeRepExpense(payment, repName, { session }) {
+  await MoneyEntry.create([{
+    kind: 'expense',
+    amount: payment.amount,
+    purpose: REPS_PURPOSE,
+    day: payment.day,
+    payVia: payment.payVia,
+    note: [repName, payment.note].filter(Boolean).join(' · '),
+    at: payment.at,
+    adminId: payment.adminId,
+    adminName: payment.adminName,
+    repPaymentId: payment._id,
+  }], { session });
+}
+
+/** Cancels it as the payment is undone. */
+async function cancelRepExpense(paymentId, { admin = {}, now, session }) {
+  await MoneyEntry.updateOne(
+    { repPaymentId: paymentId, cancelledAt: null },
+    { $set: { cancelledAt: now, cancelledByName: admin.adminName || '' }, $inc: { version: 1 } },
+    { session },
+  );
+}
+
 const FIELD_NAMES = Object.freeze({
   amount: 'المبلغ', title: 'لشو', day: 'اليوم', payVia: 'كيف اندفع', note: 'الملاحظة',
 });
@@ -163,6 +199,7 @@ function changesBetween(before, after) {
 
 async function editEntry({ id, input = {}, admin = {}, now = new Date() }) {
   const before = await MoneyEntry.findById(id).lean();
+  refuseRepEntry(before);
   if (!before || before.version !== input.version || before.cancelledAt) throw await notChanged(id);
   await refuseClosedDays([before.day], LEAVE_IT);
   const fields = entryInput(before.kind, input, now);
@@ -190,7 +227,8 @@ async function editEntry({ id, input = {}, admin = {}, now = new Date() }) {
 /** Cancels an entry, or puts it back ([cancelled]: what it becomes). */
 async function setCancelled({ id, version, cancelled, admin = {}, now = new Date() }) {
   if (!Number.isInteger(version)) throw refuse(400, 'VERSION_REQUIRED', 'حدّث الصفحة وجرّب كمان مرة.');
-  const before = await MoneyEntry.findById(id).select('day').lean();
+  const before = await MoneyEntry.findById(id).select('day repPaymentId').lean();
+  refuseRepEntry(before);
   if (before) await refuseClosedDays([before.day], LEAVE_IT);
   const entry = await MoneyEntry.findOneAndUpdate(
     { _id: id, version, cancelledAt: cancelled ? null : { $ne: null } },
@@ -226,12 +264,16 @@ module.exports = {
   about,
   addEntry,
   amountFields,
+  amountInput,
   amountText,
+  cancelRepExpense,
   changesBetween,
   countedEntries,
+  dayInput,
   editEntry,
   entryInput,
   listEntries,
   purposeOf,
   setCancelled,
+  writeRepExpense,
 };

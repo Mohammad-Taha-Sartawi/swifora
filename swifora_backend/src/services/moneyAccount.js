@@ -21,6 +21,7 @@ const { readMonths } = require('./moneyMonthLock');
 const { listRules } = require('./moneyRules');
 const { readShare, split, stepsWithin } = require('./moneyShare');
 const { rangeView, reportRange } = require('./reportRange');
+const { repsStanding } = require('./reps');
 
 const shekels = (cents) => (cents === 0 ? 0 : cents / 100);
 
@@ -329,6 +330,9 @@ async function moneyAccount(query = {}, now = new Date(), { allEntries = false }
     months: monthList(money),
     monthsVersion: money.months.version,
     share: money.share,
+    // What the reps have left now: shown, and not in the net until it is paid
+    // (services/repPayments.js writes the expense then). Null without reps.
+    reps: await repsStanding(money.ledger.accounts),
   };
 }
 

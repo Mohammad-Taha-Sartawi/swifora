@@ -142,6 +142,22 @@ async function populate({ mark, digit, governorate, area, sectionId }) {
   await put('InsuranceEntry', { accountId: customer._id, role: 'customer', kind: 'fee', amount: 7, state: 'settled', at: ago(1), note: `رصيد ${mark}` });
   await put('AccountActivity', { type: 'offer_accepted', at: ago(0.02), by: 'driver', orderId: order._id, customerId: customer._id, providerId: driver._id, note: `حركة ${mark}` });
 
+  const rep = await put('FieldRep', {
+    name: `مندوب ${mark}`, governorate, code: digit.replaceAll('1', '7').repeat(8), linkToken: `${digit}`.repeat(22).slice(0, 43),
+    terms: [{ at: ago(20), driverPercent: 30, storePercent: 20, months: 6, byName: 'المدير' }], createdAt: ago(20),
+  });
+  for (const [side, account, owner_] of [['driver', driver, driver], ['store', store, merchant]]) {
+    // eslint-disable-next-line no-await-in-loop
+    await put('RepLink', { repId: rep._id, side, accountId: account._id, userId: owner_._id, name: account.fullName || account.name, publicId: owner_.publicId, from: ago(15), signedUpAt: ago(15), by: 'team' });
+  }
+  await put('RepPayment', { repId: rep._id, amount: 2, day: ago(1).toISOString().slice(0, 10), note: `دفعة ${mark}`, at: ago(1) });
+  const repInvoice = await put('RepInvoice', {
+    repId: rep._id, number: Number(`${digit}3`), fromDay: '2026-11-01', toDay: '2026-11-30', month: '2026-11', issuedAt: ago(1),
+    rep: { name: rep.name, governorate, driverPercent: 30, storePercent: 20 }, totals: { received: 0, earned: 0, before: 0, taken: 0, left: 0 },
+    rows: [{ accountId: driver._id, side: 'driver', name: driver.fullName, publicId: driver.publicId, signedUpDay: '2026-11-02', received: 0, share: 0, percents: [], state: 'on' }],
+  });
+  await put('GovernorateChange', { side: 'driver', accountId: driver._id, userId: driver._id, from: governorate, to: governorate, reason: `انتقال ${mark}`, at: ago(3), repName: rep.name });
+
   const sent = await put('BroadcastMessage', { target: 'drivers', audience: 'all', governorate, title: `رسالة ${mark}`, body: `نص ${mark}`, recipientCount: 1, readsCounted: true, textVersion: 1, sentAt: ago(0.01) });
   await put('BroadcastRecipient', { broadcastId: sent._id, userId: driver._id, expireAt: ahead(20) });
   const responsibleId = new mongoose.Types.ObjectId();
@@ -156,7 +172,7 @@ async function populate({ mark, digit, governorate, area, sectionId }) {
     conversation: customer._id, item: item._id, category: category._id, ban: ban._id, device: device._id, nameRequest: nameRequest._id,
     changeRequest: changeRequest._id, storePayment: storePayment._id, storeInvoice: storeInvoice._id, refund: refund._id, rating: rating._id,
     customerRating: customerRating._id, storeRating: storeRating._id, orderImage: orderImage._id, orderMessage: orderMessage._id,
-    storeImage: storeImage._id, storeMessage: storeMessage._id,
+    storeImage: storeImage._id, storeMessage: storeMessage._id, rep: rep._id, repInvoice: repInvoice._id,
   };
   return {
     governorate,
@@ -241,7 +257,16 @@ async function cross(here, there) {
     number: 7777, code: 'INV-7777', driverId: his.driver, driver: { name: 'سائق', publicId: here.publicId.driver, ...place, governorate: here.governorate, area: here.area }, issuedAt: ago(1), periodTo: ago(1), paidAmount: 4, totalDue: 4,
     orders: [{ orderId: byHisDriver._id, orderNumber: String(byHisDriver._id).slice(-8), type: 'توصيل', description: `طلب ${FAR}`, customerName: `زبون ${there.signs[0]}`, customerPublicId: there.publicId.user, price: 31, commission: 4 }],
   });
-  const ids = { byHisDriver, underway, ofHisCustomer, fromHisStore, hisStoreOrder, theirStoreOrder, ban, invoice };
+  // An account of theirs that was his rep's until it moved there.
+  const left = { repId: his.rep, open: false, until: ago(5), ended: { why: 'governorate', to: there.governorate, reason: `انتقل ${FAR}`, byName: 'المدير' }, from: ago(15), signedUpAt: ago(15), by: 'team' };
+  await put('RepLink', { ...left, side: 'driver', accountId: theirs.driver, userId: theirs.driver, name: `سائق ${there.signs[0]}`, publicId: there.publicId.driver });
+  await put('RepLink', { ...left, side: 'store', accountId: theirs.store, userId: theirs.merchant, name: `متجر ${there.signs[0]}` });
+  const repInvoice = await put('RepInvoice', {
+    repId: his.rep, number: 7778, fromDay: '2026-10-01', toDay: '2026-10-31', month: '2026-10', issuedAt: ago(1),
+    rep: { name: 'مندوب', governorate: here.governorate, driverPercent: 30, storePercent: 20 }, totals: { received: 40, earned: 12, before: 0, taken: 0, left: 12 },
+    rows: [{ accountId: theirs.driver, side: 'driver', name: `سائق ${there.signs[0]}`, publicId: there.publicId.driver, signedUpDay: '2026-10-02', received: 40, share: 12, percents: [{ percent: 30, received: 40, share: 12 }], state: 'left', leftTo: there.governorate, leftDay: '2026-10-20', leftWhy: 'governorate' }],
+  });
+  const ids = { byHisDriver, underway, ofHisCustomer, fromHisStore, hisStoreOrder, theirStoreOrder, ban, invoice, repInvoice };
   return Object.fromEntries(Object.entries(ids).map(([name, doc]) => [name, String(doc._id)]));
 }
 

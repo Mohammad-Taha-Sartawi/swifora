@@ -78,6 +78,7 @@ const {
   governorateKey,
 } = require('../services/registrationLocation');
 const { moveDriverRooms } = require('../services/driverRooms');
+const { LOCKED, mayPickItself } = require('../services/governorateChanges');
 const { parseAppBuild } = require('../services/appUpdates');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
@@ -416,17 +417,19 @@ router.put('/governorate-level', async (req, res) => {
       });
     }
 
+    // Its governorate is written only while it has none: the team may be
+    // moving him at this moment.
     const derivedGovernorate = governorateKey(user);
     if (!user.governorate && derivedGovernorate) {
-      user.governorate = derivedGovernorate;
+      await User.updateOne({ _id: user._id, governorate: { $in: ['', null] } }, { $set: { governorate: derivedGovernorate } });
     }
-    user.governorateLevel = enabled;
-    await user.save();
-    await moveDriverRooms(req.app.get('io'), user);
+    const saved = await User.findByIdAndUpdate(user._id, { $set: { governorateLevel: enabled } }, { returnDocument: 'after' });
+    if (!saved) return res.status(404).json({ error: 'User not found' });
+    await moveDriverRooms(req.app.get('io'), saved);
 
     res.json({
       success: true,
-      enabled: user.governorateLevel === true,
+      enabled: saved.governorateLevel === true,
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -454,16 +457,26 @@ router.put('/area', async (req, res) => {
 
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
+    // A driver stays in his governorate, whatever his app shows: the team
+    // changes it. His village there is his own to pick. (A store has no part
+    // in this route.)
+    if (!mayPickItself(user, requestedGovernorate)) return res.status(409).json(LOCKED);
 
-    user.governorate =
-      canonicalGovernorate(requestedGovernorate) || requestedGovernorate;
-    user.area = requestedArea;
-    await user.save();
-    await moveDriverRooms(req.app.get('io'), user);
+    // Still where he was as this was asked: the team may have moved him to
+    // another governorate a moment ago.
+    const saved = await User.findOneAndUpdate(
+      { _id: user._id, governorate: user.governorate || { $in: ['', null] }, area: user.area || { $in: ['', null] } },
+      { $set: { governorate: canonicalGovernorate(requestedGovernorate) || requestedGovernorate, area: requestedArea } },
+      { returnDocument: 'after', runValidators: true },
+    );
+    if (!saved) {
+      return res.status(409).json({ error: 'تغيّرت بيانات حسابك هلأ. جرّب كمان مرة.', code: 'ACCOUNT_CHANGED' });
+    }
+    await moveDriverRooms(req.app.get('io'), saved);
 
     res.json({
       success: true,
-      user: publicMobileUser(user),
+      user: publicMobileUser(saved),
     });
   } catch (err) {
     sendInternalServerError(res, err);

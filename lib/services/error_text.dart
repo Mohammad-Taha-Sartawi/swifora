@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'account_deletion_service.dart';
+import 'location_catalog.dart';
 import 'report_service.dart';
 
 /// Every failure the user sees, as a sentence in the app's language.
@@ -65,9 +66,11 @@ class ErrorText {
   static String forResponse(int? status, Object? data) {
     final body = data is Map ? data : const {};
     final codeKey = _codeKeys[body['code']?.toString()];
-    if (codeKey != null) return text(codeKey);
+    if (codeKey != null) {
+      return text(codeKey).replaceAll('{governorate}', _governorate(body));
+    }
     if (!_ar) {
-      final english = _papersEnglish[body['code']?.toString()];
+      final english = _codesInEnglish[body['code']?.toString()];
       if (english != null) return english;
     }
     final server = (body['error'] ?? body['message'])?.toString().trim() ?? '';
@@ -84,6 +87,13 @@ class ErrorText {
       final int s when s >= 500 => 'server',
       _ => 'generic',
     });
+  }
+
+  /// The governorate an answer names, or «another one».
+  static String _governorate(Map body) {
+    final name = '${body['governorate'] ?? ''}'.trim();
+    if (name.isEmpty) return text('another_governorate');
+    return _ar ? name : LocationCatalog.englishName(name);
   }
 
   static String _messageOf(Object error) {
@@ -105,9 +115,11 @@ class ErrorText {
         r'Exception|Error\b|Instance of|DioException|[\[\]{}<>]|https?://',
       ).hasMatch(value);
 
-  /// A driver's vehicle and its papers: the server's Arabic is kept, these
-  /// are for the app in English.
-  static const Map<String, String> _papersEnglish = {
+  /// Codes whose Arabic from the server is kept (a driver's vehicle and its
+  /// papers, his fixed governorate): these are for the app in English.
+  static const Map<String, String> _codesInEnglish = {
+    'GOVERNORATE_LOCKED':
+        "You can't change your governorate yourself. Talk to support and they will change it for you.",
     'VEHICLE_TYPE_REQUIRED': 'Choose your vehicle.',
     'PAPERS_WAY_REQUIRED': 'Choose which papers you will send.',
     'PAPER_MISSING': 'A picture is missing.',
@@ -149,6 +161,10 @@ class ErrorText {
     'CONTACT_MESSAGE_REQUIRED': 'message_required',
     'MESSAGE_TOO_LONG': 'message_too_long',
     'CONTACT_NOT_FOUND': 'conversation_not_found',
+    // A rep's code, said in the sign-up's field and in a refused sign-up.
+    'REP_CODE_INVALID': 'rep_code_invalid',
+    'REP_CODE_NEEDS_PLACE': 'rep_code_needs_place',
+    'REP_CODE_OTHER_GOVERNORATE': 'rep_code_other_governorate',
   };
 
   /// The server's English texts (swifora_backend/src), and the services'
@@ -217,6 +233,20 @@ class ErrorText {
   };
 
   static const Map<String, Map<String, String>> _strings = {
+    'rep_code_invalid': {
+      'ar': 'كود المندوب مش صحيح. تأكد منه، أو امسحه وكمّل بدونه.',
+      'en':
+          'This rep code is not right. Check it, or clear it and go on without it.',
+    },
+    'rep_code_needs_place': {
+      'ar': 'اختار محافظتك أول، وبعدها اكتب كود المندوب.',
+      'en': 'Choose your governorate first, then type the rep code.',
+    },
+    'rep_code_other_governorate': {
+      'ar': 'هالكود لمحافظة {governorate}. امسحه وكمّل بدونه.',
+      'en': 'This code is for {governorate}. Clear it and go on without it.',
+    },
+    'another_governorate': {'ar': 'ثانية', 'en': 'another governorate'},
     'email_not_verified': {
       'ar':
           'أكّد بريدك الإلكتروني أولاً: افتح الرسالة التي أرسلناها إلى بريدك واضغط رابط التأكيد. حتى ذلك يمكنك تصفّح التطبيق فقط.',

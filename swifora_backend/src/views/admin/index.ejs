@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <link rel="stylesheet" href="/css/style.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/css/store-items.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/reps.css?v=<%= assetVersion %>">
   <% if (!locals.adminAccount || locals.adminAccount.isOwner) { %><link rel="stylesheet" href="/css/money-account.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/css/staff-controls.css?v=<%= assetVersion %>"><% } %>
   <script src="/js/theme.js?v=<%= assetVersion %>"></script>
@@ -84,6 +85,9 @@
       { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
       { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
       { page: 'refused-signups', name: 'مرفوضة', about: 'طلبات الانضمام اللي رفضناها بآخر 30 يوم: مين، ومين رفضه، وليش. و«رجّعه» بترجّع الطلب يستنى قرارك من جديد.' },
+    ] },
+    { id: 'reps', door: 'accounts', icon: 'fa-user-group', name: 'المندوبين', desc: 'مين جاب كل مندوب، وقديش إله', tabs: [
+      { page: 'reps', name: 'المندوبين', about: 'كل مندوب ومحافظته وكوده: مين سجّل عن طريقه، قديش وصلنا منهم، وقديش باقي إله.' },
     ] },
     { id: 'store-changes', door: 'accounts', icon: 'fa-pen-to-square', name: 'تغيير بيانات المتاجر', desc: 'متاجر طلبت تعديل بياناتها', tabs: [
       { page: 'store-changes', name: 'تغيير بيانات المتاجر', badge: 'storeChangesBadge', about: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها: «موافقة وتعديل» بتفتح بياناته وفوقها الطلب، والحفظ بيسكّر الطلب ويبلّغ المتجر.' },
@@ -967,6 +971,9 @@
     </div>
 
     <!-- وثائق السائقين (js/driver-papers.js) -->
+    <div id="page-reps" class="page-section">
+<%- include('partials/reps', { isOwner }) %>
+    </div>
     <div id="page-driver-papers" class="page-section">
       <div class="top-header"><h1>وثائق السائقين <small>مين ناقصه، ولأيمتى معه</small></h1></div>
       <div data-list-summary></div>
@@ -2213,6 +2220,8 @@
   <script src="/js/driver-papers.js?v=<%= assetVersion %>"></script>
   <script src="/js/paper-reviews.js?v=<%= assetVersion %>"></script>
   <script src="/js/list-filters.js?v=<%= assetVersion %>"></script>
+  <script src="/js/reps.js?v=<%= assetVersion %>"></script>
+  <script src="/js/governorate-change.js?v=<%= assetVersion %>"></script>
   <script src="/js/copyable.js?v=<%= assetVersion %>"></script>
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff-places.js?v=<%= assetVersion %>"></script><% } %>

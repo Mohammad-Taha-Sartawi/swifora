@@ -63,6 +63,9 @@ const pendingProviderSchema = new mongoose.Schema({
   licenseType: { type: String, default: '' },
   // The commission plan picked at sign-up, applied on approval.
   commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
+  // The rep whose code came with the sign-up (services/repLinks.js): asked
+  // again on approval, and the account is his from then.
+  repId: { type: mongoose.Schema.Types.ObjectId, ref: 'FieldRep', default: null },
   // The device that sent the sign-up (services/signupPush.js): told when
   // the team answers, and the new account's on approval. Never shown.
   signupPush: {

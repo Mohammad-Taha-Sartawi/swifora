@@ -23,6 +23,7 @@ import '../widgets/ui/app_password_toggle.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../widgets/governorate_locked.dart';
 import '../services/error_text.dart';
 import 'commission_plan_screen.dart';
 import 'driver_papers_screen.dart';
@@ -90,8 +91,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _currentUser = updated;
           _nameCtrl.text = updated.fullName;
           _emailCtrl.text = updated.email;
-          _selectedGovernorate = updated.governorate;
-          _selectedArea = updated.area;
+          _selectPlaceOf(updated);
         });
         _loadPhones();
         widget.onUserUpdated?.call(updated);
@@ -112,7 +112,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (rawUser is! Map) return;
       final updated = UserModel.fromJson(Map<String, dynamic>.from(rawUser));
       if (!mounted) return;
-      setState(() => _currentUser = updated);
+      setState(() {
+        final moved =
+            updated.governorate != _currentUser.governorate ||
+            updated.area != _currentUser.area;
+        _currentUser = updated;
+        if (moved) _selectPlaceOf(updated);
+      });
       widget.onUserUpdated?.call(updated);
     } catch (_) {
       // Session failures are handled by the home screen's listeners.
@@ -128,6 +134,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return null;
   }
 
+  /// The account's own place in the two fields.
+  void _selectPlaceOf(UserModel user) {
+    final governorate = LocationCatalog.findForUser(
+      _governorates,
+      governorate: user.governorate,
+      area: user.area,
+    );
+    _selectedGovernorate = governorate?.name;
+    _selectedArea = governorate == null
+        ? null
+        : LocationCatalog.cityForUser(governorate, user.area);
+  }
+
+  /// A driver's governorate is changed by the team only; his first one (an
+  /// old account without any) he still picks himself.
+  bool get _governorateLocked =>
+      _currentUser.role == 'provider' &&
+      (_currentUser.governorate.trim().isNotEmpty ||
+          LocationCatalog.findForUser(
+                _governorates,
+                governorate: '',
+                area: _currentUser.area,
+              ) !=
+              null);
+
+  /// Whether the village in the field is not the saved one.
+  bool get _areaChanged {
+    final governorate = _currentGovernorate;
+    return governorate != null &&
+        _selectedArea != null &&
+        _selectedArea !=
+            LocationCatalog.cityForUser(governorate, _currentUser.area);
+  }
+
   String _governorateLabel(GovernorateOption governorate) {
     return governorate.nativeName;
   }
@@ -135,22 +175,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadLocationOptions() async {
     try {
       final governorates = await LocationCatalog.load();
-      final currentGovernorate = LocationCatalog.findForUser(
-        governorates,
-        governorate: _currentUser.governorate,
-        area: _currentUser.area,
-      );
-
       if (!mounted) return;
       setState(() {
         _governorates = governorates;
-        _selectedGovernorate = currentGovernorate?.name;
-        _selectedArea = currentGovernorate == null
-            ? null
-            : LocationCatalog.cityForUser(
-                currentGovernorate,
-                _currentUser.area,
-              );
+        _selectPlaceOf(_currentUser);
         _loadingLocation = false;
       });
     } catch (_) {
@@ -185,15 +213,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
       if (!mounted) return;
+      final locked = _governorateLocked;
       setState(() => _currentUser = updated);
       widget.onUserUpdated?.call(updated);
       AppFeedback.success(
         context,
-        AppLocalization.get(context, 'profile_location_updated'),
+        AppLocalization.get(
+          context,
+          locked ? 'my_town_saved' : 'profile_location_updated',
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       AppFeedback.error(context, ErrorText.of(e));
+      // The team has moved him meanwhile: shows where he is now.
+      final data = e is DioException ? e.response?.data : null;
+      if (data is Map && data['code'] == 'GOVERNORATE_LOCKED') {
+        unawaited(_refreshAccount());
+      }
     } finally {
       if (mounted) {
         setState(() => _savingLocation = false);
@@ -836,6 +873,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final governorate = _currentGovernorate;
+    final locked = _governorateLocked;
 
     return Container(
       width: double.infinity,
@@ -854,7 +892,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  AppLocalization.get(context, 'profile_location_title'),
+                  AppLocalization.get(
+                    context,
+                    locked ? 'my_place_title' : 'profile_location_title',
+                  ),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
@@ -886,33 +927,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: TextStyle(color: scheme.error, fontSize: 13),
             )
           else ...[
-            DropdownButtonFormField<String>(
-              key: const Key('profileGovernorateDropdown'),
-              initialValue: _selectedGovernorate,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: AppLocalization.get(context, 'governorate'),
-                border: const OutlineInputBorder(),
+            if (locked)
+              GovernorateLockedField(
+                name: governorate == null
+                    ? _currentUser.governorate
+                    : LocationCatalog.isArabic(context)
+                    ? governorate.nativeName
+                    : governorate.displayName,
+              )
+            else
+              DropdownButtonFormField<String>(
+                key: const Key('profileGovernorateDropdown'),
+                initialValue: _selectedGovernorate,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: AppLocalization.get(context, 'governorate'),
+                  border: const OutlineInputBorder(),
+                ),
+                items: _governorates
+                    .map(
+                      (option) => DropdownMenuItem(
+                        value: option.name,
+                        child: Text(_governorateLabel(option)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _savingLocation
+                    ? null
+                    : (value) {
+                        _cityFieldKey.currentState?.didChange(null);
+                        setState(() {
+                          _selectedGovernorate = value;
+                          _selectedArea = null;
+                        });
+                      },
               ),
-              items: _governorates
-                  .map(
-                    (option) => DropdownMenuItem(
-                      value: option.name,
-                      child: Text(_governorateLabel(option)),
-                    ),
-                  )
-                  .toList(),
-              onChanged: _savingLocation
-                  ? null
-                  : (value) {
-                      _cityFieldKey.currentState?.didChange(null);
-                      setState(() {
-                        _selectedGovernorate = value;
-                        _selectedArea = null;
-                      });
-                    },
-            ),
-            const SizedBox(height: 10),
+            SizedBox(height: locked ? AppSpacing.md : 10),
             AreaPickerField(
               key: _cityFieldKey,
               initialValue: _selectedArea,
@@ -934,7 +984,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ? null
                   : (value) => setState(() => _selectedArea = value),
             ),
-            if (_currentUser.governorateLevel &&
+            if (!locked &&
+                _currentUser.governorateLevel &&
                 _currentUser.role == 'provider') ...[
               const SizedBox(height: 10),
               Container(
@@ -966,26 +1017,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 8),
-            Text(
-              AppLocalization.get(context, 'profile_location_note'),
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 11.5,
-                height: 1.4,
+            if (!locked || _areaChanged) ...[
+              const SizedBox(height: 8),
+              Text(
+                AppLocalization.get(context, 'profile_location_note'),
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 11.5,
+                  height: 1.4,
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            ElevatedButton.icon(
-              key: const Key('profileSaveLocation'),
-              onPressed: _savingLocation ? null : _saveLocation,
-              icon: const Icon(Icons.save_outlined, size: 18),
-              label: Text(
-                _savingLocation
-                    ? AppLocalization.get(context, 'saving')
-                    : AppLocalization.get(context, 'profile_save_location'),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                key: const Key('profileSaveLocation'),
+                onPressed: _savingLocation ? null : _saveLocation,
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: Text(
+                  _savingLocation
+                      ? AppLocalization.get(context, 'saving')
+                      : AppLocalization.get(
+                          context,
+                          locked ? 'my_town_save' : 'profile_save_location',
+                        ),
+                ),
               ),
-            ),
+            ],
+            if (locked) ...[
+              const SizedBox(height: AppSpacing.md),
+              GovernorateLockedNote(token: widget.token),
+            ],
           ],
         ],
       ),

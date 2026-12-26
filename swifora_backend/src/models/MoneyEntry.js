@@ -25,6 +25,9 @@ const moneyEntrySchema = new mongoose.Schema({
   // (services/moneyRules.js), once: see the index.
   ruleId: { type: mongoose.Schema.Types.ObjectId, default: null },
   ruleMonth: { type: String, default: null },
+  // Written with a payment to a rep (services/repPayments.js), and changed or
+  // cancelled only with it.
+  repPaymentId: { type: mongoose.Schema.Types.ObjectId, default: null },
   // The page's number for one press: sent twice, saved once.
   requestId: { type: String, default: null },
   // Changes with every edit: two screens never write over each other.
@@ -46,6 +49,10 @@ moneyEntrySchema.index({ day: 1 });
 moneyEntrySchema.index(
   { ruleId: 1, ruleMonth: 1 },
   { unique: true, partialFilterExpression: { ruleId: { $type: 'objectId' } } },
+);
+moneyEntrySchema.index(
+  { repPaymentId: 1 },
+  { unique: true, partialFilterExpression: { repPaymentId: { $type: 'objectId' } } },
 );
 moneyEntrySchema.index(
   { requestId: 1 },

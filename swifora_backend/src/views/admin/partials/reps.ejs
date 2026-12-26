@@ -1,0 +1,7 @@
+    <!-- «المندوبين» (js/reps.js, routes/adminReps.js; 2026-12-25). Adding is the owner's. -->
+      <div class="reps" id="repsPage">
+        <% if (isOwner) { %><div class="reps-top"><button type="button" class="reps-btn is-main" data-rep-do="add"><i class="fas fa-plus" aria-hidden="true"></i> <span>ضيف مندوب</span></button></div><% } %>
+        <p class="reps-message" id="repsMessage" role="status" aria-live="polite"></p>
+        <div id="repsBody"></div>
+        <div id="repsAdd" hidden></div>
+      </div>

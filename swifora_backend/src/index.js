@@ -408,6 +408,11 @@ async function ensureMongoIndexes() {
     require('./models/LegalVersion').createIndexes(),
     require('./models/LegalAcceptance').createIndexes(),
     require('./models/LegalAppSeen').createIndexes(),
+    require('./models/FieldRep').createIndexes(),
+    require('./models/RepLink').createIndexes(),
+    require('./models/RepPayment').createIndexes(),
+    require('./models/RepInvoice').createIndexes(),
+    require('./models/GovernorateChange').createIndexes(),
     OrderRing.createIndexes(),
   ]);
   console.log('Indexes ready');
@@ -904,6 +909,8 @@ app.use('/api/app', appUpdateRoutes);
 app.use('/api/legal/consent', require('./routes/legalConsent'));
 app.use('/api/legal', legalRoutes);
 app.use('/api/contact-links', require('./routes/contactLinks'));
+// Whether a rep's code works, as it is typed in the sign-up (public).
+app.use('/api/reps', require('./routes/reps'));
 app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
 // The link in the sign-up email: confirms the address (public, one use).
@@ -911,6 +918,8 @@ app.get('/verify-email', verifyEmailPage);
 // Asking for an account deletion without the app (the address Google Play
 // asks for): an emailed link confirms it (public).
 app.use('/delete-account', webDeletionRouter());
+// A rep's private page (public, read only, by its secret address).
+app.use('/rep', require('./routes/repPage'));
 
 app.use('/admin', adminAuthRoutes);
 
@@ -970,6 +979,8 @@ app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdm
 app.use('/admin/commission-exemptions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionExemptionRoutes);
 app.use('/admin/customer-refunds', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCustomerRefundRoutes);
 app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDemoKitRoutes);
+// «المندوبين» (services/reps.js).
+app.use('/admin/reps', requireAdminSession, adminCsrfProtection, requireAdminPermission, require('./routes/adminReps'));
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, async (req, res) => {
   // As the owner worded it, for the preview in the freeze window.

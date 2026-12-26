@@ -56,6 +56,15 @@ function monthStart(year, month) {
   return new Date(local - offsetAt(guess));
 }
 
+/** The same day and hour [months] months after [date] in Palestine, on the last day of a shorter month. */
+function monthsAfter(date, months) {
+  const p = localParts(date);
+  const day = Math.min(p.day, new Date(Date.UTC(p.year, p.month + months, 0)).getUTCDate());
+  const local = Date.UTC(p.year, p.month - 1 + months, day, p.hour, p.minute, p.second) + (new Date(date).getTime() % 1000);
+  const guess = local - offsetAt(local);
+  return new Date(local - offsetAt(guess));
+}
+
 /** The end of the calendar month [date] is in: the start of the next one. */
 function monthEndAfter(date) {
   const p = localParts(date);
@@ -280,6 +289,7 @@ module.exports = {
   lastMoment,
   monthEndAfter,
   monthEndFrom,
+  monthsAfter,
   movedRate,
   newMonthStart,
   openPeriod,

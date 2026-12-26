@@ -98,6 +98,7 @@ class GoogleAuthApi {
     String governorate = '',
     String area = '',
     String commissionPlan = '',
+    String repCode = '',
     VehiclePapers? papers,
     void Function(double)? onProgress,
   }) async {
@@ -115,6 +116,7 @@ class GoogleAuthApi {
         'governorate': governorate,
         'area': area,
         if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
+        if (repCode.isNotEmpty) 'repCode': repCode,
         // Asked just before this call (terms, then privacy policy).
         'privacyPolicy': true,
         ...push,

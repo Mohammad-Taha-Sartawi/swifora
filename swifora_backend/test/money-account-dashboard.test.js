@@ -322,6 +322,20 @@ test('the list: escaped, cancelled ones stay with «رجّعه», and what an ed
   assert.deepEqual(page.seen.sent[1], ['POST', '/admin/money-account/entries/e2/restore', { version: 1 }]);
 });
 
+test('a payment to a rep is changed on the reps page only, and what is left for them is told beside the net', async () => {
+  const entries = [entry({ rep: true, title: 'المندوبين', note: 'سامر' }), entry({ id: 'e3', rep: true, cancelledAt: '2026-12-11' })];
+  const page = load([answer({ entries, reps: { count: 2, left: 85, paid: 240 } }), answer({ reps: { count: 2, left: 0, paid: 240 } }), answer({ reps: null })]);
+  await page.open();
+  assert.doesNotMatch(page.body(), /data-ma-action="(?:edit|cancel|restore)"/);
+  assert.equal(page.body().match(/data-goto-page="reps"/g).length, 3);
+  const text = words(page.body());
+  assert.ok(/باقي للمندوبين هلأ 85\.00 ₪ ?\. مش منزّلة من الصافي/.test(text) && text.includes('1000.00 ₪'), text);
+  for (const nothing of ['paid up', 'no reps']) {
+    await page.refresh();
+    assert.ok(!page.body().includes('باقي للمندوبين'), nothing);
+  }
+});
+
 test('cancelling asks first; changed on another screen, the edit says what it is now', async () => {
   const page = load([answer({ entries: [entry()] }), { status: 409, success: false, code: 'ENTRY_CHANGED', message: 'تغيّر' }, answer({ entries: [entry({ version: 2, amount: 90 })] }), { success: true, message: 'انحفظ.', entry: entry() }, answer()]);
   await page.open();

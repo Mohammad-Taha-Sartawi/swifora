@@ -113,6 +113,9 @@ const storeSchema = new mongoose.Schema({
   freeUntil: { type: Date, default: null },
   freeSoonNoticeAt: { type: Date, default: null },
   freeEndedNoticeAt: { type: Date, default: null },
+  // Moves when the store is given to a rep, so that never crosses a change
+  // of its governorate (services/repLinks.js addAccount).
+  repGivenCount: { type: Number, select: false },
   // Which store app this store runs (services/storePickup.js, noteStoreApp):
   // when an app that knows «استلام من المحل» last asked for its orders, and
   // every phone seen running an app that does not: its keyed hash (as in

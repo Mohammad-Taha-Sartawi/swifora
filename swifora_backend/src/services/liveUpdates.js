@@ -35,18 +35,24 @@ const COLLECTION_TOPICS = Object.freeze({
   storecategories: [],
   storeorders: ['stores', 'store-orders', 'store-billing'],
   // A store's account with the platform (charges, payments, invoices).
-  storebillingentries: ['store-billing', 'money-due'],
+  storebillingentries: ['store-billing', 'money-due', 'reps'],
   storeinvoices: ['store-billing'],
   storesections: ['store-sections'],
   // «اطلب تغيير بيانات المتجر»: the team's list and the store's file.
   storechangerequests: ['dashboard', 'store-changes', 'stores'],
   appfeatures: ['stores'],
   reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
-  commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests'],
+  commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests', 'reps'],
   commissionsettings: ['commissions'],
   ownersettings: [],
   // Money given back to a customer: the open order window reads it again.
   customerrefunds: ['orders', 'store-orders'],
+  // «المندوبين»: who joined, what was paid, and an account that left.
+  fieldreps: ['reps'],
+  replinks: ['reps', 'drivers', 'stores'],
+  reppayments: ['reps'],
+  repinvoices: ['reps'],
+  governoratechanges: ['reps', 'drivers', 'stores'],
   // «ابدأ العدّ من صفر» on the commissions page.
   paidcounters: ['commissions'],
   ratings: ['drivers'],

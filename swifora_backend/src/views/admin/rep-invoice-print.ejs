@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= doc.title %> — <%= doc.number %></title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/account-report.css">
+  <link rel="stylesheet" href="/css/rep-invoice.css">
+  <script src="/js/account-report.js" defer></script>
+</head>
+<body>
+<%# The rep's invoice on paper: services/repInvoiceFile.js repInvoiceDocument. %>
+<main class="doc rep-invoice">
+  <div class="toolbar no-print">
+    <button type="button" class="btn btn-primary" data-print>اطبعها أو احفظها PDF</button>
+  </div>
+  <header class="doc-head">
+    <div>
+      <h1><%= doc.title %></h1>
+      <p class="muted"><%= doc.about %></p>
+    </div>
+    <div class="rep-invoice-brand">
+      <p class="brand">سويفورا <span dir="ltr">Swifora</span></p>
+      <p class="muted"><%= doc.number %></p>
+      <p class="muted small" dir="ltr"><%= doc.issued %></p>
+    </div>
+  </header>
+  <section>
+    <% if (doc.rows.length === 0) { %><p class="muted"><%= doc.empty %></p><% } else { %>
+    <table>
+      <thead><tr><th>مين جاب</th><th>سجّل يوم</th><th>وصلنا منه</th><th>النسبة</th><th>إله</th><th>وضعه</th></tr></thead>
+      <tbody>
+      <% doc.rows.forEach((row) => { %>
+        <tr class="is-<%= row.state %>">
+          <td class="typed"><strong><%= row.name %></strong><br><span class="muted small"><%= row.side %><% if (row.publicId) { %> · <bdi dir="ltr"><%= row.publicId %></bdi><% } %></span></td>
+          <td class="nowrap" data-label="سجّل يوم"><%= row.signedUp %></td>
+          <td class="nowrap" data-label="وصلنا منه"><bdi dir="ltr"><%= time.money(row.received) %></bdi> ₪</td>
+          <td class="nowrap" data-label="النسبة"><bdi><%= row.percent %></bdi></td>
+          <td class="nowrap" data-label="إله"><strong><bdi dir="ltr"><%= time.money(row.share) %></bdi> ₪</strong></td>
+          <td data-label="وضعه"><span class="tag"><%= row.stateText %></span><% if (row.note) { %><br><span class="muted small"><%= row.note %></span><% } %></td>
+        </tr>
+      <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+  <%# «وصلنا منهم» is in the table; its sum is in the Excel file. %>
+  <dl class="rep-totals">
+    <% doc.totals.filter(({ key }) => key !== 'received').forEach(({ key, label, amount }) => { %>
+      <div class="is-<%= key %>"><dt><%= label %></dt><dd><bdi dir="ltr"><%= time.money(amount) %></bdi> ₪</dd></div>
+    <% }); %>
+  </dl>
+  <footer class="doc-foot muted"><%= doc.foot %></footer>
+</main>
+</body>
+</html>
