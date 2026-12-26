@@ -34,7 +34,7 @@ async function moveSection(sectionId, { from, to, past }) {
     work: async (session) => {
       const sections = await StoreSection.find().sort(SECTION_ORDER).select('name sortOrder').session(session).lean();
       const section = sections.find((item) => String(item._id) === String(sectionId));
-      if (!section) throw new SectionOrderError(404, 'القسم غير موجود');
+      if (!section) throw new SectionOrderError(404, 'نوع المتجر مش موجود');
       const neighbour = sections[to - 1];
       if (sections[from - 1] !== section || !neighbour || neighbour.name !== past) throw new SectionOrderError(409, CHANGED);
       const numbered = sections.every((item, index) => item.sortOrder === index);

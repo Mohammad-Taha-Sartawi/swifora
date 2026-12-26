@@ -240,7 +240,7 @@ test('the team rejecting the last offer after minute 30 gives a fresh 30 minutes
 test("the team rejecting an offer tells the driver, and the customer's offers list updates", async () => {
   const { customer, driver, order, offer } = await offeredLongAgo();
   const res = await request(app).post(`/admin/orders/${order._id}/offers/${offer._id}/reject`).expect(200);
-  assert.match(res.body.message, /إشعار للسائق/);
+  assert.match(res.body.message, /السائق وصله إشعار/);
 
   const toDriver = emitted.find((e) => e.room === `user:${driver.id}` && e.event === 'offer_not_selected');
   assert.deepEqual(toDriver.data, { orderId: String(order._id), price: 20, byAdmin: true });

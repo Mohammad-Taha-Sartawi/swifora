@@ -448,7 +448,7 @@ test('wrong passwords from many networks lock the account for an hour', async ()
   }
   const locked = await signInFrom('198.51.100.30', target, STAFF_PASSWORD);
   assert.equal(locked.status, 429);
-  assert.match(locked.text, /حاول مرة أخرى بعد ساعة/);
+  assert.match(locked.text, /جرّب كمان مرة بعد ساعة/);
 });
 
 // Security review 2026-12-04: whoever knew an email could keep its owner

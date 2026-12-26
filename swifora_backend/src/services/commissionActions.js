@@ -235,21 +235,21 @@ async function undoCommissionAction(actionId, adminId, { io = null } = {}) {
 
 async function undoCommissionActionOnly(actionId, adminId) {
   if (!mongoose.isValidObjectId(actionId)) {
-    throw new CommissionUndoError('العملية غير موجودة', 404);
+    throw new CommissionUndoError('العملية مش موجودة', 404);
   }
   const action = await CommissionAction.findById(actionId).lean();
-  if (!action) throw new CommissionUndoError('العملية غير موجودة', 404);
-  if (action.undoneAt) throw new CommissionUndoError('تم التراجع عن هذه العملية مسبقاً.');
+  if (!action) throw new CommissionUndoError('العملية مش موجودة', 404);
+  if (action.undoneAt) throw new CommissionUndoError('تراجعتوا عن هالعملية من قبل.');
 
   const latest = await latestUndoableAction(action.driverId);
   if (!latest || latest._id.toString() !== action._id.toString()) {
-    throw new CommissionUndoError('يمكن التراجع عن آخر عملية على عمولة السائق فقط.');
+    throw new CommissionUndoError('بتقدر تتراجع عن آخر عملية على السائق بس.');
   }
 
   const driver = await User.findById(action.driverId)
     .select('commissionBilling isAvailable')
     .lean();
-  if (!driver) throw new CommissionUndoError('السائق غير موجود', 404);
+  if (!driver) throw new CommissionUndoError('السائق مش موجود', 404);
 
   // Only while the driver's commission is as the operation left it.
   const asLeft = {
@@ -282,7 +282,7 @@ async function undoCommissionActionOnly(actionId, adminId) {
           { $set: { undoneAt: new Date(), undoneBy: validId(adminId) } },
           { returnDocument: 'after', session },
         ).lean();
-        if (!claimed) throw new CommissionUndoError('تم التراجع عن هذه العملية مسبقاً.');
+        if (!claimed) throw new CommissionUndoError('تراجعتوا عن هالعملية من قبل.');
 
         if (action.type === 'reset' && action.orders.length > 0) {
           // Give the platform its commission back on exactly those orders.
@@ -351,7 +351,7 @@ async function undoCommissionActionOnly(actionId, adminId) {
  */
 async function undoResetBatch(batchId, adminId, { io = null } = {}) {
   if (typeof batchId !== 'string' || !batchId) {
-    throw new CommissionUndoError('العملية غير موجودة', 404);
+    throw new CommissionUndoError('العملية مش موجودة', 404);
   }
   const actions = await CommissionAction.find({ batchId, undoneAt: null }).lean();
   let undone = 0;

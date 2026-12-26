@@ -84,7 +84,7 @@ function accountReasons(driver, now) {
   else if (driver.deleted === true || driver.status !== 'active') {
     add('NOT_ACTIVE', driver.frozenUntil ? `حسابه مجمّد لحد ${formatDateTime(driver.frozenUntil)}` : 'حسابه مجمّد');
   }
-  if (driver.commissionBilling?.frozenAt) add('FROZEN', 'خدمته مجمّدة لأنه ما دفع المستحق عليه');
+  if (driver.commissionBilling?.frozenAt) add('FROZEN', 'خدمته مجمّدة لأنه ما دفع اللي عليه');
   if (licenceExpired(driver, now)) add('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}`);
   if (papersFrozen(driver)) add('PAPERS_MISSING', 'ناقصه وثائق مطلوبة وخلص موعدها');
   if (driver.isAvailable === false) {

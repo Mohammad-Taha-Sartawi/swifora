@@ -113,7 +113,7 @@ async function feeForOrder(order) {
  * booked before, the wallet and its credit stay as they are.
  */
 async function setInsuranceExempt({ accountId, exempt, admin = {}, now = new Date() }) {
-  if (typeof exempt !== 'boolean') throw new InsuranceError('INVALID', 'حدد: مستثنى من التأمين أو لا.');
+  if (typeof exempt !== 'boolean') throw new InsuranceError('INVALID', 'حدد: معفي من التأمين أو لا.');
   const account = await User.findOneAndUpdate(
     { _id: accountId, role: { $in: ['customer', 'store'] }, 'insuranceExempt.at': exempt ? null : { $ne: null } },
     exempt
@@ -123,7 +123,7 @@ async function setInsuranceExempt({ accountId, exempt, admin = {}, now = new Dat
   ).select('role fullName').lean();
   if (account) return account;
   if (await User.exists({ _id: accountId, role: { $in: ['customer', 'store'] } })) {
-    throw new InsuranceError('UNCHANGED', exempt ? 'الحساب مستثنى من التأمين من قبل.' : 'الحساب مش مستثنى من التأمين.', 409);
+    throw new InsuranceError('UNCHANGED', exempt ? 'الحساب معفي من التأمين من قبل.' : 'الحساب مش معفي من التأمين.', 409);
   }
   throw new InsuranceError('NOT_FOUND', 'الاستثناء من التأمين لزبون أو متجر بس.', 404);
 }
@@ -834,7 +834,7 @@ function amountInput(value, label) {
   if (value == null || value === '') return 0;
   const amount = round2(value);
   if (!Number.isFinite(amount) || amount < 0 || amount > MAX_CASE_AMOUNT) {
-    throw new InsuranceError('INVALID_AMOUNT', `${label}: مبلغ غير صحيح.`);
+    throw new InsuranceError('INVALID_AMOUNT', `${label}: المبلغ مش صحيح.`);
   }
   return amount;
 }
@@ -845,11 +845,11 @@ function amountInput(value, label) {
  * [suspend], their account is also frozen). Returns the case.
  */
 async function decideCase({ caseId, decision, providerAmount, storeAmount, reason = '', suspend = false, admin = {}, now = new Date() }) {
-  if (!['waive', 'debt'].includes(decision)) throw new InsuranceError('INVALID_DECISION', 'اختر القرار.');
+  if (!['waive', 'debt'].includes(decision)) throw new InsuranceError('INVALID_DECISION', 'اختار شو بدك تعمل.');
   const note = String(reason || '').trim().slice(0, 300);
   const current = await InsuranceCase.findById(caseId).lean();
-  if (!current) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ غير موجود.', 404);
-  if (current.status !== 'open') throw new InsuranceError('CASE_DECIDED', 'تم القرار على هذا البلاغ من قبل.', 409);
+  if (!current) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ مش موجود.', 404);
+  if (current.status !== 'open') throw new InsuranceError('CASE_DECIDED', 'انردّ على هالبلاغ من قبل.', 409);
 
   let beneficiaries = [];
   if (decision === 'debt') {
@@ -885,7 +885,7 @@ async function decideCase({ caseId, decision, providerAmount, storeAmount, reaso
         },
         { returnDocument: 'after', session },
       );
-      if (!insuranceCase) throw new InsuranceError('CASE_DECIDED', 'تم القرار على هذا البلاغ من قبل.', 409);
+      if (!insuranceCase) throw new InsuranceError('CASE_DECIDED', 'انردّ على هالبلاغ من قبل.', 409);
       // The order was not delivered: its fees were never paid.
       await voidFeesOfOrder({ _id: current.orderId, storeOrderId: current.storeOrderId }, { session, now });
       if (decision === 'debt') {
@@ -925,10 +925,10 @@ async function creditCustomer({ customerId, fromAccountId, amount, reason, order
     User.findOne({ _id: customerId, role: 'customer' }).select('_id').lean(),
     User.findOne({ _id: fromAccountId, role: { $in: ['provider', 'store'] } }).select('_id role').lean(),
   ]);
-  if (!customer) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'الزبون غير موجود.', 404);
-  if (!from) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'اختر السائق أو المتجر.', 404);
+  if (!customer) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'الزبون مش موجود.', 404);
+  if (!from) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'اختار السائق أو المتجر.', 404);
   const store = from.role === 'store' ? await Store.findOne({ userId: from._id }).select('_id').lean() : null;
-  if (from.role === 'store' && !store) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'المتجر غير موجود.', 404);
+  if (from.role === 'store' && !store) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'المتجر مش موجود.', 404);
   const adminId = mongoose.isValidObjectId(admin.id) ? admin.id : null;
 
   await executeTransaction({
@@ -1195,7 +1195,7 @@ async function forgiveDebt({ caseId, payHarmed = false, reason = '', admin = {},
     startSession: () => mongoose.startSession(),
     work: async (session) => {
       const insuranceCase = await InsuranceCase.findById(caseId).session(session);
-      if (!insuranceCase) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ غير موجود.', 404);
+      if (!insuranceCase) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ مش موجود.', 404);
       const left = round2(insuranceCase.total - insuranceCase.paid);
       if (insuranceCase.status !== 'debt' || !(left > 0)) {
         throw new InsuranceError('NO_DEBT_LEFT', 'ما في دين باقي على هذا البلاغ.', 409);
@@ -1248,7 +1248,7 @@ async function compensateAccount({ accountId, amount, reason, orderId = null, ad
   const user = await User.findOne({ _id: accountId, role: { $in: ['provider', 'store'] } }).select('_id role').lean();
   if (!user) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'التعويض لسائق أو متجر بس.', 404);
   const store = user.role === 'store' ? await Store.findOne({ userId: user._id }).select('_id').lean() : null;
-  if (user.role === 'store' && !store) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'المتجر غير موجود.', 404);
+  if (user.role === 'store' && !store) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'المتجر مش موجود.', 404);
   const adminId = mongoose.isValidObjectId(admin.id) ? admin.id : null;
   await executeTransaction({
     startSession: () => mongoose.startSession(),

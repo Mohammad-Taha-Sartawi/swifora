@@ -169,7 +169,7 @@ test('the incident file: people with contacts, the order, what happened when', a
   assert.equal(driverFile.vehiclePlate, '1234567-H');
   assert.equal(driverFile.lastPlace.lat, 31.9);
   assert.equal(incident.order.type, 'طلب منتج');
-  assert.equal(incident.order.status, 'قيد التوصيل');
+  assert.equal(incident.order.status, 'بالطريق');
   assert.equal(incident.order.location, 'قرب الدوار');
   assert.deepEqual(incident.order.dropoff, { lat: 31.91, lng: 35.21 });
   assert.equal(incident.order.acceptedAt, at(33).toISOString());

@@ -804,7 +804,7 @@ test("the team changing a store's plan or closing it tells the store at once", a
 
   emitted.length = 0;
   const closed = await owner.put(`/admin/stores/${store._id}/close`).expect(200);
-  assert.match(closed.body.message, /وصل إشعار لصاحبه/);
+  assert.match(closed.body.message, /وصل صاحبه إشعار/);
   assert.equal((await Store.findById(store._id).lean()).open, false);
   const closeNotice = await Notification.findOne({ userId: user._id, type: 'store_closed' }).lean();
   assert.equal(closeNotice.title, 'أُغلق متجرك');

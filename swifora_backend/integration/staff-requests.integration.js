@@ -251,7 +251,7 @@ test('a staff member resets a commission only after the owner approved that exac
   // The one without a reason was refused (logged as refused), then the request and its repeat.
   const requests = await StaffActivity.find({ action: 'طلب موافقة المدير', success: true }).sort({ at: 1 }).lean();
   assert.equal(requests.length, 2);
-  assert.match(requests[1].message, /^طلب مكرر \(ما زال بانتظار المدير\)/);
+  assert.match(requests[1].message, /^طلب مكرر \(لسا بيستنى المدير\)/);
   const [requested] = requests;
   assert.match(requested.message, /طلب من المدير الموافقة على: تصفير عداد السائق .* السبب: السائق دفع نقداً/);
   assert.equal(requested.actorName, 'موظف 1');
@@ -285,7 +285,7 @@ test('a rejected request, an approval for another amount, and the owner who need
   await owner.post(`/admin/staff-requests/${second.body.request.id}/approve`).expect(200);
   await addOrders(driver, [2]);
   const changed = await staff.put(`/admin/commissions/pay/${driver._id}`).expect(403);
-  assert.match(changed.body.message, /مختلف .* اطلب موافقة جديدة/);
+  assert.match(changed.body.message, /هلأ غير .* اطلب موافقة جديدة/);
   assert.equal((await StaffRequest.findById(second.body.request.id).lean()).status, 'approved');
 
   // The owner pays directly, no request.

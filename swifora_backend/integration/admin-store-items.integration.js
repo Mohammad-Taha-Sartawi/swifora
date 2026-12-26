@@ -532,7 +532,7 @@ test('deleting an item takes its pictures; the store and the log are told what i
   const done = await logged('حذف صنف لمتجر');
   assert.equal(done.headline, 'حذف «فطيرة جبنة» من أصناف متجر مخبز الياسمين');
   assert.deepEqual(done.changes.slice(0, 2), [
-    { label: 'اسم الصنف', from: 'فطيرة جبنة', to: 'حُذف' }, { label: 'السعر', from: '10 ₪', to: 'حُذف' },
+    { label: 'اسم الصنف', from: 'فطيرة جبنة', to: 'انحذف' }, { label: 'السعر', from: '10 ₪', to: 'انحذف' },
   ]);
   await owner.delete(url).send({ version }).expect(404);
 });

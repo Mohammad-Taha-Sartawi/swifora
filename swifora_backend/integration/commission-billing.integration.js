@@ -311,7 +311,7 @@ test('the dashboard finds the driver by ID and generates a code for them only', 
 
   // A driver with nothing due gets no code.
   const none = await (await fullCode(other.id)).req.expect(409);
-  assert.match(none.body.error, /لا توجد مستحقات/);
+  assert.match(none.body.error, /ما على هالسائق إشي/);
 });
 
 test('the right code settles the dues of its time, unfreezes and starts a new cycle', async () => {
@@ -650,7 +650,7 @@ test('a code is generated only for an amount the staff member gives, never above
   assert.match((await codeFor(driver.id, { kind: 'other', amount: 10 }).expect(400)).body.error, /اختار: دفع كل اللي عليه/);
   assert.match((await codeFor(driver.id, { kind: 'full', amount: 8 }).expect(409)).body.error, /10\.00/);
   assert.match((await codeFor(driver.id, { kind: 'partial', amount: 12, graceDays: 3 }).expect(409)).body.error, /أكبر من اللي على السائق/);
-  assert.match((await codeFor(driver.id, { kind: 'partial', amount: 10, graceDays: 3 }).expect(400)).body.error, /سداد كامل/);
+  assert.match((await codeFor(driver.id, { kind: 'partial', amount: 10, graceDays: 3 }).expect(400)).body.error, /كل اللي عليه/);
   assert.match((await codeFor(driver.id, { kind: 'partial', amount: 6 }).expect(400)).body.error, /أيام السداد/);
   assert.match((await codeFor(driver.id, { kind: 'partial', amount: 6, graceDays: 31 }).expect(400)).body.error, /أيام السداد/);
   assert.match((await codeFor(driver.id, { kind: 'partial', amount: 6.123, graceDays: 3 }).expect(400)).body.error, /منزلتين/);

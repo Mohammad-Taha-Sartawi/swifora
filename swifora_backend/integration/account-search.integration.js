@@ -149,7 +149,7 @@ test('drivers and customers stay apart, nothing found is said clearly', async ()
   assert.equal(missing.body.error, 'ما لقينا سائق');
 
   const empty = await findDriver('   ').expect(200);
-  assert.match(empty.body.error, /رقم الهاتف/);
+  assert.match(empty.body.error, /تلفونه/);
 
   // Text that looks like a pattern is searched literally.
   const pattern = await findDriver('.*').expect(200);

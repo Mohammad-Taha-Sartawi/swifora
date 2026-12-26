@@ -76,7 +76,7 @@ async function readAll(kind, id, session) {
   const order = kind === 'order' ? await Order.findById(id).select('+cancelReason').session(session).lean() : null;
   const storeOrderId = kind === 'order' ? order?.storeOrderId : id;
   const storeOrder = storeOrderId ? await StoreOrder.findById(storeOrderId).session(session).lean() : null;
-  if (!(kind === 'order' ? order : storeOrder)) refuse('ORDER_NOT_FOUND', 'الطلب غير موجود', 404);
+  if (!(kind === 'order' ? order : storeOrder)) refuse('ORDER_NOT_FOUND', 'الطلب مش موجود', 404);
   if (kind === 'storeOrder' && storeOrder.orderId) {
     refuse('USE_DELIVERY_ORDER', 'هالطلب صار إله توصيل. رجّعه من نافذة طلب التوصيل.');
   }
@@ -172,7 +172,7 @@ async function deliveryPlan(found, { undone }, { session, now, adminUser }) {
 
   await assertNoDebtDecided(order, session);
   const closedByStore = order.cancelledBy === 'store';
-  if (storeOrder?.returnedAt && !closedByStore) refuse('GOODS_RETURNED', 'المتجر استلم البضاعة المرتجعة بعد الإلغاء، فما بينفع يرجع الطلب.');
+  if (storeOrder?.returnedAt && !closedByStore) refuse('GOODS_RETURNED', 'المتجر استلم البضاعة اللي رجعت بعد ما انلغى الطلب، فما بينفع يرجع الطلب.');
   if (!order.providerId) {
     return { to: 'pending', keeps: false, notes: ['بيرجع الطلب ينتظر عروض السائقين من أول وجديد.'] };
   }

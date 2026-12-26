@@ -322,8 +322,8 @@ test('a store added from the dashboard is active at once; its owner signs in and
     [{ location: 'https://maps.app.goo.gl/abc' }, /رابط قصير.*«حدّد على الخريطة»/],
     [{ location: '0, 0' }, /موقع المتجر غير مفهوم/],
     [{ passwordConfirm: 'Other!Tree2026#Shop' }, /مش زي بعض/],
-    [{ sectionId: '' }, /اختر قسم المتجر/],
-    [{ area: 'Nowhere' }, /اختر المحافظة/],
+    [{ sectionId: '' }, /اختار نوع المتجر/],
+    [{ area: 'Nowhere' }, /اختار المحافظة/],
   ]) {
     const refused = await owner.post('/admin/stores', { ...form, ...change }).expect(400);
     assert.match(refused.body.message, message);

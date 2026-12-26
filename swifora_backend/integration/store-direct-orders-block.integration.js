@@ -110,7 +110,7 @@ test('a reason is a must, only who may, the rest may ask the owner, and the log 
   const shop = await harness.store();
   const owner = await harness.dashboard();
   for (const reason of [null, '', '  لا ', 5, 'س'.repeat(301)]) assert.match((await block(owner, shop, reason).expect(400)).body.message, /السبب/);
-  assert.match((await owner.put('/admin/stores/64b000000000000000000001/direct-orders-block', { reason: REASON }).expect(404)).body.message, /غير موجود/);
+  assert.match((await owner.put('/admin/stores/64b000000000000000000001/direct-orders-block', { reason: REASON }).expect(404)).body.message, /مش موجود/);
   await owner.del('/admin/stores/64b000000000000000000001/direct-orders-block').expect(404);
   const editor = await harness.dashboard(['stores.view', 'stores.edit', 'stores.status']);
   const refused = await block(editor, shop).expect(403);
