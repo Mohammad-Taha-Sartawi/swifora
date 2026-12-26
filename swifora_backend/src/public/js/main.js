@@ -2134,10 +2134,10 @@ function globalSearchOptions(query) {
   if (!wanted) return [];
   const shown = (selector) => [...document.querySelectorAll(selector)].filter((element) => !element.classList.contains('perm-hidden'));
   return [
-    ...shown('.subject-tab[data-page]').map((tab) => ({ page: tab.dataset.page, name: pageNameOf(tab.dataset.page), about: tab.dataset.about || '' })),
+    ...shown('.subject-tab[data-page]').map((tab) => ({ page: tab.dataset.page, name: pageNameOf(tab.dataset.page), about: tab.dataset.about || '', old: tab.dataset.oldName || '' })),
     ...shown('.option-tile-add[data-subject-action]').map((tile) => ({ page: tile.dataset.subjectAction, name: tile.textContent.trim(), about: '' })),
   ]
-    .map((option) => ({ ...option, inName: normalizeAreaSearch(option.name).includes(wanted) }))
+    .map((option) => ({ ...option, inName: normalizeAreaSearch(`${option.name} | ${option.old || ''}`).includes(wanted) }))
     .filter((option) => option.inName || (wanted.length > 3 && normalizeAreaSearch(option.about).includes(wanted)))
     .sort((a, b) => Number(b.inName) - Number(a.inName))
     .slice(0, 4);
@@ -3576,7 +3576,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(governorateNow, driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           ${governorateChangeBox('inlineDriver')}
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
-          ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (₪)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
+          ${moneyHidden ? '' : `<div class="form-group"><label>عمولة سويفورا المستحقة (₪)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
           <div class="form-group full-width">
             <label class="checkbox-line"><input id="inlineDriverLicenseNotAvailable" type="checkbox"${driver.licenseNotAvailable === true ? ' checked' : ''}> لا يملك رخصة قيادة</label>
             <label class="checkbox-line"><input id="inlineDriverAvailable" type="checkbox"${driver.isAvailable !== false ? ' checked' : ''}> متاح لاستقبال الطلبات الآن</label>
@@ -4438,7 +4438,7 @@ function renderDriverResultFromDB(data) {
       lastPayment && ['آخر دفعة مسجلة', lastPayment],
       ['إجمالي الأرباح (صافي)', shekels(netProfit)],
       ['أرباح آخر 30 يوم (صافي)', shekels(last30Profit)],
-      ['عمولة المنصة المستحقة', `<strong class="acct-money">${shekels(commission)}</strong>`],
+      ['عمولة سويفورا المستحقة', `<strong class="acct-money">${shekels(commission)}</strong>`],
       ['خطة العمولة', escapeHtml(commissionPlanLabel(driver.commissionBilling))],
       ['استحقاق العمولة', billingStatusHtml(driver.commissionBilling)],
       typeof ownCommissionField === 'function' && ownCommissionField(driver.ownCommission),
@@ -4671,7 +4671,7 @@ function renderPaymentDriver(driver) {
     <div class="row"><span class="label">المحافظة / المدينة</span><span class="value">${escapeHtml(place || 'غير محدد')}</span></div>
     <div class="row"><span class="label">حالة الحساب</span><span class="value">${getStatusBadge(driver.status)}</span></div>
     <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>
-    <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value"><strong>${shekels(due)}</strong></span></div>
+    <div class="row"><span class="label">عمولة سويفورا المستحقة</span><span class="value"><strong>${shekels(due)}</strong></span></div>
     ${typeof codeLockPart === 'function' ? codeLockPart('driver', driver._id, driver.codeLock) : ''}
     ${driver.commissionPaidAt ? `<div class="row"><span class="label">آخر تأكيد دفع</span><span class="value">${escapeHtml(formatDisplayDateTime(driver.commissionPaidAt))}</span></div>` : ''}
     ${generated ? `
@@ -5429,7 +5429,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
   'staff-requests': { title: 'طلبات الموظفين', hint: 'طلبات موظفين تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
-  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مع سائق وصار لهم أكثر من الوقت العادي، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
+  'overdue-orders': { title: 'طلبات متأخرة', hint: 'مع سائق وصار لهم أكثر من الوقت العادي، أو سُلّمت بدون رمز والزبون ما أكّد', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'driver-changes': { title: 'أسماء وأرقام السائقين', hint: 'سائق بدّه يغيّر اسمه، أو غيّر رقم تلفونه', icon: 'fa-signature', tone: 'tone-warning', page: 'driver-changes' },
@@ -6101,7 +6101,7 @@ async function undoCommissionAction(actionId, driverId, type, amount) {
     : `التراجع عن تصفير ${shekels(amount)}، فتعود العمولة مستحقة على السائق.`)) return;
   const message = type === 'payment'
     ? `التراجع عن تسجيل دفع ${shekels(amount)}؟ سيعود المبلغ مستحقاً على السائق كما كان قبل الدفع.`
-    : `التراجع عن تصفير العداد؟ ستعود عمولة المنصة (${shekels(amount)}) مستحقة على السائق كما كانت قبل التصفير.`;
+    : `التراجع عن تصفير العداد؟ ستعود عمولة سويفورا (${shekels(amount)}) مستحقة على السائق كما كانت قبل التصفير.`;
   if (!await adminConfirm(message)) return;
   try {
     const res = await adminFetch(`/admin/commissions/undo/${encodeURIComponent(actionId)}`, { method: 'POST' });
@@ -6153,7 +6153,7 @@ const OWNER_APPROVAL_KINDS = Object.freeze({
   commissionUndo: 'التراجع عن دفع أو تصفير لسائق',
   driverDueAdjust: 'تعديل المبلغ المستحق على سائق يدوياً',
   storeAdjust: 'تعديل ما على متجر يدوياً',
-  insuranceCompensate: 'تعويض سائق أو متجر من المنصة (التأمين)',
+  insuranceCompensate: 'تعويض سائق أو متجر من سويفورا (التأمين)',
   insuranceRefund: 'إرجاع رصيد التأمين لزبون',
   storePay: 'تسجيل دفعة من متجر',
   storeCode: 'توليد رمز تأكيد دفع لمتجر',
@@ -7075,14 +7075,14 @@ function deletionBlockers(request) {
     blockers.push({
       key: 'commission',
       label: `عليه${amount} عمولة`,
-      reason: `عليك${amount} عمولة للمنصة`,
+      reason: `عليك${amount} عمولة لسويفورا`,
       fix: 'ادفع العمولة وخذ «رمز تأكيد الدفع»',
     });
   }
   if (request.role === 'store') {
     if (request.hasUnpaidFees) {
       const amount = request.unpaidFees === undefined ? '' : ` ${money(request.unpaidFees)}`;
-      blockers.push({ key: 'fees', label: `عليه${amount} رسوم للمنصة`, reason: `عليك${amount} رسوم للمنصة`, fix: 'سدّد الرسوم للمنصة' });
+      blockers.push({ key: 'fees', label: `عليه${amount} رسوم لسويفورا`, reason: `عليك${amount} رسوم لسويفورا`, fix: 'سدّد الرسوم لسويفورا' });
     }
     if (count(request.storeActiveOrders) > 0) {
       blockers.push({ key: 'store-orders', label: `${count(request.storeActiveOrders)} طلب لسّا ما تسلّم`, reason: `عندك ${count(request.storeActiveOrders)} طلب لسّا ما تسلّم`, fix: 'خلّص الطلبات المفتوحة' });
@@ -9081,7 +9081,7 @@ async function viewDriverOrdersViaDB(driverId) {
         <div class="invoice-box">
           <table class="invoice-table"><thead><tr><th>رقم المعاملة</th><th>الوصف</th><th>التاريخ</th><th>الوقت</th>${moneyHidden ? '' : '<th>المبلغ</th>'}<th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>
           ${moneyHidden ? '' : `<div class="invoice-total"><span class="total-label">صافي الأرباح</span><span class="total-value">${shekels(netProfit)}</span></div>
-          <div data-presentation="p029"><span>آخر 30 يوم: ${shekels(last30Profit)}</span><span>عمولة المنصة: ${shekels(totalCommission)}</span></div>${elsewhere}`}
+          <div data-presentation="p029"><span>آخر 30 يوم: ${shekels(last30Profit)}</span><span>عمولة سويفورا: ${shekels(totalCommission)}</span></div>${elsewhere}`}
         </div>`;
     } else {
       content.innerHTML = `<p data-presentation="p030">لا توجد معاملات مسجلة${data.ordersElsewhere ? ' بمحافظاتك' : ''}.</p>`;
@@ -9116,21 +9116,21 @@ async function viewUserOrdersViaDB(userId) {
 // ================================================
 function adminOrderStatusLabel(status) {
   const map = {
-    pending: 'قيد الانتظار',
-    offered: 'عروض متوفرة',
-    accepted: 'تم قبول عرض',
-    fulfilling: 'جاري العمل على الطلب',
-    completed: 'تم إنجاز الطلب',
-    cancelled: 'تم إلغاء الطلب',
-    expired: 'انتهت مدة قبول السعر',
+    pending: 'بيستنى عروض السائقين',
+    offered: 'وصلته عروض أسعار',
+    accepted: 'الزبون اختار سائق',
+    fulfilling: 'السائق بالطريق',
+    completed: 'اكتمل الطلب',
+    cancelled: 'انلغى الطلب',
+    expired: 'انتهى بدون سائق',
   };
   return map[status] || status || 'غير محدد';
 }
 
 function adminOrderTypeLabel(type) {
   const map = {
-    product: 'طلب منتج',
-    people: 'نقل أشخاص',
+    product: 'شراء وتوصيل منتج',
+    people: 'مشوار أشخاص',
     goods: 'نقل بضاعة',
   };
   return map[type] || type || 'غير محدد';
@@ -9260,8 +9260,8 @@ async function goToListPage(list, page) {
 // The chips above the orders: each status with its count; «طوّلت» first
 // when there are any (the owner, 2026-12-18). The same as the status list.
 const ORDER_CHIPS = Object.freeze([
-  ['overdue', 'طوّلت'], ['pending', 'بانتظار عروض'], ['offered', 'فيها عروض'], ['accepted', 'انقبلت'],
-  ['fulfilling', 'بالطريق'], ['completed', 'انتهت'], ['cancelled', 'انلغت'], ['expired', 'انتهت مدتها'],
+  ['overdue', 'متأخرة'], ['pending', 'بتستنى عروض'], ['offered', 'وصلتها عروض'], ['accepted', 'معها سائق'],
+  ['fulfilling', 'بالطريق'], ['completed', 'اكتملت'], ['cancelled', 'انلغت'], ['expired', 'انتهت بدون سائق'],
 ]);
 
 function renderOrderStatusChips(counts, status) {
@@ -9779,7 +9779,7 @@ async function openDriverReports(driverId) {
         const customer = entry.customerId && typeof entry.customerId === 'object' ? entry.customerId : {};
         const isDelivered = entry.recordType === 'delivered';
         const reason = isDelivered
-          ? 'تم إنجاز الطلب'
+          ? 'اكتمل الطلب'
           : entry.reason === 'offer_expired'
             ? 'انتهاء مدة عرض السعر'
             : 'السائق رفض الطلب';
@@ -10356,7 +10356,7 @@ async function renderCommissionReport(period, subEl, content, selectId) {
             <th>الجوال</th>
             <th>الطلبات</th>
             <th>قيمة الطلبات</th>
-            <th>عمولة المنصة</th>
+            <th>عمولة سويفورا</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -12097,10 +12097,10 @@ function renderStoreFile(store) {
         key: 'money',
         icon: 'coins',
         title: 'المال',
-        note: 'حسابه مع المنصة: ما عليه وما دفعه وفواتيره',
+        note: 'حسابه مع سويفورا: ما عليه وما دفعه وفواتيره',
         fields: store.freezePostponed ? accountFields([['تأجيل التجميد', postponedText(store.freezePostponed)]]) : '',
         actions: [
-          accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar'),
+          accountActionButton('openStoreBilling', [id], 'حسابه مع سويفورا', 'file-invoice-dollar'),
           freezePostponeParts('stores', id, store.name, store.freezePostponed),
         ],
       }),
@@ -12665,43 +12665,43 @@ function showAllStoreOrders() {
 
 // ---- Orders from stores ----
 const STORE_ORDER_STATUS_LABELS = Object.freeze({
-  pending: 'بانتظار سعر المتجر',
-  priced: 'بانتظار موافقة الزبون',
-  preparing: 'قيد التحضير',
-  ready: 'جاهزة وأُرسلت للسائقين',
-  refused: 'رفضها المتجر',
-  cancelled: 'أُلغيت',
-  expired: 'انتهت المهلة',
+  pending: 'بيستنى رد المتجر',
+  priced: 'بيستنى موافقة الزبون',
+  preparing: 'المتجر بيحضّره',
+  ready: 'جاهز، وراح للسائقين',
+  refused: 'رفضه المتجر',
+  cancelled: 'انلغى',
+  expired: 'خلص الوقت وما حدا رد',
 });
 const STORE_ORDER_CANCELLED_BY = Object.freeze({
-  customer: 'ألغاها الزبون',
-  store: 'ألغاها المتجر أثناء التحضير',
-  admin: 'ألغتها الإدارة',
+  customer: 'لغاه الزبون',
+  store: 'لغاه المتجر وهو بيحضّره',
+  admin: 'لغاه فريق سويفورا',
 });
 // Still with the store: the team can cancel it (routes/adminStores.js). A
 // ready «استلام من المحل» still waiting for its customer too: the server
 // says so in the row's `adminCancellable`.
 const STORE_ORDER_CANCELLABLE = new Set(['pending', 'priced', 'preparing']);
 const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
-  pending: 'بانتظار عروض السائقين',
-  offered: 'عروض متوفرة',
-  accepted: 'تم قبول عرض سائق',
-  fulfilling: 'السائق في الطريق',
-  completed: 'تم التوصيل',
-  cancelled: 'أُلغي التوصيل',
-  expired: 'انتهت مدة العروض',
+  pending: 'بيستنى عروض السائقين',
+  offered: 'وصلته عروض أسعار',
+  accepted: 'الزبون اختار سائق',
+  fulfilling: 'السائق بالطريق',
+  completed: 'وصل',
+  cancelled: 'انلغى التوصيل',
+  expired: 'انتهى بدون سائق',
 });
 
 // Where the delivery of a ready store order stands (services/storeHandover.js).
 const STORE_DELIVERY_STAGE_LABELS = Object.freeze({
-  waiting_driver: 'بانتظار سائق',
-  driver_on_way: 'السائق في الطريق للمتجر',
-  picked_up: 'استلم السائق البضاعة (برمز التسليم)',
+  waiting_driver: 'بيستنى سائق',
+  driver_on_way: 'السائق رايح على المتجر',
+  picked_up: 'السائق استلم البضاعة من المتجر (برمز التسليم)',
   delivered: 'وصلت للزبون',
-  returning: 'السائق يعيد البضاعة للمتجر',
-  returned: 'أعاد السائق البضاعة وأكد المتجر استلامها',
-  kept_by_driver: 'رفض المتجر استرجاع البضاعة فبقيت مع السائق',
-  cancelled: 'أُلغي التوصيل',
+  returning: 'السائق بيرجّع البضاعة للمتجر',
+  returned: 'السائق رجّع البضاعة، والمتجر أكّد إنه استلمها',
+  kept_by_driver: 'المتجر ما قبل يسترجع البضاعة، فضلّت مع السائق',
+  cancelled: 'انلغى التوصيل',
 });
 
 // Where a ready «استلام من المحل» stands (services/storePickup.js): no
@@ -12903,7 +12903,7 @@ const STORE_BILLING_KIND_LABELS = Object.freeze({
   subscription: 'اشتراك الدورة',
   adjustment: 'تعديل من الإدارة',
   insurance: 'تأمين طلب',
-  insurance_debt: 'دين تأمين على زبون (قبضه المتجر للمنصة)',
+  insurance_debt: 'دين تأمين على زبون (قبضه المتجر لسويفورا)',
   own_delivery: 'عمولة توصيل المتجر بنفسه',
   payment: 'دفعة',
 });
@@ -13110,7 +13110,7 @@ function renderMoneyDue() {
     ? `<p class="dash-problem" role="alert">ما قدرنا نحمّل اللي على ${escapeHtml(moneyDueFailed.join(' و'))}. حدّث الصفحة أو جرّب كمان شوي.</p>`
     : '';
   if (shown.length === 0) {
-    list.innerHTML = problem || `<p class="follow-up-empty">${moneyDueRows.length ? 'ما في حدا هون.' : 'ما في حدا عليه فلوس للمنصة هلأ.'}</p>`;
+    list.innerHTML = problem || `<p class="follow-up-empty">${moneyDueRows.length ? 'ما في حدا هون.' : 'ما في حدا عليه فلوس لسويفورا هلأ.'}</p>`;
     return;
   }
   list.innerHTML = problem + shown.map((row) => {
@@ -13144,8 +13144,8 @@ async function remindMoneyDue(key) {
   if (!row) return;
   const title = 'تذكير بمستحقات سويفورا';
   const body = row.stage === 'frozen'
-    ? `حسابك مجمّد لأن عليك ${shekels(row.owed)} للمنصة. ادفعها ليرجع يشتغل حسابك.`
-    : `عليك ${shekels(row.owed)} للمنصة. يا ريت تدفعها بأقرب وقت. شكراً إلك.`;
+    ? `حسابك مجمّد لأن عليك ${shekels(row.owed)} لسويفورا. ادفعها ليرجع يشتغل حسابك.`
+    : `عليك ${shekels(row.owed)} لسويفورا. يا ريت تدفعها بأقرب وقت. شكراً إلك.`;
   if (!await adminConfirm(`رح توصل لـ${row.name} هالرسالة:\n\n${title}\n${body}\n\nأبعتها؟`)) return;
   try {
     const target = row.kind === 'driver' ? 'drivers' : 'stores';
@@ -13261,7 +13261,7 @@ function renderStoreBillingDetail(id, name, billing) {
     </tr>`).join('');
   box.innerHTML = `
     <article class="acct-card" data-account="store-billing">
-      <h2 class="store-billing-title"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> حساب ${escapeHtml(name || 'المتجر')} مع المنصة</h2>
+      <h2 class="store-billing-title"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> حساب ${escapeHtml(name || 'المتجر')} مع سويفورا</h2>
       <div class="acct-kpis">
         ${accountKpi('عليه الآن', storeMoney(billing.owed), billing.owed > 0 ? 'warn' : '')}
         ${accountKpi('الاشتراك', storePlanText(billing))}
@@ -13427,7 +13427,7 @@ async function viewStoreInvoice(id, invoiceId) {
   const modal = document.getElementById('listModal');
   const content = document.getElementById('listModalContent');
   document.getElementById('listModalTitle').textContent = 'فاتورة متجر';
-  document.getElementById('listModalSub').textContent = 'ما سدّده المتجر للمنصة بهذه الدفعة';
+  document.getElementById('listModalSub').textContent = 'ما سدّده المتجر لسويفورا بهذه الدفعة';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
   showPopup(modal);
   try {
@@ -13465,7 +13465,7 @@ async function viewStoreInvoice(id, invoiceId) {
         <td>${storeMoney(order.commission)}${Number(order.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(order.vat)})</small>` : ''}</td>
       </tr>`).join('');
     const orders = `<h4>الطلبات (${(invoice.orders || []).length})</h4>${orderRows
-      ? `<table class="commissions-table"><thead><tr><th>#</th><th>رقم الطلب</th><th>الموافقة</th><th>الزبون</th><th>الحالة</th><th>ثمن البضاعة</th><th>عمولة المنصة</th></tr></thead><tbody>${orderRows}</tbody></table>`
+      ? `<table class="commissions-table"><thead><tr><th>#</th><th>رقم الطلب</th><th>الموافقة</th><th>الزبون</th><th>الحالة</th><th>ثمن البضاعة</th><th>عمولة سويفورا</th></tr></thead><tbody>${orderRows}</tbody></table>`
       : '<p>لا توجد طلبات في هذه الفترة.</p>'}`;
     const printUrl = `/admin/stores/${encodeURIComponent(id)}/billing/invoices/${encodeURIComponent(invoiceId)}/print`;
     content.innerHTML = `<div class="store-invoice">

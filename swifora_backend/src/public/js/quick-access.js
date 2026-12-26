@@ -59,7 +59,7 @@ function quickOrderLink(id, label) {
     user: { container: 'userResult', title: 'ملف الزبون', open: (id) => { const input = document.getElementById('userSearchInput'); if (input) input.value = id; return searchUser(); } },
     store: { container: 'storeResult', title: 'ملف المتجر', open: openStoreByKey },
     // A store's account with the platform (pay, invoices): «مين عليه».
-    billing: { container: 'storeBillingDetail', title: 'حساب المتجر مع المنصة', open: (id) => { storeBillingOpenId = String(id); return loadStoreBillingDetail(id); } },
+    billing: { container: 'storeBillingDetail', title: 'حساب المتجر مع سويفورا', open: (id) => { storeBillingOpenId = String(id); return loadStoreBillingDetail(id); } },
   };
 
   /** A store's file by its id, or by its owner's public ID (a report). */

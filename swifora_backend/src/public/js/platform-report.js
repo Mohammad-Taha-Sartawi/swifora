@@ -68,7 +68,7 @@
         ${accountKpi('تمّت', `${money(now.orders.completed)} <small>${percentText(now.orders.completedPercent)}</small>`)}
         ${accountKpi('زبائن طلبوا', money(now.active.customers))}
         ${accountKpi('سائقين اشتغلوا', money(now.active.drivers))}
-        ${now.commission ? accountKpi('دخل المنصة', now.commission.refunds > 0
+        ${now.commission ? accountKpi('دخل سويفورا', now.commission.refunds > 0
     ? `${shekels(now.commission.net)} <small>بعد ${shekels(now.commission.refunds)} رجعت لزبائن</small>`
     : shekels(now.commission.total), 'money') : ''}
       </div>
@@ -93,13 +93,13 @@
     ['سائقين جداد سجّلوا', (period) => period.newAccounts.drivers],
     ['متاجر جديدة انقبلت', (period) => period.newAccounts.stores],
   ], 'الحساب المحذوف ما بينحسب مع الجداد. «اشتغل» يعني زبون وافق على عرضه.')}
-      ${now.commission ? compare('دخل المنصة', 'coins', [
+      ${now.commission ? compare('دخل سويفورا', 'coins', [
     ['عمولة طلبات السائقين', (period) => period.commission.driverOrders, shekels],
     ['اشتراكات السائقين', (period) => period.commission.driverSubscriptions, shekels],
     ['المتاجر: عمولة واشتراكات', (period) => period.commission.stores, shekels],
     ['المجموع', (period) => period.commission.total, shekels],
     ...extraMoneyRows([now, previous, sameLastMonth]),
-  ], 'أول رقم هو «عمولة المنصة» اللي بالرئيسية وبتقرير العمولة، والمجموع هو اللي بملف Excel للمحاسب.') : ''}
+  ], 'أول رقم هو «عمولة سويفورا» اللي بالرئيسية وبتقرير العمولة، والمجموع هو اللي بملف Excel للمحاسب.') : ''}
       ${reportTable('ليش انلغت الطلبات', 'ban', ['السبب', 'هالفترة', 'الفترة اللي قبلها'], reasonRows(now.orders.cancelReasons, previous.orders.cancelReasons))}
       ${reportTable('ليش السائق ما قدر يوصّل', 'rotate-left', ['السبب', 'هالفترة', 'الفترة اللي قبلها'], reasonRows(now.returns.reasons, previous.returns.reasons))}
       ${reportTable('حسب المحافظة', 'map-location-dot', ['المحافظة', 'الطلبات', 'تمّت', 'زبائن جداد', 'سائقين جداد', 'متاجر جديدة'], governorates)}`;

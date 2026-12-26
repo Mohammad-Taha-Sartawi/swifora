@@ -40,7 +40,7 @@
   }
 
   function waiting(data) {
-    const rows = [{ ...data, name: 'وضع الصيانة' }, ...Object.values(data.parts || {})];
+    const rows = [{ ...data, name: 'التطبيق كله' }, ...Object.values(data.parts || {})];
     return rows.filter((state) => state.enabled && !state.active)
       .map((state) => `${state.name} من ${formatDisplayDateTime(state.startsAt)}${until(state)}`);
   }
@@ -73,17 +73,19 @@
 
   function statusLine(item) {
     const { state } = item;
-    if (state.active) return `موقوفة الآن${until(state)}.${runningGoOn(item)}`;
-    if (state.enabled) return `بتوقف لحالها ${formatDisplayDateTime(state.startsAt)}${until(state)}.`;
-    return 'شغّالة عادي.';
+    if (state.active) return `موقوف الآن${until(state)}، والناس بيشوفوا رسالتك.${runningGoOn(item)}`;
+    if (state.enabled) return `شغّال هلأ، وبيوقف لحاله ${formatDisplayDateTime(state.startsAt)}${until(state)}.`;
+    return 'شغّال عادي للكل.';
   }
 
   function showPanel(item) {
     const { state } = item;
-    item.bar.dataset.state = state ? (state.enabled ? 'paused' : 'off') : 'unknown';
-    item.toggle.setAttribute('aria-checked', state?.enabled ? 'true' : 'false');
+    // The switch says whether the thing runs (the owner, 2026-12-26: green =
+    // works, red = stopped), not whether a stop is on.
+    item.bar.dataset.state = state ? (state.active ? 'stopped' : state.enabled ? 'waiting' : 'on') : 'unknown';
+    item.toggle.setAttribute('aria-checked', state && !state.active ? 'true' : 'false');
     item.toggle.disabled = !state || item.saving || item.toggle.classList.contains('perm-locked');
-    item.label.textContent = state ? (state.active ? 'موقوفة' : state.enabled ? 'إلها موعد' : 'شغّالة') : '...';
+    item.label.textContent = state ? (state.active ? 'موقوف' : state.enabled ? 'شغّال لحد الموعد' : 'شغّال') : '...';
     item.status.textContent = state ? statusLine(item) : 'تعذر معرفة الحالة. حدّث الصفحة.';
   }
 

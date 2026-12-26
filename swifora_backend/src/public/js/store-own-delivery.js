@@ -46,17 +46,17 @@
     const known = enabled === true || enabled === false;
     bar.dataset.state = known ? (enabled ? 'on' : 'off') : 'unknown';
     toggle.setAttribute('aria-checked', enabled === true ? 'true' : 'false');
-    if (stateLabel) stateLabel.textContent = known ? (enabled ? 'مفعّل' : 'متوقف') : 'غير معروف';
+    if (stateLabel) stateLabel.textContent = known ? (enabled ? 'شغّال' : 'مطفي') : 'غير معروف';
     toggle.disabled = !known || saving || locked();
     if (!status) return;
     status.className = 'feature-bar-message';
     if (!known) {
-      status.textContent = 'تعذر معرفة حالة «بوصّلها أنا». حدّث الصفحة للمحاولة مرة أخرى.';
+      status.textContent = 'ما قدرنا نعرف إذا شغّال أو مطفي. حدّث الصفحة وجرّب كمان مرة.';
       status.classList.add('error');
     } else {
       status.textContent = enabled
-        ? `مفعّل: المتاجر اللي حدّثت تطبيقها بتقدر توصّل الطلب بنفسها، وعليها عمولة التوصيل زي السائق${commissionText()}.`
-        : 'متوقف: كل طلبات التوصيل بتروح لسواقين سويفورا.';
+        ? `المتاجر اللي حدّثت تطبيقها بتقدر توصّل الطلب بنفسها، وعليها عمولة التوصيل زي السائق${commissionText()}.`
+        : 'الخيار مخفي عن المتجر، وكل طلبات التوصيل بتروح للسائقين.';
     }
   }
 
@@ -94,7 +94,7 @@
     if (enabled && !current.enabled) {
       const sure = await adminDialog({
         kind: 'confirm',
-        message: `المتاجر اللي حدّثت تطبيقها بتقدر تختار «بوصّلها أنا» وتوصّل الطلب بنفسها، والزبون لازم يكون محدّث كمان. بتنحسب على المتجر عمولة توصيل زي السائق${commissionText()}، إلا بالشهر المجاني. هل تريد التشغيل؟`,
+        message: `المتاجر اللي حدّثت تطبيقها بتقدر تختار «بوصّلها أنا» وتوصّل الطلب بنفسها، والزبون لازم يكون محدّث كمان. بتنحسب على المتجر عمولة توصيل زي السائق${commissionText()}، إلا بالشهر المجاني. نشغّله؟`,
       });
       if (!sure) return;
     }
@@ -115,7 +115,7 @@
         // (offerOwnerRequest) has already said so and offered to send him
         // the request, so no red refusal is left under the switch.
         if (res.status === 403 && data.code === 'ADMIN_PERMISSION_DENIED' && data.requestable === true && data.change === true) {
-          setNote('لم يتغيّر شيء: تشغيل أو إيقاف «بوصّلها أنا» يحتاج موافقة المدير.');
+          setNote('ما تغيّر إشي: تشغيله أو إيقافه بده موافقة المدير.');
         } else {
           setNote(data.message || 'تعذر الحفظ', 'error');
         }

@@ -1,0 +1,59 @@
+/* «؟» beside every option, and its window (js/option-help.js, 2026-12-26). */
+.help-mark {
+  flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; position: relative; vertical-align: middle;
+  border: 0; border-radius: 50%; background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary-text);
+  font: inherit; font-size: 15px; font-weight: 800; line-height: 1; cursor: pointer;
+}
+/* A finger needs more room than the circle shows. */
+.help-mark::before { content: ''; position: absolute; inset: -8px; }
+.help-mark:hover { background: var(--primary); color: var(--on-primary); }
+.help-mark:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.help-row { display: flex; align-items: center; gap: 8px; }
+.help-row > label { margin-bottom: 0; }
+.perm-hidden + .help-mark, .help-row:has(> .perm-hidden), .help-row:has(> [hidden]) { display: none; }
+
+.subject-title { display: flex; align-items: center; gap: 10px; }
+/* An option's tile and its mark. */
+.option-cell { position: relative; display: flex; min-width: 0; }
+.option-cell > .option-tile, .subject-head .option-cell > .option-tile { flex: 1; min-width: 0; padding-inline-end: 44px; }
+.option-cell > .help-mark { position: absolute; inset-inline-end: 9px; top: 50%; transform: translateY(-50%); }
+.option-cell:has(> .option-tile.perm-hidden) { display: none; }
+.option-tile .option-tile-name { overflow-wrap: anywhere; }
+
+.help-window .help-box { width: min(560px, 94vw); padding: 24px; }
+.help-body h2 { margin: 0 52px 10px 0; padding: 0; font-size: 21px; line-height: 1.4; color: var(--text-strong); }
+[dir="rtl"] .help-body h2 { margin: 0 0 10px 52px; }
+.help-body p { margin: 0 0 14px; font-size: 15.5px; line-height: 1.8; color: var(--text); }
+.help-body h3 { margin: 14px 0 7px; font-size: 14px; font-weight: 800; color: var(--text-muted); }
+.help-case { margin-bottom: 10px; padding: 12px 15px; border: 1.5px solid; border-radius: 18px; font-size: 15px; line-height: 1.8; color: var(--text); white-space: pre-line; }
+.help-case strong { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; font-size: 15.5px; }
+.help-case.on { background: color-mix(in srgb, var(--success) 9%, transparent); border-color: color-mix(in srgb, var(--success) 38%, transparent); }
+.help-case.on strong { color: var(--success-text); }
+.help-case.off { background: color-mix(in srgb, var(--danger) 7%, transparent); border-color: color-mix(in srgb, var(--danger) 34%, transparent); }
+.help-case.off strong { color: var(--danger-text); }
+.help-case.example { background: color-mix(in srgb, var(--info) 8%, transparent); border-color: color-mix(in srgb, var(--info) 34%, transparent); }
+.help-case.example strong { color: var(--info-text); }
+.help-case.note { background: color-mix(in srgb, var(--gold) 11%, transparent); border-color: color-mix(in srgb, var(--gold) 45%, transparent); }
+.help-case.note strong { color: var(--gold-text); }
+.help-list { margin: 0 0 12px; border: 1px solid var(--border); border-radius: 18px; overflow: hidden; }
+.help-list dt { padding: 11px 15px 0; color: var(--text-strong); font-size: 15px; font-weight: 800; }
+.help-list dt:not(:first-child) { border-top: 1px solid var(--border-subtle); }
+.help-list dd { margin: 0; padding: 2px 15px 11px; font-size: 14.5px; line-height: 1.75; }
+.help-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.help-chip { min-height: 38px; padding: 7px 14px; border: 1px solid transparent; border-radius: 999px; background: var(--bg-sunken); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; }
+.help-link { border-color: var(--border); background: var(--surface); color: var(--primary-text); cursor: pointer; }
+.help-link:hover { border-color: var(--primary); }
+.help-part { display: grid; gap: 3px; width: 100%; margin-bottom: 9px; padding: 12px 15px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; font-size: 14.5px; line-height: 1.7; text-align: start; cursor: pointer; }
+.help-part:hover { border-color: var(--primary); }
+.help-part strong { color: var(--primary-text); font-size: 15.5px; }
+.help-go, .help-done { width: 100%; min-height: 48px; margin-top: 14px; border: 0; border-radius: 16px; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+.help-go { background: var(--primary); color: var(--on-primary); }
+.help-done { margin-top: 9px; background: var(--bg-sunken); color: var(--text-strong); }
+.help-go:focus-visible, .help-done:focus-visible, .help-link:focus-visible, .help-part:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .option-cell > .option-tile, .subject-head .option-cell > .option-tile { padding-inline-end: 38px; }
+  .option-cell > .help-mark { inset-inline-end: 6px; }
+  .help-window { align-items: flex-end; }
+  .help-window .help-box { width: 100%; max-height: 90vh; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; }
+}

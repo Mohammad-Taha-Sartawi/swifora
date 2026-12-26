@@ -1,9 +1,10 @@
-<%# A door's options as tiles, each opening its own window (main.js). %>
+<%# A door's options as tiles, each opening its own window (main.js), and
+    beside each its «؟» (js/option-help.js). %>
 <div class="option-tiles" role="group" aria-label="<%= label %>">
   <% actions.forEach(function (action) { %>
-  <button type="button" class="option-tile option-tile-add" data-subject-action="<%= action.page %>"><span class="option-tile-icon"><i class="fas <%= action.icon %>" aria-hidden="true"></i></span><span class="option-tile-text"><span class="option-tile-name"><%= action.label %></span></span></button>
+  <div class="option-cell"><button type="button" class="option-tile option-tile-add" data-subject-action="<%= action.page %>"><span class="option-tile-icon"><i class="fas <%= action.icon %>" aria-hidden="true"></i></span><span class="option-tile-text"><span class="option-tile-name"><%= action.label %></span></span></button><button type="button" class="help-mark" data-help="<%= action.page %>" aria-label="شو يعني «<%= action.label %>»؟" title="شو يعني؟">؟</button></div>
   <% }); %>
   <% tiles.forEach(function (tile) { %>
-  <button type="button" class="option-tile" data-pages="<%= tile.pages.join(' ') %>" title="<%= tile.desc %>"><span class="option-tile-icon"><i class="fas <%= tile.icon %>" aria-hidden="true"></i></span><span class="option-tile-text"><span class="option-tile-name"><%= tile.name %></span><span class="option-tile-desc"><%= tile.desc %></span></span><span class="subject-count" hidden></span></button>
+  <div class="option-cell"><button type="button" class="option-tile" data-pages="<%= tile.pages.join(' ') %>" title="<%= tile.desc %>"><span class="option-tile-icon"><i class="fas <%= tile.icon %>" aria-hidden="true"></i></span><span class="option-tile-text"><span class="option-tile-name"><%= tile.name %></span><span class="option-tile-desc"><%= tile.desc %></span></span><span class="subject-count" hidden></span></button><button type="button" class="help-mark" data-help="<%= tile.pages.join(' ') %>" data-help-name="<%= tile.name %>" aria-label="شو يعني «<%= tile.name %>»؟" title="شو يعني؟">؟</button></div>
   <% }); %>
 </div>

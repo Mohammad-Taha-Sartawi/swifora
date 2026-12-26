@@ -1854,11 +1854,13 @@ body.side-panel-open { overflow: hidden; }
 .maintenance-banner-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .maintenance-panel { margin-bottom: 10px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 16px; box-shadow: var(--shadow-card); }
 .maintenance-panel .feature-bar { margin-bottom: 12px; padding: 0; border: 0; background: transparent; }
-/* Maintenance switched on stops the apps: its switch is a warning. Another
-   switch in the same box (استلام من المحل) keeps the colours of a feature that is on. */
-#maintenancePanel .feature-bar[data-state="on"] .feature-bar-icon { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); }
-#maintenancePanel .feature-switch[aria-checked="true"] .feature-switch-track { background: var(--warning); }
-#maintenancePanel .feature-switch[aria-checked="true"] .feature-switch-label { color: var(--warning-text); }
+/* What may be stopped (the app, a part, a kind of order, a feature): green
+   while it works, red while it is stopped (2026-12-26). */
+.maintenance-panel .feature-bar[data-state="stopped"] .feature-bar-icon { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger-text); }
+.maintenance-panel .feature-bar[data-state="stopped"] .feature-switch-track { background: var(--danger); }
+.maintenance-panel .feature-bar[data-state="stopped"] .feature-switch-label { color: var(--danger-text); }
+.maintenance-panel .feature-bar[data-state="waiting"] .feature-bar-icon { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); }
+.maintenance-panel .feature-bar[data-state="waiting"] .feature-switch-label { color: var(--warning-text); }
 .maintenance-form { display: flex; flex-direction: column; gap: 8px; }
 .maintenance-form label { font-size: 14px; font-weight: 700; color: var(--text-strong); }
 .maintenance-text { width: 100%; min-height: 84px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 15px; line-height: 1.7; resize: vertical; outline: none; }
@@ -1868,10 +1870,6 @@ body.side-panel-open { overflow: hidden; }
 .maintenance-save:disabled { cursor: not-allowed; opacity: .6; }
 .maintenance-save:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .maintenance-banner-link[hidden] { display: none; }
-/* One part of the app stopped: a warning, as maintenance is. */
-.pause-panel .feature-bar[data-state="paused"] .feature-bar-icon { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); }
-.pause-panel .feature-bar[data-state="paused"] .feature-switch-track { background: var(--warning); }
-.pause-panel .feature-bar[data-state="paused"] .feature-switch-label { color: var(--warning-text); }
 /* When a stop starts and ends (maintenance, one part of the app). */
 .pause-where { min-width: 0; margin: 0; padding: 0; border: 0; }
 .pause-where legend { padding: 0 0 6px; }
@@ -2714,12 +2712,11 @@ input::placeholder { line-height: 2; overflow: visible; }
   .subject-head[data-subject="accounts"] .subject-tab { flex-direction: column; justify-content: center; gap: 0; min-height: 64px; padding: 6px 4px; border-radius: 18px; font-size: 15px; }
   .subject-tab-total { font-size: 22px; line-height: 1.2; }
 
-  /* The options: four in a row, the icon over its name. */
-  .option-tiles, .subject-head .option-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-  .option-tile, .subject-head .option-tile { min-height: 80px; padding: 9px 3px 7px; flex-direction: column; justify-content: flex-start; gap: 6px; border-radius: 18px; text-align: center; }
+  /* The options: two in a row, so a name is read whole (2026-12-26). */
+  .option-tiles, .subject-head .option-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .option-tile, .subject-head .option-tile { min-height: 62px; padding: 8px; gap: 8px; border-radius: 18px; }
   .option-tile-icon { width: 38px; height: 38px; border-radius: 13px; font-size: 16px; }
-  .option-tile-text { flex: none; width: 100%; }
-  .option-tile-name, .subject-head .option-tile-name { font-size: 12.5px; line-height: 1.35; white-space: normal; }
+  .option-tile-name, .subject-head .option-tile-name { font-size: 13.5px; line-height: 1.4; white-space: normal; }
   .option-tile-desc { display: none; }
   .option-tile .subject-count { position: absolute; top: -5px; inset-inline-start: -3px; }
   .option-group { margin-bottom: 18px; }
@@ -2796,9 +2793,6 @@ input::placeholder { line-height: 2; overflow: visible; }
   .search-box:has(> input:only-of-type):not(:has(select)) { flex-wrap: nowrap; }
   .search-box:has(> input:only-of-type):not(:has(select)) > input { flex: 1; min-width: 0; }
   .search-box:has(> input:only-of-type):not(:has(select)) > button { flex: none; padding: 0 18px; }
-}
-@media (max-width: 370px) {
-  .option-tiles, .subject-head .option-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* The order window: what the team can do, the map, the money, the price
