@@ -45,7 +45,7 @@ function reportsPage(answers) {
 const field = (root, name) => root.all().find((node) => node.tagName === 'LABEL' && node.children[0]?.textContent.startsWith(name))?.children[1];
 
 test('the form: whom, from whom, and one report however many times it is pressed', async () => {
-  let answer = { status: 400, body: { success: false, message: 'ما لقينا طلب بهالرقم للحساب اللي البلاغ عنه.' } };
+  let answer = { status: 400, body: { success: false, message: 'ما لقينا طلب بهالرقم للحساب اللي الشكوى عليه.' } };
   const { page, reloaded } = reportsPage(async () => answer);
   const { context, elements } = page;
   await context.openReportForm('driver');

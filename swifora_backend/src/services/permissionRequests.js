@@ -17,6 +17,7 @@
 //
 // Opening a page or a list: the staff member asks to see it; once approved,
 // they may read what that permission shows (never change it) for
+const { clearWords } = require('./clearWords');
 // VIEW_HOURS.
 //
 // The owner's own pages (staff accounts, their log, these requests) and the
@@ -221,7 +222,7 @@ async function describeAction(matched, body, permission, {
   admin = null, method = '', path = '', files = [],
 } = {}) {
   const rule = matched?.rule;
-  const action = rule?.action || permissionLabel(permission);
+  const action = clearWords(rule?.action || permissionLabel(permission));
   const [kind, param] = rule?.target || [];
   const id = kind && param !== 'created' ? String(matched.params?.[param] || '') : '';
   let target = { kind: '', id: null, label: '' };
@@ -462,7 +463,7 @@ async function denyOrAsk(req, res, {
       existing,
       request: { id: String(request._id), summary: request.summary, status: request.status },
       message: existing
-        ? `طلب مكرر (ما زال بانتظار المدير): ${request.summary}`
+        ? `طلب مكرر (لسا بيستنى المدير): ${request.summary}`
         : `طلب من المدير: ${request.summary}${request.reason ? ` السبب: ${request.reason}` : ''}`,
     });
   }
@@ -472,7 +473,7 @@ async function denyOrAsk(req, res, {
     permission,
     // The permission he lacks; by the owner's list he has it.
     permissionLabel: byRule ? '' : permissionLabel(permission),
-    action: matched?.rule?.action || '',
+    action: clearWords(matched?.rule?.action || ''),
   } : {});
 }
 

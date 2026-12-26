@@ -120,7 +120,7 @@ const PARTS = Object.freeze([
     find: (params) => Report.findOne({ reportId: String(params.id) }).select('reportId status holderId holderName').lean(),
     say: async (report, { to } = {}) => {
       const next = mongoose.isValidObjectId(to) ? await Admin.findById(to).select('fullName').lean() : null;
-      return `البلاغ ${report.reportId}، هلأ ${report.holderName ? `مع ${report.holderName}` : 'مش مع حدا'}${next ? `، وبده يصير مع ${next.fullName}` : ''}`;
+      return `الشكوى ${report.reportId}، هلأ ${report.holderName ? `مع ${report.holderName}` : 'مش مع حدا'}${next ? `، وبدها تصير مع ${next.fullName}` : ''}`;
     },
     state: (report) => [report.status, report.holderId],
   },
@@ -143,7 +143,7 @@ const PARTS = Object.freeze([
     inPath: '/insurance/cases/:id',
     read: 'insurance.view',
     find: (params) => InsuranceCase.findById(params.id).populate('customerId', 'fullName publicId').lean(),
-    say: (row) => `بلاغ الطلب ${orderNumber(row.orderId)} على الزبون ${row.customerId?.fullName || 'محذوف'}`,
+    say: (row) => `شكوى الطلب ${orderNumber(row.orderId)} على الزبون ${row.customerId?.fullName || 'محذوف'}`,
     state: (row) => [row.status, row.total, row.paid],
   },
   {

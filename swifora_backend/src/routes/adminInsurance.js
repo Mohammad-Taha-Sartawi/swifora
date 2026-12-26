@@ -155,7 +155,7 @@ async function suspendCustomer({ io, customerId, now = new Date() }) {
 
 router.post('/cases/:id/decide', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'البلاغ مش موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الشكوى مش موجودة.' });
     const body = req.body || {};
     const decided = await decideCase({
       caseId: req.params.id,
@@ -184,7 +184,7 @@ router.post('/cases/:id/decide', async (req, res) => {
       case: decided,
       suspended,
       message: decided.status === 'waived'
-        ? 'انشطب البلاغ: ما على الزبون إشي.'
+        ? 'انشطبت الشكوى: ما على الزبون إشي.'
         : `انكتب على الزبون ${decided.total} ₪${suspended ? '، ووقف حسابه' : ''}. اندفع منها ${decided.paid} ₪ من رصيده.`,
     });
   } catch (err) {
@@ -242,7 +242,7 @@ router.get('/wallets', async (req, res) => {
 
 router.post('/cases/:id/forgive', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'البلاغ مش موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الشكوى مش موجودة.' });
     const body = req.body || {};
     const done = await forgiveDebt({
       caseId: req.params.id,

@@ -399,10 +399,10 @@ test('a request to the owner: every kind and every detail the server sends is re
     kind: 'customerEmail', kindLabel: 'تغيير إيميل حساب زبون', target: { kind: 'customer', label: 'سارة' },
     details: { from: 'old@example.test', to: 'new@example.test' }, summary: 'من … إلى …',
   });
-  assert.equal(email['يطلب'], 'تغيير إيميل حساب زبون');
+  assert.equal(email['شو بده'], 'تغيير إيميل حساب زبون');
   assert.equal(email['الزبون'], 'سارة');
   assert.equal(email['هلأ'], 'old@example.test');
-  assert.equal(email['يريد أن يصبح'], 'new@example.test');
+  assert.equal(email['بده يصير'], 'new@example.test');
 
   const pay = facts({
     kind: 'storePay', kindLabel: 'دفعة', target: { kind: 'store', label: 'مخبز' },
@@ -423,7 +423,7 @@ test('a request to the owner: every kind and every detail the server sends is re
     kind: 'somethingNew', target: { kind: 'planet', label: 'هدف' },
     details: { colour: 'أحمر', urgent: true, actionId: 'hidden', nested: { a: 1 }, empty: '', graceDays: null },
   });
-  assert.equal(unknown['يطلب'], 'somethingNew');
+  assert.equal(unknown['شو بده'], 'somethingNew');
   assert.equal(unknown['لمين'], 'هدف');
   assert.equal(unknown.colour, 'أحمر');
   assert.equal(unknown.urgent, 'نعم');

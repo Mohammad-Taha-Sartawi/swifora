@@ -848,13 +848,13 @@ async function decideCase({ caseId, decision, providerAmount, storeAmount, reaso
   if (!['waive', 'debt'].includes(decision)) throw new InsuranceError('INVALID_DECISION', 'اختار شو بدك تعمل.');
   const note = String(reason || '').trim().slice(0, 300);
   const current = await InsuranceCase.findById(caseId).lean();
-  if (!current) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ مش موجود.', 404);
-  if (current.status !== 'open') throw new InsuranceError('CASE_DECIDED', 'انردّ على هالبلاغ من قبل.', 409);
+  if (!current) throw new InsuranceError('CASE_NOT_FOUND', 'الشكوى مش موجودة.', 404);
+  if (current.status !== 'open') throw new InsuranceError('CASE_DECIDED', 'انردّ على هالشكوى من قبل.', 409);
 
   let beneficiaries = [];
   if (decision === 'debt') {
     if (await Order.exists({ _id: current.orderId, status: 'completed' })) {
-      throw new InsuranceError('ORDER_COMPLETED', 'الطلب اكتمل ووصل للزبون، فما بينحط عليه دين. سكّر البلاغ بدون دين.', 409);
+      throw new InsuranceError('ORDER_COMPLETED', 'الطلب اكتمل ووصل للزبون، فما بينحط عليه دين. سكّر الشكوى بدون دين.', 409);
     }
     const forDriver = current.providerId ? amountInput(providerAmount, 'تعويض السائق') : 0;
     const forStore = current.storeId ? amountInput(storeAmount, 'تعويض المتجر') : 0;
@@ -885,7 +885,7 @@ async function decideCase({ caseId, decision, providerAmount, storeAmount, reaso
         },
         { returnDocument: 'after', session },
       );
-      if (!insuranceCase) throw new InsuranceError('CASE_DECIDED', 'انردّ على هالبلاغ من قبل.', 409);
+      if (!insuranceCase) throw new InsuranceError('CASE_DECIDED', 'انردّ على هالشكوى من قبل.', 409);
       // The order was not delivered: its fees were never paid.
       await voidFeesOfOrder({ _id: current.orderId, storeOrderId: current.storeOrderId }, { session, now });
       if (decision === 'debt') {
@@ -1195,10 +1195,10 @@ async function forgiveDebt({ caseId, payHarmed = false, reason = '', admin = {},
     startSession: () => mongoose.startSession(),
     work: async (session) => {
       const insuranceCase = await InsuranceCase.findById(caseId).session(session);
-      if (!insuranceCase) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ مش موجود.', 404);
+      if (!insuranceCase) throw new InsuranceError('CASE_NOT_FOUND', 'الشكوى مش موجودة.', 404);
       const left = round2(insuranceCase.total - insuranceCase.paid);
       if (insuranceCase.status !== 'debt' || !(left > 0)) {
-        throw new InsuranceError('NO_DEBT_LEFT', 'ما في دين باقي على هذا البلاغ.', 409);
+        throw new InsuranceError('NO_DEBT_LEFT', 'ما في دين باقي على هالشكوى.', 409);
       }
       await InsuranceEntry.create([{
         accountId: insuranceCase.customerId,

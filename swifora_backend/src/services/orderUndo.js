@@ -218,7 +218,7 @@ async function storePlan({ storeOrder }, { undone }, { session }) {
   if (own && storeOrder.noShowAt) {
     await assertNoDebtDecided(storeOrder, session);
     if (await InsuranceCase.exists({ orderId: storeOrder._id, status: 'open' }).session(session)) {
-      return { to: 'ready', notes: [`${back}، وبترجع عمولته على المتجر.`, 'بيتسكّر بلاغ التأمين اللي انفتح على الزبون بدون ما ينحسب عليه إشي.'] };
+      return { to: 'ready', notes: [`${back}، وبترجع عمولته على المتجر.`, 'بتتسكّر شكوى التأمين اللي انفتحت على الزبون، بدون ما ينحسب عليه إشي.'] };
     }
   }
   if (storeOrder.readyAt) return { to: 'ready', notes: [`${back}، وبترجع عمولته على المتجر.`] };

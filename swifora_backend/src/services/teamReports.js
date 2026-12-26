@@ -77,7 +77,7 @@ async function orderOf(person, number, limit) {
     StoreOrder.find({ $or: [{ customerId: person._id }, { storeUserId: person._id }], ...endsWith }).limit(2).select('orderId').lean(),
   ]);
   const [orders, storeOrders] = limit ? await runInPlaces(limit, {}, find) : await find();
-  if (orders.length + storeOrders.length === 0) return refuse('ما لقينا طلب بهالرقم للحساب اللي البلاغ عنه.');
+  if (orders.length + storeOrders.length === 0) return refuse('ما لقينا طلب بهالرقم للحساب اللي الشكوى عليه.');
   if (orders.length + storeOrders.length > 1) return refuse('في أكثر من طلب بينتهي بهالرقم. اكتب الرقم كامل.');
   const [order] = orders;
   if (order) return { orderId: order._id, storeOrderId: order.storeOrderId || null };
@@ -87,17 +87,17 @@ async function orderOf(person, number, limit) {
 /** What the form asked for, checked: the report's fields, or { error, status }. [limit]: the governorates of who opens it, null for all. */
 async function readForm(body, limit = null) {
   const type = line(body?.type);
-  if (!ROLES[type]) return refuse('اختر عن مين البلاغ.');
+  if (!ROLES[type]) return refuse('اختار على مين الشكوى.');
   if (!KEY.test(line(body?.key))) return refuse('حدّث الصفحة وجرّب كمان مرة.');
   const content = typeof body?.content === 'string' ? body.content.trim() : '';
   if (!content) return refuse('اكتب شو صار.');
   if (content.length > CONTENT_MAX) return refuse(`النص أطول من ${CONTENT_MAX} حرف.`);
   // What it is about, from the owner's list; the words are kept with the report.
-  if (!(await wordsOf('report-kinds')).includes(body?.category)) return refuse('اختر نوع البلاغ.');
+  if (!(await wordsOf('report-kinds')).includes(body?.category)) return refuse('اختار نوع الشكوى.');
   if (!Object.hasOwn(CAME_BY, body?.cameBy)) return refuse('اختر كيف وصلت الشكوى.');
 
   const about = await accountOf(body.aboutId, ROLES[type]);
-  if (!about) return refuse('اختر الحساب اللي البلاغ عنه من القائمة.');
+  if (!about) return refuse('اختار الحساب اللي الشكوى عليه من القائمة.');
   const name = line(body.fromName);
   const from = body.fromId ? await accountOf(body.fromId) : null;
   if (body.fromId && !from) return refuse('الحساب اللي اشتكى مش موجود. اختره من القائمة، أو اكتب اسمه بس.');

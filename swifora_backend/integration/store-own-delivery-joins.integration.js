@@ -172,7 +172,7 @@ test('«حساب المصاري»: charged, paid, cancelled after it was paid, p
   assert.equal((await agrees(owner, shop, 'not received')).storeCommission, 0);
   const { to, notes } = await undo(id);
   assert.equal(to, 'ready');
-  assert.match(notes.join(' '), /مع المتجر ليوصّله للزبون بنفسه[\s\S]*عمولته[\s\S]*بلاغ التأمين/);
+  assert.match(notes.join(' '), /مع المتجر ليوصّله للزبون بنفسه[\s\S]*عمولته[\s\S]*شكوى التأمين/);
   assert.equal((await agrees(owner, shop, 'put back')).storeCommission, 6);
 
   // Paid, then not received: it is the store's credit, and charged again when put back.

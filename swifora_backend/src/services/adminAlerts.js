@@ -287,10 +287,10 @@ function staffRequestAlertText(request) {
   const target = request?.target?.label ? ` (${request.target.label})` : '';
   let text;
   if (request?.kind === 'view') {
-    text = `${who} ما عنده صلاحية ${details.page ? `عرض «${details.page}»` : 'العرض'}، وبدو يشوفها.`;
+    text = `${who} مش مسموح إله ${details.page ? `عرض «${details.page}»` : 'يشوف صفحة'}، وبدو يشوفها.`;
   } else if (request?.kind === 'action' && !request.byRule) {
     const permission = permissionLabel(request.permission) || request.permission || '';
-    text = `${who} ما عنده صلاحية «${permission}»، وبدو: ${details.action || 'إجراء'}${target}.`;
+    text = `${who} مش مسموح إله «${permission}»، وبدو: ${details.action || 'إجراء'}${target}.`;
   } else {
     text = `${who} بدو موافقتك على: ${request?.summary || 'إجراء حساس'}`;
   }

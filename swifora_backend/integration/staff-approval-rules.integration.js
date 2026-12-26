@@ -213,7 +213,7 @@ test('a report handed over, a sign-up put back and a papers page seen: asked, sa
   const approve = async (row) => (await boss.post(`/admin/staff-requests/${row.id}/approve`).expect(200)).body.request;
 
   const handing = await requestOf(await staff.put('/admin/reports/RPT-7/holder', { to: lina.id, seen: '' }, h.askOwner()));
-  assert.equal(handing.details.fields.find((field) => field.label === 'بالتحديد').value, 'البلاغ RPT-7، هلأ مش مع حدا، وبده يصير مع لينا الدعم');
+  assert.equal(handing.details.fields.find((field) => field.label === 'بالتحديد').value, 'الشكوى RPT-7، هلأ مش مع حدا، وبدها تصير مع لينا الدعم');
   assert.equal((await approve(handing)).status, 'used');
   assert.equal((await Report.findOne({ reportId: 'RPT-7' }).lean()).holderName, 'لينا الدعم');
 
@@ -252,7 +252,7 @@ test('every part of a record a request may be about is found, said and noticed w
     ['PUT', `/admin/ratings/customer/${account}/${record}`, 'CustomerRating', { customerId: account, orderId: account, rating: 4 }, 'تقييم 4 من 5 على الطلب #', { hiddenAt: at }],
     ['POST', `/admin/insurance/cases/${record}/decide`, 'InsuranceCase', { customerId: person._id, orderId: account, status: 'open' }, 'على الزبون زبون التأمين', { status: 'waived' }],
     ['POST', `/admin/app-update/${record}/withdraw`, 'AppUpdateNotice', { title: 'نسخة جديدة' }, 'الإشعار «نسخة جديدة»', { withdrawnAt: at }],
-    ['PUT', '/admin/reports/RPT-9/holder', 'Report', { reportId: 'RPT-9', status: 'in-review', holderId: account, holderName: 'سمير' }, 'البلاغ RPT-9، هلأ مع سمير', { holderId: record }],
+    ['PUT', '/admin/reports/RPT-9/holder', 'Report', { reportId: 'RPT-9', status: 'in-review', holderId: account, holderName: 'سمير' }, 'الشكوى RPT-9، هلأ مع سمير', { holderId: record }],
     ['DELETE', `/admin/deleted-accounts/${record}`, 'DeletedAccount', { fullName: 'اسم المحذوف', publicId: '5' }, 'حساب اسم المحذوف (ID 5)', null],
   ];
   for (const [method, path, model, fields, said, moves] of cases) {

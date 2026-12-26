@@ -199,7 +199,7 @@ test('a refused change goes to the owner, and runs as asked once the owner appro
   assert.equal(refused.body.requestable, true);
   assert.equal(refused.body.change, true);
   assert.equal(refused.body.permission, 'drivers.status');
-  assert.equal(refused.body.permissionLabel, 'تجميد وتفعيل السائقين');
+  assert.equal(refused.body.permissionLabel, 'تجميد حساب سائق وترجيعه');
   assert.equal(refused.body.action, 'تجميد أو تفعيل سائق');
   assert.equal(await StaffRequest.countDocuments(), 0);
 
@@ -233,7 +233,7 @@ test('a refused change goes to the owner, and runs as asked once the owner appro
   const [shown] = list.body.requests;
   assert.equal(shown.kind, 'action');
   assert.equal(shown.kindLabel, 'إشي مش مسموح إله');
-  assert.equal(shown.permissionLabel, 'تجميد وتفعيل السائقين');
+  assert.equal(shown.permissionLabel, 'تجميد حساب سائق وترجيعه');
   assert.equal(shown.admin.name, 'موظف 1');
   assert.equal(shown.details.action, 'تجميد أو تفعيل سائق');
   assert.ok(shown.details.fields.some((field) => field.value === 'شكاوى متكررة'));
@@ -556,7 +556,7 @@ test('the owner\'s phone is told who asks for what', async () => {
     assert.equal(pushes.length, 1);
     assert.equal(pushes[0].kind, 'staff-request');
     assert.equal(pushes[0].page, 'staff-requests');
-    assert.match(pushes[0].body, /^موظف \d+ ما عنده صلاحية «تجميد وتفعيل السائقين»، وبدو: تجميد أو تفعيل سائق \(سائق: سائق \d+ \(78\d+\)\)\. افتح «طلبات الموظفين» لتوافق أو ترفض\.$/);
+    assert.match(pushes[0].body, /^موظف \d+ مش مسموح إله «تجميد حساب سائق وترجيعه»، وبدو: تجميد أو تفعيل سائق \(سائق: سائق \d+ \(78\d+\)\)\. افتح «طلبات الموظفين» لتوافق أو ترفض\.$/);
     assert.ok(emitted.some(([room, event, data]) => room === 'owners' && event === 'staff_requests' && data.created === true));
   } finally {
     alerts.resetForTesting();

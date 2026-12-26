@@ -21,12 +21,12 @@ const NOTES_SHOWN = 100;
 const { NOTE_MAX_LENGTH } = AccountNote;
 
 const SUBJECT_MISSING = Object.freeze({
-  driver: 'السائق غير موجود',
-  user: 'الزبون غير موجود',
-  store: 'المتجر غير موجود',
-  order: 'الطلب غير موجود',
-  storeOrder: 'الطلب غير موجود',
-  report: 'البلاغ غير موجود',
+  driver: 'السائق مش موجود',
+  user: 'الزبون مش موجود',
+  store: 'المتجر مش موجود',
+  order: 'الطلب مش موجود',
+  storeOrder: 'الطلب مش موجود',
+  report: 'الشكوى مش موجودة',
 });
 // The kinds that are a record of their own, not an account.
 const RECORDS = Object.freeze({ store: Store, order: Order, storeOrder: StoreOrder, report: Report });

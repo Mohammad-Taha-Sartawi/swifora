@@ -41,7 +41,7 @@ const AREAS = Object.freeze({
   '/api/provider': 'شاشات السائق',
   '/api/offers': 'عروض السائقين',
   '/api/notifications': 'الإشعارات',
-  '/api/reports': 'البلاغات',
+  '/api/reports': 'الشكاوى',
   '/api/feedback': 'الاقتراحات',
   '/api/chat': 'محادثة الدعم',
   '/api/users': 'حساب الشخص',

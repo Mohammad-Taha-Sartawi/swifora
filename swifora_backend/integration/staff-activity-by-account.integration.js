@@ -195,7 +195,7 @@ test('what several staff did on one driver is found in one place, in exact words
   assert.equal(byHeadline.get('تجميد حساب السائق أحمد علي (62014)').note, 'السبب: شكوى من زبون');
   assert.equal(byHeadline.get('تفعيل حساب السائق أحمد علي (62014)').note, 'كان مجمّداً بسبب: شكوى من زبون');
   assert.equal(byHeadline.get('تسجيل دفع اللي على السائق أحمد علي (62014)').note, 'المبلغ: 38.00 ₪');
-  assert.match(byHeadline.get('حاول: تجميد حساب السائق أحمد علي (62014)').note, /^ليس لديه صلاحية: /);
+  assert.match(byHeadline.get('حاول: تجميد حساب السائق أحمد علي (62014)').note, /^مش مسموح إله: /);
 
   // Asked for, the sign-ins and opened pages are there too.
   const everything = (await owner.get('/admin/staff/activity?all=1')).body.entries.map((entry) => entry.action);

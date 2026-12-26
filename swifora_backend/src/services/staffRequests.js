@@ -228,7 +228,7 @@ async function describeEmailChange(kind, input) {
   return {
     target: { kind: targetKind, id: store?._id || user._id, label },
     details: { from: user.email || '', to },
-    summary: `${KINDS[kind].label} ${label}: من ${user.email || 'بدون إيميل'} إلى ${to}. الإيميل الجديد هو اللي بيفوت على الحساب.`,
+    summary: `${KINDS[kind].label} ${label}: من ${user.email || 'بدون إيميل'} لـ ${to}. الإيميل الجديد هو اللي بيفوت على الحساب.`,
   };
 }
 
@@ -300,7 +300,7 @@ async function describe(kind, input = {}) {
     if (!action || action.undoneAt) throw new StaffRequestError(404, 'العملية مش موجودة، أو تراجعتوا عنها من قبل.');
     const driver = await findDriver(String(action.driverId));
     const label = driverLabel(driver);
-    const what = action.type === 'payment' ? 'دفع' : 'تصفير';
+    const what = action.type === 'payment' ? 'دفعة' : 'مسامحة';
     return {
       target: { kind: 'driver', id: driver._id, label },
       details: { actionId, actionType: action.type, amount: round2(action.amount || 0), actionAt: action.at },
@@ -342,7 +342,7 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: 'store', id: store._id, label },
       details: { amount: round2(amount), note },
-      summary: `${amount > 0 ? 'زيادة' : 'خصم'} ${money(Math.abs(amount))} على ما على المتجر ${label}${note ? ` (ملاحظة التعديل: ${note})` : ''}.`,
+      summary: `${amount > 0 ? 'زيادة' : 'خصم'} ${money(Math.abs(amount))} باللي على المتجر ${label}${note ? ` (ملاحظة التعديل: ${note})` : ''}.`,
     };
   }
   if (kind === 'insuranceCompensate') {
@@ -405,7 +405,7 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: 'driver', id: driver._id, label },
       details: { amount: round2(amount) },
-      summary: `توليد رمز تأكيد دفع للسائق ${label} بـ${money(amount)} (${input.payKind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'}).`,
+      summary: `عمل رمز دفع للسائق ${label} بـ${money(amount)} (${input.payKind === 'partial' ? 'جزء من اللي عليه' : 'كل اللي عليه'}).`,
     };
   }
   if (kind === 'customerEmail' || kind === 'driverEmail' || kind === 'storeEmail') {

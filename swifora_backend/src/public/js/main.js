@@ -395,7 +395,7 @@ async function offerOwnerRequest(response, input, init) {
     if (sent.status === 202 && result.success && result.existing) {
       await offerWithdrawMyRequest(result.request);
     } else if (sent.status === 202 && result.success) {
-      await adminAlert(`وصل طلبك للمدير:\n${result.request?.summary || ''}\nيصلك هنا إشعار بقراره.`);
+      await adminAlert(`وصل طلبك للمدير:\n${result.request?.summary || ''}\nبيوصلك إشعار بقراره.`);
     } else {
       await adminAlert(result.message || 'ما قدرنا نبعت الطلب للمدير.');
     }
@@ -1308,8 +1308,8 @@ if (!adminAccount.isOwner) {
 // ================================================
 const ALERT_SOURCES = [
   { badge: 'chatBadge', label: 'رسائل الدعم', text: 'رسالة دعم جديدة', page: 'support-chat' },
-  { badge: 'pendingBadge', label: 'سائقين بيستنوا الموافقة', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
-  { badge: 'storeRequestsBadge', label: 'متاجر بتستنى الموافقة', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
+  { badge: 'pendingBadge', label: 'سائقين بيستنوا الموافقة', text: 'سائق جديد بيستنى الموافقة', page: 'pending-providers' },
+  { badge: 'storeRequestsBadge', label: 'متاجر بتستنى الموافقة', text: 'متجر جديد بيستنى الموافقة', page: 'store-requests' },
   { badge: 'storeChangesBadge', label: 'طلبات تغيير بيانات متجر', text: 'طلب تغيير بيانات متجر', page: 'store-changes' },
   { badge: 'driverChangesBadge', label: 'أسماء وأرقام سائقين جديدة', text: 'سائق غيّر اسمه أو رقمه', page: 'driver-changes' },
   { badge: 'driverLicencesBadge', label: 'رخص سائقين خلصت أو قرّبت', text: 'رخصة سائق خلصت أو قرّبت', page: 'driver-licences' },
@@ -1321,7 +1321,7 @@ const ALERT_SOURCES = [
   { badge: 'deletionRequestsBadge', label: 'طلبات حذف حساب', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
   { badge: 'feedbackBadge', label: 'اقتراحات من الناس', text: 'اقتراح جديد', page: 'feedback' },
   { badge: 'staffActivityBadge', label: 'حركات الموظفين', text: 'حركة جديدة لموظف', page: 'staff-activity' },
-  { badge: 'staffRequestsBadge', label: 'طلبات الموظفين', text: 'طلب جديد من موظف ينتظر موافقتك', page: 'staff-requests' },
+  { badge: 'staffRequestsBadge', label: 'طلبات الموظفين', text: 'طلب جديد من موظف بيستنى موافقتك', page: 'staff-requests' },
   { badge: 'backupBadge', label: 'النسخة الاحتياطية بدها انتباهك', text: 'النسخة الاحتياطية ما نجحت', page: 'backup-status' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
@@ -8683,7 +8683,7 @@ async function uploadDriverDocument() {
   const file = fileInput.files && fileInput.files[0];
 
   if (!file) {
-    setDriverDocumentStatus('اختر ملفاً لرفعه.', 'error');
+    setDriverDocumentStatus('اختار ملف لترفعه.', 'error');
     fileInput.focus();
     return;
   }
@@ -14454,7 +14454,7 @@ function permissionRequestFacts(request) {
   const details = request.details || {};
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
-    ['يطلب', request.kind === 'view' ? 'يشوف (قراءة بس، 24 ساعة)' : (details.action || request.kindLabel)],
+    ['شو بده', request.kind === 'view' ? 'يشوف (قراءة بس، 24 ساعة)' : (details.action || request.kindLabel)],
     request.byRule
       ? ['ليش بيستنى', 'إنت حاطه بقائمة «شو بده موافقتك»']
       : ['الإشي اللي مش مسموح إله', request.permissionLabel || request.permission],
@@ -14516,7 +14516,7 @@ function staffRequestFacts(request) {
   const value = (raw) => (words ? String(raw || '—') : shekels(raw));
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
-    ['يطلب', request.kindLabel || request.kind],
+    ['شو بده', request.kindLabel || request.kind],
   ];
   if (request.target?.label) rows.push([STAFF_REQUEST_TARGETS[request.target.kind] || 'لمين', request.target.label]);
   if (['driverPostpone', 'storePostpone'].includes(request.kind)) {
@@ -14525,10 +14525,10 @@ function staffRequestFacts(request) {
     rows.push(['إشعار للزبون', details.mode === 'tell' ? 'بينبعتله' : 'ما بينبعت']);
   } else if (details.mode) {
     rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
-    if (details.tell !== undefined) rows.push(['إشعار للمستخدم', details.tell ? 'بيوصله' : 'بدون إشعار']);
+    if (details.tell !== undefined) rows.push(['إشعار لصاحب الحساب', details.tell ? 'بيوصله' : 'بدون إشعار']);
   }
   if (details.from !== undefined) rows.push([words ? 'هلأ' : 'اللي عليه هلأ', value(details.from)]);
-  if (details.to !== undefined) rows.push(['يريد أن يصبح', value(details.to)]);
+  if (details.to !== undefined) rows.push(['بده يصير', value(details.to)]);
   if (details.amount !== undefined) rows.push(['المبلغ', shekels(details.amount)]);
   if (details.actionType) {
     rows.push(['شو بده يتراجع عنه', `${details.actionType === 'payment' ? 'دفعة' : 'مسامحته باللي عليه'}${details.actionAt ? ` بتاريخ ${formatDisplayDateTime(details.actionAt)}` : ''}`]);
