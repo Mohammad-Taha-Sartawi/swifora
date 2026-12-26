@@ -966,8 +966,8 @@ router.get('/:id/billing', async (req, res) => {
 });
 
 // Every store at once (services/freeMonth.js): { mode: 'extend', days } from its
-// own end, or from today if it is over; { mode: 'end' } today. tell false:
-// nobody gets a notice of it.
+// own end, or from today if it is over; { mode: 'shorten', days } or
+// { mode: 'end' } for those in one now. tell false: nobody gets a notice.
 router.put('/free-month', async (req, res) => {
   try {
     const done = await freeMonth.changeAllFreeMonths('stores', req.body, { io: req.app.get('io') });

@@ -12,7 +12,7 @@ const part = source.slice(from, source.indexOf('/** The filters chosen above a l
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** The windows with the answers given to them, one after the other. */
-function load({ mode = 'extend', answer = null, told = 'extended', owner = true, total = 4 } = {}) {
+function load({ mode = 'extend', answer = null, told = 'extended', owner = true, total = 4, reply = {} } = {}) {
   const seen = { sent: [], alerts: [], windows: [], asked: [] };
   const say = (kind) => async (message, options = {}) => { seen.windows.push([kind, message, options.checkbox || '', options.checked]); return kind === 'prompt' || options.checkbox ? answer : true; };
   const context = vm.createContext({
@@ -22,7 +22,7 @@ function load({ mode = 'extend', answer = null, told = 'extended', owner = true,
     adminPrompt: say('prompt'),
     adminAlert: (message) => seen.alerts.push(message),
     askOwnerFirst: async (...asked) => { if (owner) return false; seen.asked.push(asked); return true; },
-    adminFetch: async (url, options) => { if (!options) { seen.read = url; return { ok: true, json: async () => ({ total }) }; } seen.sent.push([url, JSON.parse(options.body)]); return { ok: true, json: async () => ({ success: true, told, count: 4, freeMonth: { freeUntil: 'x' } }) }; },
+    adminFetch: async (url, options) => { if (!options) { seen.read = url; return { ok: true, json: async () => ({ total }) }; } seen.sent.push([url, JSON.parse(options.body)]); return { ok: true, json: async () => ({ success: true, told, count: 4, ...reply, freeMonth: { freeUntil: 'x' } }) }; },
     formatDisplayDate: () => '05/01/2027',
     loadDriversList: () => {}, loadStoresList: () => {},
   });
@@ -77,6 +77,18 @@ test('ended for all of them at once: how many there are is said first, and nothi
   const none = load({ mode: 'end', total: 0, answer: { checked: true } });
   await none.run.editAllFreeMonths('drivers');
   assert.deepEqual([none.seen.sent, none.seen.windows, none.seen.alerts], [[], [], ['ما في حدا من السائقين بالشهر المجاني هلأ.']]);
+});
+
+test('days taken from all of them at once: how many there are, what ends, and what did not work', async () => {
+  for (const checked of [true, false]) {
+    const { run, seen } = load({ mode: 'shorten', answer: { text: '٧', checked }, reply: { ended: 2, failed: checked ? 0 : 1 } });
+    await run.editAllFreeMonths('drivers'); // eslint-disable-line no-await-in-loop
+    assert.match(seen.windows[0][1], /^كم يوم بدك تنقص من الشهر المجاني عن كل السائقين اللي عندهم مجاني \(4\)؟/);
+    assert.deepEqual(plain(seen.windows[0].slice(2)), ['وصّلهم إشعار إنه شهرهم المجاني نقص', true]);
+    assert.match(seen.windows[1][1], /^أكيد بدك تنقص 7 يوم من المجاني عن كل السائقين اللي عندهم مجاني \(4\)؟/);
+    assert.deepEqual(seen.sent, [['/admin/drivers/free-month', { mode: 'shorten', days: 7, tell: checked }]]);
+    assert.match(seen.alerts[0], checked ? /^نقص الشهر المجاني 7 يوم عن 4 من السائقين، ومنهم 2 خلص مجانيهم اليوم، ووصلهم إشعار\.$/ : /بدون إشعار\.\nوما زبط مع 1،/);
+  }
 });
 
 test('a staff member asks the owner for it with the choice', async () => {

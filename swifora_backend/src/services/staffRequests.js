@@ -77,10 +77,9 @@ async function endToUndo(kind, id) {
 }
 
 /** { mode, days } of a free-month change, as the route reads it. */
-function freeMonthChange(input, { all = false } = {}) {
+function freeMonthChange(input) {
   const change = require('./freeMonth').changeInput(input || {});
   if (change.error) throw new StaffRequestError(400, change.error);
-  if (all && change.mode === 'shorten') throw new StaffRequestError(400, require('./freeMonth').ALL_MODES_ERROR);
   return change;
 }
 
@@ -424,13 +423,13 @@ async function describe(kind, input = {}) {
     };
   }
   if (kind === 'driversFreeMonthAll' || kind === 'storesFreeMonthAll') {
-    const change = freeMonthChange(input, { all: true });
+    const change = freeMonthChange(input);
     const stores = kind === 'storesFreeMonthAll';
     const label = stores ? 'كل المتاجر' : 'كل السائقين';
     return {
       target: { kind: stores ? 'stores' : 'drivers', id: null, label },
       details: change,
-      summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (${change.mode === 'end' ? 'كل اللي بالشهر المجاني هلأ' : 'كل حساب من آخر يوم مجاني إله، أو من اليوم'})${change.tell ? '' : '، بدون إشعار'}.`,
+      summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (${change.mode === 'extend' ? 'كل حساب من آخر يوم مجاني إله، أو من اليوم' : 'كل اللي بالشهر المجاني هلأ'})${change.tell ? '' : '، بدون إشعار'}.`,
     };
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
@@ -737,7 +736,7 @@ async function matchFor(kind, req, params = req.params) {
     return { targetId: new mongoose.Types.ObjectId(params.id), ...freeMonthChange(req.body) };
   }
   if (kind === 'driversFreeMonthAll' || kind === 'storesFreeMonthAll') {
-    return freeMonthChange(req.body, { all: true });
+    return freeMonthChange(req.body);
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
 }
