@@ -52,7 +52,8 @@
 .reps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .reps-form .form-group { display: grid; gap: 6px; align-content: start; margin: 0; }
 .reps-form .form-group label { color: var(--text-label); font-size: 14px; font-weight: 700; }
-.reps-form .form-group input, .reps-form .form-group select { width: 100%; max-width: none; min-height: 48px; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; }
+/* The line height: without it a field cuts the tails of the last letters (ل، س). */
+.reps-form .form-group input, .reps-form .form-group select { width: 100%; max-width: none; min-height: 48px; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--bg-sunken); color: var(--text-strong); font: inherit; line-height: 1.6; }
 .reps-form .form-group input[dir="ltr"] { text-align: end; }
 .reps-form .form-group input[readonly] { color: var(--text-muted); font-size: 14px; }
 .reps-form .form-group input:focus-visible, .reps-form .form-group select:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
@@ -89,7 +90,7 @@
 .reps-table .reps-gone th, .reps-table .reps-gone td { background: color-mix(in srgb, var(--warning) 10%, transparent); }
 .reps-table .reps-small { display: block; margin-top: 8px; }
 
-.reps-paper-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 20px; }
+.reps-paper-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 20px; margin-top: 10px; }
 .reps-paper-head > p { flex: 1 1 280px; color: var(--text-muted); font-size: 15px; line-height: 1.8; }
 .reps-paper-head > div { display: grid; }
 .reps-paper-head strong { color: var(--primary-text); font-size: 20px; font-weight: 800; }
@@ -123,6 +124,10 @@
   .reps-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .reps-tile { grid-column: span 2; }
   .reps-tile:nth-child(-n + 2) { grid-column: span 3; }
+}
+@media (min-width: 761px) {
+  /* As wide as its window on a tablet too, not a block to scroll (style.css). */
+  .modal-box .reps-table { display: table; }
 }
 @media (max-width: 760px) {
   .reps-squares { grid-template-columns: 1fr; }

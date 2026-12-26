@@ -82,6 +82,25 @@ test('days added twice after a charged month are the same as once, linked before
   assert.equal(rows.length, 3);
 });
 
+test('days still ahead made fewer, or taken back, after a charged month: the months end by what is left of them', async () => {
+  const one = await h.driver({ commissionPlan: 'subscription' });
+  await h.model('DriverSubscriptionCharge').create({ driverId: one._id, amount: 50, periodFrom: inDays(-10), periodTo: inDays(20) });
+  const rep = await h.rep(owner);
+  await give(rep, 'driver', one);
+  const change = (body) => owner.put(`/admin/drivers/${one._id}/free-month`, body).expect(200);
+  const endsWith = async (days) => {
+    const [row] = await accountsOf(rep);
+    assert.equal(row.state, 'on');
+    assert.ok(Math.abs(new Date(row.monthsUntil).getTime() - until(new Date(), 6) - days * DAY) < 60000, `${days}: ${row.monthsUntil}`);
+  };
+  await change({ mode: 'extend', days: 10 });
+  await endsWith(10);
+  await change({ mode: 'shorten', days: 4 });
+  await endsWith(6);
+  await change({ mode: 'end' });
+  await endsWith(0);
+});
+
 test('an account that comes back goes on in the same months, and counts once', async () => {
   const one = await h.driver({ freeUntil: inDays(10) });
   const rep = await h.rep(owner);
