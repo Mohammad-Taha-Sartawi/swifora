@@ -42,6 +42,21 @@ test('the asset version follows the files\' contents', () => {
   assert.match(server, /app\.locals\.assetVersion = computeAssetVersion\(publicRoot\)/);
 });
 
+test('a change in any CSS or JS file changes the version, so no browser keeps the old one', (t) => {
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'assets-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.cpSync(path.join(root, 'src', 'public'), folder, { recursive: true });
+  const seen = new Set([computeAssetVersion(folder)]);
+  const linked = [...read('src/views/admin/index.ejs').matchAll(/"\/((?:css|js)\/[^"?]+)\?v=/g)].map((match) => match[1]);
+  assert.ok(linked.length > 40 && linked.includes('js/reps.js'), String(linked.length));
+  for (const file of linked) {
+    fs.appendFileSync(path.join(folder, file), '\n/* changed */');
+    const version = computeAssetVersion(folder);
+    assert.ok(!seen.has(version), file);
+    seen.add(version);
+  }
+});
+
 test('the dashboard can be installed as an app', () => {
   const manifest = JSON.parse(read('src/public/manifest.webmanifest'));
   assert.equal(manifest.display, 'standalone');
