@@ -307,13 +307,19 @@ async function saveFreeMonth(kind, id, change, now = new Date()) {
   });
 }
 
-/** Reads { mode, days } of a change request, or { error }. */
+/**
+ * Reads { mode, days, tell } of a change request, or { error }. [tell]:
+ * whether the account gets a notice of this change (the owner, 2026-12-26);
+ * a page that does not say means yes. The reminders 3 days before the end
+ * and on the day are not this notice: they are always sent.
+ */
 function changeInput(body = {}) {
   const mode = String(body.mode || 'extend');
   if (!CHANGE_MODES.includes(mode)) return { error: 'اختار: تمديد أو تقصير أو إنهاء.' };
-  if (mode === 'end') return { mode, days: 0 };
+  const tell = body.tell !== false;
+  if (mode === 'end') return { mode, days: 0, tell };
   const days = extendDaysOf(body.days);
-  return days ? { mode, days } : { error: EXTEND_DAYS_ERROR };
+  return days ? { mode, days, tell } : { error: EXTEND_DAYS_ERROR };
 }
 
 /** Tells the account what changed in its free month. */
@@ -353,9 +359,9 @@ async function notifyExtended(io, userId, freeUntil, freeFrom = null) {
  * Extends the free month of every driver ([kind] 'drivers') or every store
  * ([kind] 'stores') by [days], each from its own end (or from today when it
  * is over or never had one; after a subscription month already charged),
- * and tells each account. Returns how many.
+ * and tells each account unless [tell] is false. Returns how many.
  */
-async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } = {}) {
+async function extendAllFreeMonths(kind, days, { io = null, now = new Date(), tell = true } = {}) {
   const User = require('../models/User');
   const Store = require('../models/Store');
   const stores = kind === 'stores';
@@ -377,17 +383,66 @@ async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } =
   for (let i = 0; i < done.length; i += 20) {
     await Promise.all(done.slice(i, i + 20).map(async ({ row, freeUntil, freeFrom }) => {
       const userId = stores ? row.userId : row._id;
-      await notifyExtended(io, userId, freeUntil, freeFrom);
+      if (tell) await notifyExtended(io, userId, freeUntil, freeFrom);
       if (stores && io && userId) io.to(`user:${userId}`).emit('store_billing_changed', {});
     }));
   }
   return done.length;
 }
 
+/**
+ * Ends today the free month of every driver ([kind] 'drivers') or every
+ * store ('stores') that is in one now (the owner, 2026-12-26), as ending
+ * each by itself, and tells each account unless [tell] is false. One after
+ * the other, each saved whole: stopped in the middle, pressed again it goes
+ * on with the rest. Returns how many.
+ */
+async function endAllFreeMonths(kind, { io = null, now = new Date(), tell = true } = {}) {
+  const stores = kind === 'stores';
+  const free = { freeUntil: { $gt: now } };
+  const rows = stores
+    ? await require('../models/Store').find(free).select('_id userId freeUntil billing').lean()
+    : await require('../models/User').find({ role: 'provider', deleted: { $ne: true }, ...free })
+      .select('_id freeUntil commissionPlan commissionBilling').lean();
+  const charged = await chargedUntilOf(kind, rows, now);
+  for (let i = 0; i < rows.length; i += 10) {
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.all(rows.slice(i, i + 10).map(async (row) => {
+      const change = changeFreeMonth(row, 'end', 0, now, charged.get(String(row._id)));
+      await saveFreeMonth(kind, row._id, change, now);
+      const userId = stores ? row.userId : row._id;
+      if (tell) await notifyChanged(io, userId, change.told, change.freeUntil, stores ? 'store' : 'provider');
+      if (stores && io && userId) io.to(`user:${userId}`).emit('store_billing_changed', {});
+    }));
+  }
+  return rows.length;
+}
+
+/**
+ * «تعديل المجاني للكل»: reads { mode, days, tell } and does it for every
+ * account of [kind]. For all of them: more days, or the end of it; not
+ * fewer days, which would end some and not others. Returns
+ * { count, mode, days, notified } or { error }.
+ */
+async function changeAllFreeMonths(kind, body, { io = null } = {}) {
+  const input = changeInput(body || {});
+  if (input.error) return input;
+  const { mode, days, tell } = input;
+  if (mode === 'shorten') return { error: ALL_MODES_ERROR };
+  const count = mode === 'end'
+    ? await endAllFreeMonths(kind, { io, tell })
+    : await extendAllFreeMonths(kind, days, { io, tell });
+  return { count, mode, days, notified: tell };
+}
+
+const ALL_MODES_ERROR = 'للكل في تمديد أو إنهاء بس.';
 const EXTEND_DAYS_ERROR = `اكتب عدد الأيام من 1 إلى ${MAX_EXTEND_DAYS}.`;
 
 module.exports = {
+  ALL_MODES_ERROR,
   afterCharged,
+  changeAllFreeMonths,
+  endAllFreeMonths,
   EXTEND_DAYS_ERROR,
   NOT_FREE_ERROR,
   changeFreeMonth,

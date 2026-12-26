@@ -1020,6 +1020,8 @@ span.unpaid-badge { display: inline-block; }
 .admin-dialog-check { display: flex; gap: 8px; align-items: flex-start; margin: -4px 0 16px; cursor: pointer; line-height: 1.5; }
 .admin-dialog-check input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
 .admin-dialog-input { width: 100%; box-sizing: border-box; margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
+/* Room for the tails of the Arabic letters, which a list cuts. */
+select.admin-dialog-input { padding-block: 8px; line-height: 1.9; }
 .admin-dialog-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .admin-dialog-actions button { flex: 1 1 120px; min-height: 44px; border-radius: 10px; border: none; font: inherit; font-weight: 700; cursor: pointer; }
 .admin-dialog-ok { background: var(--primary); color: var(--on-primary); }

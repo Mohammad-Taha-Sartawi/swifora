@@ -6,7 +6,7 @@ const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./repsHarness');
 const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
-const { extendAllFreeMonths } = require('../src/services/freeMonth');
+const { endAllFreeMonths, extendAllFreeMonths } = require('../src/services/freeMonth');
 const { monthsAfter } = require('../src/services/billingMonth');
 const { formatDate, isoDay } = require('../src/services/displayTime');
 const { linesWrittenForTesting, presentActivity } = require('../src/services/staffActivity');
@@ -57,6 +57,11 @@ for (const side of ['driver', 'store']) {
     assert.deepEqual([row.state, new Date(row.monthsFrom).getTime()], ['free', at('2026-09-01', 0).getTime()]);
     const end = until(at('2026-09-01', 0), 6);
     assert.ok(Math.abs(new Date(row.monthsUntil).getTime() - end - 10 * DAY) < 60000, String(row.monthsUntil));
+    // Ended for all at once: the rep's months go on from now, and end where they did.
+    assert.equal(await endAllFreeMonths(`${side}s`), 1);
+    const [after_] = await accountsOf(rep);
+    assert.deepEqual([after_.state, await earned()], ['on', share]);
+    assert.ok(Math.abs(new Date(after_.monthsUntil).getTime() - end) < 60000, String(after_.monthsUntil));
   });
 }
 

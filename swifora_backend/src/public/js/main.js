@@ -7,9 +7,10 @@
 // destructive action such as "delete driver" was silently cancelled and
 // never reached the server. These dialogs are part of the page instead.
 // [checkbox]: a prompt with a tick box under its field; it then answers
-// { text, checked }.
+// { text, checked }. A confirm with one answers { checked }, or false.
+// [checked]: the box starts ticked.
 // [multiline]: a prompt with a box for a few lines (Enter adds a line).
-function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '', ready = '' }) {
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '', checked = false, multiline = false, options = [], selected = '', ready = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -56,11 +57,12 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
     }
 
     let check = null;
-    if (kind === 'prompt' && checkbox) {
+    if ((kind === 'prompt' || kind === 'confirm') && checkbox) {
       const label = document.createElement('label');
       label.className = 'admin-dialog-check';
       check = document.createElement('input');
       check.type = 'checkbox';
+      check.checked = checked;
       label.append(check, document.createTextNode(String(checkbox)));
       box.append(label);
     }
@@ -90,7 +92,7 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
     const okValue = () => {
       if (kind === 'prompt') return check ? { text: input.value, checked: check.checked } : input.value;
       if (kind === 'select') return input.value;
-      if (kind === 'confirm') return true;
+      if (kind === 'confirm') return check ? { checked: check.checked } : true;
       return undefined;
     };
     const cancelValue = kind === 'prompt' || kind === 'select' ? null : kind === 'confirm' ? false : undefined;
@@ -125,9 +127,9 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
   });
 }
 
-function adminConfirm(message) {
+function adminConfirm(message, { checkbox = '', checked = false } = {}) {
   const danger = /حذف|رفض|إلغاء|تصفير|مسح/.test(String(message));
-  return adminDialog({ message, kind: 'confirm', danger });
+  return adminDialog({ message, kind: 'confirm', danger, checkbox, checked });
 }
 
 /**
@@ -179,8 +181,8 @@ function adminSelect(message, options, selected = '') {
   return adminDialog({ message, kind: 'select', options, selected });
 }
 
-function adminPrompt(message, { password = false, checkbox = '', multiline = false, ready = '' } = {}) {
-  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline, ready });
+function adminPrompt(message, { password = false, checkbox = '', checked = false, multiline = false, ready = '' } = {}) {
+  return adminDialog({ message, kind: 'prompt', password, checkbox, checked, multiline, ready });
 }
 
 const adminCsrfToken =
@@ -1030,7 +1032,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   readyOrderForStore: 'orders.store_act',
   messageOrderPerson: 'chat.send',
   editFreeMonth: (kind) => (kind === 'store' ? 'stores.view' : 'drivers.view'),
-  extendAllFreeMonths: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
+  editAllFreeMonths: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
   toggleFreeMonthFilter: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
@@ -2845,7 +2847,7 @@ const adminActionHandlers = Object.freeze({
   deleteDriver,
   deleteReport,
   editFreeMonth,
-  extendAllFreeMonths,
+  editAllFreeMonths,
   toggleFreeMonthFilter,
   deleteUser,
   deleteAd,
@@ -6160,8 +6162,8 @@ const OWNER_APPROVAL_KINDS = Object.freeze({
   storePostpone: 'تأجيل تجميد متجر',
   driverFreeMonth: 'تعديل الشهر المجاني لسائق',
   storeFreeMonth: 'تعديل الشهر المجاني لمتجر',
-  driversFreeMonthAll: 'تمديد الشهر المجاني لكل السائقين',
-  storesFreeMonthAll: 'تمديد الشهر المجاني لكل المتاجر',
+  driversFreeMonthAll: 'تعديل الشهر المجاني لكل السائقين',
+  storesFreeMonthAll: 'تعديل الشهر المجاني لكل المتاجر',
   customerEmail: 'تغيير إيميل حساب زبون',
   driverEmail: 'تغيير إيميل حساب سائق',
   storeEmail: 'تغيير إيميل حساب متجر',
@@ -9932,39 +9934,77 @@ function freeMonthCell(kind, id, view) {
 
 function freeMonthFilterButton(list) {
   const on = freeMonthFilter[list] === true;
-  return `<button type="button" class="order-action-btn${on ? ' details' : ''}" aria-pressed="${on}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFreeMonthFilter" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-gift" aria-hidden="true"></i> ${on ? 'عرض الكل' : 'بالشهر المجاني بس'}</button>${extendAllButton(list)}`;
+  return `<button type="button" class="order-action-btn${on ? ' details' : ''}" aria-pressed="${on}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFreeMonthFilter" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-gift" aria-hidden="true"></i> ${on ? 'عرض الكل' : 'بالشهر المجاني بس'}</button>${editAllButton(list)}`;
 }
 
-/** «تمديد للكل»: every driver, or every store, at once (staff: the owner approves each time). */
-function extendAllButton(list) {
+/** «تعديل المجاني للكل»: every driver, or every store, at once (staff: the owner approves each time). */
+function editAllButton(list) {
   // For the whole platform: refused for a staff member of some governorates.
   if (adminAccount.governorates.length > 0) return '';
   const who = list === 'stores' ? 'المتاجر' : 'السائقين';
-  return `<button type="button" class="order-action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="extendAllFreeMonths" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-calendar-plus" aria-hidden="true"></i> تمديد المجاني لكل ${who}</button>`;
+  return `<button type="button" class="order-action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="editAllFreeMonths" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-calendar-plus" aria-hidden="true"></i> تعديل المجاني لكل ${who}</button>`;
 }
 
-async function extendAllFreeMonths(list) {
+// The tick box of the windows below (the owner, 2026-12-26): whether the
+// account is told of this change. Ticked until somebody takes it off.
+const freeMonthTell = (what, { all = false } = {}) => ({
+  checkbox: all ? `وصّلهم إشعار إنه شهرهم المجاني ${what}` : `وصّله إشعار إنه شهره المجاني ${what}`,
+  checked: true,
+});
+
+/** How many of [list] are in their free month now; null: not known. */
+async function freeMonthsNow(list) {
+  try {
+    const res = await adminFetch(`/admin/${list}?page=1&free=on`);
+    const { total } = await res.json();
+    return res.ok && Number.isInteger(total) ? total : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function editAllFreeMonths(list) {
   if (!(list in freeMonthFilter)) return;
   const who = list === 'stores' ? 'المتاجر' : 'السائقين';
-  const answer = await adminPrompt(`كم يوم بدك تمدّد الشهر المجاني لكل ${who}؟ (من 1 لـ 365)\nكل حساب بتنضافله الأيام على آخر يوم مجاني إله، واللي ما إله أو خلص بيبلّش من اليوم.`);
-  if (answer == null) return;
-  const days = Number(String(answer).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
-  if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
-  if (!await adminConfirm(`أكيد بدك تمدّد ${days} يوم لكل ${who}؟ كل واحد فيهم بيوصله إشعار.`)) return;
+  const mode = await adminSelect(`شو بدك تعمل بالشهر المجاني لكل ${who} مرة وحدة؟`, [
+    { value: 'extend', label: 'تمديد: زيادة أيام للكل' },
+    { value: 'end', label: 'إنهاء المجاني اليوم عن الكل' },
+  ], 'extend');
+  if (!mode) return;
+  let days = 0;
+  let tell = true;
+  if (mode === 'end') {
+    const now = await freeMonthsNow(list);
+    if (now === 0) { adminAlert(`ما في حدا من ${who} بالشهر المجاني هلأ.`); return; }
+    const sure = await adminConfirm(`أكيد بدك تنهي الشهر المجاني اليوم عن كل ${who}${now === null ? '' : ` اللي عندهم مجاني (${now})`}؟\nمن هلأ بتنحسب عليهم العمولة أو الاشتراك. وما في زر يرجّع لكل واحد أيامه اللي كانت ضايلة إله.`, freeMonthTell('خلص', { all: true }));
+    if (!sure) return;
+    tell = sure.checked;
+  } else {
+    const answer = await adminPrompt(`كم يوم بدك تمدّد الشهر المجاني لكل ${who}؟ (من 1 لـ 365)\nكل حساب بتنضافله الأيام على آخر يوم مجاني إله، واللي ما إله أو خلص بيبلّش من اليوم.`, freeMonthTell('زاد', { all: true }));
+    if (answer == null) return;
+    tell = answer.checked;
+    days = Number(String(answer.text).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
+    if (!await adminConfirm(`أكيد بدك تمدّد ${days} يوم لكل ${who}؟ ${tell ? 'كل واحد فيهم بيوصله إشعار.' : 'ما بيوصل إشعار لحدا.'}`)) return;
+  }
   // Like the money actions: a staff member asks the owner every time.
-  if (await askOwnerFirst(list === 'stores' ? 'storesFreeMonthAll' : 'driversFreeMonthAll', { targetId: '', mode: 'extend', days }, `تمديد الشهر المجاني ${days} يوم لكل ${who}.`)) return;
+  const what = `${mode === 'end' ? 'إنهاء الشهر المجاني اليوم عن' : `تمديد الشهر المجاني ${days} يوم على`} كل ${who}${tell ? '' : '، بدون إشعار'}.`;
+  if (await askOwnerFirst(list === 'stores' ? 'storesFreeMonthAll' : 'driversFreeMonthAll', { targetId: '', mode, days, tell }, what)) return;
   try {
     const res = await adminFetch(`/admin/${list}/free-month`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'extend', days }),
+      body: JSON.stringify(mode === 'end' ? { mode, tell } : { mode, days, tell }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تمديد الشهر المجاني.'); return; }
+    if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تعديل الشهر المجاني.'); return; }
     if (list === 'stores') loadStoresList(); else loadDriversList();
-    adminAlert(`تمدّد الشهر المجاني ${days} يوم لـ ${data.count} من ${who}، ووصلهم إشعار.`);
+    const told = tell ? 'ووصلهم إشعار' : 'بدون إشعار';
+    adminAlert(mode === 'end'
+      ? `خلص الشهر المجاني اليوم عن ${data.count} من ${who}، ${told}.`
+      : `تمدّد الشهر المجاني ${days} يوم لـ ${data.count} من ${who}، ${told}.`);
   } catch (_) {
-    adminAlert('تعذر تمديد الشهر المجاني.');
+    adminAlert('تعذر تعديل الشهر المجاني.');
   }
 }
 
@@ -9988,35 +10028,40 @@ async function editFreeMonth(kind, id, state = '') {
     : `هذا ${label} مش بالشهر المجاني هلأ. بتقدر تمدّدله (الأيام بتبلّش من اليوم):`, options, 'extend');
   if (!mode) return;
   let days = 0;
+  let tell = true;
   if (mode === 'end') {
-    if (!await adminConfirm(`أكيد بدك تنهي الشهر المجاني لهذا ${label} اليوم؟ من هلأ بتنحسب عليه العمولة أو الاشتراك، وبيوصله إشعار.`)) return;
+    const sure = await adminConfirm(`أكيد بدك تنهي الشهر المجاني لهذا ${label} اليوم؟ من هلأ بتنحسب عليه العمولة أو الاشتراك.`, freeMonthTell('خلص'));
+    if (!sure) return;
+    tell = sure.checked;
   } else {
     const answer = await adminPrompt(mode === 'shorten'
       ? `كم يوم بدك تقصّر الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبتنقص من آخر يوم مجاني، وإذا وصلت لليوم أو قبله بيخلص المجاني اليوم.`
-      : `كم يوم بدك تمدّد الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبينضافوا على آخر يوم مجاني، وإذا كان خالص بيبلّشوا من اليوم.`);
+      : `كم يوم بدك تمدّد الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبينضافوا على آخر يوم مجاني، وإذا كان خالص بيبلّشوا من اليوم.`, freeMonthTell(mode === 'shorten' ? 'نقص' : 'زاد'));
     if (answer == null) return;
-    days = Number(String(answer).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    tell = answer.checked;
+    days = Number(String(answer.text).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
     if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
   }
   // Like the money actions: a staff member asks the owner every time.
+  const quiet = tell ? '' : '، بدون إشعار';
   const what = mode === 'end'
-    ? `إنهاء الشهر المجاني اليوم لهذا ${label}.`
-    : `${mode === 'shorten' ? 'تقصير' : 'تمديد'} الشهر المجاني ${days} يوم لهذا ${label}.`;
-  if (await askOwnerFirst(kind === 'store' ? 'storeFreeMonth' : 'driverFreeMonth', mode === 'end' ? { targetId: id, mode, days: 0 } : { targetId: id, mode, days }, what)) return;
+    ? `إنهاء الشهر المجاني اليوم لهذا ${label}${quiet}.`
+    : `${mode === 'shorten' ? 'تقصير' : 'تمديد'} الشهر المجاني ${days} يوم لهذا ${label}${quiet}.`;
+  if (await askOwnerFirst(kind === 'store' ? 'storeFreeMonth' : 'driverFreeMonth', { targetId: id, mode, days, tell }, what)) return;
   try {
     const base = kind === 'store' ? '/admin/stores' : '/admin/drivers';
     const res = await adminFetch(`${base}/${encodeURIComponent(id)}/free-month`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(mode === 'end' ? { mode } : { mode, days }),
+      body: JSON.stringify(mode === 'end' ? { mode, tell } : { mode, days, tell }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تعديل الشهر المجاني.'); return; }
     if (kind === 'store') loadStoresList(); else loadDriversList();
     const until = formatDisplayDate(data.freeMonth?.freeUntil);
     adminAlert(data.told === 'ended'
-      ? 'خلص الشهر المجاني اليوم، ووصله إشعار.'
-      : `صار الشهر المجاني لحد ${until}، ووصله إشعار.`);
+      ? `خلص الشهر المجاني اليوم، ${tell ? 'ووصله إشعار' : 'بدون إشعار'}.`
+      : `صار الشهر المجاني لحد ${until}، ${tell ? 'ووصله إشعار' : 'بدون إشعار'}.`);
   } catch (_) {
     adminAlert('تعذر تعديل الشهر المجاني.');
   }
@@ -14442,7 +14487,7 @@ const STAFF_REQUEST_DETAILS = Object.freeze({
   phone: ['رقم الجوال', String],
   name: ['الاسم', String],
 });
-const STAFF_REQUEST_DETAILS_SHOWN = new Set(['mode', 'days', 'from', 'to', 'amount', 'actionType', 'actionAt', 'note']);
+const STAFF_REQUEST_DETAILS_SHOWN = new Set(['mode', 'days', 'tell', 'from', 'to', 'amount', 'actionType', 'actionAt', 'note']);
 
 function staffRequestMoreFacts(details) {
   return Object.entries(details)
@@ -14471,6 +14516,7 @@ function staffRequestFacts(request) {
     rows.push(['إشعار للزبون', details.mode === 'tell' ? 'بينبعتله' : 'ما بينبعت']);
   } else if (details.mode) {
     rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
+    if (details.tell !== undefined) rows.push(['إشعار للمستخدم', details.tell ? 'بيوصله' : 'بدون إشعار']);
   }
   if (details.from !== undefined) rows.push([words ? 'الآن' : 'المستحق عليه الآن', value(details.from)]);
   if (details.to !== undefined) rows.push(['يريد أن يصبح', value(details.to)]);

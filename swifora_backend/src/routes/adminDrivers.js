@@ -208,15 +208,14 @@ router.put('/:id/commission-billing', async (req, res) => {
   }
 });
 
-// Extends the driver's free month by { days } (the owner only,
-// services/freeMonth.js): from its end, or from today if it is over.
-// Every driver at once (the owner): each from its own end, or from today.
+// Every driver at once (services/freeMonth.js): { mode: 'extend', days } from its
+// own end, or from today if it is over; { mode: 'end' } today. tell false:
+// nobody gets a notice of it.
 router.put('/free-month', async (req, res) => {
   try {
-    const days = freeMonth.extendDaysOf(req.body?.days);
-    if (!days) return res.status(400).json({ success: false, message: freeMonth.EXTEND_DAYS_ERROR });
-    const count = await freeMonth.extendAllFreeMonths('drivers', days, { io: req.app.get('io') });
-    return res.json({ success: true, count, days });
+    const done = await freeMonth.changeAllFreeMonths('drivers', req.body, { io: req.app.get('io') });
+    if (done.error) return res.status(400).json({ success: false, message: done.error });
+    return res.json({ success: true, ...done });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -224,7 +223,8 @@ router.put('/free-month', async (req, res) => {
 
 router.put('/:id/free-month', async (req, res) => {
   try {
-    // { mode: 'extend' | 'shorten' | 'end', days } (no mode: extend).
+    // { mode: 'extend' | 'shorten' | 'end', days, tell } (no mode: extend;
+    // tell false: the driver gets no notice of it).
     const input = freeMonth.changeInput(req.body || {});
     if (input.error) return res.status(400).json({ success: false, message: input.error });
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
@@ -236,9 +236,9 @@ router.put('/:id/free-month', async (req, res) => {
     const change = freeMonth.changeFreeMonth(driver, input.mode, input.days, now, charged.get(String(driver._id)));
     if (change.error) return res.status(400).json({ success: false, message: change.error });
     await freeMonth.saveFreeMonth('drivers', driver._id, change, now);
-    await freeMonth.notifyChanged(req.app.get('io'), driver._id, change.told, change.freeUntil, 'provider', change.freeFrom);
+    if (input.tell) await freeMonth.notifyChanged(req.app.get('io'), driver._id, change.told, change.freeUntil, 'provider', change.freeFrom);
     // [freeFrom]: the added days start then, after the month already charged.
-    res.json({ success: true, told: change.told, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(driver.createdAt, change.freeUntil) });
+    res.json({ success: true, told: change.told, notified: input.tell, freeFrom: change.freeFrom || null, freeMonth: freeMonth.freeMonthView(driver.createdAt, change.freeUntil) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
