@@ -26,15 +26,15 @@ const KINDS = Object.freeze({
       const payment = validId(actionId)
         ? await StoreBillingEntry.findOne({ _id: actionId, storeId: store._id, kind: 'payment', voidedAt: null }).lean()
         : null;
-      if (!payment) throw fail(404, 'الدفعة غير موجودة أو تم التراجع عنها.');
+      if (!payment) throw fail(404, 'الدفعة مش موجودة، أو تراجعتوا عنها من قبل.');
       const amount = Math.abs(payment.amount);
       return {
         target: { kind: 'store', id: store._id, label: store.name || 'متجر' },
         details: { actionId, amount, actionAt: payment.at },
-        summary: `التراجع عن دفعة ${money(amount)} للمتجر ${store.name || ''}، فيرجع المبلغ مستحقاً عليه كما كان، وتنلغي فاتورتها.`,
+        summary: `التراجع عن دفعة ${money(amount)} للمتجر ${store.name || ''}، وبيرجع المبلغ عليه زي ما كان، وبتنلغي فاتورتها.`,
       };
     },
-    match: (req, params, { objectId }) => ({ targetId: objectId(params.id, 'المتجر غير موجود'), actionId: params.paymentId }),
+    match: (req, params, { objectId }) => ({ targetId: objectId(params.id, 'المتجر مش موجود'), actionId: params.paymentId }),
   },
   commissionExempt: {
     label: 'إعفاء طلب من العمولة',
@@ -53,7 +53,7 @@ const KINDS = Object.freeze({
       };
     },
     async match(req, params, { cleanText, objectId }) {
-      const targetId = objectId(params.id, 'الطلب غير موجود');
+      const targetId = objectId(params.id, 'الطلب مش موجود');
       const kind = req.path.includes('/storeOrder/') ? 'storeOrder' : 'order';
       const state = await exemptionState(kind, params.id);
       return {
@@ -67,14 +67,14 @@ const KINDS = Object.freeze({
     async describe(input, { fail, money, validId }) {
       const actionId = String(input.actionId || '');
       const exemption = validId(actionId) ? await CommissionExemption.findOne({ _id: actionId, active: true }).lean() : null;
-      if (!exemption || String(exemption.subject) !== String(input.targetId)) throw fail(404, 'الإعفاء غير موجود أو تم التراجع عنه.');
+      if (!exemption || String(exemption.subject) !== String(input.targetId)) throw fail(404, 'الإعفاء مش موجود، أو تراجعتوا عنه من قبل.');
       return {
         target: { kind: exemption.side === 'driver' ? 'order' : 'storeOrder', id: exemption.subject, label: `الطلب ${exemption.orderNumber}` },
         details: { actionId, amount: exemption.amount },
         summary: `التراجع عن إعفاء الطلب ${exemption.orderNumber}: بترجع عمولة ${money(exemption.amount)} على ${sideText(exemption.side)}.`,
       };
     },
-    match: (req, params, { objectId }) => ({ targetId: objectId(params.id, 'الطلب غير موجود'), actionId: String(req.body?.exemptionId || '') }),
+    match: (req, params, { objectId }) => ({ targetId: objectId(params.id, 'الطلب مش موجود'), actionId: String(req.body?.exemptionId || '') }),
   },
   customerRefund: {
     label: 'تسجيل مبلغ رجع لزبون',
@@ -99,7 +99,7 @@ const KINDS = Object.freeze({
       };
     },
     match: (req, params, { cleanText, objectId }) => ({
-      targetId: objectId(params.customerId, 'الزبون غير موجود'),
+      targetId: objectId(params.customerId, 'الزبون مش موجود'),
       amount: Number(req.body?.amount),
       note: cleanText(req.body?.reason, 300),
       payVia: String(req.body?.payVia || ''),
@@ -115,7 +115,7 @@ const KINDS = Object.freeze({
       const refund = validId(actionId)
         ? await CustomerRefund.findOne({ _id: actionId, customerId: input.targetId, cancelledAt: null }).populate('customerId', 'fullName').lean()
         : null;
-      if (!refund) throw fail(404, 'التسجيل غير موجود أو ملغي.');
+      if (!refund) throw fail(404, 'التسجيل مش موجود، أو ملغي.');
       const name = refund.customerId?.fullName || 'زبون';
       return {
         target: { kind: 'customer', id: input.targetId, label: name },
@@ -123,7 +123,7 @@ const KINDS = Object.freeze({
         summary: `إلغاء تسجيل ${money(refund.amount)} رجعت للزبون ${name}: ما بينحسب بالتقارير.`,
       };
     },
-    match: (req, params, { objectId }) => ({ targetId: objectId(params.customerId, 'الزبون غير موجود'), actionId: params.id }),
+    match: (req, params, { objectId }) => ({ targetId: objectId(params.customerId, 'الزبون مش موجود'), actionId: params.id }),
   },
 });
 

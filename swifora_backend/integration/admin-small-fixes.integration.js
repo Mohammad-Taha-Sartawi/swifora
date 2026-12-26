@@ -205,7 +205,7 @@ test('an account that may change the commission sees its card; the log keeps the
   const saved = await changer.put('/admin/api/commission-settings', { type: 'fixed', value: 12 }).expect(200);
   assert.equal(saved.body.success, true);
   const logged = await lastLog('تغيير عمولة المنصة');
-  assert.equal(logged.message, 'عمولة المنصة: من 10% إلى 12.00 ₪');
+  assert.equal(logged.message, 'عمولة سويفورا: من 10% لـ 12.00 ₪');
 
   // A fixed amount only, with the VAT under it (the owner, 2026-12-18).
   const percent = await changer.put('/admin/api/commission-settings', { type: 'percent', value: 10 });
@@ -213,7 +213,7 @@ test('an account that may change the commission sees its card; the log keeps the
   assert.equal((await changer.put('/admin/api/commission-settings', { value: 2, vatPercent: 120 })).status, 400);
   const withVat = await changer.put('/admin/api/commission-settings', { value: 2, vatPercent: 17 }).expect(200);
   assert.deepEqual(withVat.body.config, { type: 'fixed', value: 2, vatPercent: 17 });
-  assert.equal((await lastLog('تغيير عمولة المنصة')).message, 'عمولة المنصة: من 12.00 ₪ إلى 2.00 ₪، الضريبة من 16% إلى 17%');
+  assert.equal((await lastLog('تغيير عمولة المنصة')).message, 'عمولة سويفورا: من 12.00 ₪ لـ 2.00 ₪، الضريبة من 16% إلى 17%');
   // The subscription card no longer sends the VAT: it stays.
   await changer.put('/admin/api/commission-plan-settings', { subscriptionAmount: 99 }).expect(200);
   const plans = await changer.get('/admin/api/commission-plan-settings').expect(200);
@@ -253,7 +253,7 @@ test('the staff log names a new driver and the driver of an undone payment', asy
   assert.equal(undone.body.message, 'تم التراجع عن دفع 5.00 ₪ للسائق سائق المستحقات (66900)');
 
   const all = await owner.put('/admin/commissions/reset-all').expect(200);
-  assert.match(all.body.message, /^صُفّرت عمولات 1 سائق \(5\.00 ₪\)/);
+  assert.match(all.body.message, /^انمسح اللي على 1 سائق \(5\.00 ₪\)/);
   const batch = await owner.post(`/admin/commissions/undo-batch/${all.body.batchId}`).expect(200);
   assert.match(batch.body.message, /^تم التراجع عن تصفير الكل لـ 1 سائق \(5\.00 ₪\)/);
 });

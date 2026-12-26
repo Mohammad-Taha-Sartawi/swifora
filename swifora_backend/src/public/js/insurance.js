@@ -11,15 +11,15 @@
 // formatDisplayDateTime, navigateTo, openOrderDetails, searchUserById.
 
 const INSURANCE_REASONS = Object.freeze({
-  customer_refused: 'الزبون رفض الاستلام',
-  customer_unreachable: 'الزبون لا يرد',
+  customer_refused: 'الزبون رفض يستلم',
+  customer_unreachable: 'الزبون ما بيرد',
 });
 const INSURANCE_CASE_STATES = Object.freeze({
-  open: ['بانتظار قرار الفريق', 'warn'],
-  waived: ['شُطب: لا شيء على الزبون', ''],
+  open: ['بيستنى قراركم', 'warn'],
+  waived: ['سامحناه: ما عليه إشي', ''],
   debt: ['دين على الزبون', 'bad'],
-  paid: ['دُفع الدين كاملاً', 'good'],
-  forgiven: ['شُطب باقي الدين', ''],
+  paid: ['سدّ الدين كله', 'good'],
+  forgiven: ['سامحناه بالباقي', ''],
 });
 
 function insuranceMoney(value) {
@@ -34,7 +34,7 @@ function insuranceWhen(value) {
 async function insuranceRequest(url, options = {}) {
   const response = await adminFetch(url, options);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.success === false) throw new Error(data.message || 'تعذّر التنفيذ. حاول مرة أخرى.');
+  if (!response.ok || data.success === false) throw new Error(data.message || 'ما زبط. جرّب كمان مرة.');
   return data;
 }
 
@@ -68,15 +68,15 @@ function insuranceCaseHtml(c, kind) {
       o.debtCharge ? `من دين سابق ${insuranceMoney(o.debtCharge)}` : '',
     ].filter(Boolean).join(' · ')],
     ['من أين', escapeHtml(o.pickup || '—')],
-    ['إلى أين', escapeHtml(o.dropoff || '—')],
-    [own ? 'بلاغ المتجر' : 'بلاغ السائق', `${escapeHtml(INSURANCE_REASONS[c.reason] || c.reason)} · ${insuranceWhen(c.reportedAt)}`],
+    ['لوين', escapeHtml(o.dropoff || '—')],
+    [own ? 'شو قال المتجر' : 'شو قال السائق', `${escapeHtml(INSURANCE_REASONS[c.reason] || c.reason)} · ${insuranceWhen(c.reportedAt)}`],
     c.goodsKeptByDriver ? ['الأغراض', 'المتجر ما قبل يرجّعها: بقيت مع السائق'] : null,
-    c.status !== 'open' && c.status !== 'waived' ? ['المبلغ', `${insuranceMoney(c.total)} · دُفع ${insuranceMoney(c.paid)} · باقي ${insuranceMoney(c.left)}`] : null,
+    c.status !== 'open' && c.status !== 'waived' ? ['المبلغ', `${insuranceMoney(c.total)} · اندفع ${insuranceMoney(c.paid)} · باقي ${insuranceMoney(c.left)}`] : null,
     shared ? ['لمن', escapeHtml(shared)] : null,
     c.provider?.name ? ['السائق', escapeHtml(`${c.provider.name} (${c.provider.publicId || ''})`)] : null,
     c.store?.name ? ['المتجر', quickAccountLink('store', c.store.file, c.store.name)] : null,
-    c.forgivenAt ? ['الشطب', `${insuranceMoney(c.forgiven)} · ${escapeHtml(c.forgivenBy || 'الفريق')} · ${insuranceWhen(c.forgivenAt)}${c.forgivenReason ? ` · ${escapeHtml(c.forgivenReason)}` : ''}${c.platformPaid ? ` · دفعت المنصة للمتضرر ${insuranceMoney(c.platformPaid)}` : ''}`] : null,
-    c.decidedAt ? ['القرار', `${escapeHtml(c.decidedBy || 'الفريق')} · ${insuranceWhen(c.decidedAt)}${c.decisionReason ? ` · ${escapeHtml(c.decisionReason)}` : ''}${c.suspended ? ' · عُلّق الحساب' : ''}`] : null,
+    c.forgivenAt ? ['الشطب', `${insuranceMoney(c.forgiven)} · ${escapeHtml(c.forgivenBy || 'الفريق')} · ${insuranceWhen(c.forgivenAt)}${c.forgivenReason ? ` · ${escapeHtml(c.forgivenReason)}` : ''}${c.platformPaid ? ` · دفعت سويفورا للمتضرر ${insuranceMoney(c.platformPaid)}` : ''}`] : null,
+    c.decidedAt ? ['القرار', `${escapeHtml(c.decidedBy || 'الفريق')} · ${insuranceWhen(c.decidedAt)}${c.decisionReason ? ` · ${escapeHtml(c.decisionReason)}` : ''}${c.suspended ? ' · تجمّد حسابه' : ''}`] : null,
   ].filter(Boolean);
   const decide = c.status === 'open' && adminCan('insurance.decide')
     ? insuranceDecideForm(c)
@@ -95,21 +95,21 @@ function insuranceCaseHtml(c, kind) {
 
 function insuranceDecideForm(c) {
   const hint = c.goodsKeptByDriver
-    ? 'الأغراض بقيت مع السائق: عوّضه ثمن البضاعة والمشوار، ولا شيء للمتجر.'
-    : isStoreDeliveryCase(c) ? 'المتجر وصّل بنفسه والأغراض رجعت معه: عوّضه عن المشوار.'
-    : c.storeId ? 'المتجر استرجع الأغراض: لا تعويض له عادةً، والسائق يُعوَّض عن المشوار.' : 'عوّض السائق عن المشوار.';
+    ? 'الأغراض ضلّت مع السائق: عوّضه ثمن البضاعة والمشوار، والمتجر ما إله إشي.'
+    : isStoreDeliveryCase(c) ? 'المتجر وصّلها بنفسه ورجعت معه: عوّضه عن المشوار.'
+    : c.storeId ? 'المتجر رجّع أغراضه: بالعادة ما إله تعويض، والسائق بنعوّضه عن المشوار.' : 'عوّض السائق عن المشوار.';
   return `
     <form class="ins-decide" data-case="${escapeHtml(c.id)}" novalidate>
-      <p class="ins-hint">${escapeHtml(hint)} المبلغ يُخصم من رصيد الزبون أولاً، والباقي يدفعه مع طلباته القادمة (2 ₪ على الأقل كل مرة)، ويصل لمن تضرّر فوراً.</p>
+      <p class="ins-hint" data-help-part="insurance-decide">${escapeHtml(hint)} المبلغ بينخصم من رصيد الزبون أول، والباقي بيدفعه مع طلباته الجاية (2 ₪ على الأقل كل مرة). واللي تضرّر بيوصله حقه فوراً.</p>
       <div class="ins-decide-grid">
         ${c.providerId ? '<label>تعويض السائق (₪)<input type="text" name="providerAmount" inputmode="decimal" dir="ltr" data-number maxlength="8"></label>' : ''}
         ${c.storeId ? '<label>تعويض المتجر (₪)<input type="text" name="storeAmount" inputmode="decimal" dir="ltr" data-number maxlength="8"></label>' : ''}
         <label class="ins-wide">السبب (يظهر للزبون)<input type="text" name="reason" maxlength="300"></label>
-        <label class="ins-check"><input type="checkbox" name="suspend"> تعليق حساب الزبون أيضاً (وافق على الدفع ثم لم يستلم مرة أخرى)</label>
+        <label class="ins-check"><input type="checkbox" name="suspend"> جمّد حساب الزبون كمان (وافق يدفع ورجع ما استلم)</label>
       </div>
       <div class="ins-decide-actions">
-        <button type="submit" class="action-btn danger" data-decision="debt"><i class="fas fa-file-invoice" aria-hidden="true"></i> تسجيل دين على الزبون</button>
-        <button type="submit" class="action-btn" data-decision="waive"><i class="fas fa-eraser" aria-hidden="true"></i> شطب: ليس خطأ الزبون</button>
+        <button type="submit" class="action-btn danger" data-decision="debt"><i class="fas fa-file-invoice" aria-hidden="true"></i> دين على الزبون</button>
+        <button type="submit" class="action-btn" data-decision="waive"><i class="fas fa-eraser" aria-hidden="true"></i> سامحه: مش غلطة الزبون</button>
       </div>
       <p class="ins-message" role="status"></p>
     </form>`;
@@ -120,13 +120,13 @@ function insuranceForgiveForm(c) {
   const owed = (c.beneficiaries || []).reduce((sum, b) => sum + Math.max(0, (Number(b.amount) || 0) - (Number(b.paid) || 0)), 0);
   return `
     <form class="ins-forgive" data-case="${escapeHtml(c.id)}" novalidate>
-      <p class="ins-hint">باقي على الزبون ${escapeHtml(insuranceMoney(c.left))}. الشطب بيلغي الباقي عنه، واللي وصل للمتضرر بضل إله.</p>
+      <p class="ins-hint">باقي على الزبون ${escapeHtml(insuranceMoney(c.left))}. إذا سامحته ما بيضل عليه إشي، واللي وصل للسائق أو المتجر بيضل إله.</p>
       <div class="ins-decide-grid">
         <label class="ins-wide">السبب (يظهر للزبون)<input type="text" name="reason" maxlength="300"></label>
-        ${owed > 0 ? `<label class="ins-check"><input type="checkbox" name="payHarmed" checked> المنصة بتعوّض المتضرر الباقي (${escapeHtml(insuranceMoney(owed))})</label>` : ''}
+        ${owed > 0 ? `<label class="ins-check"><input type="checkbox" name="payHarmed" checked> سويفورا بتعوّض المتضرر الباقي (${escapeHtml(insuranceMoney(owed))})</label>` : ''}
       </div>
       <div class="ins-decide-actions">
-        <button type="submit" class="action-btn"><i class="fas fa-eraser" aria-hidden="true"></i> شطب الباقي عن الزبون</button>
+        <button type="submit" class="action-btn"><i class="fas fa-eraser" aria-hidden="true"></i> سامحه بالباقي</button>
       </div>
       <p class="ins-message" role="status"></p>
     </form>`;
@@ -137,9 +137,9 @@ function insuranceCompensateForm(userId) {
   if (!adminCan('insurance.credit')) return '';
   return `
     <details class="ins-credit">
-      <summary><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تعويض من المنصة</summary>
+      <summary><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تعويض من سويفورا</summary>
       <form class="ins-compensate-form" data-account="${escapeHtml(userId)}" novalidate>
-        <p class="ins-hint">لخسارة ما في زبون نسجّلها عليه: المبلغ بينخصم من اللي عليه للمنصة، وإذا ما عليه إشي بصير إله.</p>
+        <p class="ins-hint">لخسارة ما في زبون نسجّلها عليه: المبلغ بينخصم من اللي عليه لسويفورا، وإذا ما عليه إشي بصير إله.</p>
         <div class="ins-decide-grid">
           <label>المبلغ (₪)<input type="text" name="amount" inputmode="decimal" dir="ltr" data-number maxlength="8"></label>
           <label class="ins-wide">السبب<input type="text" name="reason" maxlength="300"></label>
@@ -157,20 +157,20 @@ function insuranceSummaryHtml(view) {
       <div class="ins-kpis">
         <div class="ins-kpi good"><span>رصيد له</span><strong>${insuranceMoney(s.credit)}</strong></div>
         <div class="ins-kpi ${s.debt > 0 ? 'bad' : ''}"><span>دين عليه</span><strong>${insuranceMoney(s.debt)}</strong></div>
-        <div class="ins-kpi"><span>بانتظار التسليم</span><strong>${insuranceMoney(s.pending)}</strong></div>
+        <div class="ins-kpi"><span>لسا ما تسلّم الطلب</span><strong>${insuranceMoney(s.pending)}</strong></div>
       </div>`;
   }
   return `
     <div class="ins-kpis">
-      <div class="ins-kpi"><span>قبضه للمنصة (تأمين ودين زبائن)</span><strong>${insuranceMoney(s.collected)}</strong></div>
-      <div class="ins-kpi good"><span>وصله تعويضاً</span><strong>${insuranceMoney(s.compensation)}</strong></div>
-      <div class="ins-kpi ${s.charged > 0 ? 'bad' : ''}"><span>سُجّل عليه لزبائن</span><strong>${insuranceMoney(s.charged)}</strong></div>
+      <div class="ins-kpi"><span>قبضه لسويفورا (تأمين ودين زبائن)</span><strong>${insuranceMoney(s.collected)}</strong></div>
+      <div class="ins-kpi good"><span>تعويض وصله</span><strong>${insuranceMoney(s.compensation)}</strong></div>
+      <div class="ins-kpi ${s.charged > 0 ? 'bad' : ''}"><span>عليه لزبائن</span><strong>${insuranceMoney(s.charged)}</strong></div>
     </div>`;
 }
 
 function insuranceEntriesHtml(entries) {
-  if (!entries.length) return '<p class="ins-empty">لا توجد حركات بعد.</p>';
-  const states = { pending: ' (بانتظار التسليم)', voided: ' (أُلغي)' };
+  if (!entries.length) return '<p class="ins-empty">لسا ما صار إشي.</p>';
+  const states = { pending: ' (لسا ما تسلّم الطلب)', voided: ' (انلغى)' };
   return `
     <details class="ins-entries">
       <summary>الحركات (${escapeHtml(entries.length)})</summary>
@@ -193,7 +193,7 @@ function insuranceCustomerActions(view, userId) {
     <details class="ins-credit">
       <summary><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تعويض الزبون من سائق أو متجر</summary>
       <form class="ins-credit-form" data-user="${escapeHtml(userId)}" novalidate>
-        <p class="ins-hint">إذا ألغى سائق أو متجر طلبه بغير حق: المبلغ يُضاف لرصيد الزبون، ويُسجَّل على السائق أو المتجر ضمن ما عليه للمنصة.</p>
+        <p class="ins-hint">إذا سائق أو متجر لغى طلبه بدون حق: المبلغ بيصير رصيد للزبون، وبينحسب على السائق أو المتجر مع اللي عليه لسويفورا.</p>
         <div class="ins-decide-grid">
           <label>ID السائق أو المتجر<input type="text" name="fromPublicId" inputmode="numeric" dir="ltr" maxlength="12"></label>
           <label>المبلغ (₪)<input type="text" name="amount" inputmode="decimal" dir="ltr" data-number maxlength="8"></label>
@@ -252,17 +252,17 @@ async function loadAccountInsurance(container) {
     const view = await insuranceRequest(`/admin/insurance/accounts/${encodeURIComponent(userId)}`);
     if (!section.isConnected) return;
     const cases = view.cases || [];
-    const title = kind === 'user' ? 'طلبات لم يستلمها' : 'طلبات لم يستلمها الزبون';
+    const title = kind === 'user' ? 'طلبات ما استلمها' : 'طلبات ما استلمها الزبون';
     body.innerHTML = `
       ${insuranceSummaryHtml(view)}
       ${insuranceExemptHtml(view, userId)}
       <h6 class="ins-sub">${escapeHtml(title)} (${escapeHtml(cases.length)})</h6>
-      ${cases.length ? cases.map((c) => insuranceCaseHtml(c, kind)).join('') : '<p class="ins-empty">لا يوجد.</p>'}
+      ${cases.length ? cases.map((c) => insuranceCaseHtml(c, kind)).join('') : '<p class="ins-empty">ما في.</p>'}
       ${insuranceEntriesHtml(view.entries || [])}
       ${insuranceCustomerActions(view, userId)}
       ${view.role !== 'customer' ? insuranceCompensateForm(userId) : ''}`;
   } catch (error) {
-    body.innerHTML = `<p class="ins-empty">${escapeHtml(error.message || 'تعذّر التحميل.')}</p>`;
+    body.innerHTML = `<p class="ins-empty">${escapeHtml(error.message || 'ما قدرنا نحمّل.')}</p>`;
   }
 }
 
@@ -326,7 +326,7 @@ async function submitInsuranceDecision(form) {
     amount: total, noAmount: 'اكتب مبلغ التعويض.', reason: values.reason, noReason: CUSTOMER_READS_REASON,
   })) return;
   const question = decision === 'waive'
-    ? 'شطب البلاغ؟ لا يُسجَّل شيء على الزبون.'
+    ? 'نشطبها؟ ما بينسجّل إشي على الزبون.'
     : `تسجيل ${shekels(total)} ديناً على الزبون${values.suspend ? '، وتعليق حسابه' : ''}؟ يصله إشعار بالمبلغ والسبب.`;
   if (!await adminConfirm(question)) return;
   form.dataset.busy = '1';
@@ -360,7 +360,7 @@ async function submitInsuranceForgive(form) {
   const values = Object.fromEntries(new FormData(form).entries());
   const payHarmed = values.payHarmed === 'on';
   if (insuranceMissing(form, { reason: values.reason, noReason: CUSTOMER_READS_REASON })) return;
-  if (!await adminConfirm(`شطب باقي الدين عن الزبون${payHarmed ? '، والمنصة بتعوّض المتضرر الباقي' : ''}؟ بيوصل الزبون إشعار بالسبب.`)) return;
+  if (!await adminConfirm(`شطب باقي الدين عن الزبون${payHarmed ? '، وسويفورا بتعوّض المتضرر الباقي' : ''}؟ بيوصل الزبون إشعار بالسبب.`)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');
   try {
@@ -380,8 +380,8 @@ async function submitInsuranceCompensate(form) {
   if (insuranceMissing(form, { amount: values.amount || 0, reason: values.reason })) return;
   // Staff ask the owner first (the owner, 2026-12-18).
   if (await askOwnerFirst('insuranceCompensate', { targetId: form.dataset.account, amount: Number(values.amount) || 0, note: values.reason || '' },
-    `تعويض ${shekels(values.amount)} من المنصة، بينخصم من اللي عليه للمنصة.`)) return;
-  if (!await adminConfirm(`تعويض ${shekels(values.amount)} من المنصة؟ بينخصم من اللي عليه للمنصة.`)) return;
+    `تعويض ${shekels(values.amount)} من سويفورا، بينخصم من اللي عليه لسويفورا.`)) return;
+  if (!await adminConfirm(`تعويض ${shekels(values.amount)} من سويفورا؟ بينخصم من اللي عليه لسويفورا.`)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');
   try {
@@ -415,8 +415,8 @@ async function submitInsuranceCredit(form) {
 
 async function refundInsuranceCredit(button) {
   if (button.dataset.busy) return;
-  if (await askOwnerFirst('insuranceRefund', { targetId: button.dataset.insRefund }, 'إرجاع كامل رصيد التأمين للزبون.')) return;
-  if (!await adminConfirm('تسجيل إرجاع كامل رصيد التأمين للزبون؟ سلّمه المبلغ بعدها (يُستعمل عند حذف حسابه).')) return;
+  if (await askOwnerFirst('insuranceRefund', { targetId: button.dataset.insRefund }, 'ترجيع رصيد التأمين كله للزبون.')) return;
+  if (!await adminConfirm('نسجّل إنه رصيد التأمين كله رجع للزبون؟ سلّمه المبلغ بإيدك بعدها (بنستعملها لما بده يحذف حسابه).')) return;
   try {
     button.dataset.busy = '1';
     const data = await insurancePost(`/admin/insurance/customers/${encodeURIComponent(button.dataset.insRefund)}/refund`);
@@ -431,11 +431,11 @@ async function refundInsuranceCredit(button) {
 
 // ---- «القضايا» ----
 const INSURANCE_CASE_CHIPS = Object.freeze([
-  ['open', 'بانتظار القرار'],
+  ['open', 'بتستنى القرار'],
   ['debt', 'عليها دين'],
-  ['paid', 'دُفعت'],
-  ['forgiven', 'شُطب باقيها'],
-  ['waived', 'شُطبت'],
+  ['paid', 'سدّوا الدين'],
+  ['forgiven', 'سامحناهم بالباقي'],
+  ['waived', 'سامحناهم'],
   ['all', 'الكل'],
 ]);
 let insuranceCaseChip = 'open';
@@ -452,7 +452,7 @@ async function loadInsuranceCasesPage() {
     const cases = data.cases || [];
     list.innerHTML = cases.length
       ? cases.map((c) => insuranceCaseHtml(c, 'page')).join('')
-      : `<p class="follow-up-empty">${insuranceCaseChip === 'open' ? 'ما في قضايا بتستنى قرار.' : 'ما في إشي هون.'}</p>`;
+      : `<p class="follow-up-empty">${insuranceCaseChip === 'open' ? 'ما في إشي بيستنى قرارك.' : 'ما في إشي هون.'}</p>`;
   } catch (error) {
     list.innerHTML = `<p class="follow-up-empty">${escapeHtml(error.message)}</p>`;
   }
@@ -481,10 +481,10 @@ async function loadInsuranceWallets() {
     if (totals) {
       const tile = (tone, icon, number, title, chip) => `<button type="button" class="home-counter ${tone}" data-${chip.startsWith('case:') ? 'ins-go-cases' : 'ins-wallet-chip'}="${escapeHtml(chip.replace('case:', ''))}"><span class="home-counter-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span class="home-counter-number">${escapeHtml(number)}</span><span class="home-counter-title">${escapeHtml(title)}</span></button>`;
       totals.innerHTML = [
-        tile('tone-warning', 'fa-scale-balanced', String(t.openCases || 0), 'قضايا بتستنى قرار', 'case:open'),
+        tile('tone-warning', 'fa-scale-balanced', String(t.openCases || 0), 'بتستنى قرارك', 'case:open'),
         tile('tone-danger', 'fa-file-invoice', insuranceMoney(t.debt), 'ديون على الزبائن', 'debt'),
         tile('tone-primary', 'fa-piggy-bank', insuranceMoney(t.credit), 'رصيد للزبائن', 'credit'),
-        tile('tone-gold', 'fa-hand-holding-dollar', insuranceMoney(t.compensation), `تعويضات (منها من المنصة ${insuranceMoney(t.platformPaid)})`, 'provider'),
+        tile('tone-gold', 'fa-hand-holding-dollar', insuranceMoney(t.compensation), `تعويضات (منها من سويفورا ${insuranceMoney(t.platformPaid)})`, 'provider'),
       ].join('');
     }
     renderInsuranceWallets();
@@ -503,7 +503,7 @@ function renderInsuranceWallets() {
   }
   const shown = insuranceWalletRows.filter(chip[2]);
   if (!shown.length) {
-    list.innerHTML = `<p class="follow-up-empty">${insuranceWalletRows.length ? 'ما في حدا هون.' : 'ما في محافظ فيها إشي لسا.'}</p>`;
+    list.innerHTML = `<p class="follow-up-empty">${insuranceWalletRows.length ? 'ما في حدا هون.' : 'لسا ما في حدا إله أو عليه من التأمين.'}</p>`;
     return;
   }
   list.innerHTML = shown.map((a) => {
@@ -511,8 +511,8 @@ function renderInsuranceWallets() {
     const key = a.role === 'store' ? a.storeId : (a.publicId || a.id);
     const roleName = { customer: 'زبون', provider: 'سائق', store: 'متجر' }[a.role] || '';
     const figures = a.role === 'customer'
-      ? [a.debt ? `<span class="bad">عليه ${escapeHtml(insuranceMoney(a.debt))}</span>` : '', a.credit ? `<span class="good">إله ${escapeHtml(insuranceMoney(a.credit))}</span>` : '', a.pending ? `<small>بانتظار التسليم ${escapeHtml(insuranceMoney(a.pending))}</small>` : '']
-      : [a.compensation ? `<span class="good">وصله تعويض ${escapeHtml(insuranceMoney(a.compensation))}</span>` : '', a.charged ? `<span class="bad">انسجل عليه لزبائن ${escapeHtml(insuranceMoney(a.charged))}</span>` : '', a.collected ? `<small>قبض للمنصة ${escapeHtml(insuranceMoney(a.collected))}</small>` : ''];
+      ? [a.debt ? `<span class="bad">عليه ${escapeHtml(insuranceMoney(a.debt))}</span>` : '', a.credit ? `<span class="good">إله ${escapeHtml(insuranceMoney(a.credit))}</span>` : '', a.pending ? `<small>لسا ما تسلّم الطلب ${escapeHtml(insuranceMoney(a.pending))}</small>` : '']
+      : [a.compensation ? `<span class="good">وصله تعويض ${escapeHtml(insuranceMoney(a.compensation))}</span>` : '', a.charged ? `<span class="bad">انسجل عليه لزبائن ${escapeHtml(insuranceMoney(a.charged))}</span>` : '', a.collected ? `<small>قبض لسويفورا ${escapeHtml(insuranceMoney(a.collected))}</small>` : ''];
     const actions = a.role === 'customer'
       ? insuranceCustomerActions({ role: 'customer', summary: { credit: a.credit } }, a.id)
       : insuranceCompensateForm(a.id);
@@ -563,8 +563,8 @@ document.addEventListener('click', (event) => {
     enabled.checked = data.enabled === true;
     fee.value = data.fee;
     state.textContent = data.enabled
-      ? `مفعّل: ${shekels(data.fee)} تُضاف على كل سعر يقبله الزبون (وعلى سعر بضاعة المتجر).`
-      : 'متوقف: لا يُضاف شيء على الأسعار.';
+      ? `شغّال: ${shekels(data.fee)} بتنزاد على كل سعر بيقبله الزبون (وعلى سعر بضاعة المتجر).`
+      : 'مطفي: ما بينزاد إشي على الأسعار.';
     state.dataset.state = data.enabled ? 'set' : 'off';
   }
 
@@ -581,8 +581,8 @@ document.addEventListener('click', (event) => {
     if (saving) return;
     const value = Number(fee.value);
     const question = enabled.checked
-      ? `تفعيل التأمين: ${shekels(value)} على كل سعر جديد. تأكّد أن نسخة التطبيق الجديدة نزلت على المتاجر: النسخة القديمة تعرض السعر بدون التأمين. نحفظ؟`
-      : 'إيقاف التأمين؟ لا يُضاف شيء على الأسعار الجديدة، وما سُجّل يبقى.';
+      ? `تشغيل التأمين: ${shekels(value)} زيادة على كل سعر جديد. تأكد إنه النسخة الجديدة نزلت على المتاجر: النسخة القديمة بتعرض السعر بدون التأمين. نحفظ؟`
+      : 'تطفي التأمين؟ ما بينزاد إشي على الأسعار الجديدة، واللي انسجّل بيضل.';
     if (!await adminConfirm(question)) return;
     saving = true;
     setNote('جاري الحفظ...');
@@ -594,13 +594,13 @@ document.addEventListener('click', (event) => {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNote(data.message || 'تعذّر الحفظ.', 'error');
+        setNote(data.message || 'ما انحفظ.', 'error');
         return;
       }
       show(data);
-      setNote(data.message || 'تم الحفظ.', 'success');
+      setNote(data.message || 'انحفظ.', 'success');
     } catch {
-      setNote('تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote('ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       saving = false;
     }

@@ -183,10 +183,10 @@ test('a money page or button is shown to an account that holds its permission', 
 
 test('opening a page the account lacks says "غير مخوّل", stays put, and tells the log', () => {
   const { api, calls } = dashboard({ permissions: ['drivers.view'] });
-  assert.equal(api.PERMISSION_DENIED_MESSAGE, 'أنت غير مخوّل للقيام بهذا الإجراء.');
+  assert.equal(api.PERMISSION_DENIED_MESSAGE, 'هالإشي مش مسموح لحسابك.');
 
   api.navigateTo('orders');
-  assert.deepEqual(calls.alerts, ['أنت غير مخوّل للقيام بهذا الإجراء.']);
+  assert.deepEqual(calls.alerts, ['هالإشي مش مسموح لحسابك.']);
   assert.deepEqual(calls.opened, []);
   assert.deepEqual(calls.posts, [{
     url: '/admin/activity/attempt',
@@ -265,7 +265,7 @@ test('the dashboard and the server agree on what is money', () => {
     assert.equal(api.isMoneyPermission(key), MONEY_PERMISSIONS.includes(key), key);
   }
   assert.ok(MONEY_PERMISSIONS.includes('dashboard.money'));
-  assert.match(PERMISSION_LABELS.get('dashboard.money'), /تختفي كل المبالغ/);
+  assert.match(PERMISSION_LABELS.get('dashboard.money'), /كل المبالغ بتختفي/);
 });
 
 // ------------------------------------------------------------------

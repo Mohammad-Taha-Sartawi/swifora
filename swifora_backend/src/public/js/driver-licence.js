@@ -37,7 +37,7 @@ function openLicenceWindow(id, name, day) {
   document.getElementById('listModalSub').textContent = name || '';
   document.getElementById('listModalContent').innerHTML = `
     <form class="freeze-form" id="licenceForm" novalidate>
-      <p class="freeze-hint">بنذكّره قبل شهر وقبل أسبوع ويومها. ومن ثاني يوم بتوقف عنه الطلبات والعروض الجديدة لحد ما تكتبوا تاريخ جديد. الطلب اللي معه بيكمّله، وحسابه ما بيتجمّد.</p>
+      <p class="freeze-hint" data-help-part="acct-licence">بنذكّره قبل شهر وقبل أسبوع ويومها. ومن ثاني يوم بتوقف عنه الطلبات والعروض الجديدة لحد ما تكتبوا تاريخ جديد. الطلب اللي معه بيكمّله، وحسابه ما بيتجمّد.</p>
       <div class="form-group">
         <label class="freeze-label" for="licenceDay">آخر يوم بالرخصة</label>
         <input type="date" id="licenceDay" value="${escapeHtml(day || '')}">
@@ -114,7 +114,7 @@ async function loadDriverLicences() {
     box.innerHTML = `${driverLicencesNew.length ? '<div class="acct-actions"><button type="button" class="action-btn" data-licences-seen><i class="fas fa-check" aria-hidden="true"></i> شفتهم، شيل التنبيه</button></div>' : ''}
       ${group('خلصت: ما بتوصلهم طلبات', data.expired, 'ما في رخص خلصانة.')}
       ${group('بتخلص خلال شهر', data.soon, 'ما في رخص بتخلص قريب.')}
-      <p class="report-sub">في ${escapeHtml(String(data.unwritten))} سائق ما إلهم تاريخ مكتوب، وما بينحسب عليهم إشي. بتقدر تطلّعهم من فلترة «السائقون».</p>`;
+      <p class="report-sub">في ${escapeHtml(String(data.unwritten))} سائق ما إلهم تاريخ مكتوب، وما بينحسب عليهم إشي. بتقدر تطلّعهم من صفحة «السائقين».</p>`;
   } catch (error) {
     if (mine !== driverLicencesAsked) return;
     box.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'ما قدرنا نحمّل القائمة. جرّب كمان مرة.')}</p>`;

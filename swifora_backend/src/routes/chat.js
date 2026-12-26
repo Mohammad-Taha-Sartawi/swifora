@@ -506,7 +506,7 @@ router.post('/admin/messages/:userId/read', async (req, res) => {
 // The owner only; staff lines carry their own name.
 router.get('/admin/voice/:userId', async (req, res) => {
   try {
-    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'للمدير بس.' });
     if (!mongoose.isValidObjectId(req.params.userId)) return res.status(400).json({ error: 'Invalid conversation id' });
     return res.json({ success: true, ...voiceView(await voiceFor(req.params.userId)) });
   } catch (err) {
@@ -516,7 +516,7 @@ router.get('/admin/voice/:userId', async (req, res) => {
 
 router.put('/admin/voice/:userId', async (req, res) => {
   try {
-    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'للمدير بس.' });
     if (!mongoose.isValidObjectId(req.params.userId)) return res.status(400).json({ error: 'Invalid conversation id' });
     const voice = await setVoiceMode(req.params.userId, req.body?.mode);
     if (!voice) return res.status(400).json({ success: false, message: 'اختار: موظفات، المدير، أو ذكاء اصطناعي.' });
@@ -548,7 +548,7 @@ router.get('/admin/lock/:userId', async (req, res) => {
 // «استلمها أنت»: the owner answers from now on; the employee sees it at once.
 router.post('/admin/lock/:userId/take', async (req, res) => {
   try {
-    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'للمدير بس.' });
     const key = conversationKey(req.params.userId);
     if (!key) return res.status(400).json({ error: 'Invalid conversation id' });
     return res.json({ success: true, lock: await supportLock.takeLock(req.app.get('io'), key, req.adminUser) });

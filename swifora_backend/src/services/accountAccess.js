@@ -89,7 +89,7 @@ class SignOutError extends Error {
  */
 async function signOutEverywhere({ io = null, userId, role, seen = null, force = false, admin = null, now = new Date() }) {
   const user = await User.findOne({ _id: userId, role, deleted: { $ne: true } }).select('sessionVersion').lean();
-  if (!user) throw new SignOutError(404, 'الحساب غير موجود.');
+  if (!user) throw new SignOutError(404, 'الحساب مش موجود.');
   if (role === 'provider' && !force && await Order.exists({ providerId: user._id, status: { $in: RUNNING } })) {
     throw new SignOutError(409, 'السائق معه طلب هلأ. حدّث الصفحة واقرأ التنبيه قبل ما تخرّجه.', 'DRIVER_HAS_ORDER');
   }

@@ -37,17 +37,17 @@
     const known = enabled === true || enabled === false;
     bar.dataset.state = known ? (enabled ? 'on' : 'off') : 'unknown';
     toggle.setAttribute('aria-checked', enabled === true ? 'true' : 'false');
-    if (stateLabel) stateLabel.textContent = known ? (enabled ? 'مفعّل' : 'متوقف') : 'غير معروف';
+    if (stateLabel) stateLabel.textContent = known ? (enabled ? 'شغّال' : 'مطفي') : 'مش معروف';
     toggle.disabled = !known || saving || locked();
     if (!status) return;
     status.className = 'feature-bar-message';
     if (!known) {
-      status.textContent = 'تعذر معرفة حالة «استلام من المحل». حدّث الصفحة للمحاولة مرة أخرى.';
+      status.textContent = 'ما قدرنا نعرف إذا شغّال أو مطفي. حدّث الصفحة وجرّب كمان مرة.';
       status.classList.add('error');
     } else {
       status.textContent = enabled
-        ? 'مفعّل: الزبون يختار «استلام من المحل» عند المتاجر التي حدّثت تطبيقها.'
-        : 'متوقف: كل طلبات المتاجر توصيل.';
+        ? 'الزبون بيقدر يختار «استلام من المحل» عند المتاجر اللي حدّثت تطبيقها.'
+        : 'الخيار مخفي عن الزبون، وكل طلبات المتاجر بتوصل توصيل.';
     }
   }
 
@@ -85,7 +85,7 @@
     if (enabled && !current.enabled) {
       const sure = await adminDialog({
         kind: 'confirm',
-        message: 'سيظهر للزبائن خيار «استلام من المحل» عند المتاجر التي حدّثت تطبيقها. المتاجر على نسخة قديمة لا يظهر عندها. هل تريد التشغيل؟',
+        message: 'الزبائن رح يشوفوا خيار «استلام من المحل» عند المتاجر اللي حدّثت تطبيقها. المتجر اللي نسخته قديمة ما بيظهر عنده. نشغّله؟',
       });
       if (!sure) return;
     }
@@ -106,17 +106,17 @@
         // (offerOwnerRequest) has already said so and offered to send him
         // the request, so no red refusal is left under the switch.
         if (res.status === 403 && data.code === 'ADMIN_PERMISSION_DENIED' && data.requestable === true && data.change === true) {
-          setNote('لم يتغيّر شيء: تشغيل أو إيقاف «استلام من المحل» يحتاج موافقة المدير.');
+          setNote('ما تغيّر إشي: تشغيله أو إيقافه بده موافقة المدير.');
         } else {
-          setNote(data.message || 'تعذر الحفظ', 'error');
+          setNote(data.message || 'ما انحفظ', 'error');
         }
         return;
       }
       saving = false;
       apply(data);
-      setNote(data.message || 'تم الحفظ', 'success');
+      setNote(data.message || 'انحفظ', 'success');
     } catch (_) {
-      setNote('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote('ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       saving = false;
       if (current) showState(current.enabled);

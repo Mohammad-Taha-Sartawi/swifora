@@ -18,7 +18,7 @@ for (const [target, prefix, name] of [['drivers', 'driver', 'السائقين'],
     const values = [...box.matchAll(new RegExp(`name="${prefix}BroadcastAudience" value="(\\w+)"`, 'g'))].map((m) => m[1]);
     assert.deepEqual(values, ['all', 'verified', 'unverified']);
     assert.match(box, new RegExp(`كل ${name}`));
-    assert.match(box, new RegExp(`${name} غير الموثّقين`));
+    assert.match(box, new RegExp(`${name} اللي بدون العلامة`));
     assert.match(box, /value="all" checked/, 'everyone stays the default');
     assert.match(page.slice(0, page.indexOf('</button>')), /data-broadcast-send-label/);
   });
@@ -49,7 +49,7 @@ test('counts read right in Arabic: «5 سائقين», «73 سائق», «زبو
   assert.equal(say('users', 1), '1 زبون');
   assert.equal(say('users', 24), '24 زبون');
   assert.equal(say('stores', 4), '4 متاجر');
-  assert.equal(say('stores', 0), 'ولا حدا حالياً');
+  assert.equal(say('stores', 0), 'ولا حدا هلأ');
   // The sent result and the archive say it the same way.
   assert.match(main, /escapeHtml\(broadcastPeople\(target, data\.count\)\)/);
   assert.match(main, /escapeHtml\(broadcastPeople\(target, message\.recipientCount\)\)/);

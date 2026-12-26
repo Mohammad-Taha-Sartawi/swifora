@@ -20,9 +20,9 @@ const { canSeeMoney } = require('./moneyVisibility');
 const { STOPS, STOP_KEYS } = require('./partialStops');
 
 const KINDS = Object.freeze({
-  driver: { role: 'provider', noun: 'السائق', missing: 'السائق غير موجود' },
-  user: { role: 'customer', noun: 'الزبون', missing: 'الزبون غير موجود' },
-  store: { role: 'store', noun: 'متجر', missing: 'المتجر غير موجود' },
+  driver: { role: 'provider', noun: 'السائق', missing: 'السائق مش موجود' },
+  user: { role: 'customer', noun: 'الزبون', missing: 'الزبون مش موجود' },
+  store: { role: 'store', noun: 'متجر', missing: 'المتجر مش موجود' },
 });
 
 /** The account a file is about, { userId, name }, or null. */

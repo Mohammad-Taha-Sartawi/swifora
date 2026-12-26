@@ -38,7 +38,7 @@ const TOP_REASONS = 12;
 // Where an order stands now, in the order the dashboard lists them.
 const RESULTS = Object.freeze({
   completed: 'تمّت',
-  underway: 'مع السائق الآن',
+  underway: 'مع السائق هلأ',
   waiting: 'بتستنى سائق',
   cancelledByCustomer: 'ألغاها الزبون',
   cancelledByStoreItself: 'ألغاها المتجر (طلب سائق لحاله)',

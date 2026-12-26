@@ -71,12 +71,12 @@
       const data = await res.json();
       if (!isCurrent()) return;
       if (!data.success) {
-        failed(box, data.message || 'تعذّر التغيير.');
+        failed(box, data.message || 'ما قدرنا نغيّره.');
         return;
       }
       draw(box, userId, data, isCurrent);
     } catch (_) {
-      failed(box, 'تعذّر التغيير. جرّب كمان مرة.');
+      failed(box, 'ما قدرنا نغيّره. جرّب كمان مرة.');
     } finally {
       box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     }
@@ -90,7 +90,7 @@
       if (!isCurrent() || !data.success) return;
       draw(box, userId, data, isCurrent);
     } catch (_) {
-      failed(box, 'تعذّر تحميل باسم مين بترد.');
+      failed(box, 'ما قدرنا نحمّل باسم مين بترد.');
     }
   }
 

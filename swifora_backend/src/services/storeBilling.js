@@ -787,9 +787,9 @@ function entryView(row, { team = false } = {}) {
  */
 async function configureStoreBilling(storeId, input, { now = new Date() } = {}) {
   const store = await Store.findById(storeId).lean();
-  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر مش موجود');
   const plan = PLANS.includes(input.plan) ? input.plan : null;
-  if (!plan) throw new StoreBillingError('INVALID_PLAN', 400, 'اختر نوع الاشتراك: بلا، اشتراك ثابت، أو عمولة.');
+  if (!plan) throw new StoreBillingError('INVALID_PLAN', 400, 'اختار: بدون، أو اشتراك ثابت، أو عمولة.');
   const set = { 'billing.plan': plan };
   const moved = plan !== (store.billing?.plan || 'none');
   const toSubscription = moved && plan === 'subscription';
@@ -812,7 +812,7 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
   }
   if (plan === 'commission') {
     const type = input.commissionType === 'fixed' ? 'fixed' : (input.commissionType === 'percent' ? 'percent' : null);
-    if (!type) throw new StoreBillingError('INVALID_COMMISSION_TYPE', 400, 'اختر نسبة من ثمن البضاعة أو مبلغاً ثابتاً لكل طلب.');
+    if (!type) throw new StoreBillingError('INVALID_COMMISSION_TYPE', 400, 'اختار: نسبة من ثمن البضاعة، أو مبلغ ثابت على كل طلب.');
     const value = amountOf(input.commissionValue, { max: type === 'percent' ? MAX_PERCENT : MAX_AMOUNT });
     if (value === null) {
       throw new StoreBillingError('INVALID_COMMISSION', 400, type === 'percent'
@@ -1054,14 +1054,14 @@ async function changeStorePlan(storeId, plan, { now = new Date() } = {}) {
 async function adjustStoreBalance(storeId, { amount, note, adminId = null, now = new Date() }) {
   const value = typeof amount === 'string' && amount.trim() ? Number(amount.trim()) : amount;
   if (typeof value !== 'number' || !Number.isFinite(value) || round2(value) === 0 || Math.abs(value) > MAX_AMOUNT) {
-    throw new StoreBillingError('INVALID_AMOUNT', 400, 'اكتب المبلغ (موجب يزيد المستحق، سالب ينقصه).');
+    throw new StoreBillingError('INVALID_AMOUNT', 400, 'اكتب المبلغ (بالزائد بيزيد اللي عليه، وبالناقص بينقّصه).');
   }
   const reason = typeof note === 'string' ? note.replace(/\s+/g, ' ').trim() : '';
   if (reason.length < 3 || reason.length > 300) {
     throw new StoreBillingError('NOTE_REQUIRED', 400, 'اكتب سبب التعديل (من 3 إلى 300 حرف).');
   }
   const store = await Store.findById(storeId).select('_id').lean();
-  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر مش موجود');
   return StoreBillingEntry.create({
     storeId: store._id, kind: 'adjustment', amount: round2(value), at: now, note: reason, adminId,
   });
@@ -1340,7 +1340,7 @@ const PAYMENT_IN_FLIGHT_MS = 30 * 1000;
  */
 async function recordStorePayment(input) {
   const now = input.now || new Date();
-  if (!mongoose.isValidObjectId(input.storeId)) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  if (!mongoose.isValidObjectId(input.storeId)) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر مش موجود');
   return withPaymentSlot(input.storeId, now, () => recordStorePaymentClaimed({ ...input, now }));
 }
 
@@ -1356,7 +1356,7 @@ async function withPaymentSlot(storeId, now, work) {
     { $set: { 'billing.paymentInFlightUntil': new Date(now.getTime() + PAYMENT_IN_FLIGHT_MS) } },
   );
   if (claimed.matchedCount === 0) {
-    if (!(await Store.exists({ _id: storeId }))) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+    if (!(await Store.exists({ _id: storeId }))) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر مش موجود');
     throw new StoreBillingError('PAYMENT_IN_PROGRESS', 409, 'في دفعة لهذا المتجر عم تنسجّل هلأ. حدّث الصفحة وتأكد قبل ما تعيد.');
   }
   try {
@@ -1398,15 +1398,15 @@ async function recordStorePaymentClaimed({
   io = null, storeId, amount = null, due = null, method, payVia = '', note = '', adminId = null, graceDays = null, whole = false, untimed = false, creditId, now = new Date(),
 }) {
   const store = await Store.findById(storeId).lean();
-  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر مش موجود');
   const owed = await balanceOf(store._id);
-  if (!(owed > 0)) throw new StoreBillingError('NOTHING_DUE', 409, 'لا توجد مستحقات على هذا المتجر.');
+  if (!(owed > 0)) throw new StoreBillingError('NOTHING_DUE', 409, 'ما على هالمتجر إشي هلأ.');
   if (due !== null && cents(due) !== cents(owed)) {
-    throw new StoreBillingError('DUE_CHANGED', 409, `المستحق على المتجر صار ${owed.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`);
+    throw new StoreBillingError('DUE_CHANGED', 409, `اللي على المتجر صار ${owed.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`);
   }
   const paid = amount === null ? (payableOf(owed) || owed) : amountOf(amount);
   if (paid === null || cents(paid) > cents(owed)) {
-    throw new StoreBillingError('INVALID_AMOUNT', 400, `المبلغ أكبر من 0 وحتى المستحق (${owed} ₪).`);
+    throw new StoreBillingError('INVALID_AMOUNT', 400, `اكتب مبلغ أكبر من 0، وأكثر إشي اللي عليه (${owed} ₪).`);
   }
   // Under one shekel left is as good as all of it.
   const partial = !settlesDue(owed, paid);
@@ -1503,9 +1503,9 @@ function sameHash(a, b) {
  */
 async function generateStorePaymentCode(storeId, { adminId = null, kind = 'full', amount, graceDays, now = new Date() } = {}) {
   const store = await Store.findById(storeId).lean();
-  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر مش موجود');
   const owed = await balanceOf(store._id);
-  if (!(owed > 0)) throw new StoreBillingError('NOTHING_DUE', 409, 'لا توجد مستحقات على هذا المتجر.');
+  if (!(owed > 0)) throw new StoreBillingError('NOTHING_DUE', 409, 'ما على هالمتجر إشي هلأ.');
   // All that is owed is its whole shekels; the agorot stay for next time.
   let value = payableOf(owed);
   let days = null;
@@ -1513,7 +1513,7 @@ async function generateStorePaymentCode(storeId, { adminId = null, kind = 'full'
   if (partial) {
     value = amountOf(amount);
     if (value === null || cents(value) >= cents(owed)) {
-      throw new StoreBillingError('INVALID_AMOUNT', 400, `الدفعة الجزئية أكبر من 0 وأقل من المستحق (${owed} ₪).`);
+      throw new StoreBillingError('INVALID_AMOUNT', 400, `إذا دفع جزء، اكتب مبلغ أكبر من 0 وأقل من اللي عليه (${owed} ₪).`);
     }
     partial = !settlesDue(owed, value);
     if (partial && ['grace', 'frozen'].includes(billingStage(store))) {
@@ -1523,10 +1523,10 @@ async function generateStorePaymentCode(storeId, { adminId = null, kind = 'full'
       }
     }
   } else if (value === 0) {
-    throw new StoreBillingError('NOTHING_DUE', 409, `المستحق على المتجر أقل من شيكل (${owed.toFixed(2)} ₪)، فبيضل عليه للمرة الجاية.`);
+    throw new StoreBillingError('NOTHING_DUE', 409, `اللي على المتجر أقل من شيكل (${owed.toFixed(2)} ₪)، فبيضل عليه للمرة الجاية.`);
   } else if (amount !== undefined && amount !== null
     && ![cents(owed), cents(value)].includes(cents(amountOf(amount) ?? -1))) {
-    throw new StoreBillingError('AMOUNT_CHANGED', 409, `تغيّر المستحق إلى ${owed} ₪. حدّث الصفحة.`);
+    throw new StoreBillingError('AMOUNT_CHANGED', 409, `اللي عليه تغيّر وصار ${owed} ₪. حدّث الصفحة.`);
   }
   await StorePaymentCode.updateMany(
     { storeId: store._id, usedAt: null, cancelledAt: null },

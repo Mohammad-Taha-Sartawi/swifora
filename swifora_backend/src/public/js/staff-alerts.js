@@ -10,10 +10,10 @@
   function draw() {
     const { kinds, quietHours } = account.alerts;
     const off = kinds.filter((kind) => !kind.on);
-    const heard = kinds.length ? `${kinds.length - off.length} من ${kinds.length} نوع بيوصل${account.isOwner ? 'ك' : 'ه'}` : 'ما في تنبيهات لصلاحياته.';
+    const heard = kinds.length ? `${kinds.length - off.length} من ${kinds.length} نوع بيوصل${account.isOwner ? 'ك' : 'ه'}` : 'ما في تنبيهات للي مسموح إله.';
     box.innerHTML = `
       <section class="staff-detail-section">
-        <div class="staff-detail-section-head"><h3><i class="fas fa-bell" aria-hidden="true"></i> التنبيهات</h3>
+        <div class="staff-detail-section-head"><h3 data-help-part="staff-alerts"><i class="fas fa-bell" aria-hidden="true"></i> التنبيهات</h3>
           <button type="button" class="staff-btn" data-alerts-edit><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button></div>
         <p class="staff-muted">${heard}${off.length ? `. مطفي: ${off.map((kind) => escapeHtml(kind.title)).join('، ')}` : ''}</p>
         <p class="staff-muted">ساعات الهدوء: ${quietHours ? `من <b dir="ltr">${escapeHtml(quietHours.from)}</b> لـ <b dir="ltr">${escapeHtml(quietHours.to)}</b>` : 'بدون'}</p>
@@ -27,7 +27,7 @@
     document.getElementById('listModalSub').textContent = opened.fullName || '';
     document.getElementById('listModalContent').innerHTML = `
       <form class="freeze-form" id="staffAlertsForm" novalidate>
-        <p class="freeze-hint">المعلّم بيوصل تلفونه وكمبيوتره. هون بس اللي بتسمح فيه صلاحياته. اللي بتطفيه بيضل يبين رقمه بالجرس جوّا اللوحة. العادي: كلهم شغّالين وبدون ساعات هدوء.</p>
+        <p class="freeze-hint">المعلّم بيوصل تلفونه وكمبيوتره. هون بس التنبيهات عن الإشي المسموح إله. اللي بتطفيه بيضل يبين رقمه بالجرس جوّا اللوحة. العادي: كلهم شغّالين وبدون ساعات هدوء.</p>
         <div class="staff-alert-kinds">${kinds.map((kind) => `
           <label class="staff-check"><input type="checkbox" name="alertKind" value="${escapeHtml(kind.kind)}"${kind.on ? ' checked' : ''}> <span>${escapeHtml(kind.title)}${kind.critical ? '<small class="staff-perm-help">مهم: إذا طفّيته ممكن يصير إشي بالسيرفر وما تعرف.</small>' : ''}</span></label>`).join('')}</div>
         <div class="form-group staff-quiet">

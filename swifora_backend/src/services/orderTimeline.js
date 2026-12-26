@@ -13,9 +13,9 @@ const { EDIT_LABELS } = require('./orderEdit');
 const { isPickup, isStoreDelivery, storeDeliveryFeeOf } = require('./storePickup');
 
 const RETURN_REASONS = Object.freeze({
-  customer_unreachable: 'الزبون لا يرد',
+  customer_unreachable: 'الزبون ما بيرد',
   customer_refused: 'الزبون رفض الاستلام',
-  item_unavailable: 'الغرض غير متوفر',
+  item_unavailable: 'الغرض مش موجود',
   vehicle_breakdown: 'عطل في المركبة',
   other: 'سبب آخر',
 });
@@ -142,7 +142,7 @@ function storeOrderMoments(storeOrder, { customer = '', store = '', sentWiderByI
 const codeName = (event) => require('./orderCodes').CODES[event.code]?.name || 'رمز';
 // Where an undone order went back to.
 const UNDONE_TO = Object.freeze({
-  pending: 'ينتظر سائق', accepted: 'مقبول', fulfilling: 'بالطريق', priced: 'ينتظر جواب الزبون على السعر', preparing: 'قيد التحضير', ready: 'جاهز للاستلام',
+  pending: 'ينتظر سائق', accepted: 'مقبول', fulfilling: 'بالطريق', priced: 'ينتظر جواب الزبون على السعر', preparing: 'عم يتحضّر', ready: 'جاهز للاستلام',
 });
 // «بوصّلها أنا»: ready is on its way with the store.
 const undoneTo = (to, ownDelivery) => (ownDelivery && to === 'ready' ? 'بالطريق مع المتجر' : UNDONE_TO[to] || '');
@@ -305,7 +305,7 @@ async function orderTimeline({ order = null, storeOrder = null, storeName = '', 
     ...priceMoments(priceChanges),
     ...reports.map((report) => ({
       at: report.createdAt,
-      text: `بلاغ «${report.category}»${nameOf(report.reporterId) || teamReporter(report) ? ` من ${nameOf(report.reporterId) || teamReporter(report)}` : ''}`,
+      text: `شكوى «${report.category}»${nameOf(report.reporterId) || teamReporter(report) ? ` من ${nameOf(report.reporterId) || teamReporter(report)}` : ''}`,
       kind: 'report',
     })),
   ];

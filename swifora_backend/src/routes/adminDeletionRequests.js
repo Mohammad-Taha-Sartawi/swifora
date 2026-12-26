@@ -180,15 +180,15 @@ router.get('/', async (req, res) => {
 router.post('/:id/approve', async (req, res) => {
   try {
     const request = await AccountDeletionRequest.findById(req.params.id);
-    if (!request) return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+    if (!request) return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     if (request.status === 'cancelled') {
-      return res.json({ success: false, code: 'REQUEST_CANCELLED', message: 'ألغى صاحب الحساب هذا الطلب.' });
+      return res.json({ success: false, code: 'REQUEST_CANCELLED', message: 'صاحب الحساب لغى هالطلب.' });
     }
     if (request.status === 'declined') {
-      return res.json({ success: false, code: 'REQUEST_CLOSED', message: 'رُفض هذا الطلب من قبل، ويستطيع صاحب الحساب إرسال طلب جديد.' });
+      return res.json({ success: false, code: 'REQUEST_CLOSED', message: 'هالطلب انرفض من قبل، وصاحبه بيقدر يبعت طلب جديد.' });
     }
     if (request.status !== 'pending') {
-      return res.json({ success: false, code: 'REQUEST_CLOSED', message: 'تمت الموافقة على هذا الطلب من قبل.' });
+      return res.json({ success: false, code: 'REQUEST_CLOSED', message: 'هالطلب انقبل من قبل.' });
     }
 
     const user = await User.findOne({ _id: request.userId, deleted: { $ne: true } });
@@ -201,7 +201,7 @@ router.post('/:id/approve', async (req, res) => {
         return res.json({
           success: false,
           code: 'DRIVER_OWES_COMMISSION',
-          message: `لا يمكن حذف الحساب لأن على السائق عمولة${amount} للمنصة. استلمها وسجّلها، أو ارفض الطلب وابعتله السبب.`,
+          message: `ما بينحذف الحساب: على السائق عمولة${amount} لسويفورا. استلمها وسجّلها، أو ارفض الطلب وابعتله السبب.`,
         });
       }
     }
@@ -230,7 +230,7 @@ router.post('/:id/approve', async (req, res) => {
     }
     res.json({
       success: true,
-      message: `تم حذف حساب ${request.fullName || ''} ونُقل إلى «حسابات محذوفة» لمدة 3 أشهر`.replace(/\s+/g, ' ').trim(),
+      message: `انحذف حساب ${request.fullName || ''} وراح على «حسابات محذوفة»، بيضل فيها 3 أشهر`.replace(/\s+/g, ' ').trim(),
     });
   } catch (err) {
     if (err instanceof AccountDeletionBlockedError) {
@@ -247,7 +247,7 @@ router.post('/:id/decline', async (req, res) => {
       return res.status(400).json({
         success: false,
         code: 'DECLINE_REASON_REQUIRED',
-        message: 'اكتب سبب الرفض (من 3 إلى 300 حرف): يصل إلى صاحب الحساب.',
+        message: 'اكتب ليش رفضت (من 3 لـ 300 حرف): بيوصل لصاحب الحساب.',
       });
     }
     // Only an open request (not one withdrawn or approved meanwhile).
@@ -258,11 +258,11 @@ router.post('/:id/decline', async (req, res) => {
     ).lean();
     if (!request) {
       const current = await AccountDeletionRequest.findById(req.params.id).select('status').lean();
-      if (!current) return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      if (!current) return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
       return res.json({
         success: false,
         code: 'REQUEST_CLOSED',
-        message: current.status === 'cancelled' ? 'ألغى صاحب الحساب هذا الطلب.' : 'هذا الطلب لم يعد قيد المراجعة.',
+        message: current.status === 'cancelled' ? 'صاحب الحساب لغى هالطلب.' : 'هالطلب ما عاد بيستنى رد.',
       });
     }
 
@@ -276,7 +276,7 @@ router.post('/:id/decline', async (req, res) => {
       expireAt: notificationExpiry(),
     }).catch(() => {});
     io?.to(`user:${request.userId}`).emit('account_changed', {});
-    res.json({ success: true, message: `رُفض طلب حذف حساب ${request.fullName || ''}، ووصل السبب إلى صاحبه.`.replace(/\s+/g, ' ') });
+    res.json({ success: true, message: `انرفض طلب حذف حساب ${request.fullName || ''}، والسبب وصل لصاحبه.`.replace(/\s+/g, ' ') });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

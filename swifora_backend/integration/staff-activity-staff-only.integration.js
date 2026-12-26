@@ -37,7 +37,7 @@ const { forgetRecentForTesting, recordStaffActivity, waitingForTesting } = requi
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-const DENIED = 'أنت غير مخوّل للقيام بهذا الإجراء.';
+const DENIED = 'هالإشي مش مسموح لحسابك.';
 const PHONE_BROWSER = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36';
 
 let mongoServer;

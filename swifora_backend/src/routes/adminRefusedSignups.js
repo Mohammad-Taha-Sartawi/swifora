@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
     const allowed = Object.keys(KINDS).filter((role) => adminCan(req.adminUser, KINDS[role].view));
     const role = text(req.query.role);
     if (allowed.length === 0 || (role && !allowed.includes(role))) {
-      return res.status(403).json({ success: false, message: 'أنت غير مخوّل لعرض هالطلبات.' });
+      return res.status(403).json({ success: false, message: 'هالطلبات مش مسموحة لحسابك.' });
     }
     const page = await refusedSignupsPage({
       roles: role ? [role] : allowed,

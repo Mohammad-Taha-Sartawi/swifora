@@ -62,5 +62,5 @@ test('the window’s own lines about who receives it name the store too', () => 
     assert.match(own, /المتجر/);
     assert.doesNotMatch(own, /الزبون/);
   }
-  assert.match(context.adminOrderEnding({ completedBy: 'system', byStore }), /لم يردّ المتجر/);
+  assert.match(context.adminOrderEnding({ completedBy: 'system', byStore }), /ما رد المتجر/);
 });

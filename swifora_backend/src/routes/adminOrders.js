@@ -131,7 +131,7 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ error: 'الطلب غير موجود' });
+      return res.status(404).json({ error: 'الطلب مش موجود' });
     }
 
     const order = await Order.findById(req.params.id)
@@ -143,7 +143,7 @@ router.get('/:id', async (req, res) => {
       .lean();
 
     if (!order) {
-      return res.status(404).json({ error: 'الطلب غير موجود' });
+      return res.status(404).json({ error: 'الطلب مش موجود' });
     }
 
     const [offers, rejections] = await Promise.all([
@@ -177,7 +177,7 @@ router.get('/:id', async (req, res) => {
 router.get('/:id/chat-images/:imageId', (req, res, next) => {
   orderChat.adminImage(req.params.id, req.params.imageId)
     .then((image) => {
-      if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
+      if (!image) return res.status(404).json({ error: 'الصورة مش موجودة' });
       return orderChat.sendImage(res, image);
     })
     .catch(next);
@@ -187,7 +187,7 @@ router.get('/:id/chat-images/:imageId', (req, res, next) => {
 router.get('/:id/delivery-photo', (req, res, next) => {
   deliveryPhoto.adminPhoto(req.params.id)
     .then((photo) => {
-      if (!photo) return res.status(404).json({ error: 'الصورة غير موجودة' });
+      if (!photo) return res.status(404).json({ error: 'الصورة مش موجودة' });
       return deliveryPhoto.sendImage(res, photo);
     })
     .catch(next);
@@ -196,7 +196,7 @@ router.get('/:id/delivery-photo', (req, res, next) => {
 router.post('/:id/cancel', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     }
 
     const order = await Order.findById(req.params.id)
@@ -204,13 +204,13 @@ router.post('/:id/cancel', async (req, res) => {
       .lean();
 
     if (!order) {
-      return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     }
 
     if (['completed', 'cancelled'].includes(order.status)) {
       return res.status(400).json({
         success: false,
-        message: 'لا يمكن إلغاء هذا الطلب في حالته الحالية',
+        message: 'هالطلب ما بينلغى وهو بهالحالة',
       });
     }
 
@@ -221,7 +221,7 @@ router.post('/:id/cancel', async (req, res) => {
       return res.status(400).json({
         success: false,
         code: 'CANCEL_REASON_REQUIRED',
-        message: `اكتب سبب الإلغاء (من ${CANCEL_REASON_MIN} إلى ${CANCEL_REASON_MAX} حرفاً).`,
+        message: `اكتب ليش بدك تلغيه (من ${CANCEL_REASON_MIN} لـ ${CANCEL_REASON_MAX} حرف).`,
       });
     }
     // The team may show the reason to the customer and the driver
@@ -273,7 +273,7 @@ router.post('/:id/cancel', async (req, res) => {
       return res.status(409).json({
         success: false,
         code: 'ORDER_CHANGED',
-        message: 'تغيّرت حالة الطلب للتو ولم يُلغَ. حدّث الصفحة وتأكد من حالته قبل المحاولة مرة ثانية.',
+        message: 'حالة الطلب تغيّرت هلأ وما انلغى. حدّث الصفحة وشوف وين صار قبل ما تعيد.',
       });
     }
     await priceChangeDropped({ kind: 'order', subject: order._id, askedBy: order.providerId });
@@ -361,7 +361,7 @@ router.post('/:id/cancel', async (req, res) => {
     }
     await Promise.allSettled(notices);
 
-    res.json({ success: true, message: 'تم إلغاء الطلب' });
+    res.json({ success: true, message: 'انلغى الطلب' });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
@@ -370,7 +370,7 @@ router.post('/:id/cancel', async (req, res) => {
 router.post('/:id/resend', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     }
 
     const order = await Order.findById(req.params.id)
@@ -378,7 +378,7 @@ router.post('/:id/resend', async (req, res) => {
       .lean();
 
     if (!order) {
-      return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     }
     const blocked = await teamResendProblem(order);
     if (blocked) return res.status(409).json({ success: false, code: 'STORE_DIRECT_ORDERS_BLOCKED', message: blocked });
@@ -395,7 +395,7 @@ router.post('/:id/resend', async (req, res) => {
     // Same as a new order: live in open apps, push to closed ones.
     announceOrderToDrivers(io, resent).catch(() => {});
 
-    res.json({ success: true, message: 'تم إعادة إرسال الطلب للسائقين' });
+    res.json({ success: true, message: 'انبعت الطلب للسائقين كمان مرة' });
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) {
       return res.status(409).json({
@@ -411,7 +411,7 @@ router.post('/:id/resend', async (req, res) => {
 router.post('/:id/end-suspension', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     }
 
     const ended = await Order.findOneAndUpdate(
@@ -440,13 +440,13 @@ router.post('/:id/end-suspension', async (req, res) => {
     if (!ended) {
       return res.status(400).json({
         success: false,
-        message: 'لا يوجد تعليق نشط لهذا الطلب',
+        message: 'هالطلب مش موقوف',
       });
     }
 
     res.json({
       success: true,
-      message: 'تم إنهاء التعليق ونقل الطلب إلى التقارير',
+      message: 'انفك وقف الطلب، وراح على الشكاوى',
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -464,7 +464,7 @@ router.post('/:id/complete', async (req, res) => {
       return res.status(400).json({
         success: false,
         code: 'COMPLETE_REASON_REQUIRED',
-        message: `اكتب سبب إكمال الطلب (من ${CANCEL_REASON_MIN} إلى ${CANCEL_REASON_MAX} حرفاً).`,
+        message: `اكتب ليش بدك تكمّله (من ${CANCEL_REASON_MIN} لـ ${CANCEL_REASON_MAX} حرف).`,
       });
     }
 
@@ -475,17 +475,17 @@ router.post('/:id/complete', async (req, res) => {
     });
     await notifyOrderCompleted({ io: req.app.get('io'), order, by: 'admin' });
 
-    res.json({ success: true, message: 'تم إكمال الطلب' });
+    res.json({ success: true, message: 'كمل الطلب' });
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) {
       return res.status(409).json({
         success: false,
         code: 'ORDER_CHANGED',
-        message: 'لا يمكن إكمال الطلب: هو غير مسند لسائق أو انتهى بالفعل. حدّث الصفحة.',
+        message: 'ما بيكمل الطلب: ما معه سائق، أو خلص من قبل. حدّث الصفحة.',
       });
     }
     if (lifecycle.isTransactionUnavailable(err)) {
-      return res.status(503).json({ success: false, message: 'خدمة الطلبات غير متاحة مؤقتاً' });
+      return res.status(503).json({ success: false, message: 'في خلل بالطلبات هلأ. جرّب كمان شوي.' });
     }
     sendInternalServerFailure(res, err);
   }
@@ -497,7 +497,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       !mongoose.isValidObjectId(req.params.id)
       || !mongoose.isValidObjectId(req.params.offerId)
     ) {
-      return res.status(404).json({ success: false, message: 'العرض غير موجود' });
+      return res.status(404).json({ success: false, message: 'العرض مش موجود' });
     }
 
     const offer = await Offer.findOneAndUpdate(
@@ -513,7 +513,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
     if (!offer) {
       return res.status(404).json({
         success: false,
-        message: 'العرض غير موجود أو لم يعد قابلاً للرفض',
+        message: 'العرض مش موجود، أو ما عاد بينرفض',
       });
     }
 
@@ -567,7 +567,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
-    res.json({ success: true, message: 'تم رفض عرض السعر، ووصل إشعار للسائق.' });
+    res.json({ success: true, message: 'انرفض عرض السعر، والسائق وصله إشعار.' });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

@@ -15,7 +15,7 @@ function orderCodesHtml(file) {
   if (!file.codes?.length) return '';
   const button = (code, work, icon, label) => `<button type="button" class="action-btn" data-order-code="${escapeHtml(code.which)}" data-code-work="${work}" data-code-order="${escapeHtml(file.orderId)}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(label)}</button>`;
   return file.codes.map((code) => `<div class="order-code${code.lockedUntil ? ' is-locked' : ''}">
-      <p class="order-window-note${code.lockedUntil ? ' warn' : ''}"><i class="fas fa-${code.lockedUntil ? 'lock' : 'key'}" aria-hidden="true"></i> ${escapeHtml(code.name)}: ${code.lockedUntil
+      <p class="order-window-note${code.lockedUntil ? ' warn' : ''}" data-help-part="order-codes"><i class="fas fa-${code.lockedUntil ? 'lock' : 'key'}" aria-hidden="true"></i> ${escapeHtml(code.name)}: ${code.lockedUntil
     ? `مقفول لحد ${escapeHtml(formatDisplayDateTime(code.lockedUntil))}، لأنه السائق كتبه غلط كذا مرة.`
     : 'شغّال.'}</p>
       <div class="order-window-actions">${code.lockedUntil ? button(code, 'unlock', 'lock-open', 'فك القفل') : ''}${button(code, 'renew', 'key', `ابعت ${code.to} رمز جديد`)}</div>

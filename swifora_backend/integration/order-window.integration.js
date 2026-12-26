@@ -318,7 +318,7 @@ test('what happened on the order, in order, with who did it', async () => {
   assert.match(all, /وصل عرض من السائق provider/);
   assert.match(all, /بدّل فريق سويفورا \(صاحب المنصة\) السائق .* وعيّن السائق .* بسعر 25 ₪ \(السبب: سيارته تعطلت\)/);
   assert.match(all, /رمز الاستلام غلط/);
-  assert.match(all, /بلاغ «تأخير»/);
+  assert.match(all, /شكوى «تأخير»/);
   assert.equal(all.match(new RegExp(next.name, 'g')).length, 1, 'giving him the order is one line, not three');
   const times = file.timeline.map((row) => new Date(row.at).getTime());
   assert.deepEqual(times, [...times].sort((a, b) => a - b));
@@ -329,7 +329,7 @@ test('what happened on the order, in order, with who did it', async () => {
   await admin.put(`/admin/orders/${_id}/details`, { phone: '0590000066' }).expect(200);
   const story = (await incidentFile(report.toObject())).timeline.map((row) => row.text).join('\n');
   assert.match(story, new RegExp(`بدّل فريق سويفورا \\(صاحب المنصة\\) السائق ${driver.name} .* وعيّن السائق ${next.name} .* بسعر 25 ₪ \\(السبب: سيارته تعطلت\\)`));
-  assert.match(story, /هذا البلاغ/);
+  assert.match(story, /هالشكوى/);
   assert.doesNotMatch(story, /انقبل عرض السائق/, 'the customer accepted no offer of his');
   assert.match(story, /عدّل فريق سويفورا \(صاحب المنصة\) الطلب\. رقم التواصل/);
   assert.doesNotMatch(story, /0590000011|0590000066/);

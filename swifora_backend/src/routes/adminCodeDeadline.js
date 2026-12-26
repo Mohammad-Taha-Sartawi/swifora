@@ -39,7 +39,7 @@ router.get('/', async (req, res) => {
 function doneMessage(action, { state, told }, tell) {
   if (action === 'stop') return 'توقّف الإلزام: كل السائقين بيقدّموا عروض، حتى اللي نسختهم قديمة.';
   const day = formatDate(state.deadline);
-  const said = action === 'start' ? `اشتغل الإلزام من جديد، والموعد ${day}.` : `تأجّل الموعد إلى ${day}.`;
+  const said = action === 'start' ? `اشتغل الإلزام من جديد، والموعد ${day}.` : `تأجّل الموعد لـ ${day}.`;
   return tell ? `${said} وصل الخبر لـ ${told} سائق.` : said;
 }
 

@@ -59,7 +59,7 @@ function quickOrderLink(id, label) {
     user: { container: 'userResult', title: 'ملف الزبون', open: (id) => { const input = document.getElementById('userSearchInput'); if (input) input.value = id; return searchUser(); } },
     store: { container: 'storeResult', title: 'ملف المتجر', open: openStoreByKey },
     // A store's account with the platform (pay, invoices): «مين عليه».
-    billing: { container: 'storeBillingDetail', title: 'حساب المتجر مع المنصة', open: (id) => { storeBillingOpenId = String(id); return loadStoreBillingDetail(id); } },
+    billing: { container: 'storeBillingDetail', title: 'حساب المتجر مع سويفورا', open: (id) => { storeBillingOpenId = String(id); return loadStoreBillingDetail(id); } },
   };
 
   /** A store's file by its id, or by its owner's public ID (a report). */
@@ -73,7 +73,7 @@ function quickOrderLink(id, label) {
       const found = stores.find((store) => String(store.publicId) === String(key)) || (stores.length === 1 ? stores[0] : null);
       if (found) return openStoreFile(found.id);
     } catch (_) { /* said below */ }
-    if (element) element.innerHTML = '<div class="not-found">ما لقينا هذا المتجر</div>';
+    if (element) element.innerHTML = '<div class="not-found">ما لقينا هالمتجر</div>';
     return undefined;
   }
   const borrowed = {};

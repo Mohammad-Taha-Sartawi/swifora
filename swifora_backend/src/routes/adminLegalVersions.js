@@ -58,7 +58,7 @@ router.get('/', async (req, res) => {
 router.get('/:key/people', async (req, res) => {
   try {
     const { role, state } = req.query;
-    if (!Object.hasOwn(ROLE_NAMES, role) || !STATES.includes(state)) return refuse(res, 400, 'اختر مين بدك تشوف.');
+    if (!Object.hasOwn(ROLE_NAMES, role) || !STATES.includes(state)) return refuse(res, 400, 'اختار مين بدك تشوف.');
     res.set('Cache-Control', 'no-store');
     const page = await consentPage({ key: req.params.key, role, state, paging: pageRequest(req.query, { defaultSize: 20 }) });
     return page ? res.json(page) : refuse(res, 404, `ما طلبت موافقة ${ROLE_NAMES[role]}.`);
@@ -83,7 +83,7 @@ router.post('/:key/ask', async (req, res) => {
     const { key } = req.params;
     const roles = Array.isArray(req.body?.roles) ? [...new Set(req.body.roles)] : [];
     if (roles.length === 0 || !roles.every((role) => typeof role === 'string' && Object.hasOwn(ROLE_NAMES, role))) {
-      return refuse(res, 400, 'اختر مين بدك تطلب موافقته: الزبائن أو السائقين أو المتاجر.');
+      return refuse(res, 400, 'اختار مين بدك تطلب موافقته: الزبائن أو السائقين أو المتاجر.');
     }
     const version = await currentVersion(key);
     if (version.number !== req.body.number) return refuse(res, 409, 'النص تغيّر بعد ما فتحت الشاشة. افتحها من جديد.');
@@ -114,7 +114,7 @@ router.post('/:key/stop-asking', async (req, res) => {
   try {
     const { key } = req.params;
     const role = req.body?.role;
-    if (typeof role !== 'string' || !Object.hasOwn(ROLE_NAMES, role)) return refuse(res, 400, 'اختر مين بدك تبطّل تطلب موافقته.');
+    if (typeof role !== 'string' || !Object.hasOwn(ROLE_NAMES, role)) return refuse(res, 400, 'اختار مين بدك تبطّل تطلب موافقته.');
     const { modifiedCount } = await LegalVersion.updateMany({ key, 'asks.role': role }, { $pull: { asks: { role } } });
     if (modifiedCount === 0) return refuse(res, 409, 'ما في طلب موافقة لنوقفه. افتح الشاشة من جديد.');
     tellApps(req);

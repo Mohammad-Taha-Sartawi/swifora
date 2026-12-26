@@ -202,7 +202,7 @@ router.post('/paid-counter/undo', async (req, res) => {
     return res.json({
       success: true,
       ...undone,
-      message: `رجع عدّ العمولات المدفوعة كما كان (${undone.amount.toFixed(2)} ₪ وما دُفع بعدها)`,
+      message: `رجع عدّ العمولات المدفوعة زي ما كان (${undone.amount.toFixed(2)} ₪ واللي اندفع بعدها)`,
     });
   } catch (err) {
     if (err instanceof paidCounter.PaidCounterError) {
@@ -216,7 +216,7 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
   const driver = await User.findById(driverId);
 
   if (!driver || driver.role !== 'provider') {
-    return { success: false, message: 'السائق غير موجود' };
+    return { success: false, message: 'السائق مش موجود' };
   }
 
   const orders = await Order.find({
@@ -285,7 +285,7 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
       success: false,
       status: 409,
       code: 'COMMISSION_CHANGED',
-      message: 'تغيّرت مستحقات هذا السائق للتو، وغالباً سُجّلت دفعة من موظف آخر أو من رمز التأكيد. حدّث الصفحة وتأكد قبل المحاولة مرة ثانية.',
+      message: 'اللي على هالسائق تغيّر هلأ، غالباً موظف ثاني سجّل دفعة أو استعمل رمز الدفع. حدّث الصفحة وتأكد قبل ما تعيد.',
     };
   }
   // Nothing is due any more: new collection cycle, freeze lifted.
@@ -387,7 +387,7 @@ router.put('/reset-all', async (req, res) => {
     res.json({
       success: true, drivers, skipped, orders, amount, batchId,
       // For the staff log.
-      message: `صُفّرت عمولات ${drivers} سائق (${amount.toFixed(2)} ₪)${skipped ? `، وتُرك ${skipped} تغيّرت مستحقاتهم` : ''}`,
+      message: `انمسح اللي على ${drivers} سائق (${amount.toFixed(2)} ₪)${skipped ? `، وضل ${skipped} ما انمسح اللي عليهم لأنه تغيّر بهاللحظة` : ''}`,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -442,7 +442,7 @@ async function payPartly(req, res, driver, { amount, due, graceDays, payVia, not
 router.put('/pay/:id', async (req, res) => {
   try {
     const driver = await User.findById(req.params.id);
-    if (!driver || driver.role !== 'provider') return res.json({ success: false, message: 'السائق غير موجود' });
+    if (!driver || driver.role !== 'provider') return res.json({ success: false, message: 'السائق مش موجود' });
     const extras = paymentExtras(req.body);
     if (extras.error) return res.status(400).json({ success: false, message: extras.error });
 
@@ -462,7 +462,7 @@ router.put('/pay/:id', async (req, res) => {
       return res.status(409).json({
         success: false,
         code: 'COMMISSION_CHANGED',
-        message: `المستحق على السائق صار ${unpaid.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`,
+        message: `اللي على السائق صار ${unpaid.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`,
       });
     }
     let asked = req.body?.amount;
@@ -480,7 +480,7 @@ router.put('/pay/:id', async (req, res) => {
       return res.status(409).json({
         success: false,
         code: 'COMMISSION_CHANGED',
-        message: `المستحق على السائق ${unpaid.toFixed(2)} ₪. حدّث الصفحة وتأكد من المبلغ.`,
+        message: `اللي على السائق ${unpaid.toFixed(2)} ₪. حدّث الصفحة وتأكد من المبلغ.`,
       });
     }
     // Paid in full; what customers' debts still owe him stays his.
@@ -525,7 +525,7 @@ router.put('/pay/:id', async (req, res) => {
       return res.status(409).json({
         success: false,
         code: 'COMMISSION_CHANGED',
-        message: 'تغيّرت مستحقات هذا السائق للتو، وغالباً سُجّلت الدفعة من موظف آخر أو من رمز التأكيد. حدّث الصفحة وتأكد قبل المحاولة مرة ثانية.',
+        message: 'اللي على هالسائق تغيّر هلأ، غالباً موظف ثاني سجّل الدفعة أو انستعمل رمز الدفع. حدّث الصفحة وتأكد قبل ما تعيد.',
       });
     }
     driver.commissionPaid = true;
@@ -596,8 +596,8 @@ router.put('/pay/:id', async (req, res) => {
       remaining,
       action: actionSummary(action),
       invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
-      message: `تم تحديث حالة السائق (${driver.fullName}) إلى مدفوع${remaining > 0
-        ? `: انسجّل ${paidAmount.toFixed(2)} ₪، وبقي عليه ${remaining.toFixed(2)} ₪ للمرة الجاية`
+      message: `انسجّل إن السائق (${driver.fullName}) دفع${remaining > 0
+        ? ` ${paidAmount.toFixed(2)} ₪، وبقي عليه ${remaining.toFixed(2)} ₪ للمرة الجاية`
         : ''}`,
     });
   } catch (err) {

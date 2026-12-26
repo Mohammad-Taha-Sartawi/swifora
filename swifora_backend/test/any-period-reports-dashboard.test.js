@@ -119,7 +119,7 @@ test('without the money permission no amount and no empty column is drawn', asyn
   page.press('today');
   await settle();
   assert.doesNotMatch(page.out.innerHTML, /₪|المبيعات<|الخصومات|المبلغ</);
-  assert.match(page.out.innerHTML, /صلاحية أرباح المنصة/);
+  assert.match(page.out.innerHTML, /للي مسموح إله يشوف أرباح سويفورا/);
   assert.match(page.out.innerHTML, /1,204/);
 });
 
@@ -185,7 +185,7 @@ test('the platform: each number beside the period before it, and the commission 
   const html = page.out.innerHTML;
   assert.match(html, /كل الطلبات<\/td><td><strong>10<\/strong><\/td><td>8<\/td><td><span class="report-change"><i class="fas fa-arrow-up" aria-hidden="true"><\/i> زاد 2 <small>\(25٪\)/);
   assert.match(html, /ما لقت سائق<\/td><td><strong>2<\/strong><\/td><td>2<\/td><td>مثلها/);
-  assert.match(html, /دخل المنصة[\s\S]*15\.00 ₪/);
+  assert.match(html, /دخل سويفورا[\s\S]*15\.00 ₪/);
   assert.match(html, /&lt;u&gt;سبب/);
   assert.match(html, /<progress class="report-bar" max="10" value="10"/);
   assert.doesNotMatch(html, /<th>قبل شهر|NaN|undefined|لسا ما خلص/);
@@ -203,6 +203,6 @@ test('an order ended by the store: the window says the store, and the reason say
   const context = vm.createContext({ adminOrderDate: () => '10/12' });
   vm.runInContext([fn('escapeHtml'), fn('adminOrderEnding')].join('\n'), context);
   const html = context.adminOrderEnding({ cancelledAt: 1, cancelledBy: 'store', cancelReason: 'رفض المتجر استرجاع البضاعة، فبقيت مع السائق.' });
-  assert.match(html, /ألغاه المتجر<\/strong><p>السبب: رفض المتجر استرجاع البضاعة/);
+  assert.match(html, /لغاه المتجر<\/strong><p>السبب: رفض المتجر استرجاع البضاعة/);
   assert.doesNotMatch(html, /أعاد السائق/);
 });

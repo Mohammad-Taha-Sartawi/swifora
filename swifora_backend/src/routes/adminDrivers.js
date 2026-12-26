@@ -146,7 +146,7 @@ const {
 const { planOf } = require('../services/commissionSettings');
 const { ownCommissionView } = require('../services/ownCommission');
 const { codeLockView } = require('../services/paymentCodeHours');
-const { newAccountEmailProblem } = require('../services/emailCheck');
+const { teamEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const { driverAnswerForAdmin, canSeeMoney, reasonForStaff, reasonTextsForAdmin } = require('../services/moneyVisibility');
@@ -157,13 +157,13 @@ const freeMonth = require('../services/freeMonth');
 router.put('/:id/availability', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+      return res.status(404).json({ success: false, message: 'السائق مش موجود' });
     }
 
     const available = req.body?.available;
 
     if (typeof available !== 'boolean') {
-      return res.status(400).json({ success: false, message: 'حالة التوفر غير صالحة' });
+      return res.status(400).json({ success: false, message: 'الحالة مش صحيحة' });
     }
 
     const driver = await User.findOneAndUpdate(
@@ -177,7 +177,7 @@ router.put('/:id/availability', async (req, res) => {
     ).select('isAvailable').lean();
 
     if (!driver) {
-      return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+      return res.status(404).json({ success: false, message: 'السائق مش موجود' });
     }
 
     res.json({
@@ -227,10 +227,10 @@ router.put('/:id/free-month', async (req, res) => {
     // tell false: the driver gets no notice of it).
     const input = freeMonth.changeInput(req.body || {});
     if (input.error) return res.status(400).json({ success: false, message: input.error });
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'السائق مش موجود' });
     const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } })
       .select('freeUntil createdAt commissionPlan commissionBilling').lean();
-    if (!driver) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+    if (!driver) return res.status(404).json({ success: false, message: 'السائق مش موجود' });
     const now = new Date();
     const charged = await freeMonth.chargedUntilOf('drivers', [driver], now);
     const change = freeMonth.changeFreeMonth(driver, input.mode, input.days, now, charged.get(String(driver._id)));
@@ -247,7 +247,7 @@ router.put('/:id/free-month', async (req, res) => {
 // The blue "verified account" badge: { verified: true|false }.
 router.put('/:id/account-verified', accountVerifiedRoute({
   role: 'provider',
-  notFoundMessage: 'السائق غير موجود',
+  notFoundMessage: 'السائق مش موجود',
   sendFailure: sendInternalServerFailure,
 }));
 
@@ -262,7 +262,7 @@ const DRIVER_REPORT_ORDER_FIELDS = 'type description phone area governorate pric
 router.get('/:id/reports', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ error: 'السائق غير موجود' });
+      return res.status(404).json({ error: 'السائق مش موجود' });
     }
 
     const provider = await User.findOne({
@@ -271,7 +271,7 @@ router.get('/:id/reports', async (req, res) => {
     }).select('fullName publicId').lean();
 
     if (!provider) {
-      return res.status(404).json({ error: 'السائق غير موجود' });
+      return res.status(404).json({ error: 'السائق مش موجود' });
     }
 
     const now = new Date();
@@ -438,7 +438,7 @@ router.get('/search', async (req, res) => {
   try {
     const id = typeof req.query.id === 'string' ? req.query.id : '';
     if (!id.trim()) {
-      return res.json({ error: 'الرجاء إدخال ID السائق أو رقم الهاتف أو البريد الإلكتروني أو الاسم' });
+      return res.json({ error: 'اكتب اسم السائق أو تلفونه أو إيميله أو رقمه (ID)' });
     }
 
     // ID, email, any phone number of the account, or part of the name.
@@ -447,7 +447,7 @@ router.get('/search', async (req, res) => {
       { role: 'provider', deleted: { $ne: true } },
       id,
     );
-    if (found.accounts.length === 0) return res.json({ error: 'لم يتم العثور على سائق' });
+    if (found.accounts.length === 0) return res.json({ error: 'ما لقينا سائق' });
     if (found.accounts.length > 1) {
       return res.json({ matches: found.accounts.map(accountSummary), more: found.more });
     }
@@ -611,7 +611,7 @@ router.get('/search', async (req, res) => {
 router.post('/:id/profile-reports/clear', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+      return res.status(404).json({ success: false, message: 'السائق مش موجود' });
     }
     const person = await User.findOne({
       _id: req.params.id,
@@ -619,7 +619,7 @@ router.post('/:id/profile-reports/clear', async (req, res) => {
       deleted: { $ne: true },
     }).select('_id role publicId').lean();
     if (!person) {
-      return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+      return res.status(404).json({ success: false, message: 'السائق مش موجود' });
     }
     const adminId = req.session?.admin?.id;
     const cleared = await clearProfileReports(
@@ -663,31 +663,31 @@ router.post('/', async (req, res) => {
     // Names each field left empty (the owner, 2026-12-13).
     const missing = [
       [driverName, 'الاسم الكامل'],
-      [driverEmail, 'البريد الإلكتروني'],
+      [driverEmail, 'الإيميل'],
       [driverPhone, 'رقم الجوال'],
-      [password, 'كلمة المرور الأولية'],
-      [passwordConfirm, 'تأكيد كلمة المرور'],
+      [password, 'أول كلمة سر'],
+      [passwordConfirm, 'كلمة السر كمان مرة'],
     ].filter(([value]) => !value).map(([, label]) => `«${label}»`);
     if (missing.length) {
       return res.json({
         success: false,
         message: missing.length === 1
-          ? `أكمل حقل ${missing[0]}.`
-          : `أكمل هذه الحقول: ${missing.join('، ')}.`,
+          ? `عبّي خانة ${missing[0]}.`
+          : `عبّي هالخانات: ${missing.join('، ')}.`,
       });
     }
 
     if (password !== passwordConfirm) {
       return res.json({
         success: false,
-        message: 'كلمتا المرور غير متطابقتين',
+        message: 'كلمتين السر مش زي بعض',
       });
     }
 
     // A complete, real email and a valid mobile number.
     const newDriverEmail = normalizeMobileEmail(driverEmail);
     const newDriverPhone = normalizePhoneNumber(driverPhone);
-    const driverEmailProblem = await newAccountEmailProblem(newDriverEmail);
+    const driverEmailProblem = await teamEmailProblem(newDriverEmail);
     if (driverEmailProblem) {
       return res.json({ success: false, message: driverEmailProblem.error });
     }
@@ -698,7 +698,7 @@ router.post('/', async (req, res) => {
     if (!isValidProviderBootstrapPassword(password)) {
       return res.json({
         success: false,
-        message: `كلمة المرور الأولية يجب أن تكون بين ${MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH} و128 حرفاً وألا تكون كلمة افتراضية واضحة`,
+        message: `أول كلمة سر لازم تكون من ${MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH} لـ 128 حرف، وما تكون كلمة سهلة معروفة`,
       });
     }
 
@@ -718,7 +718,7 @@ router.post('/', async (req, res) => {
     ) {
       return res.json({
         success: false,
-        message: 'المحافظة أو القرية/المدينة غير صالحة.',
+        message: 'المحافظة أو القرية/المدينة مش صحيحة.',
       });
     }
 
@@ -742,7 +742,7 @@ router.post('/', async (req, res) => {
     ) {
       return res.json({
         success: false,
-        message: 'ID السائق يجب أن يتكون من أرقام فقط.',
+        message: 'ID السائق لازم يكون أرقام بس.',
       });
     }
 
@@ -754,7 +754,7 @@ router.post('/', async (req, res) => {
       if (idExists) {
         return res.json({
           success: false,
-          message: 'ID السائق مستخدم بالفعل.',
+          message: 'هالرقم (ID) مع حساب ثاني.',
         });
       }
     }
@@ -799,13 +799,13 @@ router.post('/', async (req, res) => {
       success: true,
       // The staff log names the new driver from it.
       id: String(user._id),
-      message: `تم إضافة السائق (${driverName}) بنجاح! سيُطلب منه تغيير كلمة المرور عند أول تسجيل دخول.`,
+      message: `انضاف السائق (${driverName}). أول ما يدخل، التطبيق بيطلب منه يغيّر كلمة السر.`,
     });
   } catch (err) {
     if (err?.code === 11000) {
       return res.json({
         success: false,
-        message: 'ID السائق أو البريد الإلكتروني مستخدم بالفعل.',
+        message: 'الإيميل أو الرقم (ID) مع حساب ثاني.',
       });
     }
     sendInternalServerFailure(res, err);
@@ -822,7 +822,7 @@ router.put('/:id/profile', async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({
         success: false,
-        message: 'السائق غير موجود',
+        message: 'السائق مش موجود',
       });
     }
 
@@ -831,7 +831,7 @@ router.put('/:id/profile', async (req, res) => {
     if (!driver || driver.role !== 'provider' || driver.deleted === true) {
       return res.status(404).json({
         success: false,
-        message: 'السائق غير موجود',
+        message: 'السائق مش موجود',
       });
     }
 
@@ -848,20 +848,20 @@ router.put('/:id/profile', async (req, res) => {
     if (fullName.length < 2 || fullName.length > 120) {
       return res.json({
         success: false,
-        message: 'اسم السائق يجب أن يكون بين حرفين و120 حرفاً.',
+        message: 'اسم السائق لازم يكون من حرفين لـ 120 حرف.',
       });
     }
 
     if (!isValidMobileEmail(email)) {
       return res.json({
         success: false,
-        message: 'البريد الإلكتروني غير صالح.',
+        message: 'الإيميل مش صحيح.',
       });
     }
     // A changed email must be complete and real; the current one is kept
     // as it is.
     if (email !== driver.email) {
-      const emailProblem = await newAccountEmailProblem(email);
+      const emailProblem = await teamEmailProblem(email);
       if (emailProblem) return res.json({ success: false, message: emailProblem.error });
     }
 
@@ -879,7 +879,7 @@ router.put('/:id/profile', async (req, res) => {
     ) {
       return res.json({
         success: false,
-        message: 'المحافظة أو القرية/المدينة غير صالحة.',
+        message: 'المحافظة أو القرية/المدينة مش صحيحة.',
       });
     }
 
@@ -924,7 +924,7 @@ router.put('/:id/profile', async (req, res) => {
     if (vehiclePlate === null) {
       return res.json({
         success: false,
-        message: `رقم المركبة يجب ألا يزيد عن ${MAX_VEHICLE_PLATE_LENGTH} حرفاً.`,
+        message: `رقم المركبة طويل: أكثر إشي ${MAX_VEHICLE_PLATE_LENGTH} حرف.`,
       });
     }
 
@@ -935,7 +935,7 @@ router.put('/:id/profile', async (req, res) => {
         ? (driver.vehicleType || '')
         : normalizeVehicleType(body.vehicleType);
     if (body.vehicleType !== undefined && body.vehicleType !== '' && !VEHICLE_TYPES.includes(body.vehicleType)) {
-      return res.json({ success: false, message: 'نوع المركبة غير صالح.' });
+      return res.json({ success: false, message: 'نوع المركبة مش صحيح.' });
     }
     // The type the form was opened with: his papers were accepted meanwhile
     // (services/paperReviews.js), and saving a name must not undo that.
@@ -951,14 +951,14 @@ router.put('/:id/profile', async (req, res) => {
     if (!publicId) {
       return res.json({
         success: false,
-        message: 'ID السائق مطلوب.',
+        message: 'اكتب رقم السائق (ID).',
       });
     }
 
     if (!isValidAdminPublicId(publicId)) {
       return res.json({
         success: false,
-        message: 'ID السائق يجب أن يتكون من أرقام فقط.',
+        message: 'ID السائق لازم يكون أرقام بس.',
       });
     }
 
@@ -998,7 +998,7 @@ router.put('/:id/profile', async (req, res) => {
       if (!Number.isFinite(targetDue) || targetDue < 0) {
         return res.json({
           success: false,
-          message: 'عمولة المنصة المستحقة يجب أن تكون رقماً غير سالب.',
+          message: 'اكتب اللي عليه رقم: صفر أو أكثر.',
         });
       }
 
@@ -1038,7 +1038,7 @@ router.put('/:id/profile', async (req, res) => {
       return denyOrAsk(req, res, {
         matched: req.adminPermission.matched,
         permission: missing,
-        message: `ليس لديك صلاحية ${what}.`,
+        message: `مش مسموح لحسابك ${what}.`,
       });
     }
     // The same two on their own buttons may be on the owner's list
@@ -1150,7 +1150,7 @@ router.put('/:id/profile', async (req, res) => {
       return res.status(409).json({
         success: false,
         code: 'DRIVER_CHANGED',
-        message: 'تغيّر حساب السائق للتو (دفعة أو تعديل). حدّث الصفحة وأعد المحاولة.',
+        message: 'تغيّر حساب السائق هلأ (دفعة أو تعديل). حدّث الصفحة وجرّب كمان مرة.',
       });
     }
     await hold.release();
@@ -1224,7 +1224,7 @@ router.put('/:id/profile', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'تم تحديث بيانات السائق بنجاح.',
+      message: 'انحفظت بيانات السائق.',
       driver: {
         _id: updated._id.toString(),
         fullName: updated.fullName,
@@ -1245,7 +1245,7 @@ router.put('/:id/profile', async (req, res) => {
     if (err?.code === 11000) {
       return res.json({
         success: false,
-        message: 'البريد الإلكتروني أو المعرف العام مستخدم بالفعل.',
+        message: 'الإيميل أو الرقم (ID) مع حساب ثاني.',
       });
     }
     sendMoneyFailure(res, err);
@@ -1260,7 +1260,7 @@ router.put('/:id/freeze-end', freezeEndRoute('provider'));
 router.put('/:id/status', async (req, res) => {
   try {
     const driver = await User.findById(req.params.id);
-    if (!driver || driver.role !== 'provider') return res.json({ success: false, message: 'السائق غير موجود' });
+    if (!driver || driver.role !== 'provider') return res.json({ success: false, message: 'السائق مش موجود' });
 
     const newStatus = req.body.status === 'active' ? 'active' : 'blocked';
     // Optional, typed or picked from the suggestions in the dashboard.
@@ -1374,7 +1374,7 @@ router.put('/:id/password', async (req, res) => {
   try {
     const driver = await User.findById(req.params.id);
     if (!driver || driver.role !== 'provider' || driver.deleted === true) {
-      return res.json({ success: false, message: 'السائق غير موجود' });
+      return res.json({ success: false, message: 'السائق مش موجود' });
     }
 
     const password =
@@ -1390,7 +1390,7 @@ router.put('/:id/password', async (req, res) => {
     if (!password || !confirmPassword) {
       return res.json({
         success: false,
-        message: 'كلمة المرور الجديدة وتأكيدها مطلوبان',
+        message: 'اكتب كلمة السر الجديدة مرتين',
         code: 'PASSWORD_FIELDS_REQUIRED',
       });
     }
@@ -1399,7 +1399,7 @@ router.put('/:id/password', async (req, res) => {
       return res.json({
         success: false,
         message:
-          `كلمة المرور الجديدة يجب أن تكون بين ${MIN_MOBILE_PASSWORD_LENGTH} و${MAX_MOBILE_PASSWORD_LENGTH} حرفاً وألا تكون كلمة افتراضية واضحة`,
+          `كلمة السر الجديدة لازم تكون من ${MIN_MOBILE_PASSWORD_LENGTH} لـ ${MAX_MOBILE_PASSWORD_LENGTH} حرف، وما تكون كلمة سهلة معروفة`,
         code: 'PASSWORD_POLICY',
       });
     }
@@ -1407,7 +1407,7 @@ router.put('/:id/password', async (req, res) => {
     if (password !== confirmPassword) {
       return res.json({
         success: false,
-        message: 'كلمة المرور وتأكيدها غير متطابقين',
+        message: 'كلمتين السر مش زي بعض',
         code: 'PASSWORD_CONFIRMATION_MISMATCH',
       });
     }
@@ -1465,7 +1465,7 @@ router.put('/:id/password', async (req, res) => {
     res.json({
       success: true,
       message:
-        'تم تغيير كلمة المرور بنجاح. سيُطلب من السائق تغييرها عند أول تسجيل دخول.',
+        'تغيّرت كلمة السر. أول ما يدخل السائق، التطبيق بيطلب منه يغيّرها.',
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -1475,11 +1475,11 @@ router.put('/:id/password', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.json({ success: false, message: 'السائق غير موجود' });
+      return res.json({ success: false, message: 'السائق مش موجود' });
     }
     const account = await User.findById(req.params.id);
     if (!account || account.role !== 'provider') {
-      return res.json({ success: false, message: 'السائق غير موجود' });
+      return res.json({ success: false, message: 'السائق مش موجود' });
     }
 
     // Moves the account to "حسابات محذوفة" for three months; the same
@@ -1492,7 +1492,7 @@ router.delete('/:id', async (req, res) => {
 
     res.json({
       success: true,
-      message: `تم حذف السائق (${account.fullName}) ونُقل إلى «حسابات محذوفة» لمدة 3 أشهر`,
+      message: `انحذف السائق (${account.fullName}) وراح على «حسابات محذوفة»، بيضل فيها 3 أشهر`,
     });
   } catch (err) {
     if (err instanceof AccountDeletionBlockedError) {
@@ -1768,7 +1768,7 @@ router.param('documentId', (req, res, next, value) => {
   if (isProviderDocumentId(String(value))) return next();
   return res.status(404).json({
     success: false,
-    message: 'الوثيقة غير موجودة',
+    message: 'الوثيقة مش موجودة',
     code: 'DOCUMENT_NOT_FOUND',
   });
 });
@@ -1776,7 +1776,7 @@ router.param('documentId', (req, res, next, value) => {
 function documentNotFound(res) {
   return res.status(404).json({
     success: false,
-    message: 'الوثيقة غير موجودة',
+    message: 'الوثيقة مش موجودة',
     code: 'DOCUMENT_NOT_FOUND',
   });
 }
@@ -1784,7 +1784,7 @@ function documentNotFound(res) {
 function driverNotFound(res) {
   return res.status(404).json({
     success: false,
-    message: 'السائق غير موجود',
+    message: 'السائق مش موجود',
     code: 'DRIVER_NOT_FOUND',
   });
 }
@@ -1870,7 +1870,7 @@ router.post('/documents/:id', (req, res) => {
       return res.status(400).json({
         success: false,
         code: 'DOCUMENT_UNREADABLE',
-        message: 'تعذر قراءة الملف. حاول مرة أخرى.',
+        message: 'ما قدرنا نقرأ الملف. جرّب كمان مرة.',
       });
     }
 
@@ -1936,7 +1936,7 @@ router.post('/documents/:id', (req, res) => {
         return res.status(409).json({
           success: false,
           code: 'DOCUMENT_LIMIT',
-          message: `لا يمكن إضافة أكثر من ${MAX_PROVIDER_DOCUMENTS} وثيقة للسائق. احذف وثيقة قديمة أولاً.`,
+          message: `أكثر إشي ${MAX_PROVIDER_DOCUMENTS} وثيقة للسائق. احذف وثيقة قديمة أول.`,
         });
       }
 
@@ -1945,7 +1945,7 @@ router.post('/documents/:id', (req, res) => {
 
       return res.status(201).json({
         success: true,
-        message: `تم رفع الوثيقة: ${providerDocumentLabel(document)}`,
+        message: `انرفعت الوثيقة: ${providerDocumentLabel(document)}`,
         document: providerDocumentMetadata(document),
       });
     } catch (err) {
@@ -1977,7 +1977,7 @@ router.delete('/documents/:id/files/:documentId', async (req, res) => {
 
     return res.json({
       success: true,
-      message: `تم حذف الوثيقة: ${providerDocumentLabel(document)}`,
+      message: `انحذفت الوثيقة: ${providerDocumentLabel(document)}`,
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -2030,7 +2030,7 @@ router.post(
     return res.status(410).json({
       success: false,
       message:
-        'تم إيقاف مسار إدخال الوثائق القديم. يجب مراجعة وثائق التسجيل المرفوعة من تطبيق السائق.',
+        'هالطريقة القديمة للوثائق وقفت. شوف الوثائق اللي بعتها السائق من تطبيقه.',
       code:
         'LEGACY_PROVIDER_DOCUMENT_FLOW_DISABLED',
     });
@@ -2054,7 +2054,7 @@ router.post('/pending/:id/approve', async (req, res) => {
       if (taken) {
         return res.status(409).json({
           success: false,
-          message: `لا يمكن قبول الطلب: ${taken} ارفض الطلب واكتب السبب.`,
+          message: `ما بينقبل الطلب: ${taken} ارفضه واكتب السبب.`,
         });
       }
     }
@@ -2192,7 +2192,7 @@ router.post('/pending/:id/approve', async (req, res) => {
       return res.status(404).json({
         success: false,
         message:
-          'طلب التسجيل غير موجود',
+          'طلب الانضمام مش موجود',
       });
     }
 
@@ -2213,7 +2213,7 @@ router.post('/pending/:id/approve', async (req, res) => {
     return res.json({
       success: true,
       message:
-        `تم قبول السائق (${approvalResult.fullName}) بنجاح${approvedNote(approvalResult.linked)}`,
+        `انقبل السائق (${approvalResult.fullName})${approvedNote(approvalResult.linked)}`,
       // For the message the owner sends from their phone (services/signupContact.js).
       contact: {
         ...signupContact({ name: approvalResult.fullName, phone: approvalResult.phone, role: 'provider', outcome: 'approved' }),
@@ -2251,7 +2251,7 @@ router.delete('/pending/:id/reject', async (req, res) => {
         return res.status(404).json({
           success: false,
           message:
-            'طلب التسجيل غير موجود',
+            'طلب الانضمام مش موجود',
         });
       }
 
@@ -2263,7 +2263,7 @@ router.delete('/pending/:id/reject', async (req, res) => {
         success: true,
         emailed,
         message:
-          `تم رفض طلب السائق (${pending.fullName})${emailed ? '، وأُرسل السبب إلى بريده' : ''}. يرى السبب عند تسجيل الدخول.`,
+          `انرفض طلب السائق (${pending.fullName})${emailed ? '، والسبب انبعت لإيميله' : ''}. وبيشوف السبب لما يدخل التطبيق.`,
         contact: signupContact({ name: pending.fullName, phone: pending.phone, role: 'provider', outcome: 'rejected', reason }),
       });
     } catch (_) {

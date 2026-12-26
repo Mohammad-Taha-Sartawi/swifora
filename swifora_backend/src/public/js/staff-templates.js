@@ -23,7 +23,7 @@
     box.innerHTML = `
       <div class="staff-template-row">${templates.map(button).join('')}</div>
       <details class="staff-template-more">
-        <summary>قوالبي (${own.length})</summary>
+        <summary data-help-part="staff-own-templates">قوالبي (${own.length})</summary>
         <p class="staff-hint">القالب بيعبّي العلامات بس. إذا غيّرت قالب أو حذفته، الموظفين اللي انعملوا منه بيضلّوا زي ما هم.</p>
         ${own.map((template) => `
           <div class="staff-template-own">
@@ -45,7 +45,7 @@
     // The form counts its ticks again, and knows it was changed.
     inputs[0]?.dispatchEvent(new Event('change', { bubbles: true }));
     from.hidden = false;
-    from.textContent = `الصلاحيات من قالب «${template.name}». زيد أو شيل اللي بدك قبل ما تحفظ.`;
+    from.textContent = `المسموح منسوخ من قالب «${template.name}». زيد أو شيل اللي بدك قبل ما تحفظ.`;
   }
 
   async function send(path, method, body) {
@@ -93,7 +93,7 @@
       const next = chosen();
       if (!next) return;
       const places = next.governorates ? `، لـ${staffPlaces.label(next.governorates)}` : '';
-      if (await adminConfirm(`قالب «${template.name}» بيصير فيه ${next.permissions.length} صلاحية${places}، زي المعلّم هلأ. الموظفين اللي عندك ما بيتغيّروا.`)) send(path(template), 'PUT', next);
+      if (await adminConfirm(`قالب «${template.name}» بيصير فيه ${next.permissions.length} إشي مسموح${places}، زي المعلّم هلأ. الموظفين اللي عندك ما بيتغيّروا.`)) send(path(template), 'PUT', next);
     },
     async delete(template) {
       if (await adminConfirm(`حذف قالب «${template.name}»؟ الموظفين اللي انعملوا منه بيضلّوا زي ما هم.`)) send(path(template), 'DELETE');

@@ -15,7 +15,7 @@ function supportPictureHtml(line, where = 'chat') {
   if (!line?.imageId) return '';
   const base = where === 'report' ? '/admin/reports/images/' : '/api/chat/admin/images/';
   const url = `${base}${encodeURIComponent(String(line.imageId))}`;
-  return `<a class="support-picture-link" href="${url}" target="_blank" rel="noopener"><img class="order-chat-image" src="${url}" alt="صورة مرفقة، اضغط لفتحها"></a>`;
+  return `<a class="support-picture-link" href="${url}" target="_blank" rel="noopener"><img class="order-chat-image" src="${url}" alt="صورة، اكبس عليها بتفتح"></a>`;
 }
 
 

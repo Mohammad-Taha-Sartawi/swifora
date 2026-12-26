@@ -122,8 +122,8 @@ async function openGovernorateChange(side, id) {
   const popup = openActionPopup(`غيّر محافظة ${now.name}`, `
     <form class="payment-code-form reps-form gov-form" novalidate>
       <div class="gov-pair">
-        <div class="form-group"><label for="govNow">من</label><input id="govNow" type="text" value="${escapeHtml(now.governorate || 'غير محدد')}" readonly></div>
-        <div class="form-group"><label for="govMoveGovernorate">إلى</label><select id="govMoveGovernorate">${inlineGovernorateOptions('', now.governorate)}</select></div>
+        <div class="form-group"><label for="govNow">من</label><input id="govNow" type="text" value="${escapeHtml(now.governorate || 'مش محدد')}" readonly></div>
+        <div class="form-group"><label for="govMoveGovernorate">لأي محافظة؟</label><select id="govMoveGovernorate">${inlineGovernorateOptions('', now.governorate)}</select></div>
       </div>
       <div class="form-group"><label for="govMoveArea">القرية / المدينة</label><select id="govMoveArea" disabled>${inlineAreaOptions('', '')}</select></div>
       <div class="form-group"><label for="govMoveReason">السبب</label><input id="govMoveReason" type="text" maxlength="300" autocomplete="off" dir="auto"></div>
@@ -174,7 +174,7 @@ async function openGovernorateChange(side, id) {
 /** «نابلس · حوارة», or once when the town is called as its governorate. */
 function governoratePlace(governorate, area) {
   const town = adminAreaNatives[`${governorate}|${area}`] || area;
-  return [...new Set([governorate, town].filter(Boolean))].join(' · ') || 'غير محدد';
+  return [...new Set([governorate, town].filter(Boolean))].join(' · ') || 'مش محدد';
 }
 
 function governorateLogRow(change) {

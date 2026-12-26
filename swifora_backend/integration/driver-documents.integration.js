@@ -203,7 +203,7 @@ test('a staff member adds a picture and a PDF, opens them and deletes them; each
   });
   assert.equal(picture.status, 201, picture.text);
   assert.equal(picture.body.success, true);
-  assert.equal(picture.body.message, 'تم رفع الوثيقة: رخصة القيادة — الوجه الأمامي');
+  assert.equal(picture.body.message, 'انرفعت الوثيقة: رخصة القيادة — الوجه الأمامي');
   assert.equal(picture.body.document.contentType, 'image/jpeg');
   assert.equal(picture.body.document.uploadedByName, 'موظف الوثائق');
   assert.equal(picture.body.document.storageKey, undefined);
@@ -266,7 +266,7 @@ test('a staff member adds a picture and a PDF, opens them and deletes them; each
   // Deleting removes the record and the file.
   const removed = await staff.del(`/admin/drivers/documents/${driver._id}/files/${paperId}`);
   assert.equal(removed.status, 200, removed.text);
-  assert.equal(removed.body.message, 'تم حذف الوثيقة: رخصة المركبة — تجديد 2027');
+  assert.equal(removed.body.message, 'انحذفت الوثيقة: رخصة المركبة — تجديد 2027');
   assert.equal(storedFiles().length, 1);
   assert.ok(!storedFiles().some((name) => name.endsWith('.pdf')));
   const after = await staff.get(`/admin/drivers/documents/${driver._id}`).expect(200);
@@ -283,13 +283,13 @@ test('a staff member adds a picture and a PDF, opens them and deletes them; each
   assert.equal(uploads[0].target.kind, 'driver');
   assert.equal(uploads[0].target.id, String(driver._id));
   assert.match(uploads[0].target.label, /سائق 1/);
-  assert.equal(uploads[0].message, 'تم رفع الوثيقة: رخصة القيادة — الوجه الأمامي');
+  assert.equal(uploads[0].message, 'انرفعت الوثيقة: رخصة القيادة — الوجه الأمامي');
   assert.deepEqual(
     uploads[1].details.map((detail) => [detail.label, detail.value]),
     [['نوع الوثيقة', 'رخصة المركبة'], ['الوصف', 'تجديد 2027']],
   );
   const deletion = entries.find((entry) => entry.action === 'حذف وثيقة سائق' && entry.success === true);
-  assert.equal(deletion.message, 'تم حذف الوثيقة: رخصة المركبة — تجديد 2027');
+  assert.equal(deletion.message, 'انحذفت الوثيقة: رخصة المركبة — تجديد 2027');
   assert.equal(deletion.target.id, String(driver._id));
   assert.ok(entries.some((entry) => entry.action === 'فتح وثيقة سائق'));
   assert.ok(!entries.some((entry) => entry.action === 'معاينة صورة وثيقة سائق'));

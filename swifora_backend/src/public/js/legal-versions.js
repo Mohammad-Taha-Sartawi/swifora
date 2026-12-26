@@ -41,7 +41,7 @@ async function loadLegalPeople(page) {
       : '<p class="empty-state">ما في حدا هون.</p>';
   } catch (error) {
     if (mine !== legalPeopleAsked) return;
-    list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'تعذّر التحميل. افتح الصفحة مرة أخرى.')}</p>`;
+    list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'ما قدرنا نحمّل. افتح الصفحة كمان مرة.')}</p>`;
   }
 }
 
@@ -190,7 +190,7 @@ function legalPersonHtml(row, role) {
       `تطلب من ${names} يوافقوا على «${text.title}» نسخة ${text.current}؟`,
       '• بيوصلهم إشعار مرة وحدة.',
       '• اللي ما وافق بيكمّل طلباته، بس ما بياخد أو بيعمل طلب جديد لحد ما يوافق.',
-      roles.includes('store') ? '• المتجر اللي ما وافق بيبيّن مغلق عند الزبائن.' : '',
+      roles.includes('store') ? '• المتجر اللي ما وافق بيبيّن مسكّر عند الزبائن.' : '',
       '• اللي نسخته قديمة ما بيوقف عليه إشي.',
     ].filter(Boolean).join('\n'))) return;
     await send(`/admin/legal-versions/${key}/ask`, { number: text.current, roles });

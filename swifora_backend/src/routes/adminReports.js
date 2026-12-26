@@ -55,7 +55,7 @@ router.post('/', supportImages.readPictures, async (req, res) => {
       await hand(report.reportId, String(req.adminUser.id), { by: req.adminUser }).catch(() => {});
     }
     return res.status(existing ? 200 : 201).json({
-      success: true, reportId: report.reportId, message: `انفتح البلاغ ${report.reportId}.`,
+      success: true, reportId: report.reportId, message: `انفتحت الشكوى ${report.reportId}.`,
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -75,7 +75,7 @@ router.get('/find/staff', async (req, res) => {
   try {
     const reportId = String(req.query.report || '');
     if (!await mayOpen(limitOf(req.adminUser), 'report', reportId)) {
-      return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود' });
+      return res.status(404).json({ success: false, message: 'الشكوى مش موجودة' });
     }
     return res.json({ success: true, staff: await staffToChoose(reportId) });
   } catch (err) {
@@ -86,7 +86,7 @@ router.get('/find/staff', async (req, res) => {
 router.put('/:id/holder', async (req, res) => {
   try {
     const report = await hand(req.params.id, req.body?.to, { seen: req.body?.seen, by: req.adminUser });
-    res.json({ success: true, message: `صار البلاغ مع ${report.holderName}.` });
+    res.json({ success: true, message: `صارت الشكوى مع ${report.holderName}.` });
   } catch (err) {
     sendHolderError(res, err);
   }
@@ -95,7 +95,7 @@ router.put('/:id/holder', async (req, res) => {
 router.delete('/:id/holder', async (req, res) => {
   try {
     await handBack(req.params.id, { seen: req.body?.seen, by: req.adminUser });
-    res.json({ success: true, message: 'البلاغ صار مش مع حدا.' });
+    res.json({ success: true, message: 'الشكوى صارت مش مع حدا.' });
   } catch (err) {
     sendHolderError(res, err);
   }
@@ -104,7 +104,7 @@ router.delete('/:id/holder', async (req, res) => {
 router.post('/:id/holder/mine', async (req, res) => {
   try {
     await hand(req.params.id, String(req.adminUser.id), { by: req.adminUser });
-    res.json({ success: true, message: 'صار البلاغ معك.' });
+    res.json({ success: true, message: 'صارت الشكوى معك.' });
   } catch (err) {
     sendHolderError(res, err);
   }
@@ -113,7 +113,7 @@ router.post('/:id/holder/mine', async (req, res) => {
 router.delete('/:id/holder/mine', async (req, res) => {
   try {
     await handBack(req.params.id, { by: req.adminUser, mine: true });
-    res.json({ success: true, message: 'رجع البلاغ، وصار مش مع حدا.' });
+    res.json({ success: true, message: 'رجعت الشكوى، وصارت مش مع حدا.' });
   } catch (err) {
     sendHolderError(res, err);
   }
@@ -137,7 +137,7 @@ router.get('/detail/:id', async (req, res) => {
     const found = await Report.findOne({ reportId: req.params.id })
       .populate('reporterId', 'fullName publicId role')
       .populate('reportedUserId', 'fullName publicId role');
-    if (!found) return res.json({ error: 'الإبلاغ غير موجود' });
+    if (!found) return res.json({ error: 'الشكوى مش موجودة' });
     const report = found.toObject();
     await markElsewhere([report.reporterId]);
     // The incident file: people, order, what happened when.
@@ -155,7 +155,7 @@ router.get('/detail/:id', async (req, res) => {
 router.get('/images/:imageId', async (req, res) => {
   try {
     const image = await supportImages.reportPicture(req.params.imageId);
-    if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
+    if (!image) return res.status(404).json({ error: 'الصورة مش موجودة' });
     return sendImage(res, image);
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -175,11 +175,11 @@ router.post('/reply/:id', supportImages.readPicture, async (req, res) => {
       : '';
 
     const report = await Report.findOne({ reportId: req.params.id });
-    if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود' });
+    if (!report) return res.status(404).json({ success: false, message: 'الشكوى مش موجودة' });
     if ((!text && !req.picture) || (replyHeading(report.reportId) + text).length > 2000) {
       return res.status(400).json({
         success: false,
-        message: `نص الرد مطلوب وبحد أقصى ${2000 - replyHeading(report.reportId).length} حرف`,
+        message: `اكتب الرد: أكثر إشي ${2000 - replyHeading(report.reportId).length} حرف`,
       });
     }
 
@@ -253,12 +253,12 @@ router.put('/:id/status', async (req, res) => {
     if (!allowedStatuses.includes(req.body?.status)) {
       return res.status(400).json({
         success: false,
-        message: 'حالة البلاغ غير صالحة',
+        message: 'حالة الشكوى مش صحيحة',
       });
     }
 
     const report = await Report.findOne({ reportId: req.params.id });
-    if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود' });
+    if (!report) return res.status(404).json({ success: false, message: 'الشكوى مش موجودة' });
     // Already so (two employees at once): nothing new to tell the reporter.
     if (report.status === req.body.status) return res.json({ success: true, status: report.status });
     report.status = req.body.status;
@@ -302,7 +302,7 @@ router.put('/:id/status', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     const report = await Report.findOneAndDelete({ reportId: req.params.id });
-    if (!report) return res.status(404).json({ success: false, message: 'الإبلاغ غير موجود. حدّث القائمة.' });
+    if (!report) return res.status(404).json({ success: false, message: 'الشكوى مش موجودة. حدّث القائمة.' });
     await removeNotesOf('report', [report._id]);
     await supportImages.deleteReportPictures([report._id]);
     res.json({ success: true });

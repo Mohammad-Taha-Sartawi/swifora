@@ -165,15 +165,15 @@ const gb = (bytes) => `${(bytes / GB).toFixed(1)} GB`;
 function alertText(resource, level, reading) {
   const now = level === 'critical';
   if (resource === 'disk') {
-    return `مساحة السيرفر امتلأت ${Math.round(reading.percent)}%، والباقي ${gb(reading.free)}. ${now
-      ? 'زد المساحة الآن قبل أن يتوقف التطبيق.' : 'ابدأ التخطيط لزيادة المساحة.'}`;
+    return `مساحة السيرفر تعبّت ${Math.round(reading.percent)}%، والباقي ${gb(reading.free)}. ${now
+      ? 'زيد المساحة هلأ قبل ما يوقف التطبيق.' : 'بلّش فكّر تزيد المساحة.'}`;
   }
   if (resource === 'memory') {
-    return `ذاكرة السيرفر مستخدمة ${Math.round(reading.percent)}% منذ أكثر من 10 دقائق. ${now
-      ? 'قد يتوقف التطبيق، راجع السيرفر الآن.' : 'إن تكرر ذلك فالسيرفر يحتاج ذاكرة أكبر.'}`;
+    return `ذاكرة السيرفر مليانة ${Math.round(reading.percent)}% من أكثر من 10 دقايق. ${now
+      ? 'ممكن يوقف التطبيق، شوف السيرفر هلأ.' : 'إذا تكرر، السيرفر بده ذاكرة أكبر.'}`;
   }
-  return `معالج السيرفر تحت ضغط متواصل منذ ربع ساعة. ${now
-    ? 'التطبيق بطيء على المستخدمين، راجع السيرفر الآن.' : 'إن تكرر ذلك فالسيرفر يحتاج قدرة أكبر.'}`;
+  return `السيرفر مضغوط من ربع ساعة. ${now
+    ? 'التطبيق بطيء عند الناس، شوف السيرفر هلأ.' : 'إذا تكرر، السيرفر بده يكون أقوى.'}`;
 }
 
 // Readings in a row above the kept level, for each resource.

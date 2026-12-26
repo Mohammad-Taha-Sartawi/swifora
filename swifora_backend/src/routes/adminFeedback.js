@@ -74,7 +74,7 @@ router.put('/:id/read', async (req, res) => {
       { $set: { status: 'read', readAt: new Date() } },
       { returnDocument: 'after' },
     ).populate('userId', SENDER_FIELDS).lean();
-    if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
+    if (!item) return res.status(404).json({ success: false, message: 'الاقتراح مش موجود' });
     res.json({ success: true, item: feedbackView(item) });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -86,7 +86,7 @@ router.put('/:id/implemented', async (req, res) => {
   try {
     const implemented = req.body?.implemented;
     if (typeof implemented !== 'boolean') {
-      return res.status(400).json({ success: false, message: 'قيمة غير صالحة' });
+      return res.status(400).json({ success: false, message: 'القيمة مش صحيحة' });
     }
     const item = await Feedback.findOneAndUpdate(
       { _id: req.params.id },
@@ -100,7 +100,7 @@ router.put('/:id/implemented', async (req, res) => {
       },
       { returnDocument: 'after' },
     ).populate('userId', SENDER_FIELDS).lean();
-    if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
+    if (!item) return res.status(404).json({ success: false, message: 'الاقتراح مش موجود' });
     if (implemented && !item.readAt) {
       await Feedback.updateOne({ _id: item._id, readAt: null }, { $set: { readAt: item.implementedAt } });
       item.readAt = item.implementedAt;

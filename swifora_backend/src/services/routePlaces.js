@@ -533,7 +533,7 @@ const ROUTE_PLACES = Object.freeze({
   'POST /admin/orders/:id/offers/:offerId/reject': order,
 
   // Reports.
-  'GET /admin/reports/find/kinds': same('أنواع البلاغات'),
+  'GET /admin/reports/find/kinds': same('أنواع الشكاوى'),
   'GET /admin/reports/find/people': rows(),
   'GET /admin/reports/find/staff': same('أسماء الموظفين'),
   'POST /admin/reports': madeWith('teamReport'),

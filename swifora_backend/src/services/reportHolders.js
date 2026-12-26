@@ -45,9 +45,9 @@ const seenHolder = (seen) => (typeof seen === 'string' && mongoose.isValidObject
 /** Why the change did not happen: gone, closed, or somebody else has it now. */
 async function whyNot(reportId) {
   const report = await Report.findOne({ reportId }).select('status holderName').lean();
-  if (!report) return new HolderError('الإبلاغ غير موجود', 404);
-  if (!OPEN.includes(report.status)) return new HolderError('البلاغ مسكّر. رجّعه مفتوح أول.');
-  return new HolderError(report.holderName ? `البلاغ صار مع ${report.holderName}.` : 'البلاغ ما عاد مع حدا. حدّث وجرّب كمان مرة.');
+  if (!report) return new HolderError('الشكوى مش موجودة', 404);
+  if (!OPEN.includes(report.status)) return new HolderError('الشكوى مسكّرة. رجّعها مفتوحة أول.');
+  return new HolderError(report.holderName ? `الشكوى صارت مع ${report.holderName}.` : 'الشكوى ما عادت مع حدا. حدّث وجرّب كمان مرة.');
 }
 
 /**
@@ -56,7 +56,7 @@ async function whyNot(reportId) {
  */
 async function hand(reportId, to, { seen = '', by }, now = new Date()) {
   const holder = await chosen(to, reportId);
-  if (!holder) throw new HolderError('اختر موظف شغّال هلأ (بوقت دوامه)، ومعه صلاحية البلاغات ومحافظة البلاغ.', 400);
+  if (!holder) throw new HolderError('اختار موظف شغّال هلأ (بوقت دوامه)، ومسموح إله بالشكاوى وبمحافظة هالشكوى.', 400);
   const report = await Report.findOneAndUpdate(
     { reportId, status: { $in: OPEN }, holderId: seenHolder(seen) },
     { $set: { holderId: holder.id, holderName: holder.name, holderSince: now } },
@@ -66,7 +66,7 @@ async function hand(reportId, to, { seen = '', by }, now = new Date()) {
   // Frozen or out in the same moment: it would stay with somebody who is gone.
   if (!await chosen(holder.id, reportId)) {
     await releaseOne(reportId, holder.id);
-    throw new HolderError('هالموظف خلص دوامه أو انتجمد حسابه أو ما عاد معه صلاحية البلاغات أو محافظة البلاغ.');
+    throw new HolderError('هالموظف خلص دوامه أو انتجمد حسابه أو ما عاد مسموح إله بالشكاوى أو بمحافظة هالشكوى.');
   }
   if (holder.id !== String(by.id)) tellHolder(report, by);
   return report;
@@ -92,7 +92,7 @@ function tellHolder(report, by) {
   notifyAdmins('report-given', {
     adminId: String(report.holderId),
     page: PAGES[report.reportType],
-    body: `${by.isOwner ? 'المدير' : by.fullName || 'زميلك'} سلّمك البلاغ ${report.reportId} (${report.category}).`,
+    body: `${by.isOwner ? 'المدير' : by.fullName || 'زميلك'} سلّمك الشكوى ${report.reportId} (${report.category}).`,
     tag: report.reportId,
   }).catch(() => {});
 }

@@ -171,7 +171,7 @@ test('a file that cannot be read says so', async () => {
 test('giving the badge: one line names what is missing; nothing missing, no question', async () => {
   const missing = openFile('driver', () => ({ success: true, badge: BADGE }));
   assert.equal(await missing.context.badgeMayBeGiven('driver', 'a1'), true);
-  assert.deepEqual(missing.questions, ['ناقصه: قيّم التطبيق. تعطيه الشارة الزرقاء على كل حال؟']);
+  assert.deepEqual(missing.questions, ['ناقصه: قيّم التطبيق. تعطيه العلامة الزرقا على كل حال؟']);
   const refused = openFile('driver', () => ({ success: true, badge: BADGE }), { agree: false });
   assert.equal(await refused.context.badgeMayBeGiven('driver', 'a1'), false);
   const full = openFile('store', () => ({ success: true, badge: { ...BADGE, missing: [] } }));

@@ -34,7 +34,7 @@ const { remainingStops } = require('../services/remainingStops');
 
 const RATINGS_PAGE = 10;
 const LICENCES_SHOWN = 500;
-const DRIVER_NOT_FOUND = 'السائق غير موجود';
+const DRIVER_NOT_FOUND = 'السائق مش موجود';
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);

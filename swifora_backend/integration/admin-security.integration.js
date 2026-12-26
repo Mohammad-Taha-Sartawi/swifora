@@ -249,7 +249,7 @@ test('the owner resetting a staff password also restarts its two-factor setup', 
 
   const reset = await owner.post(`/admin/staff/${staff._id}/reset-password`);
   assert.equal(reset.status, 200, reset.text);
-  assert.match(reset.body.message, /أُلغيت مصادقته الثنائية/);
+  assert.match(reset.body.message, /انشال القفل الثاني/);
   const after = await Admin.findById(staff._id).select('+adminTotpSecret +adminTotpRecoveryCodeHashes').lean();
   assert.equal(after.adminTotpEnabled, false);
   assert.equal(after.adminTotpSecret, '');
@@ -296,7 +296,7 @@ test('30 minutes without use signs the session out; background refreshes do not 
   const gone = await owner.get('/admin/api/probe', { idle: 0 });
   assert.equal(gone.status, 401);
   const login = await request(app).get('/admin/login?reason=idle').expect(200);
-  assert.match(login.text, /تم تسجيل خروجك تلقائياً بعد 30 دقيقة/);
+  assert.match(login.text, /صار 30 دقيقة بدون حركة/);
 });
 
 test('«احفظ هذا الجهاز»: open 7 days from sign-in, idle or not, then signed out; the box stays ticked on that browser', async () => {
@@ -348,7 +348,7 @@ test('«احفظ هذا الجهاز»: open 7 days from sign-in, idle or not, t
   // The next sign-in on this browser has the box ticked, and says why it ended.
   const again = await agent.get('/admin/login?reason=expired').expect(200);
   assert.match(again.text, /name="rememberDevice" value="1" checked>/);
-  assert.match(again.text, /انتهت مدة الدخول/);
+  assert.match(again.text, /خلص وقت الدخول/);
 });
 
 test('a sign-in from a new browser alerts the owner; the same browser again does not', async () => {
@@ -429,7 +429,7 @@ test('wrong passwords lock that network only: the owner still signs in from else
     last = await signInFrom('203.0.113.7', OWNER_EMAIL, 'Wrong!Password2026#');
   }
   assert.equal(last.status, 429);
-  assert.match(last.text, /انتظر 15 دقيقة/);
+  assert.match(last.text, /استنى 15 دقيقة/);
 
   const owner = await signInFrom('198.51.100.20', OWNER_EMAIL, OWNER_PASSWORD);
   assert.equal(owner.status, 302);
@@ -448,7 +448,7 @@ test('wrong passwords from many networks lock the account for an hour', async ()
   }
   const locked = await signInFrom('198.51.100.30', target, STAFF_PASSWORD);
   assert.equal(locked.status, 429);
-  assert.match(locked.text, /حاول مرة أخرى بعد ساعة/);
+  assert.match(locked.text, /جرّب كمان مرة بعد ساعة/);
 });
 
 // Security review 2026-12-04: whoever knew an email could keep its owner
@@ -616,7 +616,7 @@ test('a temporary password signs in for three days only', async () => {
   const old = await seedStaff({ mustChangePassword: true, temporaryPasswordSetAt: new Date(Date.now() - 3 * DAY - 60 * 1000) });
   const late = await browserFrom('198.51.100.81').signIn(STAFF_EMAIL, STAFF_PASSWORD);
   assert.equal(late.status, 403);
-  assert.match(late.text, /انتهت صلاحية كلمة المرور المؤقتة/);
+  assert.match(late.text, /كلمة السر المؤقتة خلص وقتها/);
 
   // A new temporary password from the owner works again.
   await Admin.updateOne({ _id: old._id }, { $set: { temporaryPasswordSetAt: new Date(Date.now() - 2 * DAY) } });

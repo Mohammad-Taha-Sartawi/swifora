@@ -49,7 +49,7 @@
 
   function stoppedHtml() {
     if (!data.stopped.length) return '';
-    return `<h3 class="places-heading">الموقوف الآن</h3><div class="money-due-list">${data.stopped.map((stop) => `<div class="money-due-row is-frozen"><div class="money-due-who">
+    return `<h3 class="places-heading">الموقوف هلأ</h3><div class="money-due-list">${data.stopped.map((stop) => `<div class="money-due-row is-frozen"><div class="money-due-who">
         <strong>${escapeHtml(stop.name)}${stop.area ? ` <small>(${escapeHtml(stop.governorate)})</small>` : ''}</strong>
         <small>من ${escapeHtml(formatDisplayDateTime(stop.since))}</small>
         ${stop.message ? `<small>الرسالة: ${escapeHtml(stop.message)}</small>` : ''}
@@ -103,7 +103,7 @@
       render();
     } catch (error) {
       if (mine !== asked) return;
-      list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'تعذّر التحميل. افتح الصفحة مرة أخرى.')}</p>`;
+      list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'ما قدرنا نحمّل. افتح الصفحة كمان مرة.')}</p>`;
     }
   }
 
@@ -115,7 +115,7 @@
       body: JSON.stringify({ governorate: data.governorate, ...body }),
     });
     const answer = await response.json().catch(() => ({}));
-    if (!response.ok || answer.success !== true) throw new Error(answer.message || 'تعذّر الحفظ. حاول مرة أخرى.');
+    if (!response.ok || answer.success !== true) throw new Error(answer.message || 'ما انحفظ. جرّب كمان مرة.');
     return answer.message;
   }
 

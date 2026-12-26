@@ -22,7 +22,7 @@ const rowNames = (vat) => ({
   commissionVat: `ضريبة العمولات ${percentList(vat.commission)}`.trim(),
   subscriptionVat: `ضريبة الاشتراكات ${percentList(vat.subscription) || 'اليوم 0%'}`,
   manual: 'تعديلات يدوية',
-  platform: 'تعويضات من المنصة',
+  platform: 'تعويضات من سويفورا',
   credit: 'مدفوع زيادة',
   old: 'فروقات قديمة',
   without: 'المجموع بدون التأمينات',
@@ -32,7 +32,7 @@ const rowNames = (vat) => ({
 const PART_NAMES = Object.freeze({
   vat: 'الضريبة',
   refunds: 'مبالغ رجّعناها لزبائن',
-  platform: 'تعويضات دفعتها المنصة',
+  platform: 'تعويضات دفعتها سويفورا',
   expense: 'المصاريف',
   withdrawal: 'السحوبات',
   addition: 'الزيادات',

@@ -59,7 +59,7 @@ function oneDriver(value) {
 async function whom(id) {
   if (!id) return 'كل اللي ناقصهم';
   const driver = await User.findOne({ _id: id, role: 'provider' }).select('fullName').lean();
-  if (!driver) throw new DriverPapersError(404, '', 'السائق غير موجود');
+  if (!driver) throw new DriverPapersError(404, '', 'السائق مش موجود');
   return `السائق ${driver.fullName}`;
 }
 
@@ -109,7 +109,7 @@ router.post('/due/cancel', answer(async (req) => {
 // them too, or he would accept what he did not look at.
 function mustSeeThem(req) {
   if (!adminCan(req.adminUser, 'drivers.documents')) {
-    throw new DriverPapersError(403, 'DOCUMENTS_NEEDED', 'لازم تكون عندك صلاحية تشوف وثائق السائقين حتى تقبلها أو ترفضها.');
+    throw new DriverPapersError(403, 'DOCUMENTS_NEEDED', 'لازم يكون مسموح إلك تشوف وثائق السائقين عشان تقبلها أو ترفضها.');
   }
 }
 

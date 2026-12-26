@@ -34,7 +34,7 @@ const STAFF_EMAIL = 'staff@example.test';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
 const AREA = 'Al-Bireh';
 const GOVERNORATE = 'رام الله والبيرة';
-const FROZEN_MESSAGE = 'تم تجميد حسابك من قبل المسؤول.';
+const FROZEN_MESSAGE = 'المدير جمّد حسابك.';
 
 let mongoServer;
 let app;

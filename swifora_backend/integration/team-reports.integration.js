@@ -111,7 +111,7 @@ test('refused: who may not, and what is missing or wrong; no picture stays', asy
   await User.updateOne({ _id: demo.id }, { $set: { demoKitId: demo.id } });
   const other = await order(customer);
   const wrong = [
-    [{ type: 'x' }, /عن مين/], [{ key: 'x' }, /حدّث/], [{ content: ' ' }, /شو صار/], [{ content: 'ا'.repeat(2001) }, /2000/],
+    [{ type: 'x' }, /على مين/], [{ key: 'x' }, /حدّث/], [{ content: ' ' }, /شو صار/], [{ content: 'ا'.repeat(2001) }, /2000/],
     [{ category: 'كلام' }, /نوع/], [{ cameBy: '' }, /كيف وصلت/], [{ aboutId: String(customer.id) }, /من القائمة/], [{ aboutId: String(demo.id) }, /من القائمة/],
     [{ fromName: '' }, /مين اشتكى/], [{ fromName: 'ا'.repeat(61) }, /60/], [{ fromId: 'nobody' }, /مش موجود/], [{ fromId: String(driver.id) }, /نفس الحساب/],
     [{ order: 'zz' }, /مش مزبوط/], [{ order: String(other._id).slice(-8) }, /ما لقينا طلب/],
@@ -168,10 +168,10 @@ test('handing it to a staff member: he alone is told, takes it back or gives it 
   await lina.put(`/admin/reports/${id}/holder`, { to: String(samirId), seen: '' }).expect(200);
   await settle();
   assert.deepEqual(alerts.map((alert) => [alert.to.endsWith(String(samirId)), alert.page]), [[true, 'driver-reports']]);
-  assert.match(alerts[0].body, new RegExp(`سلّمك البلاغ ${id}`));
+  assert.match(alerts[0].body, new RegExp(`سلّمك الشكوى ${id}`));
   // Somebody looking at an old page.
-  assert.match((await lina.put(`/admin/reports/${id}/holder`, { to: String(linaId), seen: '' }).expect(409)).body.message, /صار مع موظف/);
-  assert.match((await lina.post(`/admin/reports/${id}/holder/mine`).expect(409)).body.message, /صار مع/);
+  assert.match((await lina.put(`/admin/reports/${id}/holder`, { to: String(linaId), seen: '' }).expect(409)).body.message, /صارت مع موظف/);
+  assert.match((await lina.post(`/admin/reports/${id}/holder/mine`).expect(409)).body.message, /صارت مع/);
   await lina.del(`/admin/reports/${id}/holder/mine`).expect(409);
   await samir.del(`/admin/reports/${id}/holder/mine`).expect(200);
 

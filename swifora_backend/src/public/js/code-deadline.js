@@ -40,7 +40,7 @@
     const day = data.deadline ? formatDisplayDate(data.deadline) : '';
     if (!data.enabled) {
       stateLine.dataset.state = 'off';
-      stateLine.textContent = 'الإلزام موقوف: السائق اللي نسخته قديمة بيقدّم عروض عادي.';
+      stateLine.textContent = 'الموعد موقوف: السائق اللي نسخته قديمة بيقدّم عروض عادي.';
     } else if (data.passed) {
       stateLine.dataset.state = 'passed';
       stateLine.textContent = `الموعد مرّ (${day}): السائق اللي نسخته قديمة ما بيقدر يقدّم عروض جديدة حتى يحدّث التطبيق.`;
@@ -62,7 +62,7 @@
       if (!response.ok) throw new Error('load');
       show(await response.json());
     } catch (_) {
-      countsLine.textContent = 'تعذّر التحميل. افتح الصفحة مرة أخرى.';
+      countsLine.textContent = 'ما قدرنا نحمّل. افتح الصفحة كمان مرة.';
     }
   }
 
@@ -78,13 +78,13 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNote(data.message || 'تعذّر الحفظ. حاول مرة أخرى.', 'error');
+        setNote(data.message || 'ما انحفظ. جرّب كمان مرة.', 'error');
         return;
       }
       show(data);
       setNote(data.message, 'success');
     } catch (_) {
-      setNote('تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote('ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       saving = false;
     }
@@ -104,7 +104,7 @@
   });
 
   stopButton.addEventListener('click', async () => {
-    const ok = await adminConfirm('توقّف الإلزام؟ السائق اللي نسخته قديمة بيضل يقدّم عروض ويسلّم بدون رمز، لحد ما تشغّله من جديد.');
+    const ok = await adminConfirm('توقّف الموعد؟ السائق اللي نسخته قديمة بيضل يقدّم عروض ويسلّم بدون رمز، لحد ما تشغّله من جديد.');
     if (ok) save({ action: 'stop' });
   });
 

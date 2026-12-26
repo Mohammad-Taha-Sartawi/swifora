@@ -56,7 +56,7 @@ async function driverAppCounts(now = new Date()) {
 function chosenDay(value, now) {
   const deadline = dayStart(value);
   if (!deadline) throw new DeadlineError('اكتب اليوم هيك: يوم/شهر/سنة، مثل 10/01/2027.');
-  if (deadline <= now) throw new DeadlineError('اختر يوم جاي، من بكرا وطالع.');
+  if (deadline <= now) throw new DeadlineError('اختار يوم جاي، من بكرا وطالع.');
   if (daysLeft(deadline, now) > MAX_AHEAD_DAYS) throw new DeadlineError(`أبعد يوم بتقدر تختاره بعد ${MAX_AHEAD_DAYS} يوم من اليوم.`);
   return deadline;
 }

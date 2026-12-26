@@ -56,7 +56,7 @@ const {
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
-const { newAccountEmailProblem } = require('../services/emailCheck');
+const { teamEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const {
@@ -131,7 +131,7 @@ router.get('/search', async (req, res) => {
   try {
     const id = typeof req.query.id === 'string' ? req.query.id : '';
     if (!id.trim()) {
-      return res.json({ error: 'الرجاء إدخال ID المستخدم أو رقم الهاتف أو البريد الإلكتروني أو الاسم' });
+      return res.json({ error: 'اكتب اسم الزبون أو تلفونه أو إيميله أو رقمه (ID)' });
     }
 
     // ID, email, any phone number of the account, or part of the name.
@@ -140,7 +140,7 @@ router.get('/search', async (req, res) => {
       { role: 'customer', deleted: { $ne: true } },
       id,
     );
-    if (found.accounts.length === 0) return res.json({ error: 'لم يتم العثور على مستخدم' });
+    if (found.accounts.length === 0) return res.json({ error: 'ما لقينا زبون' });
     if (found.accounts.length > 1) {
       return res.json({ matches: found.accounts.map(accountSummary), more: found.more });
     }
@@ -209,7 +209,7 @@ router.get('/search', async (req, res) => {
 router.post('/:id/profile-reports/clear', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+      return res.status(404).json({ success: false, message: 'الزبون مش موجود' });
     }
     const person = await User.findOne({
       _id: req.params.id,
@@ -217,7 +217,7 @@ router.post('/:id/profile-reports/clear', async (req, res) => {
       deleted: { $ne: true },
     }).select('_id role publicId').lean();
     if (!person) {
-      return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+      return res.status(404).json({ success: false, message: 'الزبون مش موجود' });
     }
     const adminId = req.session?.admin?.id;
     const cleared = await clearProfileReports(
@@ -240,11 +240,11 @@ router.put('/:id/profile', async (req, res) => {
   const hold = identityHold();
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+      return res.status(404).json({ success: false, message: 'الزبون مش موجود' });
     }
     const customer = await User.findById(req.params.id);
     if (!customer || customer.role !== 'customer' || customer.deleted === true) {
-      return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+      return res.status(404).json({ success: false, message: 'الزبون مش موجود' });
     }
 
     const body = req.body || {};
@@ -261,31 +261,31 @@ router.put('/:id/profile', async (req, res) => {
       : String(body.publicId || '').trim();
 
     if (fullName.length < 2 || fullName.length > 120) {
-      return res.json({ success: false, message: 'الاسم يجب أن يكون بين حرفين و120 حرفاً.' });
+      return res.json({ success: false, message: 'الاسم لازم يكون من حرفين لـ 120 حرف.' });
     }
     if (!isValidMobileEmail(email)) {
-      return res.json({ success: false, message: 'البريد الإلكتروني غير صالح.' });
+      return res.json({ success: false, message: 'الإيميل مش صحيح.' });
     }
     // A changed email must be complete and real; the current one is kept
     // as it is.
     if (email !== customer.email) {
-      const emailProblem = await newAccountEmailProblem(email);
+      const emailProblem = await teamEmailProblem(email);
       if (emailProblem) return res.json({ success: false, message: emailProblem.error });
     }
     if (!isValidPhoneNumber(phone) && phone !== primaryPhoneOf(customer)) {
       return res.json({ success: false, message: INVALID_PHONE_MESSAGE });
     }
     if (!governorate || !requestedArea || !isValidAreaForGovernorate(governorate, requestedArea)) {
-      return res.json({ success: false, message: 'المحافظة أو القرية/المدينة غير صالحة.' });
+      return res.json({ success: false, message: 'المحافظة أو القرية/المدينة مش صحيحة.' });
     }
     if (!publicId || !isValidAdminPublicId(publicId)) {
-      return res.json({ success: false, message: 'ID المستخدم يجب أن يتكون من أرقام فقط.' });
+      return res.json({ success: false, message: 'ID الزبون لازم يكون أرقام بس.' });
     }
 
     if (publicId !== customer.publicId) {
       const owner = await findActiveAccountByPublicId(publicId);
       if (owner && !owner._id.equals(customer._id)) {
-        return res.json({ success: false, message: 'هذا الـ ID مستخدم في حساب آخر.' });
+        return res.json({ success: false, message: 'هالرقم (ID) مع حساب ثاني.' });
       }
     }
     const { others, error: othersError } = otherPhonesFrom(body.otherPhones, phone);
@@ -327,7 +327,7 @@ router.put('/:id/profile', async (req, res) => {
       { returnDocument: 'after', runValidators: true },
     ).lean();
     if (!updated) {
-      return res.status(409).json({ success: false, message: 'تغيّر الحساب للتو. حدّث الصفحة وأعد المحاولة.' });
+      return res.status(409).json({ success: false, message: 'تغيّر الحساب هلأ. حدّث الصفحة وجرّب كمان مرة.' });
     }
     await hold.release();
     if (emailChanged) await afterEmailChange(req, customer, email);
@@ -335,7 +335,7 @@ router.put('/:id/profile', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'تم تحديث بيانات المستخدم بنجاح.',
+      message: 'انحفظت بيانات الزبون.',
       user: {
         _id: updated._id.toString(),
         fullName: updated.fullName,
@@ -348,7 +348,7 @@ router.put('/:id/profile', async (req, res) => {
     });
   } catch (err) {
     if (err?.code === 11000) {
-      return res.json({ success: false, message: 'البريد الإلكتروني أو الـ ID مستخدم بالفعل.' });
+      return res.json({ success: false, message: 'الإيميل أو الرقم (ID) مع حساب ثاني.' });
     }
     sendInternalServerFailure(res, err);
   } finally {
@@ -359,7 +359,7 @@ router.put('/:id/profile', async (req, res) => {
 // The blue "verified account" badge: { verified: true|false }.
 router.put('/:id/account-verified', accountVerifiedRoute({
   role: 'customer',
-  notFoundMessage: 'المستخدم غير موجود',
+  notFoundMessage: 'الزبون مش موجود',
   sendFailure: sendInternalServerFailure,
 }));
 
@@ -371,7 +371,7 @@ router.get('/:id/changes', require('../services/accountChangeRoutes').accountCha
 router.get('/:id/store-refusals', async (req, res) => {
   try {
     const file = await refusalFile(req.params.id);
-    if (!file) return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+    if (!file) return res.status(404).json({ success: false, message: 'الزبون مش موجود' });
     res.set('Cache-Control', 'no-store');
     return res.json({ success: true, ...file });
   } catch (err) {
@@ -383,7 +383,7 @@ router.get('/:id/store-refusals', async (req, res) => {
 router.post('/:id/store-refusals/restart', async (req, res) => {
   try {
     const customer = await User.findOne({ _id: req.params.id, role: 'customer' }).select('fullName').lean();
-    if (!customer) return res.status(404).json({ success: false, message: 'المستخدم غير موجود' });
+    if (!customer) return res.status(404).json({ success: false, message: 'الزبون مش موجود' });
     const count = await restartRefusalCount(req.params.id);
     if (count === null) return res.status(409).json({ success: false, message: 'العدّ أصلاً صفر.' });
     return res.json({
@@ -401,7 +401,7 @@ router.put('/:id/freeze-end', freezeEndRoute('customer'));
 router.put('/:id/status', async (req, res) => {
   try {
     const user = await User.findById(req.params.id);
-    if (!user || user.role !== 'customer') return res.json({ success: false, message: 'المستخدم غير موجود' });
+    if (!user || user.role !== 'customer') return res.json({ success: false, message: 'الزبون مش موجود' });
 
     const newStatus = req.body.status === 'active' ? 'active' : 'blocked';
     // Optional, typed or picked from the suggestions in the dashboard.
@@ -518,7 +518,7 @@ router.put('/:id/password', async (req, res) => {
     // account (that is "drivers.password"), nor a deleted one.
     const user = await User.findById(req.params.id);
     if (!user || user.role !== 'customer' || user.deleted === true) {
-      return res.json({ success: false, message: 'المستخدم غير موجود' });
+      return res.json({ success: false, message: 'الزبون مش موجود' });
     }
 
     const password =
@@ -534,7 +534,7 @@ router.put('/:id/password', async (req, res) => {
     if (!password || !confirmPassword) {
       return res.json({
         success: false,
-        message: 'كلمة المرور الجديدة وتأكيدها مطلوبان',
+        message: 'اكتب كلمة السر الجديدة مرتين',
         code: 'PASSWORD_FIELDS_REQUIRED',
       });
     }
@@ -543,7 +543,7 @@ router.put('/:id/password', async (req, res) => {
       return res.json({
         success: false,
         message:
-          `كلمة المرور الجديدة يجب أن تكون بين ${MIN_MOBILE_PASSWORD_LENGTH} و${MAX_MOBILE_PASSWORD_LENGTH} حرفاً وألا تكون كلمة افتراضية واضحة`,
+          `كلمة السر الجديدة لازم تكون من ${MIN_MOBILE_PASSWORD_LENGTH} لـ ${MAX_MOBILE_PASSWORD_LENGTH} حرف، وما تكون كلمة سهلة معروفة`,
         code: 'PASSWORD_POLICY',
       });
     }
@@ -551,7 +551,7 @@ router.put('/:id/password', async (req, res) => {
     if (password !== confirmPassword) {
       return res.json({
         success: false,
-        message: 'كلمة المرور وتأكيدها غير متطابقين',
+        message: 'كلمتين السر مش زي بعض',
         code: 'PASSWORD_CONFIRMATION_MISMATCH',
       });
     }
@@ -609,7 +609,7 @@ router.put('/:id/password', async (req, res) => {
     res.json({
       success: true,
       message:
-        'تم تغيير كلمة المرور بنجاح. سيُطلب من المستخدم تغييرها عند أول تسجيل دخول.',
+        'تغيّرت كلمة السر. أول ما يدخل الزبون، التطبيق بيطلب منه يغيّرها.',
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -619,11 +619,11 @@ router.put('/:id/password', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.json({ success: false, message: 'المستخدم غير موجود' });
+      return res.json({ success: false, message: 'الزبون مش موجود' });
     }
     const account = await User.findById(req.params.id);
     if (!account || account.role !== 'customer') {
-      return res.json({ success: false, message: 'المستخدم غير موجود' });
+      return res.json({ success: false, message: 'الزبون مش موجود' });
     }
 
     // Moves the account to "حسابات محذوفة" for three months; the same
@@ -636,7 +636,7 @@ router.delete('/:id', async (req, res) => {
 
     res.json({
       success: true,
-      message: `تم حذف المستخدم (${account.fullName}) ونُقل إلى «حسابات محذوفة» لمدة 3 أشهر`,
+      message: `انحذف الزبون (${account.fullName}) وراح على «حسابات محذوفة»، بيضل فيها 3 أشهر`,
     });
   } catch (err) {
     if (err instanceof AccountDeletionBlockedError) {

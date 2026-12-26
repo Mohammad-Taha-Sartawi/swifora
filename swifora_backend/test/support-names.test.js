@@ -84,6 +84,6 @@ test('the form: a name added and one removed, shown as the app writes them, aske
   assert.equal(preview.textContent, 'لانا · موظفة، المدير · فريق سويفورا، ميرنا · مساعدة ذكاء اصطناعي من سويفورا');
   await form.fire('submit', { currentTarget: form });
   await page.settle();
-  assert.match(page.said[0], /الأسماء: من «ريم، لانا، دانة، شهيناز، جنى» إلى «لانا، دانة، شهيناز، جنى، سما»/);
+  assert.match(page.said[0], /الأسماء: من «ريم، لانا، دانة، شهيناز، جنى» لـ «لانا، دانة، شهيناز، جنى، سما»/);
   assert.deepEqual(page.asked.at(-1).body, { ...names.DEFAULT, names: ['لانا', 'دانة', 'شهيناز', 'جنى', 'سما'], aiMore: 'من سويفورا', version: 0 });
 });

@@ -113,7 +113,7 @@ router.get('/commission-report/export.csv', async (req, res) => {
   try {
     const month = parseReportMonth(req.query.month);
     if (!month) {
-      return res.status(400).json({ success: false, message: 'اختر شهراً صحيحاً (هذا الشهر أو شهراً قبله).' });
+      return res.status(400).json({ success: false, message: 'اختار شهر صحيح (هالشهر أو شهر قبله).' });
     }
     const report = await commissionMonthReport(month);
     const [refunds, exempted] = await Promise.all([refundedInPeriod(report), exemptedInPeriod(report)]);
@@ -165,7 +165,7 @@ function quickReplyFromBody(body) {
 const quickReplyView = (reply) => ({ id: String(reply._id), title: reply.title, text: reply.text });
 const ownerOnly = (req, res) => {
   if (req.adminUser?.isOwner) return false;
-  res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+  res.status(403).json({ success: false, message: 'للمدير بس.' });
   return true;
 };
 
@@ -184,7 +184,7 @@ router.post('/quick-replies', async (req, res) => {
     const { title, text, error } = quickReplyFromBody(req.body);
     if (error) return res.status(400).json({ success: false, message: error });
     if (await SupportQuickReply.countDocuments() >= QUICK_REPLIES_MAX) {
-      return res.status(400).json({ success: false, message: `وصلت للحد (${QUICK_REPLIES_MAX} ردًا). احذف ردًا قديمًا أولاً.` });
+      return res.status(400).json({ success: false, message: `أكثر إشي ${QUICK_REPLIES_MAX} رد. احذف رد قديم أول.` });
     }
     const reply = await SupportQuickReply.create({ title, text });
     return res.status(201).json({ success: true, reply: quickReplyView(reply) });
@@ -196,11 +196,11 @@ router.post('/quick-replies', async (req, res) => {
 router.put('/quick-replies/:id', async (req, res) => {
   try {
     if (ownerOnly(req, res)) return undefined;
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الرد مش موجود.' });
     const { title, text, error } = quickReplyFromBody(req.body);
     if (error) return res.status(400).json({ success: false, message: error });
     const reply = await SupportQuickReply.findByIdAndUpdate(req.params.id, { $set: { title, text } }, { new: true });
-    if (!reply) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    if (!reply) return res.status(404).json({ success: false, message: 'الرد مش موجود.' });
     return res.json({ success: true, reply: quickReplyView(reply) });
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -210,9 +210,9 @@ router.put('/quick-replies/:id', async (req, res) => {
 router.delete('/quick-replies/:id', async (req, res) => {
   try {
     if (ownerOnly(req, res)) return undefined;
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الرد مش موجود.' });
     const result = await SupportQuickReply.deleteOne({ _id: req.params.id });
-    if (!result.deletedCount) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    if (!result.deletedCount) return res.status(404).json({ success: false, message: 'الرد مش موجود.' });
     return res.json({ success: true });
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -225,7 +225,7 @@ router.put('/preferences', async (req, res) => {
   try {
     const timeFormat = req.body?.timeFormat;
     if (timeFormat !== '12h' && timeFormat !== '24h') {
-      return res.status(400).json({ success: false, message: 'اختر نظام 12 ساعة أو 24 ساعة.' });
+      return res.status(400).json({ success: false, message: 'اختار نظام 12 ساعة أو 24 ساعة.' });
     }
     await Admin.updateOne({ _id: req.adminUser.id }, { $set: { timeFormat } });
     return res.json({ success: true, timeFormat });
@@ -243,7 +243,7 @@ router.get('/commission-settings', async (req, res) => {
   try {
     // Shown with the platform settings, and to whoever may change it.
     if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
-      return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
+      return res.status(403).json({ success: false, message: 'هالإشي مش مسموح لحسابك.', code: 'ADMIN_PERMISSION_DENIED' });
     }
     // With the VAT on it, set in the same card (the owner, 2026-12-18).
     const { vatPercent } = await getPlanSettings();
@@ -271,7 +271,7 @@ router.put('/commission-settings', async (req, res) => {
     if (!Number.isFinite(value) || value < 0) {
       return res.status(400).json({
         success: false,
-        message: 'قيمة العمولة يجب أن تكون رقماً غير سالب.',
+        message: 'اكتب العمولة رقم: صفر أو أكثر.',
       });
     }
 
@@ -280,7 +280,7 @@ router.put('/commission-settings', async (req, res) => {
     if (vatGiven && (!Number.isFinite(vat) || vat < 0 || vat > 100)) {
       return res.status(400).json({
         success: false,
-        message: 'نسبة ضريبة القيمة المضافة من 0 إلى 100.',
+        message: 'نسبة ضريبة القيمة المضافة من 0 لـ 100.',
       });
     }
 
@@ -325,7 +325,7 @@ router.put('/commission-settings', async (req, res) => {
       success: true,
       config: { ...config, vatPercent },
       // For the staff log: the value before and after.
-      message: `عمولة المنصة: من ${commissionText(previous)} إلى ${commissionText(config)}`
+      message: `عمولة سويفورا: من ${commissionText(previous)} لـ ${commissionText(config)}`
         + (vatGiven && previousVat !== vatPercent ? `، الضريبة من ${previousVat}% إلى ${vatPercent}%` : ''),
     });
   } catch (err) {
@@ -338,7 +338,7 @@ router.put('/commission-settings', async (req, res) => {
 router.get('/commission-plan-settings', async (req, res) => {
   try {
     if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
-      return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
+      return res.status(403).json({ success: false, message: 'هالإشي مش مسموح لحسابك.', code: 'ADMIN_PERMISSION_DENIED' });
     }
     res.json(await getPlanSettings());
   } catch (err) {
@@ -372,7 +372,7 @@ router.put('/commission-plan-settings', async (req, res) => {
 router.get('/company-details', async (req, res) => {
   try {
     if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'settings.company')) {
-      return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
+      return res.status(403).json({ success: false, message: 'هالإشي مش مسموح لحسابك.', code: 'ADMIN_PERMISSION_DENIED' });
     }
     res.json({ success: true, details: await getCompanyDetails() });
   } catch (err) {
@@ -446,7 +446,7 @@ router.put('/legal/:key', async (req, res) => {
     }
     const raw = req.body?.content;
     if (typeof raw !== 'string') {
-      return res.status(400).json({ success: false, message: 'النص غير صالح.' });
+      return res.status(400).json({ success: false, message: 'النص مش صحيح.' });
     }
     // Kept exactly as written (only Windows line breaks are unified); an
     // empty text clears the document.

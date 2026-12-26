@@ -25,7 +25,7 @@ const CHATS = Object.freeze({
 async function removeChatMessage({ io = null, kind, id, messageId, reason, actor, now = new Date() }) {
   const chat = CHATS[kind];
   const why = requiredReason(reason, 'ليش بدك تحذف الرسالة');
-  const missing = () => new OrderActionError(404, 'MESSAGE_NOT_FOUND', 'الرسالة غير موجودة.');
+  const missing = () => new OrderActionError(404, 'MESSAGE_NOT_FOUND', 'الرسالة مش موجودة.');
   if (!mongoose.isValidObjectId(messageId)) throw missing();
   const match = { _id: messageId, [chat.field]: id };
   const message = await chat.Message.findOneAndUpdate(

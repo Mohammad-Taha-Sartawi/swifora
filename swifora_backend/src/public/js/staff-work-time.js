@@ -20,7 +20,7 @@
     }
     box.innerHTML = `
       <section class="staff-detail-section">
-        <div class="staff-detail-section-head"><h3><i class="fas fa-business-time" aria-hidden="true"></i> دوامه باللوحة</h3>
+        <div class="staff-detail-section-head"><h3 data-help-part="staff-work-time"><i class="fas fa-business-time" aria-hidden="true"></i> دوامه باللوحة</h3>
           <button type="button" class="staff-btn" data-work-time-edit><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button></div>
         ${hoursLines(account.workHours)}
         <p class="staff-muted">آخر يوم: ${account.lastWorkDay ? escapeHtml(formatDisplayDate(account.lastWorkDay)) : 'بدون (الحساب شغّال لحد ما توقفه)'}</p>

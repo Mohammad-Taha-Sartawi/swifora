@@ -158,7 +158,7 @@ const adsFor = async (token) => (await request(app).get('/api/ads').set('Authori
 
 test('the owner links an ad to a store; customers get the link, drivers do not', async () => {
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /<option value="store" data-ad-for="customers providers">فتح صفحة متجر \(للزبائن\)<\/option>/);
+  assert.match(owner.html, /<option value="store" data-ad-for="customers providers">يفتح صفحة متجر \(للزبائن\)<\/option>/);
   assert.match(owner.html, /id="adLinkStore"/);
 
   const pizza = await makeStore('بيتزا ومعجنات الشام');
@@ -190,7 +190,7 @@ test('a store that is not there, or a bad id, is refused on create and edit', as
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
   const gone = new mongoose.Types.ObjectId();
   const refused = await owner.post('/admin/ads', { title: 'x', endsAt: ENDS, link: `store:${gone}` }).expect(400);
-  assert.equal(refused.body.message, 'المتجر المختار للإعلان غير موجود.');
+  assert.equal(refused.body.message, 'المتجر اللي اخترته للإعلان مش موجود.');
   await owner.post('/admin/ads', { title: 'x', endsAt: ENDS, link: 'store:abc' }).expect(400);
   assert.equal(await Ad.countDocuments(), 0);
 

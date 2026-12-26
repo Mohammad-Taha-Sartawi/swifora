@@ -98,6 +98,6 @@ test('a staff member asks the owner for it with the choice', async () => {
   assert.deepEqual(all.seen.sent, []);
   const { run, seen } = load({ mode: 'end', answer: { checked: false }, owner: false });
   await run.editFreeMonth('driver', 'id1', 'on');
-  assert.deepEqual(plain(seen.asked), [['driverFreeMonth', { targetId: 'id1', mode: 'end', days: 0, tell: false }, 'إنهاء الشهر المجاني اليوم لهذا السائق، بدون إشعار.']]);
+  assert.deepEqual(plain(seen.asked), [['driverFreeMonth', { targetId: 'id1', mode: 'end', days: 0, tell: false }, 'إنهاء الشهر المجاني اليوم لهالسائق، بدون إشعار.']]);
   assert.deepEqual(seen.sent, []);
 });

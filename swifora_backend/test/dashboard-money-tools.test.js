@@ -113,7 +113,7 @@ test('a payment: a part of it, with days for the rest only when he is late', asy
 test('a payment: nothing owed, and what the owner approved is filled in', async () => {
   const none = paymentWindow({ _id: 'd1', name: 'سائق', commission: 0 });
   await none.context.openDriverPayment('d1');
-  assert.match(none.elements.listModalContent.innerHTML, /ما على هالسائق مستحقات/);
+  assert.match(none.elements.listModalContent.innerHTML, /ما على هالسائق إشي/);
   const staff = paymentWindow({ _id: 'd1', name: 'سائق', commission: 20, billingStage: 'cycle' }, {
     owner: false,
     approval: { status: 'approved', details: { payKind: 'partial', amount: 12, payVia: 'wallet', note: '"7"' } },
@@ -249,7 +249,7 @@ test('«تواصل معنا»: every box of the form is filled, asked about and 
   elements.contactThreads.value = '';
   form.fire('submit', { currentTarget: form });
   await settle();
-  assert.match(questions[0], /ثريدز: من «old threads» إلى «فاضي»/);
+  assert.match(questions[0], /ثريدز: من «old threads» لـ «فاضي»/);
   assert.deepEqual(sent, [{ ...value, threads: '', version: 3 }]);
 });
 
@@ -277,7 +277,7 @@ test('settings: opened, asked «من … إلى …», saved over the version th
   elements.offerQuick1.value = '10';
   answer = reply({ success: false, message: 'حدا غيّره' }, false);
   await save();
-  assert.match(questions[0], /أقل سعر توصيل: من «9 ₪» إلى «10 ₪»\nأزرار الأسعار: من «9، 12» إلى «10، 12»/);
+  assert.match(questions[0], /أقل سعر توصيل: من «9 ₪» لـ «10 ₪»\nأزرار الأسعار: من «9، 12» لـ «10، 12»/);
   assert.deepEqual(sent, [['/admin/money-settings/offer-pricing', { minPrice: '10', quickPrices: ['10', '12'], version: 0 }]]);
   assert.equal(message.textContent, 'حدا غيّره');
   answer = reply({ success: true, message: 'تمام', value: { minPrice: 10, quickPrices: [10, 12] }, version: 1 });
@@ -308,7 +308,7 @@ test('«رجّع للعادي» of the payment code hours: asked about, then sav
   assert.equal(elements.paymentCodeHours.value, 48);
   usual.fire('click', { currentTarget: { form } });
   await settle();
-  assert.match(questions[0], /من «48 ساعة» إلى «24 ساعة»/);
+  assert.match(questions[0], /من «48 ساعة» لـ «24 ساعة»/);
   assert.deepEqual(sent.map(({ hours, version }) => [Number(hours), version]), [[24, 2]]);
   assert.match(read('src/views/admin/index.ejs'), /id="paymentCodeHoursForm"[\s\S]{0,700}data-setting-usual/);
 });

@@ -439,7 +439,7 @@ async function restoreDeletedAccount(archiveId) {
 async function restoreHolding(archiveId, hold) {
   const archive = await DeletedAccount.findById(archiveId).select('+account +store').lean();
   if (!archive) {
-    throw new DeletedAccountRestoreConflict('NOT_FOUND', 'الحساب المحذوف غير موجود.');
+    throw new DeletedAccountRestoreConflict('NOT_FOUND', 'الحساب مش بالمحذوفات.');
   }
   const account = archive.account;
   const phones = phonesOf(account);
@@ -457,23 +457,23 @@ async function restoreHolding(archiveId, hold) {
     account.appleId ? User.exists({ appleId: account.appleId }) : null,
   ]);
   if (sameId) {
-    throw new DeletedAccountRestoreConflict('ALREADY_RESTORED', 'هذا الحساب موجود الآن (تم استرجاعه من قبل).');
+    throw new DeletedAccountRestoreConflict('ALREADY_RESTORED', 'هالحساب رجع من قبل.');
   }
   if (sameEmail) {
-    throw new DeletedAccountRestoreConflict('EMAIL_TAKEN', `لا يمكن الاسترجاع: البريد ${account.email} مستخدم في حساب آخر الآن.`);
+    throw new DeletedAccountRestoreConflict('EMAIL_TAKEN', `ما بيرجع: الإيميل ${account.email} صار مع حساب ثاني.`);
   }
   const taken = takenPhones.find(Boolean);
   if (taken) {
-    throw new DeletedAccountRestoreConflict('PHONE_TAKEN', `لا يمكن الاسترجاع: رقم الهاتف ${taken} مستخدم في حساب آخر الآن.`);
+    throw new DeletedAccountRestoreConflict('PHONE_TAKEN', `ما بيرجع: رقم التلفون ${taken} صار مع حساب ثاني.`);
   }
   if (samePublicId) {
-    throw new DeletedAccountRestoreConflict('ID_TAKEN', `لا يمكن الاسترجاع: رقم الحساب ${account.publicId} مستخدم في حساب آخر الآن.`);
+    throw new DeletedAccountRestoreConflict('ID_TAKEN', `ما بيرجع: رقم الحساب ${account.publicId} صار مع حساب ثاني.`);
   }
   if (sameGoogle) {
-    throw new DeletedAccountRestoreConflict('GOOGLE_TAKEN', 'لا يمكن الاسترجاع: حساب Google نفسه مربوط بحساب آخر الآن.');
+    throw new DeletedAccountRestoreConflict('GOOGLE_TAKEN', 'ما بيرجع: حساب Google نفسه صار مربوط بحساب ثاني.');
   }
   if (sameApple) {
-    throw new DeletedAccountRestoreConflict('APPLE_TAKEN', 'لا يمكن الاسترجاع: حساب Apple نفسه مربوط بحساب آخر الآن.');
+    throw new DeletedAccountRestoreConflict('APPLE_TAKEN', 'ما بيرجع: حساب Apple نفسه صار مربوط بحساب ثاني.');
   }
 
   try {
@@ -484,7 +484,7 @@ async function restoreHolding(archiveId, hold) {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      throw new DeletedAccountRestoreConflict('TAKEN', 'لا يمكن الاسترجاع: بيانات هذا الحساب مستخدمة في حساب آخر الآن.');
+      throw new DeletedAccountRestoreConflict('TAKEN', 'ما بيرجع: بياناته صارت مع حساب ثاني.');
     }
     throw error;
   }

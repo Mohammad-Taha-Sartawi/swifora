@@ -204,7 +204,7 @@ test('a store deleted from the stores page is kept too; restoring brings it back
   ]);
 
   const deleted = await request(app).delete(`/admin/stores/${store._id}`).expect(200);
-  assert.match(deleted.body.message, /الحسابات المحذوفة/);
+  assert.match(deleted.body.message, /حسابات محذوفة/);
   const archive = await DeletedAccount.findOne({ userId: user._id }).lean();
   assert.equal(archive.source, 'stores_page');
   // Its ratings wait for the purge (a restore keeps them).

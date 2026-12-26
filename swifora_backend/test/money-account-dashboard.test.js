@@ -130,7 +130,7 @@ test('opened, it shows this month: the squares, the net with only what is not ze
   assert.equal(page.buttons[1].attributes['aria-pressed'], 'true');
   const text = words(page.body());
   for (const part of ['كل اللي وصلنا 1700.00 ₪', 'على جنب: التأمينات 400.00 ₪', 'ممنوع نتصرف فيها', 'منه ضريبة 68.80 ₪', 'الصافي إلكم: 1000.00 ₪', 'ناقص المصاريف −226.00 ₪', 'حصتك (60%) 600.00 ₪', 'حصة شريكك (40%) 400.00 ₪', 'عمولات السائقين بدون الضريبة', 'ضريبة العمولات 16%', 'ضريبة الاشتراكات اليوم 0%', 'اللي عليهم اليوم، مهما كانت الفترة', 'سجّل مصروف', 'سجّل سحب', 'زيد مصاري', 'أي مبلغ بينكتب هون بينحسب عليكم الثنين، مين ما دفعه.', 'ما في إشي مسجّل بهالفترة.']) assert.ok(text.includes(part), part);
-  for (const part of ['السحوبات −', 'الزيادات', 'رجّعناها لزبائن', 'فروقات قديمة', 'تعديلات يدوية', 'خسارة']) assert.ok(!words(page.body().replace(/<h3 id="maEntriesTitle">.*?<\/h3>/, '')).includes(part), part);
+  for (const part of ['السحوبات −', 'الزيادات', 'رجّعناها لزبائن', 'فروقات قديمة', 'تعديلات يدوية', 'خسارة']) assert.ok(!words(page.body().replace(/<h3 id="maEntriesTitle"[^>]*>.*?<\/h3>/, '')).includes(part), part);
 });
 
 test('a loss is said to be one, and two percents in a period are both written', async () => {
@@ -406,7 +406,7 @@ test('the shares: his percent from a day, with the version he read', async () =>
   await page.press({ maAction: 'share' });
   const { popup } = page.seen;
   await popup.save({ percent: '101', fromDay: '24/12/2026', ownerName: '', partnerName: '' });
-  assert.match(popup.error.textContent, /من 0 إلى 100/);
+  assert.match(popup.error.textContent, /من 0 لـ 100/);
   await popup.save({ percent: '70', fromDay: '20/12/2026', ownerName: '', partnerName: 'سامر' });
   assert.deepEqual(page.seen.sent[1], ['PUT', '/admin/money-account/share', { percent: '70', fromDay: '2026-12-20', ownerName: '', partnerName: 'سامر', version: 2 }]);
   assert.equal(page.said(), 'انحفظت الحصص.');
@@ -521,7 +521,7 @@ test('«مصاريف كل شهر»: listed with the next day, edited with its ve
   const boxes = { amount: '400', purpose: 'other', purposeText: 'أجار', payVia: '', note: '', dayOfMonth: '5' };
   for (const dayOfMonth of ['', '0', '32', 'x']) {
     await popup.save({ ...boxes, dayOfMonth });
-    assert.match(popup.error.textContent, /من 1 إلى 31/);
+    assert.match(popup.error.textContent, /من 1 لـ 31/);
   }
   await popup.save(boxes);
   assert.deepEqual(page.seen.sent[1], ['PUT', '/admin/money-account/rules/r1', { ...boxes, version: 3 }]);

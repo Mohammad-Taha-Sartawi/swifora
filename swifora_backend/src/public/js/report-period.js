@@ -2,7 +2,7 @@
 // الماضي، من يوم ليوم», and what comes back for it. A report says how it is
 // asked for and drawn with adminReport(); wherever it is shown, an element
 // holds reportPeriodHtml(name). «مبيعات المتاجر» (its page and a store's
-// file: store-sales.js) and «تقرير المنصة» (platform-report.js) use it.
+// file: store-sales.js) and «تقرير سويفورا» (platform-report.js) use it.
 // The server works out the days (services/reportRange.js).
 // Uses main.js: adminFetch, escapeHtml, formatDisplayDate, accountKpi.
 
@@ -27,6 +27,7 @@ function reportPeriodHtml(name, target = '') {
   const day = (part, label) => `<label>${label} <input type="text" data-report-day="${part}" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="13/12/2026"></label>`;
   return `
     <div class="report-host" data-report="${escapeHtml(name)}" data-report-target="${escapeHtml(target)}">
+      <p class="help-line" data-help-part="money-periods">أي فترة بدك تشوف؟</p>
       <div class="report-period report-period-many" role="group" aria-label="الفترة">${REPORT_PERIODS.map(button).join('')}</div>
       <form class="old-apps-form report-days" hidden>
         ${day('from', 'من يوم')}

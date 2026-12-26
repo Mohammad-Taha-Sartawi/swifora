@@ -36,9 +36,9 @@ function signupMessageHint(contact) {
   const pick = 'ابعتله رسالة من جوالك: اختار نص جاهز أو عدّله أو اكتب رسالتك.';
   if (contact?.outcome === 'confirm') return `${pick}\nالرابط مكتوب بالنص، لا تحذفه.`;
   if (contact?.outcome === 'approved' && contact?.confirmLink) {
-    return 'بريده لسّا مش مؤكَّد. عنده طريقتين:\n'
-      + '١) عبر البريد: وصله رابط على بريده لما سجّل.\n'
-      + '٢) عبر رسالة: إذا البريد ما وصله، أول نص جاهز فيه رابط تأكيد بديل (مرة وحدة، 24 ساعة).\n\n'
+    return 'إيميله لسّا مش مؤكَّد. عنده طريقتين:\n'
+      + '١) عالإيميل: وصله رابط على إيميله لما سجّل.\n'
+      + '٢) عبر رسالة: إذا الإيميل ما وصله، أول نص جاهز فيه رابط تأكيد بديل (مرة وحدة، 24 ساعة).\n\n'
       + pick;
   }
   return pick;
@@ -218,7 +218,7 @@ function askSignupRejection({ role, what }) {
 
     const head = document.createElement('p');
     head.className = 'admin-dialog-message';
-    head.textContent = `ليش بدك ترفض ${what}؟\nاختار سبب أو أكثر، أو اكتب السبب تحت. السبب بيوصل لصاحب الطلب لما يفتح التطبيق وعلى بريده.`;
+    head.textContent = `ليش بدك ترفض ${what}؟\nاختار سبب أو أكثر، أو اكتب السبب تحت. السبب بيوصل لصاحب الطلب لما يفتح التطبيق وعلى إيميله.`;
 
     const choices = document.createElement('div');
     choices.className = 'signup-message-choices';
@@ -516,12 +516,12 @@ function showDeletionRefusal(request, decline) {
     try {
       answer = await decline(reason);
     } catch (_) {
-      answer = { success: false, message: 'حدث خطأ' };
+      answer = { success: false, message: 'صار خطأ' };
     }
     busy = false;
     if (!answer?.success) {
       if (tab) tab.close();
-      note.textContent = answer?.message || 'تعذر رفض الطلب';
+      note.textContent = answer?.message || 'ما قدرنا نرفض الطلب';
       return;
     }
     close();

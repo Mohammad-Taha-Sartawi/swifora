@@ -61,14 +61,14 @@ async function loadOldApps(page) {
     counts.innerHTML = oldAppsCountsHtml(data.counts);
     const hidden = Object.keys(OLD_APP_ROLES).filter((role) => (!oldAppsRole || oldAppsRole === role) && !data.namesOf.includes(role));
     const hiddenNote = hidden.length
-      ? `<p class="report-sub">أسماء ${escapeHtml(hidden.map((role) => OLD_APP_ROLES[role].many).join(' و'))} مش من صلاحياتك.</p>`
+      ? `<p class="report-sub">أسماء ${escapeHtml(hidden.map((role) => OLD_APP_ROLES[role].many).join(' و'))} مش مسموحة لحسابك.</p>`
       : '';
     list.innerHTML = hiddenNote + (data.rows.length
       ? `<div class="money-due-list">${data.rows.map(oldAppsRowHtml).join('')}</div>${listPagerHtml('old-apps', data)}`
       : '<p class="empty-state">ما في حدا على نسخة قديمة هون.</p>');
   } catch (error) {
     if (mine !== oldAppsAsked) return;
-    list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'تعذّر التحميل. افتح الصفحة مرة أخرى.')}</p>`;
+    list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'ما قدرنا نحمّل. افتح الصفحة كمان مرة.')}</p>`;
   }
 }
 

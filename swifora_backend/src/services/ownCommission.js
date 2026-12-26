@@ -78,7 +78,7 @@ async function noticeOf(value, driver, now) {
 async function setOwnCommission({ io = null, driverId, value, adminId = null, adminName = '', now = new Date() }) {
   const amount = await checkedAmount(value);
   const driver = await User.findOne({ _id: driverId, role: 'provider', deleted: { $ne: true } }).lean();
-  if (!driver) throw new OwnCommissionError(404, 'NOT_FOUND', 'السائق غير موجود');
+  if (!driver) throw new OwnCommissionError(404, 'NOT_FOUND', 'السائق مش موجود');
   if (driver.demoKitId) throw new OwnCommissionError(409, 'DEMO', 'هاد حساب عرض، وما عليه عمولة.');
   const before = ownRateOf(driver);
   if (before === amount) throw new OwnCommissionError(409, 'SAME', amount === null ? 'السائق على العمولة العادية أصلاً.' : 'هاي هي عمولته هلأ.');
@@ -88,7 +88,7 @@ async function setOwnCommission({ io = null, driverId, value, adminId = null, ad
       ? { $unset: { ownCommission: 1 } }
       : { $set: { ownCommission: { value: amount, setAt: now, by: adminId, byName: adminName } } },
   );
-  if (saved.matchedCount !== 1) throw new OwnCommissionError(409, 'CHANGED', 'تغيّرت عمولة السائق للتو. حدّث الصفحة.');
+  if (saved.matchedCount !== 1) throw new OwnCommissionError(409, 'CHANGED', 'تغيّرت عمولة السائق هلأ. حدّث الصفحة.');
   await recordActivity({
     type: 'commission_rate_changed',
     at: now,

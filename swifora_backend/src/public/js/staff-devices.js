@@ -28,7 +28,7 @@
     const others = devices.filter((device) => !device.here).length;
     box.innerHTML = `
       <section class="staff-detail-section">
-        <div class="staff-detail-section-head"><h3><i class="fas fa-laptop" aria-hidden="true"></i> الأجهزة المفتوحة هلأ</h3>
+        <div class="staff-detail-section-head"><h3 data-help-part="staff-devices"><i class="fas fa-laptop" aria-hidden="true"></i> الأجهزة المفتوحة هلأ</h3>
           ${others ? `<button type="button" class="staff-btn staff-btn-danger" data-device-out-all>${account.isOwner ? 'طلّع باقي الأجهزة' : 'طلّعه من كل الأجهزة'}</button>` : ''}</div>
         ${body}
       </section>`;

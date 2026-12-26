@@ -18,11 +18,11 @@ router.put('/:kind/:account/:id', async (req, res) => {
     const { kind, account, id } = req.params;
     const hidden = req.body?.hidden;
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim() : '';
-    if (!Object.hasOwn(KINDS, kind)) return res.status(404).json({ success: false, message: 'التقييم غير موجود' });
-    if (typeof hidden !== 'boolean') return res.status(400).json({ success: false, message: 'اختر: إخفاء التقييم أو إرجاعه.' });
+    if (!Object.hasOwn(KINDS, kind)) return res.status(404).json({ success: false, message: 'التقييم مش موجود' });
+    if (typeof hidden !== 'boolean') return res.status(400).json({ success: false, message: 'اختار: تخفي التقييم أو ترجّعه.' });
     if (reason.length > MAX_REASON) return res.status(400).json({ success: false, message: `السبب طويل (أكثر من ${MAX_REASON} حرف).` });
     const rating = await setRatingHidden({ kind, accountId: account, id, hidden, reason, actor: actorOf(req) });
-    if (rating === null) return res.status(404).json({ success: false, message: 'التقييم غير موجود' });
+    if (rating === null) return res.status(404).json({ success: false, message: 'التقييم مش موجود' });
     if (rating === false) {
       return res.status(409).json({ success: false, message: hidden ? 'هالتقييم مخفي من قبل.' : 'هالتقييم ظاهر، ما في شي يرجع.' });
     }

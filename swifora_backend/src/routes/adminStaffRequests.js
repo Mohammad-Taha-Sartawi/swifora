@@ -61,15 +61,15 @@ function decisionMessage(request) {
     return `رفض المدير طلب ${who}: ${request.summary}${request.decisionNote ? ` ملاحظة المدير: ${request.decisionNote}` : ''}`;
   }
   if (request.kind === 'view') {
-    return `قبل المدير طلب ${who}: ${request.summary}`;
+    return `المدير قبل طلب ${who}: ${request.summary}`;
   }
   if (request.kind === 'action' && request.status === 'used') {
-    return `قبل المدير طلب ${who} ونُفِّذ: ${request.summary}${request.result?.message ? ` النتيجة: ${request.result.message}` : ''}`;
+    return `المدير قبل طلب ${who} وانعمل: ${request.summary}${request.result?.message ? ` النتيجة: ${request.result.message}` : ''}`;
   }
   if (request.kind === 'action' && request.status === 'failed') {
-    return `قبل المدير طلب ${who} لكن تعذّر تنفيذه: ${request.summary}${request.result?.message ? ` السبب: ${request.result.message}` : ''}`;
+    return `المدير قبل طلب ${who}، بس ما زبط: ${request.summary}${request.result?.message ? ` السبب: ${request.result.message}` : ''}`;
   }
-  return `قبل المدير طلب ${who}: ${request.summary} (يستطيع تنفيذه مرة واحدة خلال ${APPROVAL_HOURS} ساعة)`;
+  return `المدير قبل طلب ${who}: ${request.summary} (بيقدر يعمله مرة وحدة خلال ${APPROVAL_HOURS} ساعة)`;
 }
 
 router.get('/', async (req, res) => {
@@ -111,7 +111,7 @@ router.post('/', async (req, res) => {
       request: present(request),
       // For the staff activity log.
       message: existing
-        ? `طلب مكرر (ما زال بانتظار المدير): ${request.summary}`
+        ? `طلب مكرر (لسا بيستنى المدير): ${request.summary}`
         : `طلب من المدير الموافقة على: ${request.summary}${request.reason ? ` السبب: ${request.reason}` : ''}`,
     });
   } catch (error) {
@@ -128,10 +128,10 @@ const validId = (value) => mongoose.isValidObjectId(value) && /^[a-f0-9]{24}$/i.
 router.get('/:id/files/:fileId', async (req, res) => {
   try {
     if (!validId(req.params.id) || !validId(req.params.fileId)) {
-      return res.status(404).json({ success: false, message: 'الملف غير موجود' });
+      return res.status(404).json({ success: false, message: 'الملف مش موجود' });
     }
     const file = await StaffRequestFile.findOne({ _id: req.params.fileId, requestId: req.params.id }).lean();
-    if (!file) return res.status(404).json({ success: false, message: 'الملف غير موجود أو حُذف بعد البتّ في الطلب.' });
+    if (!file) return res.status(404).json({ success: false, message: 'الملف مش موجود، أو انحذف بعد ما انردّ على الطلب.' });
     const bytes = Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data?.buffer || []);
     const type = INLINE_TYPES.has(file.type) ? file.type : 'application/octet-stream';
     const name = encodeURIComponent(String(file.name || 'file'));
@@ -151,7 +151,7 @@ router.get('/:id/files/:fileId', async (req, res) => {
 
 router.get('/:id/files', async (req, res) => {
   try {
-    if (!validId(req.params.id)) return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+    if (!validId(req.params.id)) return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     const files = await StaffRequestFile.find({ requestId: req.params.id })
       .select('_id field name type size sha256').sort({ _id: 1 }).lean();
     return res.json({

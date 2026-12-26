@@ -61,7 +61,7 @@ function movedOn() {
 
 /** Refuses an order whose driver can no longer be changed. */
 function assertChangeable(order) {
-  if (!order) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
+  if (!order) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب مش موجود');
   if (order.status === 'fulfilling') {
     throw new OrderActionError(
       409,
@@ -85,7 +85,7 @@ async function driverFit(order, driver, { session = null, now = new Date() } = {
   const warn = (code, text) => warnings.push({ code, text });
 
   if (driver.deleted === true || driver.status !== 'active') block('NOT_ACTIVE', 'حسابه مجمّد أو مش مفعّل');
-  if (driver.commissionBilling?.frozenAt) block('FROZEN', 'خدمته مجمّدة لأنه ما دفع المستحق عليه');
+  if (driver.commissionBilling?.frozenAt) block('FROZEN', 'خدمته مجمّدة لأنه ما دفع اللي عليه');
   if (licenceExpired(driver, now)) block('LICENCE_EXPIRED', `رخصته خلصت يوم ${dayText(driver.licenseExpiresOn)}. سجّل تاريخ الرخصة الجديدة بملفه أول`);
   if (papersFrozen(driver)) block('PAPERS_MISSING', 'ناقصه وثائق مطلوبة وخلص موعدها. ارفعوها بملفه أو غيّروا موعدها أول');
   if (!sameKit(driver, order)) block('OTHER_KIT', 'حساب العرض إله طلباته وسائقه بس');
@@ -334,7 +334,7 @@ async function assignDriver({
       throw new OrderActionError(400, 'SAME_DRIVER', 'هاد هو نفسه السائق اللي معه الطلب.');
     }
     const driver = await User.findOne({ _id: driverId, role: 'provider' }).session(session).lean();
-    if (!driver) throw new OrderActionError(404, 'DRIVER_NOT_FOUND', 'السائق غير موجود');
+    if (!driver) throw new OrderActionError(404, 'DRIVER_NOT_FOUND', 'السائق مش موجود');
     const { blockers, warnings, multiOrder } = await driverFit(order, driver, { session });
     if (blockers.length > 0) {
       throw new OrderActionError(409, 'DRIVER_CANNOT', `ما بينفع تعطيه الطلب: ${reasonTextsForAdmin(adminUser, blockers).join('، ')}.`);

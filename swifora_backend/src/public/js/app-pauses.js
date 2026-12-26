@@ -40,7 +40,7 @@
   }
 
   function waiting(data) {
-    const rows = [{ ...data, name: 'وضع الصيانة' }, ...Object.values(data.parts || {})];
+    const rows = [{ ...data, name: 'التطبيق كله' }, ...Object.values(data.parts || {})];
     return rows.filter((state) => state.enabled && !state.active)
       .map((state) => `${state.name} من ${formatDisplayDateTime(state.startsAt)}${until(state)}`);
   }
@@ -50,7 +50,7 @@
     const later = waiting(data);
     banner.hidden = now.length + later.length === 0;
     bannerText.textContent = [
-      now.length ? `موقوف الآن: ${now.join('، ')}.` : '',
+      now.length ? `موقوف هلأ: ${now.join('، ')}.` : '',
       later.length ? `بيوقف بموعده: ${later.join('، ')}.` : '',
     ].filter(Boolean).join(' ');
     const stopped = Object.entries(data.parts || {}).filter(([, state]) => state.enabled).map(([part]) => part);
@@ -73,18 +73,20 @@
 
   function statusLine(item) {
     const { state } = item;
-    if (state.active) return `موقوفة الآن${until(state)}.${runningGoOn(item)}`;
-    if (state.enabled) return `بتوقف لحالها ${formatDisplayDateTime(state.startsAt)}${until(state)}.`;
-    return 'شغّالة عادي.';
+    if (state.active) return `موقوف هلأ${until(state)}، والناس بيشوفوا رسالتك.${runningGoOn(item)}`;
+    if (state.enabled) return `شغّال هلأ، وبيوقف لحاله ${formatDisplayDateTime(state.startsAt)}${until(state)}.`;
+    return 'شغّال عادي للكل.';
   }
 
   function showPanel(item) {
     const { state } = item;
-    item.bar.dataset.state = state ? (state.enabled ? 'paused' : 'off') : 'unknown';
-    item.toggle.setAttribute('aria-checked', state?.enabled ? 'true' : 'false');
+    // The switch says whether the thing runs (the owner, 2026-12-26: green =
+    // works, red = stopped), not whether a stop is on.
+    item.bar.dataset.state = state ? (state.active ? 'stopped' : state.enabled ? 'waiting' : 'on') : 'unknown';
+    item.toggle.setAttribute('aria-checked', state && !state.active ? 'true' : 'false');
     item.toggle.disabled = !state || item.saving || item.toggle.classList.contains('perm-locked');
-    item.label.textContent = state ? (state.active ? 'موقوفة' : state.enabled ? 'إلها موعد' : 'شغّالة') : '...';
-    item.status.textContent = state ? statusLine(item) : 'تعذر معرفة الحالة. حدّث الصفحة.';
+    item.label.textContent = state ? (state.active ? 'موقوف' : state.enabled ? 'شغّال لحد الموعد' : 'شغّال') : '...';
+    item.status.textContent = state ? statusLine(item) : 'ما قدرنا نعرف الوضع. حدّث الصفحة.';
   }
 
   /** The governorates as boxes to tick, once. */
@@ -160,15 +162,15 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.success !== true) {
-        setNote(item, data.message || 'تعذر الحفظ', 'error');
+        setNote(item, data.message || 'ما انحفظ', 'error');
         return;
       }
       item.state = data.parts[item.part];
       fillForm(item);
-      setNote(item, data.message || 'تم الحفظ', 'success');
+      setNote(item, data.message || 'انحفظ', 'success');
       document.dispatchEvent(new CustomEvent('admin:stops-changed'));
     } catch (_) {
-      setNote(item, 'تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote(item, 'ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       item.saving = false;
       showPanel(item);

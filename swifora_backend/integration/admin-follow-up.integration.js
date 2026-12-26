@@ -332,8 +332,8 @@ test('orders a driver took long ago wait under "طلبات طوّلت", as the o
   assert.equal(overdue.count, 3);
   // The longest-waiting first, with what the team needs to call.
   assert.deepEqual(overdue.items.map((item) => item.id), [acceptedLong, onTheWayLong, onTheWayNoStart].map((o) => String(o._id)));
-  assert.equal(overdue.items[0].title, `طلب ${String(acceptedLong._id).slice(-8)} — مقبول ولم يبدأ: مقبول منذ 7 ساعات`);
-  assert.match(overdue.items[1].title, /قيد التوصيل: بالطريق منذ 4 ساعات$/);
+  assert.equal(overdue.items[0].title, `طلب ${String(acceptedLong._id).slice(-8)} — انقبل ولسا ما بلّش: مقبول منذ 7 ساعات`);
+  assert.match(overdue.items[1].title, /بالطريق: بالطريق منذ 4 ساعات$/);
   assert.equal(overdue.items[0].detail, 'السائق: سائق الطلبات (ID 62101) · الزبون: زبون الطلبات (ID 61101)');
   assert.equal(new Date(overdue.items[1].at).getTime(), onTheWayLong.fulfillingAt.getTime(), 'on the way since its start');
 
@@ -356,7 +356,7 @@ test('orders a driver took long ago wait under "طلبات طوّلت", as the o
 
   // Their count on the orders tab, and the orders filter.
   assert.match(owner.html, /class="subject-tab" data-page="orders"[^\n]*id="overdueOrdersBadge"/);
-  assert.match(owner.html, /<option value="overdue">طوّلت \(تحتاج متابعة\)<\/option>/);
+  assert.match(owner.html, /<option value="overdue">متأخر \(بدّه متابعة\)<\/option>/);
 });
 
 // Only to show (the owner, 2026-12-18): the accounts on each kind of phone.

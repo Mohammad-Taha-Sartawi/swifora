@@ -17,7 +17,7 @@ const {
   isValidProviderBootstrapPassword,
 } = require('../security/passwordPolicy');
 const { existingAccount, identityConflict, identityHold, phoneKey } = require('./accountIdentity');
-const { newAccountEmailProblem } = require('./emailCheck');
+const { teamEmailProblem } = require('./emailCheck');
 const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('./phoneNumbers');
 const { phoneSignInName } = require('./phoneSignIn');
 const { canonicalArea, canonicalGovernorate, isValidAreaForGovernorate } = require('./registrationLocation');
@@ -31,15 +31,15 @@ async function customerInput(body) {
   if (!isValidPhoneNumber(phone)) return { message: INVALID_PHONE_MESSAGE };
   const governorate = canonicalGovernorate(typeof body.governorate === 'string' ? body.governorate.trim() : '');
   const area = canonicalArea(governorate, body.area);
-  if (!isValidAreaForGovernorate(governorate, area)) return { message: 'اختر المحافظة والقرية أو المدينة.' };
+  if (!isValidAreaForGovernorate(governorate, area)) return { message: 'اختار المحافظة والقرية أو المدينة.' };
   const password = typeof body.password === 'string' ? body.password : '';
   if (!isValidProviderBootstrapPassword(password)) {
-    return { message: `كلمة المرور الأولية لازم تكون بين ${MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH} و128 حرف، وما تكون كلمة سهلة ومعروفة.` };
+    return { message: `أول كلمة سر لازم تكون بين ${MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH} و128 حرف، وما تكون كلمة سهلة ومعروفة.` };
   }
-  if (password !== body.passwordConfirm) return { message: 'كلمتا المرور غير متطابقتين.' };
+  if (password !== body.passwordConfirm) return { message: 'كلمتين السر مش زي بعض.' };
   const email = normalizeMobileEmail(body.email);
   if (email) {
-    const problem = await newAccountEmailProblem(email);
+    const problem = await teamEmailProblem(email);
     if (problem) return { message: problem.error };
   }
   return { fields: { fullName, phone, governorate, area, password, email } };
@@ -48,10 +48,10 @@ async function customerInput(body) {
 const emailTaken = (email) => User.exists({ email });
 
 function doneMessage({ fullName, email, hasEmail }) {
-  const name = `تمت إضافة الزبون (${fullName}).`;
+  const name = `انضاف الزبون (${fullName}).`;
   return hasEmail
-    ? `${name} بيدخل على التطبيق بإيميله وكلمة المرور الأولية، وأول ما يدخل بينطلب منه يغيّرها.`
-    : `${name} ما إله إيميل، فاسم الدخول تبعه: ${email} . اعطيه إياه مع كلمة المرور الأولية، وأول ما يدخل بينطلب منه يغيّرها.`;
+    ? `${name} بيدخل على التطبيق بإيميله وأول كلمة سر، وأول ما يدخل بينطلب منه يغيّرها.`
+    : `${name} ما إله إيميل، فاسم الدخول تبعه: ${email} . اعطيه إياه مع أول كلمة سر، وأول ما يدخل بينطلب منه يغيّرها.`;
 }
 
 /** POST /admin/users */
@@ -96,7 +96,7 @@ async function addCustomer(req, res) {
     });
   } catch (err) {
     if (err?.code === 11000) {
-      return res.status(409).json({ success: false, message: 'هذا الحساب انضاف للتو. حدّث الصفحة وشوف قائمة الزبائن.' });
+      return res.status(409).json({ success: false, message: 'هالحساب انضاف هلأ. حدّث الصفحة وشوف قائمة الزبائن.' });
     }
     return sendInternalServerFailure(res, err);
   } finally {

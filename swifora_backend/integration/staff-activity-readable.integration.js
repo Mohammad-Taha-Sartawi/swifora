@@ -35,7 +35,7 @@ const { forgetRecentForTesting } = require('../src/services/staffActivity');
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-const DENIED = 'أنت غير مخوّل للقيام بهذا الإجراء.';
+const DENIED = 'هالإشي مش مسموح لحسابك.';
 const PHONE_BROWSER = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36';
 
 let mongoServer;
@@ -208,11 +208,11 @@ test('what a staff account opened and tried is logged as sentences the owner rea
   assert.equal(byAction.get('فتح صفحة كل السائقين').sentence, 'فتح صفحة كل السائقين');
   assert.equal(byAction.get('فتح صفحة كل السائقين').view, true);
   const refused = byAction.get('حذف سائق');
-  assert.equal(refused.sentence, 'حاول: حذف سائق — غير مخوّل');
+  assert.equal(refused.sentence, 'حاول: حذف سائق — مش مسموح إله');
   assert.equal(refused.needs, PERMISSION_LABELS.get('drivers.delete'));
   assert.equal(refused.device, 'متصفح سامسونج على هاتف أندرويد');
-  assert.equal(byAction.get('فتح صفحة طلبات التوصيل').sentence, 'حاول: فتح صفحة طلبات التوصيل — غير مخوّل');
-  assert.equal(byAction.get('عرض المستخدمين').sentence, 'حاول: عرض المستخدمين — غير مخوّل');
+  assert.equal(byAction.get('فتح صفحة طلبات التوصيل').sentence, 'حاول: فتح صفحة طلبات التوصيل — مش مسموح إله');
+  assert.equal(byAction.get('عرض المستخدمين').sentence, 'حاول: عرض الزبائن — مش مسموح إله');
   assert.ok(log.body.entries.every((entry) => !('statusCode' in entry)), 'no HTTP codes');
 
   // "بدون فتح الصفحات" leaves out what was only looked at.

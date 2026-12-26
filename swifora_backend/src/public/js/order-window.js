@@ -33,7 +33,7 @@
   const shown = new Map();
 
   const pathOf = (kind, id) => `${PATHS[kind]}/${encodeURIComponent(id)}`;
-  const section = (title, body, extra = '') => `<div class="order-section-title">${title}</div><div class="order-window-block${extra}">${body}</div>`;
+  const section = (help, title, body, extra = '') => `<div class="order-section-title" data-help-part="${help}">${title}</div><div class="order-window-block${extra}">${body}</div>`;
   const overlayOf = (host) => host.closest('.modal-overlay');
   const isOpen = (host) => host.isConnected && overlayOf(host).classList.contains('show');
 
@@ -84,7 +84,7 @@
     if (file.deliveryElsewhere) notes.push('توصيل هالطلب من محافظة ثانية، فسائقه وتفاصيله ما بيظهرولك.');
     if (far.length) notes.push(`${far.join(' و')} من محافظة ثانية، فما في مراسلة ${far.length > 1 ? 'إلهم' : 'إله'} من هون.`);
     if (steps?.frozen) {
-      notes.push(`المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. فعّله أول، أو ${steps.refuse ? 'ارفض الطلب' : 'الغِ الطلب'}.`);
+      notes.push(`المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. شغّل حسابه أول، أو ${steps.refuse ? 'ارفض الطلب' : 'الغِ الطلب'}.`);
     }
     if (steps?.waitingPrice) notes.push('الزبون لسا ما جاوب على السعر الجديد، فما بينفع «جاهز» قبل جوابه.');
     if (kind === 'order' && file.driver.withGoods) notes.push('الأغراض مع السائق، فما بينفع تشيله أو تبدّله.');
@@ -93,7 +93,7 @@
         ? 'انبعت لحاله لكل سائقين المحافظة، لأنه ما وصله عرض.'
         : `انبعت لكل سائقين المحافظة${file.widen.byName ? `: ${file.widen.byName}` : ''}${file.widen.at ? ` · ${formatDisplayDateTime(file.widen.at)}` : ''}`);
     }
-    return `${buttons.length ? `<div class="order-window-actions">${buttons.join('')}</div>` : ''}
+    return `${buttons.length ? `<p class="order-window-ask" data-help-part="order-window">شو بتقدر تعمل بهالطلب؟</p><div class="order-window-actions">${buttons.join('')}</div>` : ''}
       ${notes.map((note) => `<p class="order-window-note">${escapeHtml(note)}</p>`).join('')}`;
   }
 
@@ -106,12 +106,12 @@
       ${change.note ? `<p>السبب: ${escapeHtml(change.note)}</p>` : ''}
       <small>${change.askedAt ? `طلبه: ${escapeHtml(formatDisplayDateTime(change.askedAt))}` : 'وقته مش مسجّل (طلب قديم)'}${change.answeredAt && change.answer !== 'direct' ? ` · الجواب: ${escapeHtml(formatDisplayDateTime(change.answeredAt))}` : ''}</small>
     </li>`).join('');
-    return section(`تغييرات السعر <span class="order-chip" data-tone="neutral">${file.priceChanges.length}</span>`, `<ol class="order-price-changes">${rows}</ol>`);
+    return section('order-price-changes', `تغييرات السعر <span class="order-chip" data-tone="neutral">${file.priceChanges.length}</span>`, `<ol class="order-price-changes">${rows}</ol>`);
   }
 
   function timelineHtml(file) {
     const rows = file.timeline.map((event) => `<li class="incident-event ${escapeHtml(event.kind)}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
-    return rows ? section('شو صار ووقتيش', `<ol class="incident-timeline">${rows}</ol>`) : '';
+    return rows ? section('order-timeline', 'شو صار ووقتيش', `<ol class="incident-timeline">${rows}</ol>`) : '';
   }
 
   /** «للزبون»…: a store that asked for the driver itself is the order's customer. */
@@ -225,7 +225,7 @@
     const place = host.querySelector('.order-window-map');
     const mine = { map: null };
     state.map = mine;
-    place.innerHTML = section('السائق على الخريطة', `<div class="order-map-box" role="img" aria-label="خريطة: السائق ومكان الاستلام ومكان التسليم" hidden></div>
+    place.innerHTML = section('order-map', 'السائق على الخريطة', `<div class="order-map-box" role="img" aria-label="خريطة: السائق ومكان الاستلام ومكان التسليم" hidden></div>
       <div class="order-map-text"><p class="order-window-note">جاري تحميل مكان السائق...</p></div>`);
     const box = place.querySelector('.order-map-box');
     const text = place.querySelector('.order-map-text');
@@ -388,7 +388,7 @@
       reason: String(answer.text),
       showReason: answer.checked === true,
     });
-    done('order', file.id, refusal(res, 'ما قدرنا نشيل السائق. حاول مرة ثانية.'));
+    done('order', file.id, refusal(res, 'ما قدرنا نشيل السائق. جرّب كمان مرة.'));
   }
 
   // ---- «عيّن سائق» ----
@@ -573,7 +573,7 @@
   async function widen(file) {
     if (!await adminConfirm('الطلب بينبعت هلأ لكل سائقين المحافظة اللي بيناسبهم، وما بيرجع لقرية وحدة. نبعته؟')) return;
     const res = await send(`${pathOf('order', file.id)}/widen`, 'POST', {});
-    done('order', file.id, refusal(res, 'ما انبعت الطلب. حاول مرة ثانية.'));
+    done('order', file.id, refusal(res, 'ما انبعت الطلب. جرّب كمان مرة.'));
   }
 
   // ---- The store's step, done for it ----
@@ -620,7 +620,7 @@
     const reason = await adminPrompt('ليش بدك ترفض الطلب بدل المتجر؟ السبب بيوصل للزبون، والمتجر بيوصله إنكم رفضتوه بداله:', { ready: 'store-order-refuse' });
     if (reason === null || reason === undefined) return;
     const res = await send(`${pathOf(file.kind, file.id)}/refuse`, 'POST', { reason: String(reason) });
-    done(file.kind, file.id, refusal(res, 'ما انرفض الطلب. حاول مرة ثانية.'));
+    done(file.kind, file.id, refusal(res, 'ما انرفض الطلب. جرّب كمان مرة.'));
   }
 
   async function readyForStore(file) {
@@ -629,7 +629,7 @@
       || (ownDelivery && 'المتجر أكّدلك إنه الطلبية جاهزة وطالع يوصّلها بنفسه؟ رح ينحكى للزبون إنها بالطريق.')
       || 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح تنبعت هلأ للسائقين.')) return;
     const res = await send(`${pathOf(file.kind, file.id)}/ready`, 'POST', {});
-    done(file.kind, file.id, refusal(res, 'ما قدرنا نكمّل. حاول مرة ثانية.'));
+    done(file.kind, file.id, refusal(res, 'ما قدرنا نكمّل. جرّب كمان مرة.'));
   }
 
   // ---- «ابعت رسالة» ----

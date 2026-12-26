@@ -100,8 +100,8 @@ test('wrong input is refused in words, and staff need the permission', async () 
   const owner = await harness.dashboard();
   const wrong = [
     [{ fullName: '' }, /الاسم/], [{ phone: '12' }, /./], [{ area: 'Nowhere' }, /المحافظة/],
-    [{ password: 'short', passwordConfirm: 'short' }, /كلمة المرور/], [{ passwordConfirm: 'other' }, /متطابقتين/],
-    [{ email: 'not-an-email' }, /البريد/], [{ email: 'x@phone.swifora.com' }, /البريد/],
+    [{ password: 'short', passwordConfirm: 'short' }, /كلمة سر/], [{ passwordConfirm: 'other' }, /مش زي بعض/],
+    [{ email: 'not-an-email' }, /الإيميل/], [{ email: 'x@phone.swifora.com' }, /الإيميل/],
   ];
   for (const [change, words] of wrong) {
     const res = await owner.post('/admin/users', { ...FORM, ...change });

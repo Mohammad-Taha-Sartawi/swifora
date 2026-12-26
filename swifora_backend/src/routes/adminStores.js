@@ -56,7 +56,7 @@ const {
   isValidProviderBootstrapPassword,
 } = require('../security/passwordPolicy');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
-const { newAccountEmailProblem } = require('../services/emailCheck');
+const { teamEmailProblem } = require('../services/emailCheck');
 const { searchConditions } = require('../services/accountSearch');
 const { storeNamePattern, isSearchLongEnough } = require('../services/storeNameSearch');
 const {
@@ -138,13 +138,13 @@ const fail = (res, status, message) => res.status(status).json({ success: false,
 
 function sectionFields(body) {
   const name = storeText(body?.name, SECTION_NAME_MAX);
-  if (!name || name.length < 2) return { error: `اسم القسم من حرفين إلى ${SECTION_NAME_MAX} حرفاً` };
+  if (!name || name.length < 2) return { error: `اسم النوع من حرفين لـ ${SECTION_NAME_MAX} حرف` };
   const active = String(body?.active ?? 'true') !== 'false';
   // Its stores' add-item form (services/sectionKinds.js); '' = by its
   // name. Not sent (an older page): left as it is.
   if (body?.formKind === undefined) return { name, active };
   const formKind = typeof body.formKind === 'string' ? body.formKind.trim() : '';
-  if (formKind && !sectionKinds.isKind(formKind)) return { error: 'نوع النموذج غير موجود' };
+  if (formKind && !sectionKinds.isKind(formKind)) return { error: 'هالاختيار مش موجود' };
   return { name, active, formKind };
 }
 
@@ -187,7 +187,7 @@ router.post('/sections', storeImageUpload('image'), async (req, res) => {
   try {
     const fields = sectionFields(req.body);
     if (fields.error) return fail(res, 400, fields.error);
-    if (await sameNameExists(fields.name)) return fail(res, 409, 'يوجد قسم بهذا الاسم');
+    if (await sameNameExists(fields.name)) return fail(res, 409, 'في نوع بهالاسم من قبل');
     let imageUrl = '';
     if (req.file) {
       imageUrl = await saveStoreImage(req.file);
@@ -196,7 +196,7 @@ router.post('/sections', storeImageUpload('image'), async (req, res) => {
     // A new section comes last; the arrows move it (services/storeSectionOrder.js).
     const last = await StoreSection.findOne().sort({ sortOrder: -1 }).select('sortOrder').lean();
     await StoreSection.create({ ...fields, imageUrl, sortOrder: (last?.sortOrder ?? -1) + 1 });
-    return res.status(201).json({ success: true, message: `تمت إضافة القسم (${fields.name})` });
+    return res.status(201).json({ success: true, message: `انضاف النوع (${fields.name})` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -205,10 +205,10 @@ router.post('/sections', storeImageUpload('image'), async (req, res) => {
 router.put('/sections/:id', storeImageUpload('image'), async (req, res) => {
   try {
     const section = await StoreSection.findById(req.params.id);
-    if (!section) return fail(res, 404, 'القسم غير موجود');
+    if (!section) return fail(res, 404, 'نوع المتجر مش موجود');
     const fields = sectionFields(req.body);
     if (fields.error) return fail(res, 400, fields.error);
-    if (await sameNameExists(fields.name, section._id)) return fail(res, 409, 'يوجد قسم بهذا الاسم');
+    if (await sameNameExists(fields.name, section._id)) return fail(res, 409, 'في نوع بهالاسم من قبل');
     const oldImage = section.imageUrl;
     if (req.file) {
       const imageUrl = await saveStoreImage(req.file);
@@ -218,7 +218,7 @@ router.put('/sections/:id', storeImageUpload('image'), async (req, res) => {
     Object.assign(section, fields, { updatedAt: new Date() });
     await section.save();
     if (req.file && oldImage !== section.imageUrl) await deleteStoreImage(oldImage);
-    return res.json({ success: true, message: `تم حفظ القسم (${section.name})` });
+    return res.json({ success: true, message: `انحفظ النوع (${section.name})` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -229,13 +229,13 @@ router.put('/sections/:id', storeImageUpload('image'), async (req, res) => {
 router.delete('/sections/:id', async (req, res) => {
   try {
     const section = await StoreSection.findById(req.params.id).lean();
-    if (!section) return fail(res, 404, 'القسم غير موجود');
+    if (!section) return fail(res, 404, 'نوع المتجر مش موجود');
     if (await Store.exists({ sectionId: section._id }) || await PendingStore.exists({ sectionId: section._id })) {
-      return fail(res, 409, 'في هذا القسم متاجر أو طلبات تسجيل، فلا يُحذف. يمكنك إخفاؤه بدلاً من ذلك.');
+      return fail(res, 409, 'في متاجر أو طلبات انضمام من هالنوع، فما بينحذف. بتقدر تخفيه بدل ما تحذفه.');
     }
     await StoreSection.deleteOne({ _id: section._id });
     await deleteStoreImage(section.imageUrl);
-    return res.json({ success: true, message: `تم حذف القسم (${section.name})` });
+    return res.json({ success: true, message: `انحذف النوع (${section.name})` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -287,7 +287,7 @@ router.post('/requests/:id/approve', async (req, res) => {
   const hold = identityHold();
   try {
     const request = await PendingStore.findById(req.params.id).select('email phone sectionId').lean();
-    if (!request) return fail(res, 404, 'طلب التسجيل غير موجود');
+    if (!request) return fail(res, 404, 'طلب الانضمام مش موجود');
     // The section the team picks here, or the one the store picked; a
     // store without one cannot be found in تسوّق, so it needs one now.
     const chosen = req.body?.sectionId;
@@ -296,18 +296,18 @@ router.post('/requests/:id/approve', async (req, res) => {
       const section = mongoose.isValidObjectId(chosen)
         ? await StoreSection.findById(chosen).select('_id').lean()
         : null;
-      if (!section) return fail(res, 400, 'القسم المختار غير موجود.');
+      if (!section) return fail(res, 400, 'نوع المتجر اللي اخترته مش موجود.');
       sectionId = section._id;
     }
     if (!sectionId || !await StoreSection.exists({ _id: sectionId })) {
-      return res.status(400).json({ success: false, message: 'اختر قسم المتجر قبل القبول.', code: 'SECTION_REQUIRED' });
+      return res.status(400).json({ success: false, message: 'اختار نوع المتجر قبل ما تقبله.', code: 'SECTION_REQUIRED' });
     }
     // The email or the number may have been taken since (by a customer,
     // say): the request cannot become an account with it.
     const identity = { email: request.email, phones: [request.phone] };
     await hold.take(identity);
     const taken = await identityProblem(identity, { exceptPendingId: request._id });
-    if (taken) return fail(res, 409, `لا يمكن قبول الطلب: ${taken} ارفض الطلب واكتب السبب.`);
+    if (taken) return fail(res, 409, `ما بينقبل الطلب: ${taken} ارفضه واكتب السبب.`);
     const publicId = await generatePublicId();
     const planOfRequest = (await PendingStore.findById(req.params.id).select('commissionPlan').lean())?.commissionPlan;
     // The plan picked at sign-up, collection on.
@@ -365,7 +365,7 @@ router.post('/requests/:id/approve', async (req, res) => {
         };
       },
     });
-    if (result.outcome === 'not_found') return fail(res, 404, 'طلب التسجيل غير موجود');
+    if (result.outcome === 'not_found') return fail(res, 404, 'طلب الانضمام مش موجود');
     await hold.release();
     // A store has no picture: one a request sent before 2026-12-08 goes.
     await deleteStoreImage(result.logoUrl);
@@ -379,7 +379,7 @@ router.post('/requests/:id/approve', async (req, res) => {
     const confirmLink = await messageLinkForAccount(result.userId, { req }).catch(() => '');
     return res.json({
       success: true,
-      message: `تم قبول المتجر (${result.storeName}) بنجاح${approvedNote(result.linked)}`,
+      message: `انقبل المتجر (${result.storeName})${approvedNote(result.linked)}`,
       // For the message the owner sends from their phone (services/signupContact.js).
       contact: {
         ...signupContact({ name: result.ownerName, phone: result.phone, role: 'store', outcome: 'approved' }),
@@ -399,14 +399,14 @@ router.delete('/requests/:id/reject', async (req, res) => {
     const { reason, error } = rejectionReasonFrom(req.body);
     if (error) return fail(res, 400, error);
     const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password +signupPush +legalAccepted').lean();
-    if (!pending) return fail(res, 404, 'طلب التسجيل غير موجود');
+    if (!pending) return fail(res, 404, 'طلب الانضمام مش موجود');
     await deleteStoreImage(pending.logoUrl);
     const { emailed } = await recordRejection({ pending, role: 'store', reason, admin: req.adminUser });
     tellRejectedByPush({ signupPush: pending.signupPush, role: 'store' });
     return res.json({
       success: true,
       emailed,
-      message: `تم رفض طلب المتجر (${pending.storeName})${emailed ? '، وأُرسل السبب إلى بريد صاحبه' : ''}. يرى السبب عند تسجيل الدخول.`,
+      message: `انرفض طلب المتجر (${pending.storeName})${emailed ? '، والسبب انبعت لإيميل صاحبه' : ''}. وبيشوف السبب لما يدخل التطبيق.`,
       contact: signupContact({ name: pending.ownerName, phone: pending.phone, role: 'store', outcome: 'rejected', reason }),
     });
   } catch (err) {
@@ -426,33 +426,33 @@ router.post('/', async (req, res) => {
     const ownerName = personName(body.ownerName);
     if (!ownerName) return fail(res, 400, PERSON_NAME_MESSAGE);
     const email = normalizeMobileEmail(body.email);
-    if (!isValidMobileEmail(email)) return fail(res, 400, 'البريد الإلكتروني غير صحيح.');
+    if (!isValidMobileEmail(email)) return fail(res, 400, 'الإيميل مش صحيح.');
     const phone = normalizePhoneNumber(body.phone);
     if (!isValidPhoneNumber(phone)) return fail(res, 400, INVALID_PHONE_MESSAGE);
     const password = typeof body.password === 'string' ? body.password : '';
     if (!isValidProviderBootstrapPassword(password)) {
-      return fail(res, 400, `كلمة المرور الأولية يجب أن تكون بين ${MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH} و128 حرفاً وألا تكون كلمة افتراضية واضحة`);
+      return fail(res, 400, `أول كلمة سر لازم تكون من ${MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH} لـ 128 حرف، وما تكون كلمة سهلة معروفة`);
     }
-    if (password !== body.passwordConfirm) return fail(res, 400, 'كلمتا المرور غير متطابقتين');
+    if (password !== body.passwordConfirm) return fail(res, 400, 'كلمتين السر مش زي بعض');
 
     const storeName = storeText(body.storeName, STORE_NAME_MAX);
-    if (!storeName || storeName.length < 2) return fail(res, 400, `اكتب اسم المتجر (من حرفين إلى ${STORE_NAME_MAX} حرفاً).`);
+    if (!storeName || storeName.length < 2) return fail(res, 400, `اكتب اسم المتجر (من حرفين لـ ${STORE_NAME_MAX} حرف).`);
     const description = storeText(body.description || '', STORE_DESCRIPTION_MAX + 1) ?? '';
     if (description.length > STORE_DESCRIPTION_MAX) return fail(res, 400, `الوصف ${STORE_DESCRIPTION_MAX} حرفاً على الأكثر.`);
     const section = mongoose.isValidObjectId(body.sectionId)
       ? await StoreSection.findById(body.sectionId).select('_id').lean()
       : null;
-    if (!section) return fail(res, 400, 'اختر قسم المتجر.');
+    if (!section) return fail(res, 400, 'اختار نوع المتجر.');
     const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
     const area = canonicalArea(governorate, body.area);
-    if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
+    if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختار المحافظة والقرية أو المدينة.');
     const location = storeLocationFromText(body.location);
     if (!location) {
       return fail(res, 400, storePlaceProblem(body.location));
     }
     const plan = normalizePlan(body.commissionPlan) || DEFAULT_PLAN;
 
-    const emailProblem = await newAccountEmailProblem(email);
+    const emailProblem = await teamEmailProblem(email);
     if (emailProblem) return fail(res, 400, emailProblem.error);
     // One email and one number, one account (services/accountIdentity.js).
     await hold.take({ email, phones: [phone] });
@@ -501,10 +501,10 @@ router.post('/', async (req, res) => {
       success: true,
       // The staff log names the new store from it.
       id: String(created._id),
-      message: `تم إضافة المتجر (${storeName}) بنجاح! يدخل صاحبه بالبريد وكلمة المرور الأولية، وسيُطلب منه تغييرها عند أول دخول.`,
+      message: `انضاف المتجر (${storeName}). صاحبه بيدخل بالإيميل وأول كلمة سر، والتطبيق بيطلب منه يغيّرها.`,
     });
   } catch (err) {
-    if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني أو رقم الحساب مستخدم بالفعل.');
+    if (err?.code === 11000) return fail(res, 409, 'الإيميل أو الرقم (ID) مع حساب ثاني.');
     return sendInternalServerFailure(res, err);
   } finally {
     await hold.release();
@@ -736,8 +736,8 @@ router.put('/pickup', async (req, res) => {
       success: true,
       ...state,
       message: state.enabled
-        ? 'تم تشغيل «استلام من المحل»: يظهر للزبائن عند المتاجر التي حدّثت تطبيقها.'
-        : 'تم إيقاف «استلام من المحل»: الطلبات الجديدة توصيل فقط، والطلبات الجارية تكمل.',
+        ? 'اشتغل «استلام من المحل»: بيظهر للزبائن عند المتاجر اللي حدّثت تطبيقها.'
+        : 'انطفى «استلام من المحل»: الطلبات الجديدة توصيل بس، واللي ماشية بتكمل.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -771,8 +771,8 @@ router.put('/own-delivery', async (req, res) => {
       success: true,
       ...await ownDeliveryView(state),
       message: state.enabled
-        ? 'تم تشغيل «بوصّلها أنا»: المتاجر اللي حدّثت تطبيقها بتقدر توصّل طلباتها بنفسها.'
-        : 'تم إيقاف «بوصّلها أنا»: الطلبات الجديدة بتروح للسواقين، واللي بالطريق مع المتجر بتكمل.',
+        ? 'اشتغل «بوصّلها أنا»: المتاجر اللي حدّثت تطبيقها بتقدر توصّل طلباتها بنفسها.'
+        : 'انطفى «بوصّلها أنا»: الطلبات الجديدة بتروح للسائقين، واللي بالطريق مع المتجر بتكمل.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -791,23 +791,23 @@ router.get('/orders', async (req, res) => {
     const status = typeof req.query.status === 'string' ? req.query.status : 'all';
     if (status === 'active') match.$or = [{ status: { $in: ACTIVE_STORE_ORDER } }, storePickup.openPickupFilter()];
     else if (StoreOrder.STATUSES.includes(status)) match.status = status;
-    else if (status !== 'all') return fail(res, 400, 'حالة غير صحيحة');
+    else if (status !== 'all') return fail(res, 400, 'الحالة مش صحيحة');
     // Orders from before the field are deliveries.
     const fulfillment = typeof req.query.fulfillment === 'string' ? req.query.fulfillment : 'all';
     if (fulfillment === 'pickup') match.fulfillment = 'pickup';
     // «بوصّلها أنا»: the store delivered it itself.
     else if (fulfillment === 'store') match.fulfillment = 'store';
     else if (fulfillment === 'delivery') match.fulfillment = { $nin: ['pickup', 'store'] };
-    else if (fulfillment !== 'all') return fail(res, 400, 'طريقة استلام غير صحيحة');
+    else if (fulfillment !== 'all') return fail(res, 400, 'طريقة الاستلام مش صحيحة');
     const storeId = typeof req.query.storeId === 'string' ? req.query.storeId : '';
     if (storeId) {
-      if (!mongoose.isValidObjectId(storeId)) return fail(res, 400, 'المتجر غير موجود');
+      if (!mongoose.isValidObjectId(storeId)) return fail(res, 400, 'المتجر مش موجود');
       match.storeId = new mongoose.Types.ObjectId(storeId);
     }
     // One order (its popup, opened from anywhere in the dashboard).
     const orderId = typeof req.query.id === 'string' ? req.query.id : '';
     if (orderId) {
-      if (!mongoose.isValidObjectId(orderId)) return fail(res, 400, 'الطلب غير موجود');
+      if (!mongoose.isValidObjectId(orderId)) return fail(res, 400, 'الطلب مش موجود');
       match._id = new mongoose.Types.ObjectId(orderId);
     }
     const storesFound = await storeSearchFilter(req.query.q);
@@ -932,14 +932,14 @@ router.get('/orders', async (req, res) => {
 router.post('/orders/:id/cancel', async (req, res) => {
   try {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim() : '';
-    if (reason.length < 3 || reason.length > 200) return fail(res, 400, 'اكتب سبب الإلغاء (من 3 إلى 200 حرف).');
+    if (reason.length < 3 || reason.length > 200) return fail(res, 400, 'اكتب ليش بدك تلغيه (من 3 لـ 200 حرف).');
     const args = { io: req.app.get('io'), storeOrderId: req.params.id, reason };
     const updated = await adminCancelStoreOrder(args) || await cancelReadyPickupByAdmin(args);
     if (!updated) {
       const exists = await StoreOrder.exists({ _id: req.params.id });
-      return fail(res, exists ? 409 : 404, exists ? 'الطلب لم يعد لدى المتجر، فلا يمكن إلغاؤه من هنا.' : 'الطلب غير موجود');
+      return fail(res, exists ? 409 : 404, exists ? 'الطلب ما عاد عند المتجر، فما بينلغى من هون.' : 'الطلب مش موجود');
     }
-    return res.json({ success: true, message: 'أُلغي الطلب وأُبلغ الزبون والمتجر.' });
+    return res.json({ success: true, message: 'انلغى الطلب، ووصل خبر للزبون والمتجر.' });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -958,7 +958,7 @@ async function teamBilling(store) {
 router.get('/:id/billing', async (req, res) => {
   try {
     const store = await Store.findById(req.params.id).lean();
-    if (!store) return fail(res, 404, 'المتجر غير موجود');
+    if (!store) return fail(res, 404, 'المتجر مش موجود');
     return res.json({ success: true, name: store.name, billing: await teamBilling(store) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -984,9 +984,9 @@ router.put('/:id/free-month', async (req, res) => {
     // tell false: the store gets no notice of it).
     const input = freeMonth.changeInput(req.body || {});
     if (input.error) return fail(res, 400, input.error);
-    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'المتجر غير موجود');
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'المتجر مش موجود');
     const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt billing').lean();
-    if (!store) return fail(res, 404, 'المتجر غير موجود');
+    if (!store) return fail(res, 404, 'المتجر مش موجود');
     const now = new Date();
     const charged = await freeMonth.chargedUntilOf('stores', [store], now);
     const change = freeMonth.changeFreeMonth(store, input.mode, input.days, now, charged.get(String(store._id)));
@@ -1107,9 +1107,9 @@ router.post('/:id/billing/code', async (req, res) => {
 
 router.get('/:id/billing/invoices/:invoiceId', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة غير موجودة');
+    if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة مش موجودة');
     const invoice = await StoreInvoice.findOne({ _id: req.params.invoiceId, storeId: req.params.id }).lean();
-    if (!invoice) return fail(res, 404, 'الفاتورة غير موجودة');
+    if (!invoice) return fail(res, 404, 'الفاتورة مش موجودة');
     return res.json({ success: true, invoice: storeBilling.invoiceView(await withInvoiceCompany(invoice), { names: true }) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -1119,9 +1119,9 @@ router.get('/:id/billing/invoices/:invoiceId', async (req, res) => {
 // The invoice as a page to print or save as PDF, like the driver's.
 router.get('/:id/billing/invoices/:invoiceId/print', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة غير موجودة');
+    if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة مش موجودة');
     const invoice = await StoreInvoice.findOne({ _id: req.params.invoiceId, storeId: req.params.id }).lean();
-    if (!invoice) return fail(res, 404, 'الفاتورة غير موجودة');
+    if (!invoice) return fail(res, 404, 'الفاتورة مش موجودة');
     res.set('Cache-Control', 'no-store');
     return res.render('store-invoice', {
       invoice: storeBilling.invoiceView(await withInvoiceCompany(invoice), { names: true }),
@@ -1141,7 +1141,7 @@ router.get('/:id/billing/invoices/:invoiceId/print', async (req, res) => {
 router.get('/orders/:id/chat', async (req, res) => {
   try {
     const order = await StoreOrder.findById(req.params.id).select('storeId customerId').lean();
-    if (!order) return fail(res, 404, 'الطلب غير موجود');
+    if (!order) return fail(res, 404, 'الطلب مش موجود');
     const [messages, store, customer] = await Promise.all([
       storeOrderChat.chatOfStoreOrder(order._id),
       Store.findById(order.storeId).select('name').lean(),
@@ -1172,7 +1172,7 @@ router.get('/orders/:id/chat', async (req, res) => {
 router.get('/orders/:id/chat/images/:imageId', async (req, res) => {
   try {
     const image = await storeOrderChat.adminImage(req.params.id, req.params.imageId);
-    if (!image) return fail(res, 404, 'الصورة غير موجودة');
+    if (!image) return fail(res, 404, 'الصورة مش موجودة');
     return sendImage(res, image);
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -1184,8 +1184,8 @@ router.get('/orders/:id/chat/images/:imageId', async (req, res) => {
 // close it now, delete it. The id is the Store's; its account is the User
 // with role 'store' in userId.
 
-const STORE_NOT_FOUND = 'المتجر غير موجود';
-const STORE_CHANGED = 'تغيّر حساب المتجر للتو. حدّث الصفحة وأعد المحاولة.';
+const STORE_NOT_FOUND = 'المتجر مش موجود';
+const STORE_CHANGED = 'تغيّر حساب المتجر هلأ. حدّث الصفحة وجرّب كمان مرة.';
 
 /** The store and its account, or null. */
 /**
@@ -1536,15 +1536,15 @@ router.put('/:id/profile', async (req, res) => {
     if (description === null) return fail(res, 400, `الوصف ${STORE_DESCRIPTION_MAX} حرف كحد أقصى.`);
     if (!ownerName || ownerName.length < 2) return fail(res, 400, 'اسم صاحب المتجر بين حرفين و120 حرفاً.');
     if (!isValidPhoneNumber(phone) && phone !== store.phone) return fail(res, 400, INVALID_PHONE_MESSAGE);
-    if (!isValidMobileEmail(email)) return fail(res, 400, 'البريد الإلكتروني غير صالح.');
+    if (!isValidMobileEmail(email)) return fail(res, 400, 'الإيميل مش صحيح.');
     if (!mongoose.isValidObjectId(sectionId) || !await StoreSection.exists({ _id: sectionId })) {
-      return fail(res, 400, 'القسم غير موجود.');
+      return fail(res, 400, 'نوع المتجر مش موجود.');
     }
     const place = {};
     if (body.governorate !== undefined || body.area !== undefined) {
       const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
       const area = canonicalArea(governorate, body.area);
-      if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
+      if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختار المحافظة والقرية أو المدينة.');
       place.governorate = governorate;
       place.area = area;
     }
@@ -1562,18 +1562,18 @@ router.put('/:id/profile', async (req, res) => {
       hours = checked.hours;
     }
     const publicId = body.publicId === undefined ? owner.publicId : String(body.publicId || '').trim();
-    if (!publicId || !isValidAdminPublicId(publicId)) return fail(res, 400, 'ID المتجر يجب أن يتكون من أرقام فقط.');
+    if (!publicId || !isValidAdminPublicId(publicId)) return fail(res, 400, 'ID المتجر لازم يكون أرقام بس.');
     if (publicId !== owner.publicId) {
       const other = await findActiveAccountByPublicId(publicId);
-      if (other && !other._id.equals(owner._id)) return fail(res, 409, 'هذا الـ ID مستخدم في حساب آخر.');
+      if (other && !other._id.equals(owner._id)) return fail(res, 409, 'هالرقم (ID) مع حساب ثاني.');
     }
     const changeRequestId = body.changeRequestId ? String(body.changeRequestId) : '';
     if (changeRequestId && !await changeRequests.pendingRequest(store._id)
       .then((request) => request && String(request._id) === changeRequestId)) {
-      return fail(res, 409, 'تم الرد على طلب التغيير من قبل. حدّث الصفحة.');
+      return fail(res, 409, 'انردّ على طلب التغيير من قبل. حدّث الصفحة.');
     }
     if (email !== owner.email) {
-      const emailProblem = await newAccountEmailProblem(email);
+      const emailProblem = await teamEmailProblem(email);
       if (emailProblem) return fail(res, 400, emailProblem.error);
     }
     // One email and one number, one account (services/accountIdentity.js);
@@ -1659,9 +1659,9 @@ router.put('/:id/profile', async (req, res) => {
         notice: 'store_details_changed',
       });
     }
-    return res.json({ success: true, message: 'تم تحديث بيانات المتجر.' });
+    return res.json({ success: true, message: 'انحفظت بيانات المتجر.' });
   } catch (err) {
-    if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني أو الـ ID مستخدم في حساب آخر.');
+    if (err?.code === 11000) return fail(res, 409, 'الإيميل أو الرقم (ID) مع حساب ثاني.');
     return sendMoneyFailure(res, err);
   } finally {
     await hold.release();
@@ -1674,7 +1674,7 @@ router.put('/:id/images/:kind', storeImageUpload('image'), async (req, res) => {
   try {
     const store = await Store.findById(req.params.id).select('_id').lean();
     if (!store) return fail(res, 404, STORE_NOT_FOUND);
-    if (!['logo', 'cover'].includes(req.params.kind)) return fail(res, 400, 'نوع الصورة غير صحيح.');
+    if (!['logo', 'cover'].includes(req.params.kind)) return fail(res, 400, 'نوع الصورة مش صحيح.');
     const url = await saveStoreImage(req.file);
     if (!url) return fail(res, 400, STORE_IMAGE_MESSAGE);
     await catalog.setApprovedStoreImage(store._id, req.params.kind, url);
@@ -1689,7 +1689,7 @@ router.delete('/:id/images/:kind', async (req, res) => {
   try {
     const store = await Store.findById(req.params.id).select('_id').lean();
     if (!store) return fail(res, 404, STORE_NOT_FOUND);
-    if (!['logo', 'cover'].includes(req.params.kind)) return fail(res, 400, 'نوع الصورة غير صحيح.');
+    if (!['logo', 'cover'].includes(req.params.kind)) return fail(res, 400, 'نوع الصورة مش صحيح.');
     await catalog.removeStoreImage(store._id, req.params.kind);
     return res.json({ success: true });
   } catch (err) {
@@ -1747,10 +1747,10 @@ router.put('/:id/status', async (req, res) => {
       status,
       blocks,
       message: status === 'blocked'
-        ? `تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات ${freeze.until
+        ? `تجمّد المتجر وتسكّر. ما بيظهر للزبائن وما بيستقبل طلبات ${freeze.until
           ? `لحد ${displayTime.formatDateTime(freeze.until)}، وبعدها بيرجع حسابه لحاله.`
-          : 'حتى يُفعَّل.'}`
-        : `تم تفعيل المتجر. ${byHours ? 'بيفتح لحاله حسب ساعات دوامه.' : 'يفتح نفسه من التطبيق عندما يريد.'}`,
+          : 'لحد ما ترجّعه.'}`
+        : `رجع المتجر شغّال. ${byHours ? 'بيفتح لحاله حسب ساعات دوامه.' : 'صاحبه بيفتحه من التطبيق وقت ما بده.'}`,
     });
   } catch (err) {
     if (err instanceof TimedFreezeError) return fail(res, err.status, err.message);
@@ -1766,11 +1766,11 @@ router.put('/:id/password', async (req, res) => {
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const confirmPassword = typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
-    if (!password || !confirmPassword) return fail(res, 400, 'كلمة المرور الجديدة وتأكيدها مطلوبان');
+    if (!password || !confirmPassword) return fail(res, 400, 'اكتب كلمة السر الجديدة مرتين');
     if (!isValidMobilePassword(password)) {
-      return fail(res, 400, `كلمة المرور الجديدة يجب أن تكون بين ${MIN_MOBILE_PASSWORD_LENGTH} و${MAX_MOBILE_PASSWORD_LENGTH} حرفاً وألا تكون كلمة افتراضية واضحة`);
+      return fail(res, 400, `كلمة السر الجديدة لازم تكون من ${MIN_MOBILE_PASSWORD_LENGTH} لـ ${MAX_MOBILE_PASSWORD_LENGTH} حرف، وما تكون كلمة سهلة معروفة`);
     }
-    if (password !== confirmPassword) return fail(res, 400, 'كلمة المرور وتأكيدها غير متطابقين');
+    if (password !== confirmPassword) return fail(res, 400, 'كلمتين السر مش زي بعض');
     await rotateOwner(found.owner, {
       password: await bcrypt.hash(password, PASSWORD_HASH_ROUNDS),
       mustChangePassword: true,
@@ -1779,7 +1779,7 @@ router.put('/:id/password', async (req, res) => {
     signOut(req.app.get('io'), found.owner._id);
     return res.json({
       success: true,
-      message: 'تم تغيير كلمة المرور. سيُطلب من المتجر تغييرها عند أول تسجيل دخول.',
+      message: 'تغيّرت كلمة السر. أول ما يدخل المتجر، التطبيق بيطلب منه يغيّرها.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -1791,7 +1791,7 @@ router.put('/:id/password', async (req, res) => {
 // the store, its customers and its drivers.
 router.put('/:id/account-verified', async (req, res) => {
   try {
-    if (typeof req.body?.verified !== 'boolean') return fail(res, 400, 'قيمة التوثيق غير صالحة');
+    if (typeof req.body?.verified !== 'boolean') return fail(res, 400, 'الاختيار مش صحيح');
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const result = await setAccountVerified({ userId: found.owner._id, role: 'store', verified: req.body.verified });
@@ -1812,7 +1812,7 @@ router.put('/:id/close', async (req, res) => {
       type: 'store_closed',
       notice: 'store_closed',
     });
-    return res.json({ success: true, message: 'تم إغلاق المتجر، ووصل إشعار لصاحبه. يستطيع فتحه من جديد من التطبيق.' });
+    return res.json({ success: true, message: 'تسكّر المتجر، ووصل صاحبه إشعار. بيقدر يفتحه من التطبيق.' });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -1831,7 +1831,7 @@ router.delete('/:id/pickup-app/old-phones', async (req, res) => {
       success: true,
       // How many were on record: the staff log says it (never which phones).
       clearedPhones,
-      message: 'تم مسح الجوالات القديمة لهذا المتجر. إن كان أحدها ما زال يُستعمل بنسخة قديمة فسيعود للقائمة عند أول استعمال.',
+      message: 'انمسحت الجوالات القديمة لهالمتجر. إذا واحد منها لسا بيستعمل نسخة قديمة، بيرجع يطلع أول ما يفتح التطبيق.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -1855,7 +1855,7 @@ router.delete('/:id', async (req, res) => {
     });
     return res.json({
       success: true,
-      message: `تم حذف المتجر (${store.name}) ونُقل إلى «الحسابات المحذوفة» لمدة 3 أشهر، ثم يُمسح نهائياً.`,
+      message: `انحذف المتجر (${store.name}) وراح على «حسابات محذوفة»: بيضل فيها 3 أشهر وبعدها بينمسح نهائياً.`,
     });
   } catch (err) {
     if (err instanceof AccountDeletionBlockedError) {

@@ -477,13 +477,13 @@ test('the staff log never copies which phones a store runs: no hash in a line, a
 test('a customer who cannot be deleted for a pickup is not said to wait for a delivery', () => {
   const { storeOrdersBlockMessage } = require('../src/services/accountDeletion');
   // Deliveries only: the words as they always were.
-  const delivery = 'لا يمكن حذف الحساب لأن لديه 2 طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.';
+  const delivery = 'ما بينحذف الحساب: عنده 2 طلب من متجر عم يتحضّر أو بالطريق. استنى يخلص، أو يلغيه المتجر أو الفريق.';
   assert.equal(storeOrdersBlockMessage(2, 0), delivery);
   assert.equal(storeOrdersBlockMessage(2), delivery);
   // Pickups only: nobody delivers them.
   const pickup = storeOrdersBlockMessage(1, 1);
-  assert.equal(pickup, 'لا يمكن حذف الحساب لأن لديه 1 طلب استلام من المحل لم يستلمه بعد. يستلمه من المتجر أولاً، أو يلغيه المتجر أو الإدارة.');
+  assert.equal(pickup, 'ما بينحذف الحساب: عنده 1 طلب استلام من المحل لسا ما أخده. لازم ياخده أول، أو يلغيه المتجر أو الفريق.');
   assert.doesNotMatch(pickup, /التوصيل/);
   // Both.
-  assert.equal(storeOrdersBlockMessage(3, 1), 'لا يمكن حذف الحساب لأن لديه 3 طلب من متجر قيد التحضير أو التوصيل أو بانتظار استلامه من المحل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.');
+  assert.equal(storeOrdersBlockMessage(3, 1), 'ما بينحذف الحساب: عنده 3 طلب من متجر لسا ما خلص (عم يتحضّر، أو بالطريق، أو بيستنى ياخده من المحل). استنى يخلص، أو يلغيه المتجر أو الفريق.');
 });

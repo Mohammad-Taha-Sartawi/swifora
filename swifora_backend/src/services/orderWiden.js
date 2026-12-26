@@ -45,7 +45,7 @@ async function driversWhoKnow(order) {
 /** Returns how many drivers it reached now. */
 async function widenOrder({ io, orderId, actor }) {
   const order = await Order.findById(orderId).lean();
-  if (!order) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
+  if (!order) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب مش موجود');
   if (!WAITING.includes(order.status)) {
     throw new OrderActionError(409, 'ORDER_NOT_WAITING', 'الطلب مش بانتظار سائق هلأ. حدّث النافذة.');
   }
@@ -80,7 +80,7 @@ async function widenOrder({ io, orderId, actor }) {
     { returnDocument: 'after' },
   ).lean();
   if (!updated) {
-    throw new OrderActionError(409, 'ORDER_CHANGED', 'تغيّر الطلب للتو. حدّث النافذة وشوف حالته.');
+    throw new OrderActionError(409, 'ORDER_CHANGED', 'تغيّر الطلب هلأ. حدّث النافذة وشوف حالته.');
   }
   await saveOrderEvent({
     kind: 'order', subject: order._id, customerId: order.customerId, type: 'widened', at: now, ...actor,

@@ -154,6 +154,7 @@ function storeItemsPopup(id, label, body, boxClass) {
 
 function storeItemsListPopup() {
   return storeItemsPopup('storeItemsPopup', 'أصناف المتجر', `
+      <p class="help-line" data-help-part="store-items">شو يعني متوفر، ونفد، ومخفي؟</p>
       <div class="store-items-tools" hidden>
         <button type="button" class="action-btn info" data-store-item-do="new"><i class="fas fa-plus" aria-hidden="true"></i> صنف جديد</button>
         <input type="search" class="store-items-search" maxlength="60" placeholder="ابحث عن صنف بالاسم" aria-label="ابحث عن صنف بالاسم">
@@ -240,9 +241,9 @@ function storeItemPicturesHtml(item) {
   const max = storeItemsView.data?.limits?.images || 3;
   const refused = [item.image, ...(item.moreImages || [])].map((image) => image?.rejectReason).filter(Boolean);
   const add = pictures.length < max
-    ? `<label class="action-btn store-item-add-picture"><i class="fas fa-upload" aria-hidden="true"></i> ضيف صورة<input type="file" accept="${STORE_ITEM_PICTURE_TYPES}" data-store-item-picture="${escapeHtml(item.id)}" hidden></label><small>بتظهر للزبائن فوراً، بلا مراجعة. JPG أو PNG أو WebP لحد 3 ميغابايت.</small>`
+    ? `<label class="action-btn store-item-add-picture"><i class="fas fa-upload" aria-hidden="true"></i> ضيف صورة<input type="file" accept="${STORE_ITEM_PICTURE_TYPES}" data-store-item-picture="${escapeHtml(item.id)}" hidden></label><small>بتظهر للزبائن فوراً، بدون مراجعة. JPG أو PNG أو WebP لحد 3 ميغابايت.</small>`
     : `<small>للصنف ${max} صور على الأكثر. احذف وحدة إذا بدك تضيف غيرها.</small>`;
-  return `<h3 class="edit-part-title">الصور <small>${pictures.length} من ${max}</small></h3>
+  return `<h3 class="edit-part-title" data-help-part="store-item-pictures">الصور <small>${pictures.length} من ${max}</small></h3>
     ${pictures.length ? `<div class="store-item-pictures">${pictures.map((image, index) => storeItemPictureHtml(item, image, index)).join('')}</div>` : '<p class="follow-up-empty">ما في صور لهالصنف.</p>'}
     ${refused.length ? `<p class="store-item-note">آخر صورة رفضناها للمتجر: ${escapeHtml(refused[0])}</p>` : ''}
     <div class="store-item-add">${add}</div>`;
@@ -277,7 +278,7 @@ function storeItemDetailsHtml(item) {
     ${row('الوصف', escapeHtml(item.description || '—'))}
     ${row('آخر تغيير', escapeHtml(item.updatedAt ? formatDisplayDateTime(item.updatedAt) : '—'))}
     ${storeItemPicturesHtml(item)}
-    <h3 class="edit-part-title">الخيارات</h3>
+    <h3 class="edit-part-title" data-help-part="store-item-options">الخيارات</h3>
     ${storeItemOptionsHtml(item.optionGroups || [])}`;
 }
 
@@ -432,11 +433,11 @@ function storeItemFormHtml(item, data) {
         ${asksWeight ? `<div class="form-group"><label for="storeItemSellBy">كيف بينباع؟</label><select id="storeItemSellBy">${choice('piece', 'بالحبة', byWeight ? 'weight' : 'piece')}${choice('weight', 'بالوزن (السعر للكيلو)', byWeight ? 'weight' : 'piece')}</select></div>` : ''}
         <div class="form-group" id="storeItemUnitGroup"${byWeight ? ' hidden' : ''}><label for="storeItemUnit">وحدة البيع (اختياري)</label><input id="storeItemUnit" type="text" maxlength="${limits.unit}" value="${escapeHtml(byWeight ? '' : item?.unit || '')}" placeholder="مثلاً: حبة، علبة"></div>
         <div class="form-group"><label for="storeItemStatus">الحالة</label><select id="storeItemStatus">${Object.entries(STORE_ITEM_STATES).map(([key, [label]]) => choice(key, label, item?.status || 'available')).join('')}</select></div>
-        <div class="form-group"><label for="storeItemCategory">القسم بقائمة المتجر</label><select id="storeItemCategory">${categories.length ? '' : '<option value="">ما في أقسام، ضيف قسم</option>'}${categories.map((category) => choice(category.id, category.name, item?.categoryId || categories[0].id)).join('')}</select>
+        <div class="form-group"><label for="storeItemCategory">تحت أي عنوان بقائمته</label><select id="storeItemCategory">${categories.length ? '' : '<option value="">ما في أقسام، ضيف قسم</option>'}${categories.map((category) => choice(category.id, category.name, item?.categoryId || categories[0].id)).join('')}</select>
           <button type="button" class="action-btn" data-store-item-do="new-category"><i class="fas fa-plus" aria-hidden="true"></i> قسم جديد</button></div>
         <div class="form-group full-width"><label for="storeItemDescription">الوصف (اختياري)</label><textarea id="storeItemDescription" rows="3" maxlength="${limits.description}">${escapeHtml(item?.description || '')}</textarea></div>
       </div>
-      <h3 class="edit-part-title">الخيارات <small>مثل الحجم والإضافات، والزبون حر يختار أو لا</small></h3>
+      <h3 class="edit-part-title" data-help-part="store-item-options">الخيارات <small>مثل الحجم والإضافات، والزبون حر يختار أو لا</small></h3>
       <div id="storeItemGroups">${(item?.optionGroups || []).map((group) => storeItemGroupHtml(group, limits)).join('')}</div>
       <button type="button" class="action-btn" data-store-item-do="add-group"><i class="fas fa-plus" aria-hidden="true"></i> سؤال جديد للزبون</button>
       <div class="msg" id="storeItemMsg" role="alert"></div>

@@ -43,8 +43,8 @@ test('driver details expose accepted and not accepted order totals', () => {
   assert.match(routes, /acceptedOrdersCount,/);
   assert.match(routes, /notAcceptedOrdersCount,/);
 
-  assert.match(main, /accountKpi\('طلبات مقبولة', escapeHtml\(acceptedOrdersCount \?\? 0\)\)/);
-  assert.match(main, /accountKpi\('طلبات غير مقبولة', escapeHtml\(notAcceptedOrdersCount \?\? 0\)\)/);
-  assert.match(main, /الطلبات التي رفضها السائق/);
-  assert.match(main, /انتهت مهلة قبول عرض السعر/);
+  assert.match(main, /accountKpi\('طلبات أخذها', escapeHtml\(acceptedOrdersCount \?\? 0\)\)/);
+  assert.match(main, /accountKpi\('طلبات ما أخذها', escapeHtml\(notAcceptedOrdersCount \?\? 0\)\)/);
+  assert.match(main, /رفضها هو، أو الزبون ما اختار عرضه/);
+  assert.match(main, /خلص وقت عرضه/);
 });

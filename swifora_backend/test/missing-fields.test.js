@@ -44,8 +44,8 @@ test('the message names each empty field as its label reads', () => {
   ];
   const missing = emptyFields(fields);
   assert.deepEqual(missing.map((field) => field.label), ['القسم', 'رقم الجوال']);
-  assert.equal(missingFieldsMessage(missing), 'أكمل هذه الحقول: «القسم»، «رقم الجوال».');
-  assert.equal(missingFieldsMessage([fields[1]]), 'أكمل حقل «القسم».');
+  assert.equal(missingFieldsMessage(missing), 'عبّي هالخانات: «القسم»، «رقم الجوال».');
+  assert.equal(missingFieldsMessage([fields[1]]), 'عبّي خانة «القسم».');
   // No form says only "fill in all the fields" any more, the server included.
   assert.doesNotMatch(main, /الرجاء ملء جميع الحقول/);
   assert.doesNotMatch(page, /الرجاء ملء جميع الحقول/);
@@ -73,7 +73,7 @@ test('the label of a field: its own label, without the star, the small note or a
   assert.equal(context.fieldLabelText({ id: 'addStoreName', form }), 'اسم المتجر');
 
   // No "for": the label of the field's own group.
-  const grouped = label(' كلمة المرور الأولية ', [{ kind: 'drop', text: '(للإضافة المباشرة)' }]);
+  const grouped = label(' كلمة المرور الأولية ', [{ kind: 'drop', text: '(بيغيّرها أول ما يدخل)' }]);
   assert.equal(context.fieldLabelText({
     id: '',
     form: { querySelector: () => null },
@@ -132,8 +132,8 @@ test("the store's place is read exactly as the server reads it", () => {
   // A short link and gibberish carry no point, and each says why.
   assert.equal(storeLocationPoint('https://maps.app.goo.gl/abc123'), null);
   assert.equal(storeLocationPoint('ث456غ7عغ36543'), null);
-  assert.match(storeLocationProblem('https://maps.app.goo.gl/abc123'), /لا يحمل إحداثيات المكان/);
-  assert.match(storeLocationProblem('ث456غ7عغ36543'), /الموقع غير مفهوم/);
+  assert.match(storeLocationProblem('https://maps.app.goo.gl/abc123'), /ما فيه مكان النقطة/);
+  assert.match(storeLocationProblem('ث456غ7عغ36543'), /المكان مش مفهوم/);
 });
 
 test('إضافة متجر: no section yet says where to add one; what the map check found shows under the field', () => {
@@ -142,7 +142,7 @@ test('إضافة متجر: no section yet says where to add one; what the map ch
   assert.match(page, /id="addStoreSectionsFailed"[^>]*hidden/);
   assert.match(page, /id="addStoreLocationNote"[^>]*hidden/);
   assert.match(main, /navigateTo\('store-sections'\)/);
-  assert.match(main, /لا توجد أقسام بعد/);
+  assert.match(main, /لسا ما في أنواع/);
   // A failed load is not "no sections yet".
   const fill = main.slice(main.indexOf('async function fillAddStoreSections'), main.indexOf('function openAddStorePanel'));
   assert.match(fill, /if \(!res\.ok\) throw/);

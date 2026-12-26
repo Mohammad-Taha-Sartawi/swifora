@@ -73,7 +73,7 @@ router.put('/settings', async (req, res) => {
     const saved = await setInsuranceSettings(value);
     return res.json(settingsView(saved, saved.enabled
       ? `التأمين مفعّل: ${saved.fee} ₪ على كل سعر جديد.`
-      : 'التأمين متوقف: لا يُضاف شيء على الأسعار الجديدة.'));
+      : 'التأمين مطفي: ما بينضاف إشي على الأسعار الجديدة.'));
   } catch (err) {
     return sendError(res, err);
   }
@@ -91,10 +91,10 @@ router.get('/cases', async (req, res) => {
 
 router.get('/accounts/:id', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     res.set('Cache-Control', 'no-store');
     const view = await accountInsurance(req.params.id);
-    if (!view) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!view) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     return res.json(view);
   } catch (err) {
     return sendError(res, err);
@@ -105,7 +105,7 @@ router.get('/accounts/:id', async (req, res) => {
 // { exempt }. The owner only.
 router.put('/accounts/:id/exemption', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     const account = await setInsuranceExempt({ accountId: req.params.id, exempt: req.body?.exempt, admin: adminOf(req) });
     const who = account.role === 'store' ? 'طلبات زبائن المتجر' : 'طلبات الزبون';
     return res.json({
@@ -155,7 +155,7 @@ async function suspendCustomer({ io, customerId, now = new Date() }) {
 
 router.post('/cases/:id/decide', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'البلاغ غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الشكوى مش موجودة.' });
     const body = req.body || {};
     const decided = await decideCase({
       caseId: req.params.id,
@@ -184,8 +184,8 @@ router.post('/cases/:id/decide', async (req, res) => {
       case: decided,
       suspended,
       message: decided.status === 'waived'
-        ? 'تم شطب البلاغ: لا شيء على الزبون.'
-        : `سُجّل على الزبون ${decided.total} ₪${suspended ? '، وعُلّق حسابه' : ''}. دُفع منها ${decided.paid} ₪ من رصيده.`,
+        ? 'انشطبت الشكوى: ما على الزبون إشي.'
+        : `انكتب على الزبون ${decided.total} ₪${suspended ? '، ووقف حسابه' : ''}. اندفع منها ${decided.paid} ₪ من رصيده.`,
     });
   } catch (err) {
     return sendError(res, err);
@@ -194,7 +194,7 @@ router.post('/cases/:id/decide', async (req, res) => {
 
 router.post('/customers/:id/credit', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     const body = req.body || {};
     // The driver or store by its id in the database, or the ID the team sees.
     let fromAccountId = mongoose.isValidObjectId(body.fromAccountId) ? body.fromAccountId : null;
@@ -215,7 +215,7 @@ router.post('/customers/:id/credit', async (req, res) => {
       orderId,
       admin: adminOf(req),
     });
-    return res.json({ success: true, wallet, message: 'أُضيف الرصيد للزبون، وسُجّل المبلغ على السائق أو المتجر.' });
+    return res.json({ success: true, wallet, message: 'انضاف الرصيد للزبون، وانكتب المبلغ على السائق أو المتجر.' });
   } catch (err) {
     return sendError(res, err);
   }
@@ -223,9 +223,9 @@ router.post('/customers/:id/credit', async (req, res) => {
 
 router.post('/customers/:id/refund', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     const { refunded } = await refundCustomer({ customerId: req.params.id, admin: adminOf(req) });
-    return res.json({ success: true, refunded, message: `سُجّل إرجاع ${refunded} ₪ للزبون. سلّمه المبلغ.` });
+    return res.json({ success: true, refunded, message: `انسجّل إنه بيرجع للزبون ${refunded} ₪. سلّمه المبلغ.` });
   } catch (err) {
     return sendError(res, err);
   }
@@ -242,7 +242,7 @@ router.get('/wallets', async (req, res) => {
 
 router.post('/cases/:id/forgive', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'البلاغ غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الشكوى مش موجودة.' });
     const body = req.body || {};
     const done = await forgiveDebt({
       caseId: req.params.id,
@@ -261,7 +261,7 @@ router.post('/cases/:id/forgive', async (req, res) => {
     return res.json({
       success: true,
       case: done.case,
-      message: `شُطب ${done.forgiven} ₪ عن الزبون${done.platformPaid > 0 ? `، ودفعت المنصة ${done.platformPaid} ₪ لمن تضرّر` : ''}.`,
+      message: `انشطب ${done.forgiven} ₪ عن الزبون${done.platformPaid > 0 ? `، ودفعت سويفورا ${done.platformPaid} ₪ للي تضرّر` : ''}.`,
     });
   } catch (err) {
     return sendError(res, err);
@@ -270,7 +270,7 @@ router.post('/cases/:id/forgive', async (req, res) => {
 
 router.post('/accounts/:id/compensate', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     const body = req.body || {};
     const view = await compensateAccount({
       accountId: req.params.id,

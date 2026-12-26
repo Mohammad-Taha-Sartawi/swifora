@@ -14,9 +14,9 @@ const STOPPED_ROLES = Object.freeze({
 const STOPPED_KINDS = Object.freeze({
   open: { name: 'تجميد مفتوح', tone: 'cancelled' },
   timed: { name: 'تجميد لأيام', tone: 'cancelled' },
-  dues: { name: 'مجمّد على المستحقات', tone: 'pending' },
-  held: { name: 'خدمته موقوفة', tone: 'pending' },
-  blocked: { name: 'رقم أو جهاز محظور', tone: 'cancelled' },
+  dues: { name: 'مجمّد لأنه ما دفع', tone: 'pending' },
+  held: { name: 'موقوفة عنه الطلبات', tone: 'pending' },
+  blocked: { name: 'رقمه أو تلفونه ممنوع', tone: 'cancelled' },
   partial: { name: 'ممنوع من إشي واحد', tone: 'offered' },
   licence: { name: 'رخصته خلصت', tone: 'pending' },
   papers: { name: 'ناقصه وثائق', tone: 'pending' },

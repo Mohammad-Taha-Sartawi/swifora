@@ -26,11 +26,11 @@ function chipOf() {
 
 test('each plan reads as the owner said it', () => {
   const chip = chipOf();
-  assert.match(chip('per_order'), /خطة الدفع: عمولة لكل طلب</);
-  assert.match(chip('commission'), /خطة الدفع: عمولة لكل طلب</);
-  assert.match(chip('subscription'), /خطة الدفع: اشتراك شهري</);
-  assert.match(chip('none'), /خطة الدفع: بلا رسوم</);
-  assert.match(chip('subscription', 'per_order'), /اشتراك شهري، وبتصير عمولة لكل طلب آخر الدورة/);
+  assert.match(chip('per_order'), /كيف بيدفعلنا: عمولة على كل طلب</);
+  assert.match(chip('commission'), /كيف بيدفعلنا: عمولة على كل طلب</);
+  assert.match(chip('subscription'), /كيف بيدفعلنا: اشتراك شهري</);
+  assert.match(chip('none'), /كيف بيدفعلنا: ما بيدفع إشي</);
+  assert.match(chip('subscription', 'per_order'), /اشتراك شهري، ومن الشهر الجاي على كل طلب/);
   assert.match(chip('per_order'), /data-tone="info"/);
   assert.match(chip('per_order'), /fa-wallet/);
 });

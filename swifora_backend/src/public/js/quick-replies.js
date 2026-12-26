@@ -36,12 +36,12 @@
     const shown = (replies || []).filter((r) => !q || r.title.includes(q) || r.text.includes(q));
     if (!replies.length) {
       list.append(el('p', 'quick-replies-empty', canManage
-        ? 'ما في ردود جاهزة بعد. اضغط «إدارة الردود» وأضف أول رد، مثلاً روابط التطبيق.'
-        : 'ما في ردود جاهزة بعد. صاحب المنصة بيضيفها.'));
+        ? 'ما في ردود جاهزة بعد. اكبس «إدارة الردود» وضيف أول رد، مثلاً روابط التطبيق.'
+        : 'ما في ردود جاهزة بعد. صاحب سويفورا بيضيفها.'));
       return;
     }
     if (!shown.length) {
-      list.append(el('p', 'quick-replies-empty', 'ما في رد بهذا الاسم.'));
+      list.append(el('p', 'quick-replies-empty', 'ما في رد بهالاسم.'));
       return;
     }
     for (const reply of shown) {
@@ -100,7 +100,7 @@
       if (!replies) await load();
     } catch (_) {
       list.innerHTML = '';
-      list.append(el('p', 'quick-replies-empty', 'تعذّر تحميل الردود. جرّب كمان مرة.'));
+      list.append(el('p', 'quick-replies-empty', 'ما قدرنا نحمّل الردود. جرّب كمان مرة.'));
       return;
     }
     if (canManage && !panel.querySelector('.quick-replies-manage')) {
@@ -135,7 +135,7 @@
     const text = el('textarea', 'admin-dialog-input');
     text.maxLength = 2000;
     text.rows = 4;
-    text.placeholder = 'نص الرد كما سيصل للمستخدم';
+    text.placeholder = 'نص الرد زي ما رح يوصل للشخص';
     text.setAttribute('aria-label', 'نص الرد');
     const note = el('p', 'signup-message-note');
     note.setAttribute('role', 'status');
@@ -193,7 +193,7 @@
             if (editing === reply.id) startNew();
             renderList();
           } catch (err) {
-            note.textContent = err.message && err.message !== 'delete' ? err.message : 'تعذّر الحذف. جرّب كمان مرة.';
+            note.textContent = err.message && err.message !== 'delete' ? err.message : 'ما انحذف. جرّب كمان مرة.';
           }
         });
         rowActions.append(edit, remove);
@@ -212,7 +212,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
-          note.textContent = data.message || 'تعذّر الحفظ.';
+          note.textContent = data.message || 'ما انحفظ.';
           return;
         }
         replies = editing
@@ -221,9 +221,9 @@
         replies.sort((a, b) => a.title.localeCompare(b.title, 'ar'));
         renderList();
         startNew();
-        note.textContent = 'تم الحفظ.';
+        note.textContent = 'انحفظ.';
       } catch (_) {
-        note.textContent = 'تعذّر الحفظ. جرّب كمان مرة.';
+        note.textContent = 'ما انحفظ. جرّب كمان مرة.';
       } finally {
         save.disabled = false;
       }

@@ -53,9 +53,9 @@ test('the commissions page shows its totals and each commission in shekels', asy
   await context.loadCommissions();
 
   const shown = text(elements.commissionsContent.innerHTML);
-  assert.match(shown, /إجمالي العمولات المستحقة 45\.50 ₪/);
-  assert.match(shown, /إجمالي العمولات المدفوعة 120\.00 ₪/);
-  assert.match(shown, /0599000001 45\.50 ₪ غير مدفوع \(45\.50 ₪\)/);
+  assert.match(shown, /كل اللي على السائقين 45\.50 ₪/);
+  assert.match(shown, /كل اللي دفعوه 120\.00 ₪/);
+  assert.match(shown, /0599000001 45\.50 ₪ عليه \(45\.50 ₪\)/);
 });
 
 test("a driver's earnings window shows every amount in shekels", async () => {
@@ -78,7 +78,7 @@ test("a driver's earnings window shows every amount in shekels", async () => {
 
   const shown = text(elements.reportContent.innerHTML);
   assert.match(shown, /توصيل طلب 2026-12-01 10:00 30\.00 ₪/);
-  assert.match(shown, /صافي الأرباح 30\.00 ₪/);
+  assert.match(shown, /ربحه بعد العمولة 30\.00 ₪/);
   assert.match(shown, /آخر 30 يوم: 25\.00 ₪/);
-  assert.match(shown, /عمولة المنصة: 4\.50 ₪/);
+  assert.match(shown, /عمولة سويفورا: 4\.50 ₪/);
 });

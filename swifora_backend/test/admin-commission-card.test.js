@@ -76,7 +76,7 @@ test('pending payout card uses clear wording and real unpaid commissions', () =>
     /<div class="commission-item pending-payout"[\s\S]*?<\/div><\/div>/,
   );
   assert.ok(card, 'the pending payout card must exist');
-  assert.match(card[0], /السائقون المستحقون للدفع/);
+  assert.match(card[0], /سائقين لازم يدفعوا/);
   assert.doesNotMatch(card[0], /للصرف/);
   assert.match(card[0], /id="pendingDrivers"/);
   assert.match(card[0], /id="pendingAmount"/);
@@ -114,11 +114,11 @@ test('paying dues is available from the dashboard card and driver details', () =
   assert.match(main, /adminFetch\('\/admin\/commissions'\)/);
   assert.match(main, /driver\.paymentStatus !== 'paid'/);
   assert.match(main, /Number\(driver\.commission\) > 0/);
-  assert.match(main, /تم دفع المستحقات/);
+  assert.match(main, /دفع كل اللي عليه/);
   assert.match(main, /loadDashboardStats\(\)/);
 
   // The same action is present in the driver details panel.
-  assert.match(main, /isPaid[\s\S]*تم دفع المستحقات/);
+  assert.match(main, /isPaid[\s\S]*دفع كل اللي عليه/);
   assert.match(main, /accountActionButton\('markPaid'/);
 
   // Driver search reports the real payment status.
@@ -143,7 +143,7 @@ test('commission counters can be reset for all drivers or one driver', () => {
   assert.match(main, /adminFetch\('\/admin\/commissions\/reset-all'/);
   assert.match(main, /adminFetch\(`\/admin\/commissions\/reset\/\$\{driverId\}`/);
   assert.match(main, /resetDriverCommission/);
-  assert.match(main, /تم تصفير العداد/);
+  assert.match(main, /تصفّر: سامحناه باللي عليه/);
 
   // Resetting returns the commission to the driver and clears the platform
   // commission, so it is no longer counted as platform revenue.
@@ -164,9 +164,9 @@ test('payment action stays separate from the commission reset action', () => {
   const commissions = source('src/routes/adminCommissions.js');
 
   // Paying shows the original payment wording, not the reset wording.
-  assert.match(main, /paymentStatus === 'paid'[\s\S]*?تم دفع المستحقات/);
+  assert.match(main, /paymentStatus === 'paid'[\s\S]*?دفع كل اللي عليه/);
   assert.match(main, /resetDriverCommission/);
-  assert.match(main, /تصفير عداد العمولة/);
+  assert.match(main, /صفّر اللي عليه \(سامحه\)/);
 
   // Paying clears any previous reset marker, so the status is "paid".
   assert.match(commissions, /driver\.commissionResetAt = null;/);

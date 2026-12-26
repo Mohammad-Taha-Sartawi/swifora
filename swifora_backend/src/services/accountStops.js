@@ -74,7 +74,7 @@ async function changeOrRefuse({ userId, role, filter, update }) {
     .select('status partialStops').lean();
   if (before) return before;
   if (await User.exists(account)) throw new AccountStopError(409, CHANGED);
-  throw new AccountStopError(404, 'الحساب غير موجود.');
+  throw new AccountStopError(404, 'الحساب مش موجود.');
 }
 
 /**

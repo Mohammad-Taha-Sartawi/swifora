@@ -7,7 +7,7 @@ const CommissionExemption = require('../models/CommissionExemption');
 const { commissionCutoff, commissionDueAt, splitCommission } = require('./commissionLedger');
 
 const KEY = 'drivers';
-const CHANGED_MESSAGE = 'تغيّر العدّاد للتو. حدّث الصفحة وجرّب مرة ثانية.';
+const CHANGED_MESSAGE = 'تغيّر العدّاد هلأ. حدّث الصفحة وجرّب مرة ثانية.';
 
 class PaidCounterError extends Error {
   constructor(message, status = 409) {

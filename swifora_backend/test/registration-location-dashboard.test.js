@@ -198,5 +198,5 @@ test('areas report and admin screens display governorate totals', () => {
   assert.match(main, /account-chip/);
   assert.match(main, /escapeHtml\(account\.fullName/);
   assert.match(view, /areas-legend/);
-  assert.match(view, /مرتبة حسب الإجمالي تنازلياً/);
+  assert.match(view, /الأكثر أول/);
 });

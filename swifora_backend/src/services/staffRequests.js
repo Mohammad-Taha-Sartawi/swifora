@@ -36,17 +36,17 @@ const NOTE_MAX = 500;
 
 // Each kind: its name, and who may ask for it (the page it is done from).
 const KINDS = Object.freeze({
-  commissionReset: { label: 'تصفير عداد عمولة سائق', permission: 'commissions.view' },
-  commissionPay: { label: 'تسجيل دفع مستحقات سائق بدون رمز تأكيد', permission: 'commissions.view' },
-  commissionUndo: { label: 'التراجع عن دفع أو تصفير لسائق', permission: 'commissions.view' },
-  driverDueAdjust: { label: 'تعديل المبلغ المستحق على سائق يدوياً', permission: 'commissions.view' },
-  storeAdjust: { label: 'تعديل ما على متجر يدوياً', permission: 'storeBilling.view' },
+  commissionReset: { label: 'مسامحة سائق باللي عليه', permission: 'commissions.view' },
+  commissionPay: { label: 'تسجيل دفعة من سائق بدون رمز', permission: 'commissions.view' },
+  commissionUndo: { label: 'التراجع عن دفعة سائق، أو عن مسامحته', permission: 'commissions.view' },
+  driverDueAdjust: { label: 'زيادة أو تنقيص اللي على سائق بالإيد', permission: 'commissions.view' },
+  storeAdjust: { label: 'زيادة أو تنقيص اللي على متجر بالإيد', permission: 'storeBilling.view' },
   // The owner's choice, 2026-12-18: every money action of the team.
-  insuranceCompensate: { label: 'تعويض سائق أو متجر من المنصة (التأمين)', permission: 'insurance.credit' },
+  insuranceCompensate: { label: 'تعويض سائق أو متجر من سويفورا (التأمين)', permission: 'insurance.credit' },
   insuranceRefund: { label: 'إرجاع رصيد التأمين لزبون', permission: 'insurance.credit' },
   storePay: { label: 'تسجيل دفعة من متجر', permission: 'storeBilling.pay' },
-  storeCode: { label: 'توليد رمز تأكيد دفع لمتجر', permission: 'storeBilling.code' },
-  driverCode: { label: 'توليد رمز تأكيد دفع لسائق', permission: 'paymentCodes.generate' },
+  storeCode: { label: 'عمل رمز دفع لمتجر', permission: 'storeBilling.code' },
+  driverCode: { label: 'عمل رمز دفع لسائق', permission: 'paymentCodes.generate' },
   driverPostpone: { label: 'تأجيل تجميد سائق', permission: 'commissions.view' },
   storePostpone: { label: 'تأجيل تجميد متجر', permission: 'storeBilling.view' },
   // The free month waives the platform's money (the owner, 2026-12-19).
@@ -68,7 +68,7 @@ const KINDS = Object.freeze({
 
 /** The end of the order [id] that an undo would take back, and what it does. Late require: it loads the order flow. */
 async function endToUndo(kind, id) {
-  if (!validId(String(id || ''))) throw new StaffRequestError(404, 'الطلب غير موجود');
+  if (!validId(String(id || ''))) throw new StaffRequestError(404, 'الطلب مش موجود');
   const { undoPlan } = require('./orderUndo');
   const plan = await undoPlan({ kind: kind === 'orderUndo' ? 'order' : 'storeOrder', id })
     .catch((error) => { throw error.status ? new StaffRequestError(error.status, error.message) : error; });
@@ -89,9 +89,9 @@ function freeMonthWhat({ mode, days }) {
 }
 
 async function findStore(id) {
-  if (!validId(String(id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
+  if (!validId(String(id || ''))) throw new StaffRequestError(404, 'المتجر مش موجود');
   const store = await Store.findById(id).select('name').lean();
-  if (!store) throw new StaffRequestError(404, 'المتجر غير موجود');
+  if (!store) throw new StaffRequestError(404, 'المتجر مش موجود');
   return store;
 }
 
@@ -141,31 +141,31 @@ async function storeAmount(store, input) {
     return round2(amount);
   }
   const owed = await require('./storeBilling').balanceOf(store._id);
-  if (!(owed > 0)) throw new StaffRequestError(400, 'لا توجد مستحقات على هذا المتجر الآن.');
+  if (!(owed > 0)) throw new StaffRequestError(400, 'ما على هالمتجر إشي هلأ.');
   return fullPayment(owed);
 }
 
 // Any other permission the account lacks (services/permissionRequests.js).
 const GENERIC_KINDS = Object.freeze({
-  action: { label: 'إجراء ليس من صلاحياته' },
-  view: { label: 'عرض ما ليس من صلاحياته' },
+  action: { label: 'إشي مش مسموح إله' },
+  view: { label: 'يشوف إشي مش مسموح إله' },
 });
 
 const STATUS_LABELS = Object.freeze({
-  pending: 'بانتظار قرار المدير',
-  approved: 'موافَق عليه — لم يُنفَّذ بعد',
-  using: 'قيد التنفيذ',
-  used: 'موافَق عليه ونُفِّذ',
-  failed: 'موافَق عليه لكن تعذّر تنفيذه',
+  pending: 'بيستنى جواب المدير',
+  approved: 'المدير وافق — لسا ما انعمل',
+  using: 'عم ينعمل',
+  used: 'المدير وافق، وانعمل',
+  failed: 'المدير وافق، بس ما زبط',
   rejected: 'مرفوض',
-  cancelled: 'ألغاه الموظف',
-  expired: 'موافَق عليه وانتهت مدته دون تنفيذ',
+  cancelled: 'الموظف لغاه',
+  expired: 'المدير وافق، بس خلص وقته وما انعمل',
 });
 
 // A view approval is not "done": it lets the staff member see, for a while.
 const VIEW_STATUS_LABELS = Object.freeze({
-  approved: 'موافَق عليه — يستطيع العرض',
-  expired: 'موافَق عليه وانتهت مدة العرض',
+  approved: 'المدير وافق — بيقدر يشوف',
+  expired: 'المدير وافق، وخلص وقت المشاهدة',
 });
 
 class StaffRequestError extends Error {
@@ -187,9 +187,9 @@ function driverLabel(driver) {
 }
 
 async function findDriver(id) {
-  if (!validId(String(id))) throw new StaffRequestError(404, 'السائق غير موجود');
+  if (!validId(String(id))) throw new StaffRequestError(404, 'السائق مش موجود');
   const driver = await User.findOne({ _id: id, role: 'provider' });
-  if (!driver) throw new StaffRequestError(404, 'السائق غير موجود');
+  if (!driver) throw new StaffRequestError(404, 'السائق مش موجود');
   return driver;
 }
 
@@ -219,16 +219,16 @@ async function describeEmailChange(kind, input) {
   const user = validId(String(id || ''))
     ? await User.findOne({ _id: id, role }).select('fullName name publicId email').lean()
     : null;
-  if (!user) throw new StaffRequestError(404, 'الحساب غير موجود');
+  if (!user) throw new StaffRequestError(404, 'الحساب مش موجود');
   const to = normalizeMobileEmail(input.to);
   if (!isValidMobileEmail(to)) throw new StaffRequestError(400, 'اكتب الإيميل الجديد كامل.');
-  if (to === user.email) throw new StaffRequestError(400, 'هذا هو إيميل الحساب الآن.');
+  if (to === user.email) throw new StaffRequestError(400, 'هاد نفس الإيميل اللي على الحساب.');
   const label = store?.name || (user.publicId ? `${user.fullName || user.name || ''} (ID ${user.publicId})` : user.fullName || '');
   const targetKind = { customerEmail: 'customer', driverEmail: 'driver', storeEmail: 'store' }[kind];
   return {
     target: { kind: targetKind, id: store?._id || user._id, label },
     details: { from: user.email || '', to },
-    summary: `${KINDS[kind].label} ${label}: من ${user.email || 'بدون إيميل'} إلى ${to}. الإيميل الجديد هو اللي بيفوت على الحساب.`,
+    summary: `${KINDS[kind].label} ${label}: من ${user.email || 'بدون إيميل'} لـ ${to}. الإيميل الجديد هو اللي بيفوت على الحساب.`,
   };
 }
 
@@ -261,7 +261,7 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: 'driver', id: driver._id, label },
       details: { ...pay, ...extras },
-      summary: `تسجيل أن السائق ${label} دفع دفعة ${money(pay.amount)}${pay.graceDays ? ` ومعه ${pay.graceDays} يوم يدفع الباقي` : ''}${how ? ` (${how})` : ''} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`,
+      summary: `تسجيل أن السائق ${label} دفع دفعة ${money(pay.amount)}${pay.graceDays ? ` ومعه ${pay.graceDays} يوم يدفع الباقي` : ''}${how ? ` (${how})` : ''} بدون رمز دفع، وبتطلع فاتورة بالمبلغ.`,
     };
   }
   if (kind === 'driverPostpone' || kind === 'storePostpone') {
@@ -283,28 +283,28 @@ async function describe(kind, input = {}) {
     const amount = kind === 'commissionPay' ? fullPayment(due) : due;
     const extras = kind === 'commissionPay' ? { payKind: 'full', ...payExtras(input) } : {};
     const how = payText(extras);
-    if (due <= 0) throw new StaffRequestError(400, 'لا توجد مستحقات على هذا السائق الآن.');
+    if (due <= 0) throw new StaffRequestError(400, 'ما على هالسائق إشي هلأ.');
     const label = driverLabel(driver);
     return {
       target: { kind: 'driver', id: driver._id, label },
       details: { amount, ...extras },
       summary: kind === 'commissionReset'
-        ? `تصفير عداد السائق ${label}: إعفاؤه من ${money(amount)} عمولة مستحقة للمنصة (تُرجع له ولا تُحسب دخلاً للمنصة).`
-        : `تسجيل أن السائق ${label} دفع ${money(amount)} (${amount === due ? 'كل مستحقاته' : `من ${money(due)}، والباقي للمرة الجاية`})${how ? ` (${how})` : ''} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`,
+        ? `تصفير عداد السائق ${label}: بنسامحه بـ${money(amount)} عمولة عليه لسويفورا (ما بتنحسب من ربحنا).`
+        : `تسجيل أن السائق ${label} دفع ${money(amount)} (${amount === due ? 'كل اللي عليه' : `من ${money(due)}، والباقي للمرة الجاية`})${how ? ` (${how})` : ''} بدون رمز دفع، وبتطلع فاتورة بالمبلغ.`,
     };
   }
   if (kind === 'commissionUndo') {
     const actionId = String(input.actionId || '');
-    if (!validId(actionId)) throw new StaffRequestError(404, 'العملية غير موجودة');
+    if (!validId(actionId)) throw new StaffRequestError(404, 'العملية مش موجودة');
     const action = await CommissionAction.findById(actionId).lean();
-    if (!action || action.undoneAt) throw new StaffRequestError(404, 'العملية غير موجودة أو تم التراجع عنها.');
+    if (!action || action.undoneAt) throw new StaffRequestError(404, 'العملية مش موجودة، أو تراجعتوا عنها من قبل.');
     const driver = await findDriver(String(action.driverId));
     const label = driverLabel(driver);
-    const what = action.type === 'payment' ? 'دفع' : 'تصفير';
+    const what = action.type === 'payment' ? 'دفعة' : 'مسامحة';
     return {
       target: { kind: 'driver', id: driver._id, label },
       details: { actionId, actionType: action.type, amount: round2(action.amount || 0), actionAt: action.at },
-      summary: `التراجع عن ${what} ${money(action.amount || 0)} للسائق ${label}، فيرجع المبلغ مستحقاً عليه كما كان.`,
+      summary: `التراجع عن ${what} ${money(action.amount || 0)} للسائق ${label}، وبيرجع المبلغ عليه زي ما كان.`,
     };
   }
   if (kind === 'orderUndo' || kind === 'storeOrderUndo') {
@@ -319,34 +319,34 @@ async function describe(kind, input = {}) {
   if (kind === 'driverDueAdjust') {
     const driver = await findDriver(input.targetId);
     const to = Number(input.to);
-    if (!Number.isFinite(to) || to < 0) throw new StaffRequestError(400, 'اكتب المبلغ المستحق الجديد (رقم غير سالب).');
+    if (!Number.isFinite(to) || to < 0) throw new StaffRequestError(400, 'اكتب قديش صار عليه: صفر أو أكثر.');
     const from = await driverDue(driver);
-    if (round2(to) === from) throw new StaffRequestError(400, 'المبلغ الجديد هو نفس المبلغ المستحق الآن.');
+    if (round2(to) === from) throw new StaffRequestError(400, 'هاد نفس المبلغ اللي عليه هلأ.');
     const label = driverLabel(driver);
     return {
       target: { kind: 'driver', id: driver._id, label },
       details: { from, to: round2(to) },
-      summary: `تعديل المبلغ المستحق على السائق ${label} يدوياً من ${money(from)} إلى ${money(to)} (${to > from ? 'زيادة' : 'خصم'} ${money(Math.abs(to - from))}).`,
+      summary: `تغيير اللي على السائق ${label} باليد من ${money(from)} لـ ${money(to)} (${to > from ? 'زيادة' : 'خصم'} ${money(Math.abs(to - from))}).`,
     };
   }
   if (kind === 'storeAdjust') {
-    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'المتجر مش موجود');
     const store = await Store.findById(input.targetId).select('name').lean();
-    if (!store) throw new StaffRequestError(404, 'المتجر غير موجود');
+    if (!store) throw new StaffRequestError(404, 'المتجر مش موجود');
     const amount = Number(input.amount);
     if (!Number.isFinite(amount) || round2(amount) === 0) {
-      throw new StaffRequestError(400, 'اكتب المبلغ (موجب يزيد المستحق، سالب ينقصه).');
+      throw new StaffRequestError(400, 'اكتب المبلغ (بالزائد بيزيد اللي عليه، وبالناقص بينقّصه).');
     }
     const note = cleanText(input.note, 300);
     const label = store.name || 'متجر';
     return {
       target: { kind: 'store', id: store._id, label },
       details: { amount: round2(amount), note },
-      summary: `${amount > 0 ? 'زيادة' : 'خصم'} ${money(Math.abs(amount))} على ما على المتجر ${label}${note ? ` (ملاحظة التعديل: ${note})` : ''}.`,
+      summary: `${amount > 0 ? 'زيادة' : 'خصم'} ${money(Math.abs(amount))} باللي على المتجر ${label}${note ? ` (ملاحظة التعديل: ${note})` : ''}.`,
     };
   }
   if (kind === 'insuranceCompensate') {
-    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الحساب غير موجود');
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الحساب مش موجود');
     const user = await User.findOne({ _id: input.targetId, role: { $in: ['provider', 'store'] } }).select('fullName publicId role').lean();
     if (!user) throw new StaffRequestError(404, 'التعويض لسائق أو متجر بس.');
     const amount = Number(input.amount);
@@ -356,15 +356,15 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: user.role === 'store' ? 'store' : 'driver', id: user._id, label },
       details: { amount: round2(amount), note },
-      summary: `تعويض ${label} بـ${money(amount)} من المنصة (ينزل عن اللي عليه للمنصة)${note ? ` — السبب: ${note}` : ''}.`,
+      summary: `تعويض ${label} بـ${money(amount)} من سويفورا (بينزل عن اللي عليه إلنا)${note ? ` — السبب: ${note}` : ''}.`,
     };
   }
   if (kind === 'insuranceRefund') {
-    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الزبون غير موجود');
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الزبون مش موجود');
     const user = await User.findOne({ _id: input.targetId, role: 'customer' }).select('fullName publicId').lean();
-    if (!user) throw new StaffRequestError(404, 'الزبون غير موجود');
+    if (!user) throw new StaffRequestError(404, 'الزبون مش موجود');
     const amount = await require('./insurance').settledBalance(user._id);
-    if (!(amount > 0)) throw new StaffRequestError(400, 'لا يوجد رصيد لإرجاعه.');
+    if (!(amount > 0)) throw new StaffRequestError(400, 'ما إله رصيد ترجّعه.');
     const label = driverLabel(user);
     return {
       target: { kind: 'customer', id: user._id, label },
@@ -376,7 +376,7 @@ async function describe(kind, input = {}) {
     const store = await findStore(input.targetId);
     const amount = await storeAmount(store, input);
     const label = store.name || 'متجر';
-    const what = input.payKind === 'partial' ? `دفعة ${money(amount)}` : `كل المستحق (${money(amount)})`;
+    const what = input.payKind === 'partial' ? `دفعة ${money(amount)}` : `كل اللي عليه (${money(amount)})`;
     const terms = await storePaymentTerms(store._id, {
       partial: input.payKind === 'partial', graceDays: input.graceDays, note: input.note,
     });
@@ -405,7 +405,7 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: 'driver', id: driver._id, label },
       details: { amount: round2(amount) },
-      summary: `توليد رمز تأكيد دفع للسائق ${label} بـ${money(amount)} (${input.payKind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'}).`,
+      summary: `عمل رمز دفع للسائق ${label} بـ${money(amount)} (${input.payKind === 'partial' ? 'جزء من اللي عليه' : 'كل اللي عليه'}).`,
     };
   }
   if (kind === 'customerEmail' || kind === 'driverEmail' || kind === 'storeEmail') {
@@ -432,7 +432,7 @@ async function describe(kind, input = {}) {
       summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (${change.mode === 'extend' ? 'كل حساب من آخر يوم مجاني إله، أو من اليوم' : 'كل اللي بالشهر المجاني هلأ'})${change.tell ? '' : '، بدون إشعار'}.`,
     };
   }
-  throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
+  throw new StaffRequestError(400, 'نوع الطلب مش معروف.');
 }
 
 function present(request, now = new Date()) {
@@ -465,7 +465,7 @@ function present(request, now = new Date()) {
 
 /** A staff member asks the owner. The same open request is not sent twice. */
 async function createRequest(admin, input = {}) {
-  if (!admin || admin.isOwner) throw new StaffRequestError(400, 'المدير ينفّذ هذا الإجراء مباشرة بدون طلب.');
+  if (!admin || admin.isOwner) throw new StaffRequestError(400, 'المدير بيعمله لحاله بدون طلب.');
   const kind = String(input.kind || '');
   // Seeing a page or a list the account has no permission for.
   if (kind === 'view') {
@@ -473,13 +473,13 @@ async function createRequest(admin, input = {}) {
     if (error) throw new StaffRequestError(status || 400, error);
     return { request, existing };
   }
-  if (!KINDS[kind]) throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
+  if (!KINDS[kind]) throw new StaffRequestError(400, 'نوع الطلب مش معروف.');
   if (!adminCan(admin, KINDS[kind].permission)) {
-    throw new StaffRequestError(403, 'أنت غير مخوّل للقيام بهذا الإجراء.', 'ADMIN_PERMISSION_DENIED');
+    throw new StaffRequestError(403, 'هالإشي مش مسموح لحسابك.', 'ADMIN_PERMISSION_DENIED');
   }
   const reason = cleanText(input.reason, REASON_MAX + 1);
   if (reason.length < REASON_MIN || reason.length > REASON_MAX) {
-    throw new StaffRequestError(400, `اكتب للمدير لماذا تحتاج هذا الإجراء بالتفصيل (من ${REASON_MIN} إلى ${REASON_MAX} حرف).`, 'REASON_REQUIRED');
+    throw new StaffRequestError(400, `اكتب للمدير ليش بدك إياه بالتفصيل (من ${REASON_MIN} لـ ${REASON_MAX} حرف).`, 'REASON_REQUIRED');
   }
   const { target, details, summary } = await describe(kind, input);
   const open = await StaffRequest.findOne({
@@ -504,8 +504,8 @@ async function createRequest(admin, input = {}) {
 
 /** The owner approves or rejects a pending request. */
 async function decideRequest(owner, id, { approve, note } = {}, now = new Date()) {
-  if (!owner?.isOwner) throw new StaffRequestError(403, 'قبول طلبات الموظفين أو رفضها للمدير فقط.', 'ADMIN_PERMISSION_DENIED');
-  if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب غير موجود');
+  if (!owner?.isOwner) throw new StaffRequestError(403, 'قبول طلبات الموظفين أو رفضها للمدير بس.', 'ADMIN_PERMISSION_DENIED');
+  if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب مش موجود');
   const pending = await StaffRequest.findOne({ _id: id, status: 'pending' }).select('kind').lean();
   const hours = (count) => new Date(now.getTime() + count * 60 * 60 * 1000);
   let decision = { status: 'rejected', 'call.body': '' };
@@ -532,7 +532,7 @@ async function decideRequest(owner, id, { approve, note } = {}, now = new Date()
   );
   if (!updated) {
     const exists = await StaffRequest.exists({ _id: id });
-    throw new StaffRequestError(exists ? 409 : 404, exists ? 'تم البتّ في هذا الطلب من قبل.' : 'الطلب غير موجود');
+    throw new StaffRequestError(exists ? 409 : 404, exists ? 'انردّ على هالطلب من قبل.' : 'الطلب مش موجود');
   }
   if (updated.kind === 'view') forgetViewGrants(updated.adminId);
   if (updated.status === 'rejected') await forgetRequestFiles(updated._id);
@@ -566,13 +566,13 @@ async function finishAction(request, result, now = new Date()) {
 
 /** The staff member withdraws their own request before a decision. */
 async function cancelRequest(admin, id) {
-  if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب غير موجود');
+  if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب مش موجود');
   const updated = await StaffRequest.findOneAndUpdate(
     { _id: id, adminId: admin.id, status: 'pending' },
     { $set: { status: 'cancelled', 'call.body': '' } },
     { returnDocument: 'after' },
   );
-  if (!updated) throw new StaffRequestError(409, 'لا يمكن إلغاء هذا الطلب (تم البتّ فيه أو ليس لك).');
+  if (!updated) throw new StaffRequestError(409, 'هالطلب ما بينلغى: انردّ عليه، أو مش إلك.');
   await forgetRequestFiles(updated._id);
   return updated;
 }
@@ -622,7 +622,7 @@ async function claimApproval(admin, kind, match, now = new Date()) {
   }).lean();
   if (other) {
     return {
-      message: `موافقة المدير كانت على: ${other.summary} وما تحاول تنفيذه الآن مختلف (تغيّر المبلغ أو الأيام أو الإشعار أو الملاحظة أو العملية). اطلب موافقة جديدة.`,
+      message: `موافقة المدير كانت على: ${other.summary} واللي بدك تعمله هلأ غير (تغيّر المبلغ أو الأيام أو الإشعار أو الملاحظة أو العملية). اطلب موافقة جديدة.`,
     };
   }
   return { message: '' };
@@ -636,7 +636,7 @@ async function finishApproval(grant, ok, now = new Date()) {
   );
 }
 
-const APPROVAL_REQUIRED_MESSAGE = 'هذا الإجراء حساس ويحتاج موافقة المدير. أرسل له طلباً بالسبب، وبعد موافقته تستطيع تنفيذه مرة واحدة.';
+const APPROVAL_REQUIRED_MESSAGE = 'هالإشي بده موافقة المدير. ابعتله طلب واكتب السبب، وبعد ما يوافق بتقدر تعمله مرة وحدة.';
 
 /**
  * In a route: lets the owner through; a staff member goes on only with an
@@ -688,7 +688,7 @@ async function matchFor(kind, req, params = req.params) {
     };
   }
   if (kind === 'driverPostpone' || kind === 'storePostpone') {
-    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storePostpone' ? 'المتجر غير موجود' : 'السائق غير موجود');
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storePostpone' ? 'المتجر مش موجود' : 'السائق مش موجود');
     return { targetId: new mongoose.Types.ObjectId(params.id), ...postponement(req.body) };
   }
   if (kind === 'commissionUndo') {
@@ -702,7 +702,7 @@ async function matchFor(kind, req, params = req.params) {
     return { targetId: new mongoose.Types.ObjectId(String(params.id)), mode, actionId };
   }
   if (kind === 'storeAdjust') {
-    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'المتجر مش موجود');
     return {
       targetId: new mongoose.Types.ObjectId(params.id),
       amount: Number(req.body?.amount),
@@ -710,11 +710,11 @@ async function matchFor(kind, req, params = req.params) {
     };
   }
   if (kind === 'insuranceCompensate' || kind === 'driverCode') {
-    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الحساب غير موجود');
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الحساب مش موجود');
     return { targetId: new mongoose.Types.ObjectId(params.id), amount: Number(req.body?.amount) };
   }
   if (kind === 'insuranceRefund') {
-    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الزبون غير موجود');
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الزبون مش موجود');
     const targetId = new mongoose.Types.ObjectId(params.id);
     return { targetId, amount: await require('./insurance').settledBalance(targetId) };
   }
@@ -732,13 +732,13 @@ async function matchFor(kind, req, params = req.params) {
     };
   }
   if (kind === 'driverFreeMonth' || kind === 'storeFreeMonth') {
-    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storeFreeMonth' ? 'المتجر غير موجود' : 'السائق غير موجود');
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storeFreeMonth' ? 'المتجر مش موجود' : 'السائق مش موجود');
     return { targetId: new mongoose.Types.ObjectId(params.id), ...freeMonthChange(req.body) };
   }
   if (kind === 'driversFreeMonthAll' || kind === 'storesFreeMonthAll') {
     return freeMonthChange(req.body);
   }
-  throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
+  throw new StaffRequestError(400, 'نوع الطلب مش معروف.');
 }
 
 async function listRequests({ status = '' } = {}, now = new Date()) {

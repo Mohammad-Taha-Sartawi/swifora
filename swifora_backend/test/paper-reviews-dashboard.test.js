@@ -170,7 +170,7 @@ test('a sign-up: its vehicle and papers in the list, and the same window with th
   const { page, popup, text } = await review();
   const { signupPapersCell, openSignupPapers, closeSignupPapers } = page.context;
   assert.match(signupPapersCell({ papers: { ...SENT, state: 'sent', vehicleLabel: '<i>', licenceOver: true } }), /&#60;i&#62;.*بعت رخصته الشخصية · بتخلص \[2030-05-20\].*رخصته خلصت/s);
-  assert.match(signupPapersCell({ papers: { state: 'none' }, licenseNotAvailable: true }), /ما بعت وثائق \(نسخة قديمة\).*لا يملك رخصة/s);
+  assert.match(signupPapersCell({ papers: { state: 'none' }, licenseNotAvailable: true }), /ما بعت وثائق \(نسخة قديمة\).*ما معه رخصة/s);
   assert.match(signupPapersCell({ papers: { state: 'lost' } }), /صوره انحذفت لما انرفض الطلب/);
   assert.match(signupPapersCell({ papers: { state: 'full' } }), /ما انحفظت/);
   assert.match(signupPapersCell({}), /ما بعت وثائق/);

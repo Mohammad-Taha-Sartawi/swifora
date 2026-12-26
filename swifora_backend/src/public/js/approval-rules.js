@@ -41,14 +41,14 @@
     const open = new Set([...box.querySelectorAll('details[open]')].map((group) => group.dataset.group));
     actions().forEach((action) => isOn.set(action.key, action.on));
     box.innerHTML = `
-      <p class="staff-hint">المعلّم: الموظف بيكبس الزر، وبيوصلك طلب، وما بيصير إشي إلا لما توافق. اللي مش معلّم: أي موظف عنده الصلاحية بيعمله لحاله. الطلبات اللي بتستنى هلأ بتضل على القاعدة القديمة.</p>
+      <p class="staff-hint">المعلّم: الموظف بيكبس الزر، وبيوصلك طلب، وما بيصير إشي إلا لما توافق. اللي مش معلّم: أي موظف مسموح إله بيعمله لحاله. الطلبات اللي بتستنى هلأ بتضل على القاعدة القديمة.</p>
       ${page.groups.map((group) => `
         <details class="approval-group" data-group="${escapeHtml(group.key)}"${open.has(group.key) ? ' open' : ''}>
           <summary>${groupHead(group)}</summary>
           <div class="staff-alert-kinds">${group.actions.map(row).join('')}</div>
         </details>`).join('')}
       <details class="approval-group" data-group="owner-only"${open.has('owner-only') ? ' open' : ''}>
-        <summary>إلك إنت بس <small>${page.ownerOnly.length} إجراء، ما بينعطوا لموظف</small></summary>
+        <summary data-help-part="approval-owner-only">إلك إنت بس <small>${page.ownerOnly.length} إجراء، ما بينعطوا لموظف</small></summary>
         <ul class="approval-owner">${page.ownerOnly.map((action) => `<li><i class="fas fa-lock" aria-hidden="true"></i> ${escapeHtml(action)}</li>`).join('')}</ul>
       </details>
       <div class="approval-save">
@@ -56,7 +56,7 @@
         <button type="button" class="staff-btn" data-approval-reset${page.usual ? ' disabled' : ''}>رجّع للعادي</button>
         <small>${page.usual ? 'هاي القائمة العادية.' : 'القائمة متغيّرة عن العادي.'}</small>
       </div>
-      <h3 class="approval-title">موظف بتثق فيه؟</h3>
+      <h3 class="approval-title" data-help-part="approval-trusted">موظف بتثق فيه؟</h3>
       <p class="staff-hint">الموظف المستثنى بيعمل الإجراءات اللي بتختارها لحاله بدون ما يستنى موافقتك. وكل إشي بيضل يتسجّل بالسجل.</p>
       ${page.staff.length ? `<ul class="staff-devices">${page.staff.map(staffLine).join('')}</ul>` : '<p class="staff-muted">ما عندك موظفين.</p>'}`;
   }
@@ -101,7 +101,7 @@
     const different = changed();
     const question = [
       list('بيصيروا بموافقتك كل مرة:', different.filter((input) => input.checked)),
-      list('بيصيروا بدون موافقتك، وأي موظف عنده الصلاحية بيعملهم لحاله:', different.filter((input) => !input.checked)),
+      list('بيصيروا بدون موافقتك، وأي موظف مسموح إله بيعملهم لحاله:', different.filter((input) => !input.checked)),
     ].filter(Boolean).join('\n\n');
     if (!await adminConfirm(question)) return null;
     const on = [...box.querySelectorAll('input[type="checkbox"]')].filter((input) => input.checked).map((input) => input.value);
@@ -114,12 +114,12 @@
     document.getElementById('listModalSub').textContent = staff.name;
     document.getElementById('listModalContent').innerHTML = may.length ? `
       <form class="freeze-form" id="approvalStaffForm" novalidate>
-        <p class="freeze-hint">علّم اللي بتخلّيه يعمله لحاله. هون بس اللي بده موافقتك وعنده صلاحيته. العادي: ولا واحد.</p>
+        <p class="freeze-hint">علّم اللي بتخلّيه يعمله لحاله. هون بس اللي بده موافقتك وهو مسموح إله. العادي: ولا واحد.</p>
         <div class="staff-alert-kinds">${may.map(({ key, action }) => `
           <label class="staff-check"><input type="checkbox" name="approvalExempt" value="${escapeHtml(key)}"${staff.exempt.includes(key) ? ' checked' : ''}> <span>${escapeHtml(action)}</span></label>`).join('')}</div>
         <p class="form-error" id="approvalStaffError" role="alert"></p>
         <div class="freeze-actions"><button type="submit" class="action-btn success"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button></div>
-      </form>` : '<p class="not-found">ما في إجراء بده موافقتك وعنده صلاحيته.</p>';
+      </form>` : '<p class="not-found">ما في عنده إشي بده موافقتك.</p>';
     showPopup(document.getElementById('listModal'));
     const form = document.getElementById('approvalStaffForm');
     form?.addEventListener('submit', (event) => {

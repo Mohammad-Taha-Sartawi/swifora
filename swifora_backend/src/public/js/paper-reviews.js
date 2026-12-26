@@ -39,7 +39,7 @@ const loadPaperReviews = accountListPage({
   row: paperReviewRow,
   empty: 'ما في وثائق بتستنى مراجعتك.',
   // He may decide, but not see: nothing to compare until the owner opens it.
-  refused: (data) => (data.code !== 'ADMIN_PERMISSION_DENIED' ? '' : `<div class="empty-state"><p>حتى تراجع لازم تكون عندك كمان صلاحية «عرض وثائق السائقين».</p>
+  refused: (data) => (data.code !== 'ADMIN_PERMISSION_DENIED' ? '' : `<div class="empty-state"><p>حتى تراجع لازم يكون مسموح إلك كمان «عرض وثائق السائقين».</p>
     ${adminCanAskToView('drivers.documents') ? '<button type="button" class="action-btn info" data-paper-review-do="ask"><i class="fas fa-paper-plane" aria-hidden="true"></i> اطلبها من المدير</button>' : ''}</div>`),
 });
 
@@ -386,9 +386,9 @@ function signupPapersCell({ papers, licenseNotAvailable }) {
   }
   const words = {
     lost: 'صوره انحذفت لما انرفض الطلب',
-    full: 'صوره ما انحفظت لأن المساحة كانت مليانة: بيبعتها من تطبيقه بعد القبول',
+    full: 'صوره ما انحفظت لأنه المساحة كانت مليانة: بيبعتها من تطبيقه بعد القبول',
   }[papers?.state] || 'ما بعت وثائق (نسخة قديمة)';
-  return `<span class="signup-papers-note">${words}</span>${licenseNotAvailable ? ' <span class="paid-badge">لا يملك رخصة</span>' : ''}`;
+  return `<span class="signup-papers-note">${words}</span>${licenseNotAvailable ? ' <span class="paid-badge">ما معه رخصة</span>' : ''}`;
 }
 
 /** [data]: the answer of GET /admin/drivers/pending/:id/documents. */

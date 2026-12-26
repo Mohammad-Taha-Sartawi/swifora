@@ -51,7 +51,7 @@ async function seenItem(storeId, itemId, body) {
   const version = body?.version;
   if (typeof version !== 'string') throw new CatalogError(400, 'VERSION_REQUIRED', STALE_PAGE);
   const item = await StoreItem.findOne({ _id: itemId, storeId }).lean();
-  if (!item) throw new CatalogError(404, 'ITEM_NOT_FOUND', 'الصنف غير موجود.');
+  if (!item) throw new CatalogError(404, 'ITEM_NOT_FOUND', 'الصنف مش موجود.');
   if (body.itemName !== undefined && body.itemName !== item.name) {
     throw new CatalogError(409, 'ITEM_CHANGED', 'اسم الصنف تغيّر. شوف الجديد وجرّب كمان مرة.');
   }
@@ -153,7 +153,7 @@ async function deleteItem(storeId, itemId, body) {
   await catalog.deleteItem(storeId, itemId, { version });
   return {
     item: before,
-    log: { name: before.name, changes: newItemChanges(before).map((change) => ({ ...change, from: change.to, to: 'حُذف' })) },
+    log: { name: before.name, changes: newItemChanges(before).map((change) => ({ ...change, from: change.to, to: 'انحذف' })) },
   };
 }
 

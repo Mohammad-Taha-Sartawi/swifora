@@ -49,7 +49,7 @@
     button.type = 'button';
     button.className = 'modal-x';
     button.setAttribute('aria-label', 'إغلاق');
-    button.title = 'إغلاق (أو اضغط برّا الشاشة)';
+    button.title = 'سكّر (أو اكبس برّا الشاشة)';
     button.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
     button.addEventListener('click', () => closeOverlay(overlay));
     box.prepend(button);

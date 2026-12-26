@@ -65,7 +65,7 @@
       const data = await response.json();
       const hidden = data.hidden ? `<p class="server-health-note">${data.hidden === 1 ? 'في عطل واحد حلّيته' : `في أعطال حلّيتها (${data.hidden})`} وما رجع صار.</p>` : '';
       serverList.innerHTML = (data.problems.map(serverRow).join('') || '<p class="empty-state">ما في أعطال.</p>') + hidden;
-      mailList.innerHTML = data.mails.map(mailRow).join('') || '<p class="empty-state">كل البريد وصل.</p>';
+      mailList.innerHTML = data.mails.map(mailRow).join('') || '<p class="empty-state">كل الإيميلات وصلت.</p>';
     } catch (_) {
       say('ما قدرنا نجيب الأعطال. تأكد من الإنترنت وافتح الشاشة من جديد.', 'error');
     }

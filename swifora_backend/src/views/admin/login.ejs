@@ -23,22 +23,22 @@
   <div class="login-overlay show" data-presentation="p009">
     <div class="login-box">
       <div class="logo-big"><span>🚀</span> Swifora</div>
-      <h3 data-presentation="p010">تسجيل الدخول إلى لوحة التحكم</h3>
+      <h3 data-presentation="p010">ادخل على لوحة التحكم</h3>
       <form method="POST" action="/admin/login">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="email" name="identifier" placeholder="البريد الإلكتروني" autocomplete="username" value="<%= typeof identifier !== 'undefined' && identifier ? identifier : '' %>" required>
-        <input type="password" name="password" placeholder="كلمة المرور" autocomplete="current-password" required>
-        <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="رمز المصادقة الثنائية أو رمز استرداد">
-        <label class="login-remember"><input type="checkbox" name="rememberDevice" value="1"<%= typeof rememberChecked !== 'undefined' && rememberChecked ? ' checked' : '' %>><span><strong>احفظ هذا الجهاز</strong>: يضل الدخول مفتوح 7 أيام بدون خروج تلقائي. اختاره بس على جهازك أنت.</span></label>
-        <button type="submit"><i class="fas fa-sign-in-alt"></i> تسجيل الدخول</button>
-        <p class="login-help"><a href="/admin/forgot-password">نسيت كلمة المرور؟ (لصاحب المنصة)</a></p>
+        <input type="email" name="identifier" placeholder="الإيميل" autocomplete="username" value="<%= typeof identifier !== 'undefined' && identifier ? identifier : '' %>" required>
+        <input type="password" name="password" placeholder="كلمة السر" autocomplete="current-password" required>
+        <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="رمز القفل الثاني (أو رمز من رموز الطوارئ)">
+        <label class="login-remember"><input type="checkbox" name="rememberDevice" value="1"<%= typeof rememberChecked !== 'undefined' && rememberChecked ? ' checked' : '' %>><span><strong>احفظ هالجهاز</strong>: بتضل داخل 7 أيام بدون ما تكتب كلمة السر. اختاره بس على جهازك إنت.</span></label>
+        <button type="submit"><i class="fas fa-sign-in-alt"></i> ادخل</button>
+        <p class="login-help"><a href="/admin/forgot-password">نسيت كلمة السر؟ (للمدير بس)</a></p>
         <% if (typeof notice !== 'undefined' && notice && !error) { %>
           <div class="login-notice" role="status"><i class="fas fa-clock"></i> <%= notice %></div>
         <% } %>
         <% if (error) { %>
           <div class="error-msg show" data-presentation="p011">❌ <%= error %></div>
         <% } else { %>
-          <div class="error-msg">❌ البريد الإلكتروني أو كلمة المرور غير صحيحة</div>
+          <div class="error-msg">❌ الإيميل أو كلمة السر مش صحيحة</div>
         <% } %>
       </form>
     </div>

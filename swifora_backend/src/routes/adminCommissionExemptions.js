@@ -31,7 +31,7 @@ for (const kind of ['order', 'storeOrder']) {
   router.post(`/${kind}/:id/undo`, async (req, res) => {
     try {
       const id = req.body?.exemptionId;
-      if (!mongoose.isValidObjectId(id)) return res.status(404).json({ success: false, message: 'الإعفاء غير موجود' });
+      if (!mongoose.isValidObjectId(id)) return res.status(404).json({ success: false, message: 'الإعفاء مش موجود' });
       const { message } = await undoExemption({ io: req.app.get('io'), subject: req.params.id, id, admin: actorOf(req) });
       return res.json({ success: true, message });
     } catch (err) {

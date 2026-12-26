@@ -164,7 +164,7 @@ test('a broadcast goes only to active accounts, and says how many', async () => 
   const res = await request(app).post('/admin/broadcast/drivers')
     .send({ title: 'تنبيه', body: 'تحديث' }).expect(200);
   assert.equal(res.body.count, 2);
-  assert.match(res.body.message, /إلى 2 سائق/);
+  assert.match(res.body.message, /لـ 2 سائق/);
 
   const notified = (await Notification.find({ title: 'تنبيه' }).lean()).map((n) => String(n.userId));
   assert.deepEqual(new Set(notified), new Set([String(driver._id), String(second._id)]));

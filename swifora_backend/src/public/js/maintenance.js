@@ -46,20 +46,25 @@
     return toggle?.classList.contains('perm-locked') === true;
   }
 
-  /** On or off on the switch; null while it is unknown. */
+  /**
+   * [enabled]: maintenance on or off; null while it is unknown. The switch
+   * says the opposite (the owner, 2026-12-26): green = the app works, red =
+   * stopped.
+   */
   function showState(enabled) {
     if (!bar || !toggle) return;
     const known = enabled === true || enabled === false;
-    bar.dataset.state = known ? (enabled ? 'on' : 'off') : 'unknown';
-    toggle.setAttribute('aria-checked', enabled === true ? 'true' : 'false');
-    stateLabel.textContent = known ? (enabled ? 'مفعّل' : 'متوقف') : 'غير معروف';
+    const stopped = enabled === true && current?.active !== false;
+    bar.dataset.state = known ? (stopped ? 'stopped' : enabled ? 'waiting' : 'on') : 'unknown';
+    toggle.setAttribute('aria-checked', known && !stopped ? 'true' : 'false');
+    stateLabel.textContent = known ? (stopped ? 'موقوف' : enabled ? 'شغّال لحد الموعد' : 'شغّال') : 'مش معروف';
     toggle.disabled = !known || saving || locked();
     status.className = 'feature-bar-message';
     if (!known) {
-      status.textContent = 'تعذر معرفة حالة وضع الصيانة. حدّث الصفحة للمحاولة مرة أخرى.';
+      status.textContent = 'ما قدرنا نعرف إذا التطبيق شغّال أو موقوف. حدّث الصفحة وجرّب كمان مرة.';
       status.classList.add('error');
     } else {
-      status.textContent = enabled ? onLine() : 'متوقف: التطبيق يعمل بشكل طبيعي.';
+      status.textContent = enabled ? onLine() : 'شغّال عادي عند كل الناس.';
     }
   }
 
@@ -67,11 +72,11 @@
   function onLine() {
     const end = current?.endsAt ? formatDisplayDateTime(current.endsAt) : '';
     if (current && !current.active) {
-      return `بيبلّش لحاله ${formatDisplayDateTime(current.startsAt)}${end ? `، وبيخلص ${end}` : ''}. التطبيق شغّال لهداك الوقت.`;
+      return `شغّال هلأ، وبيوقف لحاله ${formatDisplayDateTime(current.startsAt)}${end ? `، وبيرجع ${end}` : ''}.`;
     }
     return end
-      ? `مفعّل الآن: التطبيق متوقف لكل المستخدمين، وبيرجع لحاله ${end}.`
-      : 'مفعّل الآن: التطبيق متوقف لكل المستخدمين، ويرون رسالة الصيانة حتى تطفئه.';
+      ? `موقوف هلأ عند كل الناس، وبيرجع لحاله ${end}.`
+      : 'موقوف هلأ عند كل الناس، وبيشوفوا رسالتك لحد ما ترجّعه.';
   }
 
   function apply(data) {
@@ -129,10 +134,10 @@
     if (enabled && !current.enabled) {
       const when = [
         startField?.value ? 'من وقت البداية اللي كتبته' : '',
-        endField?.value ? 'حتى وقت النهاية اللي كتبته' : 'حتى تطفئه',
+        endField?.value ? 'لحد وقت النهاية اللي كتبته' : 'لحد ما ترجّعه',
       ].filter(Boolean).join(' ');
       const sure = await adminDialog({
-        message: `سيتوقف التطبيق عن العمل لكل المستخدمين (الزبائن والسائقين والمتاجر) ${when}. هل تريد تشغيل وضع الصيانة؟`,
+        message: `بدك توقف التطبيق كله عن الزبائن والسائقين والمتاجر ${when}؟ ما حدا بيقدر يستعمله، وبيشوفوا رسالتك.`,
         kind: 'confirm',
         danger: true,
       });
@@ -149,16 +154,16 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success !== true) {
-        setNote(data.message || 'تعذر الحفظ', 'error');
+        setNote(data.message || 'ما انحفظ', 'error');
         return;
       }
       saving = false;
       apply(data);
-      setNote(data.message || 'تم الحفظ', 'success');
+      setNote(data.message || 'انحفظ', 'success');
       // app-pauses.js names a start that is still to come in its banner.
       document.dispatchEvent(new CustomEvent('admin:stops-changed'));
     } catch (_) {
-      setNote('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote('ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       saving = false;
       if (current) showState(current.enabled);

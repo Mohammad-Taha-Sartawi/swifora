@@ -52,9 +52,9 @@ test("a customer's order list shows the state, type and amount in Arabic", async
   await context.viewUserOrdersViaDB('70001');
 
   assert.deepEqual(alerts, []);
-  assert.equal(elements.userOrdersName.textContent, 'المستخدم: سارة (70001)');
+  assert.equal(elements.userOrdersName.textContent, 'الزبون: سارة (70001)');
   const html = elements.userOrdersContent.innerHTML;
-  for (const text of ['تم إنجاز الطلب', 'تم إلغاء الطلب', 'طلب منتج', 'نقل أشخاص', '120.00 ₪', '30.00 ₪']) {
+  for (const text of ['اكتمل الطلب', 'انلغى الطلب', 'شراء وتوصيل منتج', 'مشوار أشخاص', '120.00 ₪', '30.00 ₪']) {
     assert.ok(html.includes(text), text);
   }
   for (const raw of ['>completed<', '>cancelled<', '>product<', '>people<']) {
@@ -66,16 +66,16 @@ test('the order state is spelled "تم إنجاز الطلب" everywhere', () =>
   for (const file of ['src/public/js/main.js', 'src/views/admin/index.ejs']) {
     const source = read(file);
     assert.ok(!source.includes('انجاز'), file);
-    assert.ok(source.includes('تم إنجاز الطلب'), file);
+    assert.ok(source.includes('اكتمل الطلب'), file);
   }
 });
 
 test('the login error names the email the form asks for', () => {
   const login = read('src/views/admin/login.ejs');
   const auth = read('src/routes/adminAuth.js');
-  assert.match(login, /type="email" name="identifier" placeholder="البريد الإلكتروني"/);
-  assert.ok(login.includes('البريد الإلكتروني أو كلمة المرور غير صحيحة'));
-  assert.ok(auth.includes("const invalidCredentialsMessage = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';"));
+  assert.match(login, /type="email" name="identifier" placeholder="الإيميل"/);
+  assert.ok(login.includes('الإيميل أو كلمة السر مش صحيحة'));
+  assert.ok(auth.includes("const invalidCredentialsMessage = 'الإيميل أو كلمة السر مش صحيحة';"));
   for (const source of [login, auth, main, read('src/views/admin/partials/modals.ejs')]) {
     assert.ok(!source.includes('اسم المستخدم'));
   }
@@ -88,6 +88,6 @@ test('the dashboard calls a driver "السائق", never "المزود"', () => 
 });
 
 test('unpaid commission shows its currency on the driver card and the commission table', () => {
-  assert.ok(main.includes('<span class="unpaid-badge">غير مدفوع (${shekels(commission)})</span>'));
-  assert.ok(main.includes('<span class="status-unpaid">غير مدفوع (${shekels(driver.commission)})</span>'));
+  assert.ok(main.includes('<span class="unpaid-badge">عليه (${shekels(commission)})</span>'));
+  assert.ok(main.includes('<span class="status-unpaid">عليه (${shekels(driver.commission)})</span>'));
 });

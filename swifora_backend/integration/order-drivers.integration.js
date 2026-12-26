@@ -412,5 +412,5 @@ test('that a driver did not pay is read only by who may see money', async () => 
     assert.match(text, /خدمته موقوفة: اسأل المدير/);
     assert.doesNotMatch(text, /دفع|مستحق/);
   }
-  for (const text of await texts(money)) assert.match(text, /ما دفع المستحق عليه/);
+  for (const text of await texts(money)) assert.match(text, /ما دفع اللي عليه/);
 });

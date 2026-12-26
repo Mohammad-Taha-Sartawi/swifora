@@ -80,10 +80,10 @@ router.put('/', async (req, res) => {
     if (input.error) return res.status(400).json({ success: false, message: input.error });
     const before = await maintenanceState({ fresh: true });
     const state = await setMaintenance(input);
-    let message = 'تم حفظ رسالة الصيانة.';
-    if (isOnNow(state) && !isOnNow(before)) message = 'تم تشغيل وضع الصيانة: التطبيق متوقف لكل المستخدمين.';
+    let message = 'انحفظت الرسالة.';
+    if (isOnNow(state) && !isOnNow(before)) message = 'وقف التطبيق عند كل الناس.';
     if (isSwitchedOn(state) && !isOnNow(state)) message = `انحفظ الموعد: وضع الصيانة بيبلّش لحاله ${formatDateTime(state.startsAt)}.`;
-    if (!state.enabled && isSwitchedOn(before)) message = 'تم إيقاف وضع الصيانة: التطبيق يعمل من جديد.';
+    if (!state.enabled && isSwitchedOn(before)) message = 'رجع التطبيق شغّال عند كل الناس.';
     return res.json({ success: true, ...payload(state), message });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -112,7 +112,7 @@ for (const [part, { name }] of Object.entries(PARTS)) {
       return res.json({
         success: true,
         parts: partsPayload(await pauseStates()),
-        message: changed ? partStopped(name, state) : 'تم حفظ الرسالة.',
+        message: changed ? partStopped(name, state) : 'انحفظت الرسالة.',
       });
     } catch (err) {
       return sendInternalServerFailure(res, err);
@@ -124,7 +124,7 @@ for (const [part, { name }] of Object.entries(PARTS)) {
 router.put('/types/:type', async (req, res) => {
   try {
     const { type } = req.params;
-    if (!Object.hasOwn(TYPES, type)) return res.status(404).json({ success: false, message: 'هالنوع غير موجود.' });
+    if (!Object.hasOwn(TYPES, type)) return res.status(404).json({ success: false, message: 'هالنوع مش موجود.' });
     const input = typeStopInput(req.body);
     if (input.error) return res.status(400).json({ success: false, message: input.error });
     const before = (await typeStates({ fresh: true }))[type];
@@ -133,7 +133,7 @@ router.put('/types/:type', async (req, res) => {
     return res.json({
       success: true,
       parts: typesPayload(await typeStates()),
-      message: changed ? partStopped(stopName(type, state), state) : 'تم حفظ الرسالة.',
+      message: changed ? partStopped(stopName(type, state), state) : 'انحفظت الرسالة.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -144,7 +144,7 @@ router.put('/types/:type', async (req, res) => {
 router.put('/features/:feature', async (req, res) => {
   try {
     const { feature } = req.params;
-    if (!Object.hasOwn(FEATURES, feature)) return res.status(404).json({ success: false, message: 'هالميزة غير موجودة.' });
+    if (!Object.hasOwn(FEATURES, feature)) return res.status(404).json({ success: false, message: 'هالميزة مش موجودة.' });
     const input = pauseInput(req.body);
     if (input.error) return res.status(400).json({ success: false, message: input.error });
     const before = (await featureStates({ fresh: true }))[feature];
@@ -153,7 +153,7 @@ router.put('/features/:feature', async (req, res) => {
     return res.json({
       success: true,
       parts: featuresPayload(await featureStates()),
-      message: changed ? partStopped(FEATURES[feature].name, state, '') : 'تم حفظ الرسالة.',
+      message: changed ? partStopped(FEATURES[feature].name, state, '') : 'انحفظت الرسالة.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);

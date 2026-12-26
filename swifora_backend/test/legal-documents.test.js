@@ -112,7 +112,7 @@ test('until a text is saved, the shipped text is used everywhere', () => {
   // Apps and public pages: same rule; a saved empty text stays empty.
   const route = read('src/routes/legal.js');
   assert.match(route, /content: doc \? doc\.content \|\| '' : DEFAULT_LEGAL_TEXT\[key\]/);
-  assert.match(read('src/public/js/main.js'), /هذا هو النص الحالي في التطبيق/);
+  assert.match(read('src/public/js/main.js'), /هاد النص اللي بالتطبيق هلأ/);
 });
 
 test('the shipped texts keep a deleted account 3 months, as the archive does', () => {

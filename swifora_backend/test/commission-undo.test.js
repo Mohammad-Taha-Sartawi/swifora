@@ -25,7 +25,7 @@ test('the dashboard offers undo where the operations happen, after asking', () =
   const main = read('src/public/js/main.js');
   assert.match(main, /const adminActionHandlers = Object\.freeze\(\{[\s\S]*?undoCommissionAction,\s*undoResetAll,/);
   // Driver card, commissions table and the "reset all" bar.
-  assert.match(main, /آخر عملية على العمولة[\s\S]*?commissionUndoButton\(driver\.lastCommissionAction, driver\._id\)/);
+  assert.match(main, /آخر إشي صار على حسابه[\s\S]*?commissionUndoButton\(driver\.lastCommissionAction, driver\._id\)/);
   assert.match(main, /const undoAction = commissionUndoButton\(driver\.lastAction, driver\._id\);/);
   assert.match(main, /data-admin-action="undoResetAll"/);
   // Always confirmed first.

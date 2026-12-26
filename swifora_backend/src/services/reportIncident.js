@@ -16,10 +16,10 @@ const PERSON_FIELDS = 'fullName publicId role email phoneNumbers area governorat
 const ROLE_NAMES = Object.freeze({ provider: 'سائق', customer: 'زبون', store: 'متجر' });
 const TYPE_NAMES = Object.freeze({ product: 'طلب منتج', people: 'نقل أشخاص', goods: 'نقل بضاعة' });
 const STATUS_NAMES = Object.freeze({
-  pending: 'بانتظار عروض السائقين',
+  pending: 'بيستنى عروض السائقين',
   offered: 'وصلته عروض',
   accepted: 'انقبل عرض سائق (قبل الاستلام)',
-  fulfilling: 'قيد التوصيل',
+  fulfilling: 'بالطريق',
   completed: 'مكتمل',
   cancelled: 'ملغي',
   expired: 'انتهى بدون سائق',
@@ -45,8 +45,8 @@ function personLabel(person) {
  */
 async function reportPeople(report, order) {
   const wanted = [
-    [idOf(report.reporterId), 'المبلِّغ'],
-    [idOf(report.reportedUserId), 'المبلَّغ عنه'],
+    [idOf(report.reporterId), 'اللي اشتكى'],
+    [idOf(report.reportedUserId), 'اللي عليه الشكوى'],
     [order?.customerId, 'زبون الطلب'],
     [order?.providerId, 'سائق الطلب'],
   ].filter(([id]) => id);
@@ -142,11 +142,11 @@ async function incidentFile(report) {
     const his = await hisHere('report', reports.map((other) => other._id));
     for (const other of reports.filter((one) => his(one._id))) {
       const by = nameOf(other.reporterId) || teamReporter(other) || (other.reporterId ? '' : 'النظام');
-      const self = other.reportId === report.reportId ? ' (هذا البلاغ)' : '';
-      add(other.createdAt, `بلاغ «${other.category}»${by ? ` من ${by}` : ''}${self}`, 'report');
+      const self = other.reportId === report.reportId ? ' (هالشكوى)' : '';
+      add(other.createdAt, `شكوى «${other.category}»${by ? ` من ${by}` : ''}${self}`, 'report');
     }
   } else {
-    add(report.createdAt, `بلاغ «${report.category}»${nameOf(report.reporterId) || teamReporter(report) ? ` من ${nameOf(report.reporterId) || teamReporter(report)}` : ''} (هذا البلاغ)`, 'report');
+    add(report.createdAt, `شكوى «${report.category}»${nameOf(report.reporterId) || teamReporter(report) ? ` من ${nameOf(report.reporterId) || teamReporter(report)}` : ''} (هالشكوى)`, 'report');
   }
   for (const reply of report.replies || []) {
     if (reply.sender !== 'admin') continue;

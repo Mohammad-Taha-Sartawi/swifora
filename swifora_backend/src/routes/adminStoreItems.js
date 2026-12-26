@@ -24,7 +24,7 @@ function forStore(work) {
   return async (req, res) => {
     try {
       const store = await Store.findById(req.params.id).select('userId').lean();
-      if (!store) return res.status(404).json({ success: false, message: 'المتجر غير موجود.' });
+      if (!store) return res.status(404).json({ success: false, message: 'المتجر مش موجود.' });
       return await work(req, res, store);
     } catch (err) {
       if (sendCatalogError(res, err)) return undefined;

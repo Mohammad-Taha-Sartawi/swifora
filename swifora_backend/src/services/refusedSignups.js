@@ -105,9 +105,9 @@ async function returnRefusedSignup({ id, role, admin }) {
   const refusal = mongoose.isValidObjectId(id)
     ? await RejectedSignup.findOne({ _id: id, role }).select('+password +application').lean()
     : null;
-  if (!refusal) throw new RefusedSignupError('هذا الطلب مش موجود بالمرفوضين. يمكن رجع أو سجّل صاحبه من جديد. حدّث الصفحة.', 404);
+  if (!refusal) throw new RefusedSignupError('هالطلب مش موجود بالمرفوضين. يمكن رجع أو سجّل صاحبه من جديد. حدّث الصفحة.', 404);
   if (!refusal.application) {
-    throw new RefusedSignupError('هذا الطلب انرفض قبل ما نبلّش نحفظ الطلبات المرفوضة، فما في إشي نرجّعه. خلي صاحبه يسجّل من جديد.');
+    throw new RefusedSignupError('هالطلب انرفض قبل ما نبلّش نحفظ الطلبات المرفوضة، فما في إشي نرجّعه. خلي صاحبه يسجّل من جديد.');
   }
   const identity = { email: refusal.email, phones: [refusal.application.phone] };
   const hold = identityHold();
@@ -120,7 +120,7 @@ async function returnRefusedSignup({ id, role, admin }) {
       startSession: () => mongoose.startSession(),
       work: async (session) => {
         const taken = await RejectedSignup.deleteOne({ _id: refusal._id, rejectedAt: refusal.rejectedAt }, { session });
-        if (taken.deletedCount !== 1) throw new RefusedSignupError('هذا الطلب رجع قبل شوي. حدّث الصفحة.');
+        if (taken.deletedCount !== 1) throw new RefusedSignupError('هالطلب رجع قبل شوي. حدّث الصفحة.');
         await KINDS[role].Model.create([request], { session });
       },
     });

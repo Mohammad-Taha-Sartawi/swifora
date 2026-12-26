@@ -43,8 +43,8 @@ test('a locked sign-in says so instead of "invalid credentials"', () => {
   for (const handler of handlers) {
     assert.match(handler, /tooMany(Account)?AttemptsMessage/);
   }
-  assert.match(adminAuth, /انتظر 15 دقيقة/);
-  assert.match(adminAuth, /حاول مرة أخرى بعد ساعة/);
+  assert.match(adminAuth, /استنى 15 دقيقة/);
+  assert.match(adminAuth, /جرّب كمان مرة بعد ساعة/);
   // A locked account is also written in the activity log and alerts the owner.
   assert.match(adminAuth, /reportLockout\(req\)\.catch\(\(\) => \{\}\);/);
 });

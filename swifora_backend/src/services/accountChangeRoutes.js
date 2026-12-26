@@ -8,7 +8,7 @@ function accountChangesRoute(ownerOf = async (id) => id) {
   return async (req, res) => {
     try {
       const userId = await ownerOf(req.params.id);
-      if (!userId) return res.status(404).json({ success: false, message: 'الحساب غير موجود' });
+      if (!userId) return res.status(404).json({ success: false, message: 'الحساب مش موجود' });
       res.set('Cache-Control', 'no-store');
       return res.json({ success: true, changes: await changesOf(userId) });
     } catch (err) {

@@ -100,8 +100,8 @@ test('the detail: names, not ids; the order; the people a reply can reach', asyn
   assert.deepEqual(
     res.body.people.map((p) => [p.id, p.name, p.roleName, p.as, p.reporter]),
     [
-      [String(driver._id), 'محمود سائق', 'سائق', ['المبلِّغ', 'سائق الطلب'], true],
-      [String(customer._id), 'سلمى زبونة', 'زبون', ['المبلَّغ عنه', 'زبون الطلب'], false],
+      [String(driver._id), 'محمود سائق', 'سائق', ['اللي اشتكى', 'سائق الطلب'], true],
+      [String(customer._id), 'سلمى زبونة', 'زبون', ['اللي عليه الشكوى', 'زبون الطلب'], false],
     ],
   );
 });
@@ -169,7 +169,7 @@ test('the incident file: people with contacts, the order, what happened when', a
   assert.equal(driverFile.vehiclePlate, '1234567-H');
   assert.equal(driverFile.lastPlace.lat, 31.9);
   assert.equal(incident.order.type, 'طلب منتج');
-  assert.equal(incident.order.status, 'قيد التوصيل');
+  assert.equal(incident.order.status, 'بالطريق');
   assert.equal(incident.order.location, 'قرب الدوار');
   assert.deepEqual(incident.order.dropoff, { lat: 31.91, lng: 35.21 });
   assert.equal(incident.order.acceptedAt, at(33).toISOString());
@@ -177,9 +177,9 @@ test('the incident file: people with contacts, the order, what happened when', a
     ['order', 'أرسل الزبون سلمى زبونة (زبون) الطلب'],
     ['order', 'انقبل عرض السائق محمود سائق (سائق) بسعر 15 ₪'],
     ['order', 'استلم السائق الطلب وبلّش التوصيل'],
-    ['problem', 'أبلغ السائق محمود سائق (سائق) إنه ما بقدر يكمّل التوصيل (السبب: الزبون لا يرد)'],
-    ['report', 'بلاغ «مشكلة في التوصيل» من محمود سائق (سائق) (هذا البلاغ)'],
-    ['report', 'بلاغ «سلوك غير لائق» من محمود سائق (سائق)'],
+    ['problem', 'أبلغ السائق محمود سائق (سائق) إنه ما بقدر يكمّل التوصيل (السبب: الزبون ما بيرد)'],
+    ['report', 'شكوى «مشكلة في التوصيل» من محمود سائق (سائق) (هالشكوى)'],
+    ['report', 'شكوى «سلوك غير لائق» من محمود سائق (سائق)'],
     ['reply', 'ردّ فريق سويفورا لـ محمود سائق (سائق): «منتابع»'],
   ]);
 });

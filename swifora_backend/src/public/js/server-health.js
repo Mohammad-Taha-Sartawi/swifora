@@ -36,7 +36,7 @@
     if (number === 1) return 'يوم واحد';
     if (number === 2) return months ? 'حوالي شهرين' : 'حوالي يومين';
     const few = number <= 10;
-    return `حوالي ${number} ${months ? (few ? 'أشهر' : 'شهراً') : (few ? 'أيام' : 'يوماً')}`;
+    return `حوالي ${number} ${months ? (few ? 'شهور' : 'شهر') : (few ? 'أيام' : 'يوم')}`;
   }
 
   function showMeter(resource, data, detail) {
@@ -50,18 +50,18 @@
   }
 
   function growthText(growth) {
-    if (!growth) return 'يظهر بعد 3 أيام من القياس';
-    if (growth.daysLeft === null || growth.bytesPerDay < 1024 * 1024) return 'لا يوجد نمو يُذكر';
-    if (growth.daysLeft === 0) return `${size(growth.bytesPerDay)} في اليوم، وقد وصلت إلى حد الخطر`;
-    return `${size(growth.bytesPerDay)} في اليوم، وتصل إلى حد الخطر بعد ${days(growth.daysLeft)}`;
+    if (!growth) return 'بيبيّن بعد 3 أيام';
+    if (growth.daysLeft === null || growth.bytesPerDay < 1024 * 1024) return 'ما عم تزيد تقريباً';
+    if (growth.daysLeft === 0) return `${size(growth.bytesPerDay)} في اليوم، ووصلت لحد الخطر`;
+    return `${size(growth.bytesPerDay)} في اليوم، وبتوصل لحد الخطر بعد ${days(growth.daysLeft)}`;
   }
 
   function showSizes(data) {
-    const known = (bytes) => (bytes === null ? 'تعذّر القياس' : size(bytes));
+    const known = (bytes) => (bytes === null ? 'ما قدرنا نقيس' : size(bytes));
     const lines = [
       ['قاعدة البيانات (وفيها صور المحادثات وإثبات التسليم)', known(data.databaseBytes)],
       ['ملفات الصور ووثائق السائقين', known(data.filesBytes)],
-      ['نمو المساحة المستخدمة', growthText(data.growth)],
+      ['نمو المساحة اللي انصرفت', growthText(data.growth)],
     ];
     sizes.replaceChildren(...lines.flatMap(([name, value]) => {
       const term = document.createElement('dt');
@@ -73,16 +73,16 @@
   }
 
   function show(data) {
-    showMeter('disk', data.disk, `المستخدم ${size(data.disk.used)} من ${size(data.disk.total)}، والباقي ${size(data.disk.free)}`);
-    showMeter('memory', data.memory, `المستخدم ${size(data.memory.used)} من ${size(data.memory.total)}، والباقي ${size(data.memory.free)}`);
-    showMeter('cpu', data.cpu, `متوسط آخر ربع ساعة (عدد الأنوية ${data.cpu.cores}). فوق 100% يعني أن الطلبات تنتظر دورها`);
+    showMeter('disk', data.disk, `انصرف ${size(data.disk.used)} من ${size(data.disk.total)}، والباقي ${size(data.disk.free)}`);
+    showMeter('memory', data.memory, `انصرف ${size(data.memory.used)} من ${size(data.memory.total)}، والباقي ${size(data.memory.free)}`);
+    showMeter('cpu', data.cpu, `متوسط آخر ربع ساعة (السيرفر فيه ${data.cpu.cores} معالج). فوق 100% يعني السيرفر عليه شغل أكثر من طاقته وفي طلبات بتستنى دورها`);
     showSizes(data);
     const worst = ['disk', 'memory', 'cpu'].reduce((level, key) => (RANK[data[key].level] > RANK[level] ? data[key].level : level), 'ok');
     summary.dataset.level = worst;
     summary.textContent = {
       ok: 'السيرفر بوضع جيد.',
-      warning: 'أحد الموارد يقترب من الامتلاء.',
-      critical: 'أحد الموارد وصل إلى حد الخطر، ويحتاج تدخلاً الآن.',
+      warning: 'في إشي قرّب يمتلي.',
+      critical: 'في إشي وصل لحد الخطر، ولازم تتصرف هلأ.',
     }[worst];
   }
 
@@ -108,7 +108,7 @@
       showBanner(data.alerts);
     } catch (_) {
       summary.dataset.level = 'unknown';
-      summary.textContent = 'تعذّر قياس السيرفر. اضغط «قياس الآن» للمحاولة مرة أخرى.';
+      summary.textContent = 'ما قدرنا نقيس السيرفر. اكبس «قياس الآن» وجرّب كمان مرة.';
     } finally {
       loading = false;
       refresh.disabled = false;

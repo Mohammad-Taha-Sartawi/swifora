@@ -24,7 +24,7 @@ async function accountOf(req) {
 const forAccount = (handler) => async (req, res) => {
   try {
     const admin = await accountOf(req);
-    if (!admin) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!admin) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     return await handler(req, res, admin);
   } catch (error) {
     return sendInternalServerFailure(res, error);

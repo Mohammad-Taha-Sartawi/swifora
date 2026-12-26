@@ -76,6 +76,6 @@ test('the route uses the search, and the search box says what can be searched', 
   const index = read('src/views/admin/index.ejs');
   assert.match(index, /id="orderSearchInput"[^>]*placeholder="رقم الطلب، أو ID الزبون أو السائق، أو رقم الهاتف، أو وصف الطلب"/);
   assert.match(index, /id="orderSearchInput"[^>]*aria-describedby="orderSearchHelp"/);
-  assert.match(index, /<p class="search-help" id="orderSearchHelp">[^<]*آخر 8 خانات[^<]*رقم الحساب \(ID\)[^<]*رقم هاتف[^<]*وصف الطلب/);
+  assert.match(index, /<p class="search-help" id="orderSearchHelp">[^<]*رقم الطلب زي ما هو بالقائمة[^<]*\(ID\)[^<]*رقم التلفون[^<]*وصف الطلب/);
   assert.match(read('src/public/css/style.css'), /\.search-help \{/);
 });

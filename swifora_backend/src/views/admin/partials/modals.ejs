@@ -36,7 +36,7 @@
 <!-- مودال تقرير طلبات السائق -->
 <div id="reportModal" class="modal-overlay">
   <div class="modal-box">
-    <h2><i class="fas fa-chart-line"></i> تقرير طلبات السائق</h2>
+    <h2><i class="fas fa-chart-line"></i> كل طلبات السائق</h2>
     <div class="sub" id="reportDriverName">اسم السائق: ---</div>
     <div id="reportContent"></div>
     <button class="modal-close-btn" data-admin-action="closeReport" data-admin-arg-count="0"><i class="fas fa-times"></i> إغلاق</button>
@@ -46,8 +46,8 @@
 <!-- مودال تقرير طلبات المستخدم -->
 <div id="userOrdersModal" class="modal-overlay">
   <div class="modal-box">
-    <h2><i class="fas fa-list-ul"></i> تقرير طلبات المستخدم</h2>
-    <div class="sub" id="userOrdersName">المستخدم: ---</div>
+    <h2><i class="fas fa-list-ul"></i> كل طلبات الزبون</h2>
+    <div class="sub" id="userOrdersName">الزبون: ---</div>
     <div id="userOrdersContent"></div>
     <button class="modal-close-btn" data-admin-action="closeUserOrders" data-admin-arg-count="0"><i class="fas fa-times"></i> إغلاق</button>
   </div>
@@ -75,8 +75,8 @@
 <!-- مودال تفاصيل الإبلاغ -->
 <div id="reportDetailModal" class="modal-overlay">
   <div class="modal-box">
-    <h2><i class="fas fa-file-alt"></i> تفاصيل الإبلاغ</h2>
-    <div class="sub" id="reportDetailTitle">عنوان الإبلاغ</div>
+    <h2><i class="fas fa-file-alt"></i> تفاصيل الشكوى</h2>
+    <div class="sub" id="reportDetailTitle">شكوى</div>
     <div id="reportDetailContent"></div>
     <div data-presentation="p012">
       <h4 data-presentation="p013"><i class="fas fa-comments"></i> المحادثة</h4>
@@ -106,7 +106,7 @@
 <!-- مودال تقرير رفض وتسليم الطلبات للسائق -->
 <div id="driverReportModal" class="modal-overlay">
   <div class="modal-box">
-    <h2><i class="fas fa-file-alt"></i> تقرير رفض وتسليم الطلبات</h2>
+    <h2><i class="fas fa-file-alt"></i> شو رفض وشو سلّم</h2>
     <div class="sub" id="driverReportSub">---</div>
     <div id="driverReportContent"></div>
     <button class="modal-close-btn" data-admin-action="closeDriverReport" data-admin-arg-count="0"><i class="fas fa-times"></i> إغلاق</button>
@@ -126,16 +126,16 @@
 <!-- مودال تعديل بيانات المستخدم (الزبون) -->
 <div id="userEditModal" class="modal-overlay">
   <div class="modal-box driver-edit-modal">
-    <h2><i class="fas fa-user-edit"></i> تعديل بيانات المستخدم</h2>
+    <h2 data-help-part="customer-edit"><i class="fas fa-user-edit"></i> عدّل بيانات الزبون</h2>
     <div class="sub" id="userEditSub">---</div>
     <form id="userEditForm">
       <input type="hidden" id="userEditId">
       <div class="form-grid">
         <div class="form-group"><label>الاسم الكامل</label><input id="userEditName" type="text" maxlength="120" required></div>
-        <div class="form-group"><label>البريد الإلكتروني</label><input id="userEditEmail" type="email" maxlength="160" required></div>
+        <div class="form-group"><label>الإيميل</label><input id="userEditEmail" type="email" maxlength="160" required></div>
         <div class="form-group"><label>رقم الجوال</label><input id="userEditPhone" type="tel" maxlength="30" required></div>
         <div class="form-group full-width"><label>أرقام إضافية <small>حتى 3 أرقام، اترك الخانة فاضية لحذف الرقم</small></label><div class="other-phones"><input id="userEditPhone2" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي 1"><input id="userEditPhone3" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي 2"><input id="userEditPhone4" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي 3"></div></div>
-        <div class="form-group"><label>المعرف العام (ID)</label><input id="userEditPublicId" type="text" inputmode="numeric" maxlength="50" required></div>
+        <div class="form-group"><label>رقم الحساب (ID)</label><input id="userEditPublicId" type="text" inputmode="numeric" maxlength="50" required></div>
         <div class="form-group"><label>المحافظة</label><select id="userEditGovernorate" required></select></div>
         <div class="form-group"><label>القرية / المدينة</label><select id="userEditArea" required></select></div>
       </div>
@@ -148,11 +148,11 @@
 
 <div id="storeEditModal" class="modal-overlay">
   <div class="modal-box driver-edit-modal">
-    <h2><i class="fas fa-store"></i> تعديل بيانات المتجر</h2>
+    <h2 data-help-part="store-edit"><i class="fas fa-store"></i> عدّل بيانات المتجر</h2>
     <div class="sub" id="storeEditSub">---</div>
     <!-- «اطلب تغيير بيانات المتجر»: what the store asked for, while editing from it. -->
     <div id="storeEditRequest" class="store-edit-request" hidden>
-      <strong><i class="fas fa-envelope-open-text" aria-hidden="true"></i> طلب المتجر</strong>
+      <strong><i class="fas fa-envelope-open-text" aria-hidden="true"></i> شو طلب المتجر</strong>
       <p id="storeEditRequestText"></p>
       <small id="storeEditRequestTime"></small>
     </div>
@@ -162,15 +162,15 @@
       <h3 class="edit-part-title">المتجر</h3>
       <div class="form-grid">
         <div class="form-group"><label for="storeEditName">اسم المتجر</label><input id="storeEditName" type="text" maxlength="60" required></div>
-        <div class="form-group"><label for="storeEditSection">القسم</label><select id="storeEditSection" required></select></div>
+        <div class="form-group"><label for="storeEditSection">نوع المتجر</label><select id="storeEditSection" required></select></div>
         <div class="form-group"><label for="storeEditPhone">هاتف المتجر</label><input id="storeEditPhone" type="tel" maxlength="30" required></div>
         <div class="form-group"><label for="storeEditDescription">الوصف</label><input id="storeEditDescription" type="text" maxlength="300"></div>
       </div>
-      <h3 class="edit-part-title">صاحب المتجر والحساب</h3>
+      <h3 class="edit-part-title">صاحب المتجر وحسابه</h3>
       <div class="form-grid">
         <div class="form-group"><label for="storeEditOwner">اسم صاحب المتجر</label><input id="storeEditOwner" type="text" maxlength="120" required></div>
-        <div class="form-group"><label for="storeEditEmail">البريد الإلكتروني (للدخول)</label><input id="storeEditEmail" type="email" maxlength="160" required></div>
-        <div class="form-group"><label for="storeEditPublicId">ID المتجر (المعرف العام)</label><input id="storeEditPublicId" type="text" inputmode="numeric" maxlength="50" dir="ltr" required></div>
+        <div class="form-group"><label for="storeEditEmail">الإيميل (للدخول)</label><input id="storeEditEmail" type="email" maxlength="160" required></div>
+        <div class="form-group"><label for="storeEditPublicId">ID المتجر (رقم الحساب)</label><input id="storeEditPublicId" type="text" inputmode="numeric" maxlength="50" dir="ltr" required></div>
       </div>
       <h3 class="edit-part-title">المكان</h3>
       <div class="form-grid">
@@ -182,16 +182,16 @@
           <input id="storeEditGovernorateReason" type="text" maxlength="300" autocomplete="off" dir="auto">
           <p class="gov-warning" id="storeEditGovernorateWarning" role="status"></p>
         </div>
-        <div class="form-group full-width"><label for="storeEditLocation">الموقع على الخريطة</label><input id="storeEditLocation" type="text" maxlength="2000" dir="ltr" placeholder="31.90, 35.20"><button type="button" class="action-btn store-place-button" id="storeEditPlaceMap"><i class="fas fa-map-location-dot" aria-hidden="true"></i> حدّد على الخريطة</button><small>اتركه كما هو، أو حدّده على الخريطة، أو الصق رابط المكان من خرائط Google أو الإحداثيات. <span id="storeEditLocationNow"></span></small><small id="storeEditLocationNote" role="status" hidden></small></div>
+        <div class="form-group full-width"><label for="storeEditLocation">الموقع على الخريطة</label><input id="storeEditLocation" type="text" maxlength="2000" dir="ltr" placeholder="31.90, 35.20"><button type="button" class="action-btn store-place-button" id="storeEditPlaceMap"><i class="fas fa-map-location-dot" aria-hidden="true"></i> حدّد على الخريطة</button><small>اتركه زي ما هو، أو حدّده على الخريطة، أو الصق رابط المكان من خرائط Google أو أرقامه. <span id="storeEditLocationNow"></span></small><small id="storeEditLocationNote" role="status" hidden></small></div>
       </div>
       <h3 class="edit-part-title">ساعات الدوام</h3>
       <div id="storeEditHours"></div>
-      <h3 class="edit-part-title">الصورة الشخصية والغلاف <small>تتغيّر فوراً، بلا مراجعة</small></h3>
+      <h3 class="edit-part-title">صورة المتجر والغلاف <small>تتغيّر فوراً، بدون مراجعة</small></h3>
       <div class="store-edit-images">
-        <div class="store-edit-image" data-kind="logo"><img id="storeEditLogoImg" alt="الصورة الشخصية للمتجر" hidden><span class="muted" id="storeEditLogoNone">بلا صورة</span>
+        <div class="store-edit-image" data-kind="logo"><img id="storeEditLogoImg" alt="صورة المتجر للمتجر" hidden><span class="muted" id="storeEditLogoNone">بدون صورة</span>
           <label class="action-btn"><i class="fas fa-upload" aria-hidden="true"></i> تغيير الصورة<input type="file" id="storeEditLogoFile" accept="image/jpeg,image/png,image/webp" hidden></label>
           <button type="button" class="action-btn danger" id="storeEditLogoRemove"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button></div>
-        <div class="store-edit-image" data-kind="cover"><img id="storeEditCoverImg" alt="غلاف المتجر" hidden><span class="muted" id="storeEditCoverNone">بلا غلاف</span>
+        <div class="store-edit-image" data-kind="cover"><img id="storeEditCoverImg" alt="غلاف المتجر" hidden><span class="muted" id="storeEditCoverNone">بدون غلاف</span>
           <label class="action-btn"><i class="fas fa-upload" aria-hidden="true"></i> تغيير الغلاف<input type="file" id="storeEditCoverFile" accept="image/jpeg,image/png,image/webp" hidden></label>
           <button type="button" class="action-btn danger" id="storeEditCoverRemove"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button></div>
       </div>
@@ -205,11 +205,11 @@
 <!-- مودال إعادة تعيين كلمة المرور -->
 <div id="resetPasswordModal" class="modal-overlay password-modal">
   <div class="modal-box">
-    <h2><i class="fas fa-key"></i> إعادة تعيين كلمة المرور</h2>
-    <div class="sub">قم بتغيير كلمة المرور الخاصة بحساب المدير.</div>
-    <input type="password" id="currentPassword" placeholder="كلمة المرور الحالية">
-    <input type="password" id="newPassword" placeholder="كلمة المرور الجديدة">
-    <input type="password" id="confirmPassword" placeholder="تأكيد كلمة المرور الجديدة">
+    <h2 data-help-part="my-password"><i class="fas fa-key"></i> غيّر كلمة السر</h2>
+    <div class="sub">لحسابك إنت على لوحة التحكم.</div>
+    <input type="password" id="currentPassword" placeholder="كلمة السر اللي بتدخل فيها هلأ">
+    <input type="password" id="newPassword" placeholder="كلمة السر الجديدة">
+    <input type="password" id="confirmPassword" placeholder="الجديدة كمان مرة">
     <button class="btn-submit" data-admin-action="handleResetPassword" data-admin-arg-count="0"><i class="fas fa-save"></i> حفظ التغييرات</button>
     <div id="resetMsg" class="msg"></div>
     <button class="modal-close-btn" data-admin-action="closeResetPassword" data-admin-arg-count="0" data-presentation="p014"><i class="fas fa-times"></i> إلغاء</button>
@@ -219,21 +219,21 @@
 <!-- المصادقة الثنائية -->
 <div id="twoFactorModal" class="modal-overlay password-modal two-factor-modal" role="dialog" aria-modal="true" aria-labelledby="twoFactorTitle">
   <div class="modal-box">
-    <h2 id="twoFactorTitle"><i class="fas fa-shield-alt"></i> تفعيل المصادقة الثنائية</h2>
+    <h2 id="twoFactorTitle"><i class="fas fa-shield-alt"></i> قفل ثاني للدخول</h2>
     <div class="sub" id="twoFactorIntro"></div>
     <div id="twoFactorSetupStep">
       <ol class="two-factor-steps">
-        <li>ثبّت على هاتفك تطبيق مصادقة، مثل Google Authenticator أو Microsoft Authenticator.</li>
-        <li>اضغط في التطبيق على «إضافة حساب» وامسح الرمز التالي، أو أدخل المفتاح يدوياً.</li>
-        <li>اكتب الرمز المكوّن من 6 أرقام الذي يظهر في التطبيق.</li>
+        <li>نزّل على تلفونك تطبيق بيعطي رموز دخول، مثل Google Authenticator أو Microsoft Authenticator.</li>
+        <li>بالتطبيق اكبس «إضافة حساب» وصوّر هالرمز، أو اكتب المفتاح بإيدك.</li>
+        <li>اكتب الرمز (6 أرقام) اللي بيطلع بالتطبيق.</li>
       </ol>
-      <img id="twoFactorQr" class="two-factor-qr" alt="رمز QR لإضافة الحساب في تطبيق المصادقة" width="200" height="200">
+      <img id="twoFactorQr" class="two-factor-qr" alt="رمز QR لإضافة الحساب بتطبيق الرموز" width="200" height="200">
       <p class="two-factor-secret">المفتاح: <code id="twoFactorSecret" dir="ltr"></code></p>
-      <input type="text" id="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="الرمز من التطبيق (6 أرقام)" dir="ltr" aria-label="الرمز من تطبيق المصادقة">
+      <input type="text" id="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="الرمز من التطبيق (6 أرقام)" dir="ltr" aria-label="الرمز من تطبيق الرموز">
       <button type="button" class="btn-submit" id="twoFactorEnableButton"><i class="fas fa-check"></i> تفعيل</button>
     </div>
     <div id="twoFactorDoneStep" hidden>
-      <p class="two-factor-done">تم تفعيل المصادقة الثنائية. احفظ رموز الاسترداد التالية في مكان آمن خارج الهاتف (ورقة أو مدير كلمات مرور). كل رمز يُستعمل مرة واحدة للدخول إذا فقدت هاتفك، ولن تظهر مرة أخرى.</p>
+      <p class="two-factor-done">صار القفل الثاني شغّال. احفظ هالرموز بمكان آمن برّا التلفون (ورقة أو تطبيق بيحفظ كلمات السر). كل رمز بيدخّلك مرة وحدة إذا ضاع تلفونك. وما بتطلع مرة ثانية.</p>
       <pre id="twoFactorRecoveryCodes" class="two-factor-codes" dir="ltr"></pre>
       <button type="button" class="modal-close-btn two-factor-copy" id="twoFactorCopyButton"><i class="fas fa-copy"></i> نسخ الرموز</button>
       <button type="button" class="btn-submit" id="twoFactorDoneButton"><i class="fas fa-check"></i> حفظتها، متابعة</button>

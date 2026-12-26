@@ -8,9 +8,9 @@ const FREEZE_MAX_DAYS = 365;
 const FREEZE_DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The choice: open (as always), or for some days; [open]: what open means here. */
-function freezeLengthFields(days = '', open = 'مفتوح: لحد ما نفعّله إحنا') {
+function freezeLengthFields(days = '', open = 'مفتوح: لحد ما نشغّله إحنا') {
   return `<fieldset class="freeze-blocks freeze-length">
-        <legend class="freeze-label">لأي وقت؟</legend>
+        <legend class="freeze-label" data-help-part="freeze-length">لأي وقت؟</legend>
         <label><input type="radio" name="freezeLength" value="open"${days ? '' : ' checked'}> ${escapeHtml(open)}</label>
         <label><input type="radio" name="freezeLength" value="days"${days ? ' checked' : ''}> لعدد أيام، وبعدها بيرجع لحاله</label>
         <label class="freeze-days">كم يوم من هلأ؟ <input type="text" id="freezeDays" data-number inputmode="numeric" dir="ltr" autocomplete="off" maxlength="3" value="${escapeHtml(days)}"></label>
@@ -46,7 +46,7 @@ function freezeTimeFields(account) {
   const by = freeze.by ? ` · ${escapeHtml(freeze.by)}` : '';
   return [
     freeze.at && ['مجمّد من', `${escapeHtml(formatDisplayDateTime(freeze.at))}${by}`],
-    ['التجميد لحد', freeze.until ? `${escapeHtml(formatDisplayDateTime(freeze.until))} <small>وبعدها بيرجع لحاله</small>` : 'مفتوح: لحد ما نفعّله إحنا'],
+    ['التجميد لحد', freeze.until ? `${escapeHtml(formatDisplayDateTime(freeze.until))} <small>وبعدها بيرجع لحاله</small>` : 'مفتوح: لحد ما نشغّله إحنا'],
   ];
 }
 
@@ -63,7 +63,7 @@ function openFreezeEndWindow(kind, id, name, until) {
   const left = until ? Math.max(1, Math.ceil((new Date(until) - Date.now()) / FREEZE_DAY_MS)) : '';
   document.getElementById('listModalContent').innerHTML = `
     <form class="freeze-form" id="freezeEndForm" novalidate>
-      <p class="freeze-hint">${until ? `هلأ مجمّد لحد ${escapeHtml(formatDisplayDateTime(until))}.` : 'هلأ التجميد مفتوح.'} الأيام بتنعدّ من هلأ، وبيوصله الموعد الجديد. إذا بدك ترجّعه هلأ، اضغط «تفعيل» بملفه.</p>
+      <p class="freeze-hint">${until ? `هلأ مجمّد لحد ${escapeHtml(formatDisplayDateTime(until))}.` : 'هلأ التجميد مفتوح.'} الأيام بتنعدّ من هلأ، وبيوصله الموعد الجديد. إذا بدك ترجّعه هلأ، اكبس «شغّل الحساب» بملفه.</p>
       ${freezeLengthFields(String(left))}
       <p class="form-error" id="freezeEndError" role="alert"></p>
       <div class="freeze-actions"><button type="submit" class="action-btn success" id="freezeEndSubmit"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button></div>

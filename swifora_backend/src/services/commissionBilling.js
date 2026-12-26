@@ -318,7 +318,7 @@ async function configureBilling(driverId, { enabled, cycleDays }, now = new Date
     return {
       ok: false,
       status: 400,
-      error: `مدة التحصيل يجب أن تكون عدداً صحيحاً من الأيام بين ${MIN_CYCLE_DAYS} و ${MAX_CYCLE_DAYS}.`,
+      error: `عدد الأيام لازم يكون رقم كامل من ${MIN_CYCLE_DAYS} لـ ${MAX_CYCLE_DAYS}.`,
     };
   }
 
@@ -386,7 +386,7 @@ const cents = (value) => Math.round(Number(value) * 100);
  */
 function paymentRequest({ kind, amount, graceDays }, due, stage) {
   const bad = (error, status = 400) => ({ ok: false, status, error });
-  if (kind !== 'full' && kind !== 'partial') return bad('اختر نوع الدفعة: سداد كامل أو سداد جزئي.');
+  if (kind !== 'full' && kind !== 'partial') return bad('اختار: دفع كل اللي عليه، أو جزء منه.');
   const raw = typeof amount === 'string' ? amount.trim() : amount;
   const value = Number(raw);
   if (raw === '' || raw === null || raw === undefined || !Number.isFinite(value) || value <= 0) {
@@ -396,22 +396,22 @@ function paymentRequest({ kind, amount, graceDays }, due, stage) {
     return bad('اكتب المبلغ بالشيكل، حتى منزلتين بعد الفاصلة.');
   }
   if (cents(value) > cents(due)) {
-    return bad(`المبلغ أكبر من المستحق على السائق (${due.toFixed(2)} ₪).`, 409);
+    return bad(`المبلغ أكبر من اللي على السائق (${due.toFixed(2)} ₪).`, 409);
   }
   if (kind === 'full') {
     // All that is due, or its whole shekels: the code is for the whole
     // shekels, and the agorot stay owed for next time.
     const payable = payableOf(due);
     if (cents(value) !== cents(due) && cents(value) !== cents(payable)) {
-      return bad(`تغيّر المستحق على السائق وأصبح ${due.toFixed(2)} ₪. أعد فتح نافذة تأكيد الدفع وتأكد.`, 409);
+      return bad(`اللي على السائق تغيّر وصار ${due.toFixed(2)} ₪. افتح نافذة الدفع من جديد وتأكد.`, 409);
     }
     if (payable === 0) {
-      return bad(`المستحق على السائق أقل من شيكل (${due.toFixed(2)} ₪)، فبيضل عليه للمرة الجاية.`, 409);
+      return bad(`اللي على السائق أقل من شيكل (${due.toFixed(2)} ₪)، فبيضل عليه للمرة الجاية.`, 409);
     }
     return { ok: true, kind, amount: payable, graceDays: null };
   }
   if (cents(value) === cents(due)) {
-    return bad('المبلغ يساوي كل المستحق: اختر «سداد كامل».');
+    return bad('المبلغ هو كل اللي عليه: اختار إنه دفع كل اللي عليه.');
   }
   // Under one shekel would be left: as good as all of it.
   if (settlesDue(due, value)) return { ok: true, kind: 'full', amount: cents(value) / 100, graceDays: null };
@@ -449,7 +449,7 @@ async function generatePaymentCode(driverId, {
 
   const due = await unpaidCommission(driver);
   if (due <= 0) {
-    return { ok: false, status: 409, error: 'لا توجد مستحقات على هذا السائق حالياً.' };
+    return { ok: false, status: 409, error: 'ما على هالسائق إشي هلأ.' };
   }
   const request = paymentRequest({ kind, amount, graceDays }, due, billingStage(driver));
   if (!request.ok) return request;
@@ -1006,7 +1006,7 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now, byHand 
 }
 
 function duesChanged(due) {
-  return failure(409, 'COMMISSION_CHANGED', `تغيّر المستحق على السائق وصار ${due.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`);
+  return failure(409, 'COMMISSION_CHANGED', `اللي على السائق تغيّر وصار ${due.toFixed(2)} ₪، وغالباً انسجّلت الدفعة. حدّث الصفحة وتأكد قبل ما تعيد.`);
 }
 
 /**

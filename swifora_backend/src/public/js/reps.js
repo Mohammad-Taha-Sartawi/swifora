@@ -257,7 +257,7 @@
 
   function openAdd() {
     addBox.innerHTML = `<form class="reps-add reps-form" aria-labelledby="repsAddTitle" novalidate>
-        <h3 id="repsAddTitle">ضيف مندوب</h3>
+        <h3 id="repsAddTitle" data-help-part="rep-fields">ضيف مندوب</h3>
         ${repFields('rep-add')}
         <p class="reps-note">كوده بيشتغل لمحافظته بس. وكل النسب والشهور بتقدر تغيّرها بعدين، وبتنحسب من وقت ما تغيّرها.</p>
         <p class="form-error" role="alert"></p>
@@ -445,15 +445,15 @@
       <p class="reps-note">${escapeHtml(rep.governorate)} · ${termsText(rep)}${rep.stoppedAt ? ` · موقوف من ${formatDisplayDate(rep.stoppedAt)}` : ''}</p>
       ${tilesHtml(rep)}
       <section class="reps-part">
-        <div class="reps-part-head"><h3>السائقين والمتاجر اللي جابهم</h3>${owner && !rep.stoppedAt ? button('add-account', 'user-plus', 'ضيف حساب نسي الكود', rep.id) : ''}</div>
+        <div class="reps-part-head"><h3 data-help-part="rep-accounts">السائقين والمتاجر اللي جابهم</h3>${owner && !rep.stoppedAt ? button('add-account', 'user-plus', 'ضيف حساب نسي الكود', rep.id) : ''}</div>
         ${accounts.length ? tableHtml(accounts.map((row) => accountRow(row, rep.id)).join(''), `السائقين والمتاجر اللي جابهم ${escapeHtml(rep.name)}`) : '<p class="empty-state">لسا ما حدا سجّل بكوده.</p>'}
       </section>
       <section class="reps-part">
-        <div class="reps-part-head"><h3>اللي دفعناله ياه</h3>${owner ? button('pay', 'money-bill-wave', 'دفعتله', rep.id, 'is-main') : ''}</div>
+        <div class="reps-part-head"><h3 data-help-part="rep-paid">اللي دفعناله ياه</h3>${owner ? button('pay', 'money-bill-wave', 'دفعتله', rep.id, 'is-main') : ''}</div>
         ${payments.length ? `<ul class="reps-list">${payments.map((payment) => paymentRow(payment, rep.id)).join('')}</ul>` : '<p class="empty-state">لسا ما دفعناله إشي.</p>'}
       </section>
       <section class="reps-part">
-        <div class="reps-part-head"><h3>كوده ورابطه</h3></div>
+        <div class="reps-part-head"><h3 data-help-part="rep-code">كوده ورابطه</h3></div>
         ${codeBox(rep)}
         <p class="reps-note">الرابط لإله هو بس: بيشوف نسبته، ربحه بهالشهر لحد هلأ (بيتحدّث لحاله)، ربحه بكل شهر قبله، كوده، وكم واحد سجّل. ما بيشوف قديش باقي إله ولا قديش أخد، ولا أسماء.${rep.linkRenewedAt ? ` تجدّد ${formatDisplayDateTime(rep.linkRenewedAt)}.` : ''}</p>
         <div class="reps-actions">${button('copy-link', 'link', 'انسخ رابطه', rep.id)}${owner ? button('renew-link', 'rotate', 'جدّد رابطه', rep.id) : ''}</div>

@@ -199,7 +199,7 @@ test('a refused change goes to the owner, and runs as asked once the owner appro
   assert.equal(refused.body.requestable, true);
   assert.equal(refused.body.change, true);
   assert.equal(refused.body.permission, 'drivers.status');
-  assert.equal(refused.body.permissionLabel, 'تجميد وتفعيل السائقين');
+  assert.equal(refused.body.permissionLabel, 'تجميد حساب سائق وترجيعه');
   assert.equal(refused.body.action, 'تجميد أو تفعيل سائق');
   assert.equal(await StaffRequest.countDocuments(), 0);
 
@@ -232,8 +232,8 @@ test('a refused change goes to the owner, and runs as asked once the owner appro
   const list = await owner.get('/admin/staff-requests?status=pending').expect(200);
   const [shown] = list.body.requests;
   assert.equal(shown.kind, 'action');
-  assert.equal(shown.kindLabel, 'إجراء ليس من صلاحياته');
-  assert.equal(shown.permissionLabel, 'تجميد وتفعيل السائقين');
+  assert.equal(shown.kindLabel, 'إشي مش مسموح إله');
+  assert.equal(shown.permissionLabel, 'تجميد حساب سائق وترجيعه');
   assert.equal(shown.admin.name, 'موظف 1');
   assert.equal(shown.details.action, 'تجميد أو تفعيل سائق');
   assert.ok(shown.details.fields.some((field) => field.value === 'شكاوى متكررة'));
@@ -244,7 +244,7 @@ test('a refused change goes to the owner, and runs as asked once the owner appro
   const approved = await owner.post(`/admin/staff-requests/${shown.id}/approve`).expect(200);
   assert.equal(approved.body.request.status, 'used', approved.text);
   assert.equal(approved.body.request.result.ok, true);
-  assert.match(approved.body.message, /^قبل المدير طلب موظف 1 ونُفِّذ: تجميد أو تفعيل سائق/);
+  assert.match(approved.body.message, /^المدير قبل طلب موظف 1 وانعمل: تجميد أو تفعيل سائق/);
   const frozen = await User.findById(target._id).lean();
   assert.equal(frozen.status, 'blocked');
   const saved = await StaffRequest.findById(shown.id).lean();
@@ -292,8 +292,8 @@ test('a rejected request changes nothing; a request that cannot run any more say
   await User.deleteOne({ _id: second._id });
   const failed = await owner.post(`/admin/staff-requests/${two.body.request.id}/approve`).expect(200);
   assert.equal(failed.body.request.status, 'failed');
-  assert.equal(failed.body.request.result.message, 'السائق غير موجود');
-  assert.match(failed.body.message, /لكن تعذّر تنفيذه/);
+  assert.equal(failed.body.request.result.message, 'السائق مش موجود');
+  assert.match(failed.body.message, /بس ما زبط/);
 
   // Withdrawn before a decision.
   const three = await staff.put(`/admin/drivers/${first._id}/status`, { status: 'blocked' }, askOwner()).expect(202);
@@ -330,7 +330,7 @@ test('a field of the driver form that needs another permission is asked for too'
     governorate: 'رام الله والبيرة', status: 'blocked', serviceTypes: ['product'],
   };
   const refused = await staff.put(`/admin/drivers/${target._id}/profile`, profile).expect(403);
-  assert.equal(refused.body.message, 'ليس لديك صلاحية تجميد السائق أو تفعيله.');
+  assert.equal(refused.body.message, 'مش مسموح لحسابك تجميد السائق أو تفعيله.');
   assert.equal(refused.body.permission, 'drivers.status');
   assert.equal(refused.body.requestable, true);
   const sent = await staff.put(`/admin/drivers/${target._id}/profile`, profile, askOwner('طلب الإدارة')).expect(202);
@@ -362,7 +362,7 @@ test('seeing a page: asked, approved for a day, reading only', async () => {
 
   const approved = await owner.post(`/admin/staff-requests/${asked.body.request.id}/approve`).expect(200);
   assert.equal(approved.body.request.status, 'approved');
-  assert.equal(approved.body.request.statusLabel, 'موافَق عليه — يستطيع العرض');
+  assert.equal(approved.body.request.statusLabel, 'المدير وافق — بيقدر يشوف');
   const hours = (new Date(approved.body.request.approvedUntil) - Date.now()) / 3600000;
   assert.ok(hours > 23.9 && hours <= 24, String(hours));
 
@@ -381,7 +381,7 @@ test('seeing a page: asked, approved for a day, reading only', async () => {
   await staff.get('/admin/orders').expect(403);
   const mine = (await staff.get('/admin/staff-requests/mine').expect(200)).body.requests[0];
   assert.equal(mine.status, 'expired');
-  assert.equal(mine.statusLabel, 'موافَق عليه وانتهت مدة العرض');
+  assert.equal(mine.statusLabel, 'المدير وافق، وخلص وقت المشاهدة');
 });
 
 // A real PNG the ads route accepts: wide, 240x108 (2.2 times as wide).
@@ -492,7 +492,7 @@ test('a file changed after the owner saw it does not run', async () => {
     await StaffRequestFile.updateOne({ requestId: sent.body.request.id }, { $set: { data: other } });
     const approved = await owner.post(`/admin/staff-requests/${sent.body.request.id}/approve`).expect(200);
     assert.equal(approved.body.request.status, 'failed');
-    assert.match(approved.body.request.result.message, /الملفات المرفقة بالطلب لم تعد كما رآها المدير/);
+    assert.match(approved.body.request.result.message, /الملفات اللي مع الطلب تغيّرت بعد ما شافها المدير/);
     assert.equal(await Ad.countDocuments(), 0);
     assert.equal(await StaffRequestFile.countDocuments({ requestId: sent.body.request.id }), 0);
   } finally {
@@ -534,7 +534,7 @@ test('an address too long to show in full is refused, not cut', async () => {
   const target = await driver();
   const refused = await staff.put(`/admin/drivers/${target._id}/status?pad=${'x'.repeat(520)}`, { status: 'blocked' }, askOwner()).expect(400);
   assert.equal(refused.body.code, 'OWNER_REQUEST_INVALID');
-  assert.match(refused.body.message, /أطول من المسموح/);
+  assert.match(refused.body.message, /طويل كثير/);
   assert.equal(await StaffRequest.countDocuments(), 0);
 });
 
@@ -556,7 +556,7 @@ test('the owner\'s phone is told who asks for what', async () => {
     assert.equal(pushes.length, 1);
     assert.equal(pushes[0].kind, 'staff-request');
     assert.equal(pushes[0].page, 'staff-requests');
-    assert.match(pushes[0].body, /^موظف \d+ ما عنده صلاحية «تجميد وتفعيل السائقين»، وبدو: تجميد أو تفعيل سائق \(سائق: سائق \d+ \(78\d+\)\)\. افتح «طلبات الموظفين» لتوافق أو ترفض\.$/);
+    assert.match(pushes[0].body, /^موظف \d+ مش مسموح إله «تجميد حساب سائق وترجيعه»، وبدو: تجميد أو تفعيل سائق \(سائق: سائق \d+ \(78\d+\)\)\. افتح «طلبات الموظفين» لتوافق أو ترفض\.$/);
     assert.ok(emitted.some(([room, event, data]) => room === 'owners' && event === 'staff_requests' && data.created === true));
   } finally {
     alerts.resetForTesting();

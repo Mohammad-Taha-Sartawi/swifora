@@ -58,10 +58,10 @@ const REPORTS = ['reportStatusButtons', 'changeReport', 'setReportStatus', 'reso
 
 test('reports: an open one is solved or refused, a closed one goes back to open', () => {
   const { context } = run([constant('REPORT_OPEN_STATUSES'), fn('reportStatusButtons')], { extra: { accountActionButton: button } });
-  assert.equal(context.reportStatusButtons('store', { reportId: 'R1', status: 'in-review' }), '[resolveReport:store,R1:حل][rejectReport:store,R1:ارفض البلاغ]');
-  assert.equal(context.reportStatusButtons('user', { reportId: 'R1', status: 'in-progress' }), '[resolveReport:user,R1:حل][rejectReport:user,R1:ارفض البلاغ]');
-  assert.equal(context.reportStatusButtons('user', { reportId: 'R1', status: 'resolved' }), '[reopenReport:user,R1:رجّعه مفتوح]');
-  assert.equal(context.reportStatusButtons('driver', { reportId: 'R1', status: 'rejected' }), '[reopenReport:driver,R1:رجّعه مفتوح]');
+  assert.equal(context.reportStatusButtons('store', { reportId: 'R1', status: 'in-review' }), '[resolveReport:store,R1:تم الحل][rejectReport:store,R1:ارفض الشكوى]');
+  assert.equal(context.reportStatusButtons('user', { reportId: 'R1', status: 'in-progress' }), '[resolveReport:user,R1:تم الحل][rejectReport:user,R1:ارفض الشكوى]');
+  assert.equal(context.reportStatusButtons('user', { reportId: 'R1', status: 'resolved' }), '[reopenReport:user,R1:رجّعها مفتوحة]');
+  assert.equal(context.reportStatusButtons('driver', { reportId: 'R1', status: 'rejected' }), '[reopenReport:driver,R1:رجّعها مفتوحة]');
   for (const type of ['driver', 'user', 'store']) assert.ok(main.includes(`\${reportStatusButtons('${type}', report)}`), type);
   for (const action of ['rejectReport', 'reopenReport']) {
     assert.deepEqual(labels.ACTIONS[action]?.[1], 'reports.status');
@@ -94,7 +94,7 @@ test('reports: each button sends its state, and «تم» only when the server di
   assert.deepEqual(bad.alerts, ['أنت غير مخوّل.', 'أنت غير مخوّل.']);
   const down = run(pieces, { extra, server: () => { throw new Error('offline'); } });
   await down.context.rejectReport('user', 'R1');
-  assert.match(down.alerts[0], /البلاغ ضل زي ما هو/);
+  assert.match(down.alerts[0], /الشكوى ضلّت زي ما هي/);
   const cancelled = run(pieces, { extra, confirm: false });
   await cancelled.context.rejectReport('user', 'R1');
   assert.equal(cancelled.calls.length, 0);
@@ -105,7 +105,7 @@ test('suggestions: «الكل مقروء» that failed says so', async () => {
     server: () => ({ status: 500, data: { success: false } }), extra: { loadFeedback: () => {} },
   });
   await context.markAllFeedbackRead();
-  assert.match(alerts[0], /تعذر تحديث الاقتراحات/);
+  assert.match(alerts[0], /ما قدرنا نحدّث الاقتراحات/);
 });
 
 function broadcast(options) {
@@ -148,7 +148,7 @@ test('a message to a whole group asks first: the group, how many, and the text',
   const no = broadcast({ server, confirm: false });
   await no.context.sendBroadcast('drivers');
   assert.equal(no.asked.length, 1);
-  for (const part of ['السائقين الموثّقين', '24 سائق', 'عرض اليوم', 'التوصيل مجاني']) assert.ok(no.asked[0].includes(part), part);
+  for (const part of ['السائقين اللي عليهم العلامة الزرقا', '24 سائق', 'عرض اليوم', 'التوصيل مجاني']) assert.ok(no.asked[0].includes(part), part);
   assert.ok(!no.calls.some((call) => call.method === 'POST'), 'nothing was sent');
   assert.equal(no.elements.body.value, 'التوصيل مجاني');
   // Asked again the next time (the button is not stuck).
@@ -362,13 +362,13 @@ test('«مين عليه»: a driver frozen or in his days to pay says so; a serv
   const page = moneyDuePage((url) => ({ data: url === '/admin/commissions'
     ? { totalUnpaid: 15, driverRows: [
       row({ name: 'عادي', commission: 90 }),
-      row({ name: 'بالمهلة', billingStage: 'grace', graceEndsAt: '2026-12-30' }),
+      row({ name: 'لازم يدفع قريب', billingStage: 'grace', graceEndsAt: '2026-12-30' }),
       row({ name: 'مجمد', billingStage: 'frozen' }),
     ] }
     : { stores: [], totalOwed: 0 } }));
   await page.context.loadMoneyDue();
-  assert.ok(page.list.innerHTML.indexOf('مجمد') < page.list.innerHTML.indexOf('بالمهلة'));
-  assert.ok(page.list.innerHTML.indexOf('بالمهلة') < page.list.innerHTML.indexOf('عادي'));
+  assert.ok(page.list.innerHTML.indexOf('مجمد') < page.list.innerHTML.indexOf('لازم يدفع قريب'));
+  assert.ok(page.list.innerHTML.indexOf('لازم يدفع قريب') < page.list.innerHTML.indexOf('عادي'));
   assert.match(page.list.innerHTML, /money-due-state frozen/);
   assert.match(page.list.innerHTML, /آخر موعد للدفع: 2026-12-30/);
   assert.match(page.totals.innerHTML, /مجمّدين لعدم الدفع/);
@@ -384,7 +384,7 @@ test('«تصفير العداد» with nothing due says nothing changed', async 
   assert.match(nothing.alerts[0], /ما تغيّر إشي/);
   const done = reset({ success: true, changed: true, amount: 7.5 });
   await done.context.resetDriverCommission('d1');
-  assert.match(done.alerts[0], /تم تصفير عداد العمولة وإرجاع 7\.50 ₪/);
+  assert.match(done.alerts[0], /تصفّر اللي عليه وإرجاع 7\.50 ₪/);
 });
 
 test('a request to the owner: every kind and every detail the server sends is readable', () => {
@@ -399,10 +399,10 @@ test('a request to the owner: every kind and every detail the server sends is re
     kind: 'customerEmail', kindLabel: 'تغيير إيميل حساب زبون', target: { kind: 'customer', label: 'سارة' },
     details: { from: 'old@example.test', to: 'new@example.test' }, summary: 'من … إلى …',
   });
-  assert.equal(email['يطلب'], 'تغيير إيميل حساب زبون');
+  assert.equal(email['شو بده'], 'تغيير إيميل حساب زبون');
   assert.equal(email['الزبون'], 'سارة');
-  assert.equal(email['الآن'], 'old@example.test');
-  assert.equal(email['يريد أن يصبح'], 'new@example.test');
+  assert.equal(email['هلأ'], 'old@example.test');
+  assert.equal(email['بده يصير'], 'new@example.test');
 
   const pay = facts({
     kind: 'storePay', kindLabel: 'دفعة', target: { kind: 'store', label: 'مخبز' },
@@ -410,12 +410,12 @@ test('a request to the owner: every kind and every detail the server sends is re
   });
   assert.equal(pay['المتجر'], 'مخبز');
   assert.equal(pay['المبلغ'], '20.00 ₪');
-  assert.equal(pay['مهلة الباقي'], '5 يوم');
+  assert.equal(pay['كم يوم معه ليدفع الباقي'], '5 يوم');
   assert.equal(pay['ملاحظة التعديل'], 'دفع نقداً');
   assert.equal(pay['بالتفصيل'], 'دفع 20.00 ₪ من 1,250.50 ₪');
 
   const due = facts({ kind: 'driverDueAdjust', target: { kind: 'driver', label: 'خالد' }, details: { from: 5, to: 2 } });
-  assert.equal(due['المستحق عليه الآن'], '5.00 ₪');
+  assert.equal(due['اللي عليه هلأ'], '5.00 ₪');
   assert.equal(due['السائق'], 'خالد');
 
   // A kind this page has never heard of.
@@ -423,11 +423,11 @@ test('a request to the owner: every kind and every detail the server sends is re
     kind: 'somethingNew', target: { kind: 'planet', label: 'هدف' },
     details: { colour: 'أحمر', urgent: true, actionId: 'hidden', nested: { a: 1 }, empty: '', graceDays: null },
   });
-  assert.equal(unknown['يطلب'], 'somethingNew');
+  assert.equal(unknown['شو بده'], 'somethingNew');
   assert.equal(unknown['لمين'], 'هدف');
   assert.equal(unknown.colour, 'أحمر');
   assert.equal(unknown.urgent, 'نعم');
-  for (const key of ['actionId', 'nested', 'empty', 'مهلة الباقي', 'المبلغ', 'بالتفصيل']) assert.equal(key in unknown, false, key);
+  for (const key of ['actionId', 'nested', 'empty', 'كم يوم معه ليدفع الباقي', 'المبلغ', 'بالتفصيل']) assert.equal(key in unknown, false, key);
 });
 
 test('a save refused for its new email asks the owner for it, and nothing else does', async () => {
@@ -446,7 +446,7 @@ test('a home card opens its own people: the customers by state, the open and the
   const page = read('src/views/admin/index.ejs');
   assert.match(page, /data-store-state="open">[\s\S]{0,120}id="openStores"/);
   assert.match(page, /data-store-state="closed">[\s\S]{0,120}id="closedStores"/);
-  assert.match(page, /<option value="cancelled">أُلغيت<\/option>/);
+  assert.match(page, /<option value="cancelled">انلغى<\/option>/);
 
   const content = { innerHTML: '' };
   const { context, calls } = run([
@@ -461,7 +461,7 @@ test('a home card opens its own people: the customers by state, the open and the
       quickAccountLink: (kind, id, name) => `[${kind}:${id}]${context.escapeHtml(name)}`, verifiedBadge: () => '', adminAccountStatusBadge: (s) => s,
     },
   });
-  await context.openListModal('users', 'inactive', 'الزبائن غير النشطين');
+  await context.openListModal('users', 'inactive', 'زبائن حسابهم موقوف');
   assert.equal(calls[0].url, '/admin/users?state=inactive&page=1');
   assert.match(content.innerHTML, /\[user:70001\]سارة &lt;b>/);
   assert.match(content.innerHTML, /\[pager:usersModal\]/);
@@ -527,7 +527,7 @@ test('reports that could not be read are said, never an empty page', async () =>
         server: () => answer, elements: { [box]: page }, extra: { console: { error() {} } },
       });
       await context[name]();
-      assert.match(page.innerHTML, /ما قدرنا نحمّل البلاغات/, name);
+      assert.match(page.innerHTML, /ما قدرنا نحمّل الشكاوى/, name);
     }
   }
 });

@@ -82,7 +82,7 @@ async function openDriverPayment(driverId) {
 function renderDriverPayment(content, driverId, driver, approved) {
   const due = Number(driver?.commission) || 0;
   if (!driver || due <= 0) {
-    content.innerHTML = '<p class="not-found">ما على هالسائق مستحقات هلأ.</p>';
+    content.innerHTML = '<p class="not-found">ما على هالسائق إشي هلأ.</p>';
     return;
   }
   const late = driver.billingStage === 'grace' || driver.billingStage === 'frozen';
@@ -93,9 +93,9 @@ function renderDriverPayment(content, driverId, driver, approved) {
   content.innerHTML = `
     <form class="payment-code-form" id="driverPaymentForm" novalidate>
       <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(driver.name)} · ID ${escapeHtml(driver.driverId || '')}</span></div>
-      <div class="row"><span class="label">عليه الآن</span><span class="value"><strong>${shekels(due)}</strong></span></div>
+      <div class="row"><span class="label">عليه هلأ</span><span class="value"><strong>${shekels(due)}</strong></span></div>
       <fieldset class="payment-kind">
-        <legend>كم دفع؟</legend>
+        <legend data-help-part="driver-paid">كم دفع؟</legend>
         <label class="checkbox-line"><input type="radio" name="driverPayKind" value="full"${partial ? '' : ' checked'}> كل اللي عليه</label>
         <label class="checkbox-line"><input type="radio" name="driverPayKind" value="partial"${partial ? ' checked' : ''}> جزء منه</label>
       </fieldset>
@@ -131,7 +131,7 @@ function renderDriverPayment(content, driverId, driver, approved) {
       if (late) {
         payment.graceDays = Number(document.getElementById('driverPayDays').value);
         if (!Number.isInteger(payment.graceDays) || payment.graceDays < 1 || payment.graceDays > PAYMENT_PARTIAL_MAX_DAYS) {
-          error.textContent = `اكتب كم يوم معه يدفع الباقي، من 1 إلى ${PAYMENT_PARTIAL_MAX_DAYS}.`;
+          error.textContent = `اكتب كم يوم معه يدفع الباقي، من 1 لـ ${PAYMENT_PARTIAL_MAX_DAYS}.`;
           return;
         }
       }

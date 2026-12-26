@@ -99,9 +99,9 @@
         <p>${escapeHtml(name)} · العمولة العادية ${shekels(common)} على كل طلب${value === '' ? '' : `، وعمولته هلأ ${shekels(value)}`}.</p>
         ${OWN_WAITS[waits] ? `<p class="payment-code-hint">${escapeHtml(OWN_WAITS[waits])}</p>` : ''}
         <div class="form-group">
-          <label for="ownCommissionValue">عمولته على كل طلب (₪)</label>
+          <label for="ownCommissionValue" data-help-part="own-commission">عمولته على كل طلب (₪)</label>
           <input id="ownCommissionValue" name="value" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" maxlength="6" value="${escapeHtml(value)}">
-          <small>من 0 إلى ${shekels(max)}، بأنصاف الشيكل (مثلاً 0.5). الضريبة عليها زي العادة.</small>
+          <small>من 0 لـ ${shekels(max)}، بأنصاف الشيكل (مثلاً 0.5). الضريبة عليها زي العادة.</small>
           <small>بتمشي على الطلبات اللي بينقبل عرضه عليها من هلأ وطالع. الطلبات القديمة ما بتتغيّر، وبيوصله إشعار.</small>
         </div>
         <p class="form-error" role="alert"></p>
@@ -171,7 +171,7 @@
       reason = await adminPrompt(`${what}.\nاكتب السبب:`);
       if (reason === null) return;
       reason = String(reason).replace(/\s+/g, ' ').trim();
-      if (reason.length < 3 || reason.length > REASON_MAX) { adminAlert(`اكتب السبب، من 3 إلى ${REASON_MAX} حرف.`); return; }
+      if (reason.length < 3 || reason.length > REASON_MAX) { adminAlert(`اكتب السبب، من 3 لـ ${REASON_MAX} حرف.`); return; }
       if (await askOwnerFirst('commissionExempt', { targetId: id, orderKind: kind, note: reason }, `${what}.`)) return;
     }
     const answer = await send(`/admin/commission-exemptions/${kind}/${encodeURIComponent(id)}`, 'POST', { reason });

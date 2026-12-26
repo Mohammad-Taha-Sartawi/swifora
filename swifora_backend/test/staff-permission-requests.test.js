@@ -251,7 +251,7 @@ test('a page the staff member cannot open: they may ask the owner to see it', as
   await tick();
   assert.deepEqual(calls.opened, []);
   assert.equal(calls.prompts.length, 1);
-  assert.match(calls.prompts[0], /للقراءة فقط، لمدة 24 ساعة/);
+  assert.match(calls.prompts[0], /قراءة بس، 24 ساعة/);
   assert.deepEqual(calls.posts, [
     { url: '/admin/activity/attempt', method: 'POST', body: { kind: 'page', name: 'orders', arg: '' } },
     {
@@ -309,7 +309,7 @@ test('the dashboard sends a refused change to the owner, and hears the decision'
   assert.match(main, /document\.addEventListener\('DOMContentLoaded', \(\) => checkMyDecisions\(\)\);/);
   // The owner's card for these requests, and approving runs it.
   assert.match(main, /if \(request\.kind === 'action' \|\| request\.kind === 'view'\) return permissionRequestFacts\(request\);/);
-  assert.ok(main.includes('سيُنفَّذ الإجراء الآن باسمه، كما طلبه بالضبط.'));
+  assert.ok(main.includes('بيصير هلأ باسم الموظف، زي ما طلبه بالزبط.'));
 });
 
 test('the dashboard page carries what may be asked to see', () => {
@@ -339,7 +339,7 @@ test('a request still waiting: the staff member may withdraw it (owner, 2026-12-
 
   const kept = await run(false);
   assert.equal(kept.withdrawn, false);
-  assert.match(kept.calls.confirms[0], /ما زال بانتظار قرار المدير \(أرسلته 17\/12\/2026 9:00 م\):\nملخص/);
+  assert.match(kept.calls.confirms[0], /طلبك لسا بيستنى قرار المدير \(أرسلته 17\/12\/2026 9:00 م\):\nملخص/);
   assert.match(kept.calls.confirms[0], /بدك تسحب الطلب؟/);
   assert.deepEqual(kept.calls.fetches, []);
 
@@ -350,6 +350,6 @@ test('a request still waiting: the staff member may withdraw it (owner, 2026-12-
 });
 
 test('every «still waiting» answer offers the withdraw', () => {
-  assert.doesNotMatch(main, /adminAlert\([^;]*ما زال بانتظار قرار المدير/);
+  assert.doesNotMatch(main, /adminAlert\([^;]*طلبك لسا بيستنى قرار المدير/);
   assert.equal(main.match(/offerWithdrawMyRequest\(/g).length, 5, 'the function and its four callers');
 });

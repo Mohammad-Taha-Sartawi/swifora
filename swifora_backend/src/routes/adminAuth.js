@@ -33,10 +33,10 @@ const { actorFields, recordStaffActivity, requestFields } = require('../services
 
 const router = express.Router();
 
-const invalidCredentialsMessage = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
+const invalidCredentialsMessage = 'الإيميل أو كلمة السر مش صحيحة';
 // Shown only after the right password, so it does not reveal which emails
 // have an account.
-const frozenAccountMessage = 'تم تجميد حسابك من قبل المسؤول.';
+const frozenAccountMessage = 'المدير جمّد حسابك.';
 
 /** One line in the staff activity log about this account's own session. */
 function logAccountEvent(req, admin, action, { success = true, message = '' } = {}) {
@@ -60,9 +60,9 @@ function logAccountEvent(req, admin, action, { success = true, message = '' } = 
 // ever in a chat or on a note.
 const TEMPORARY_PASSWORD_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 const expiredTemporaryPasswordMessage =
-  'انتهت صلاحية كلمة المرور المؤقتة (صالحة 3 أيام). اطلب من المدير كلمة مرور مؤقتة جديدة.';
+  'كلمة السر المؤقتة خلص وقتها (بتشتغل 3 أيام). اطلب من المدير وحدة جديدة.';
 const CHANGE_TEMPORARY_PASSWORD_FIRST_MESSAGE =
-  'غيّر كلمة المرور المؤقتة أولاً، وبعدها فعّل المصادقة الثنائية.';
+  'غيّر كلمة السر المؤقتة أول، وبعدها شغّل القفل الثاني.';
 
 /** True when [admin] still has an owner-given password older than its TTL. */
 function temporaryPasswordExpired(admin, now = Date.now()) {
@@ -86,10 +86,10 @@ function refuseWhileTemporaryPassword(req, res) {
   return true;
 }
 
-const IDLE_SIGN_OUT_NOTICE = 'تم تسجيل خروجك تلقائياً بعد 30 دقيقة دون استخدام. سجّل الدخول من جديد.';
+const IDLE_SIGN_OUT_NOTICE = 'طلّعناك من الحساب لأنه صار 30 دقيقة بدون حركة. ادخل من جديد.';
 const WORK_OVER_NOTICE = 'خلص وقت دوامك، فتسكّرت لوحة التحكم. بتقدر تدخل بوقت دوامك الجاي.';
 const ACCOUNT_OVER_NOTICE = 'خلصت مدة حسابك باللوحة. إذا في غلط احكي مع المدير.';
-const EXPIRED_SIGN_OUT_NOTICE = 'انتهت مدة الدخول، فسُجّل خروجك تلقائياً. سجّل الدخول من جديد.';
+const EXPIRED_SIGN_OUT_NOTICE = 'خلص وقت الدخول، فطلّعناك من الحساب. ادخل من جديد.';
 
 // «احفظ هذا الجهاز» (the owner, 2026-12-16): the session is open 24 hours
 // from sign-in, idle or not (middleware/requireAdminSession.js). This
@@ -113,7 +113,7 @@ function keepRememberChoice(res, remember) {
   else res.clearCookie(REMEMBER_COOKIE, options);
 }
 const TWO_FACTOR_REQUIRED_MESSAGE =
-  'المصادقة الثنائية إجبارية على حسابات لوحة التحكم ولا يمكن تعطيلها.';
+  'القفل الثاني للدخول لازم على كل حسابات اللوحة، وما بينطفي.';
 
 // ------------------------------------------------------------------
 // Known devices: a random cookie per browser, kept as a hash on the
@@ -195,10 +195,10 @@ async function consumeRecoveryCode(admin, code) {
 // Shown once sign-in is locked for too many failed attempts, so a correct
 // password typed during the lockout is not mistaken for a wrong one.
 const tooManyAttemptsMessage =
-  'محاولات دخول كثيرة. تم إيقاف الدخول مؤقتاً، انتظر 15 دقيقة ثم حاول مرة أخرى.';
+  'محاولات دخول كثيرة. استنى 15 دقيقة وجرّب كمان مرة.';
 // The account's overall limit (attempts from many networks) lasts an hour.
 const tooManyAccountAttemptsMessage =
-  'محاولات دخول كثيرة على هذا الحساب. تم إيقاف الدخول مؤقتاً، حاول مرة أخرى بعد ساعة.';
+  'محاولات دخول كثيرة على هالحساب. جرّب كمان مرة بعد ساعة.';
 
 const DUMMY_ADMIN_PASSWORD_HASH =
   '$2a$12$sGnyg4das1q00q6NeIP1SOg243vtjXF8zU8iycDT6Nna.E1CnAr76';
@@ -339,7 +339,7 @@ function noStoreLoginPage(req, res, next) {
   next();
 }
 
-const PASSWORD_RESET_DONE_NOTICE = 'تم تغيير كلمة المرور، وسُجّل الخروج من كل الأجهزة. سجّل الدخول بكلمة المرور الجديدة.';
+const PASSWORD_RESET_DONE_NOTICE = 'تغيّرت كلمة السر، وطلعت من كل الأجهزة. ادخل بكلمة السر الجديدة.';
 
 router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
   if (req.session.admin) return res.redirect('/admin');
@@ -355,7 +355,7 @@ router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
 // ------------------------------------------------------------------
 // «نسيت كلمة المرور؟»: the owner only (services/adminPasswordReset.js).
 // ------------------------------------------------------------------
-const tooManyResetRequestsMessage = 'طلبات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.';
+const tooManyResetRequestsMessage = 'جرّبت كثير. استنى 15 دقيقة وجرّب كمان مرة.';
 
 // The link pages are never stored, and never send their address (it
 // carries the token) to another site. same-origin, not no-referrer: with
@@ -429,9 +429,9 @@ router.post('/password-reset', privateResetPage, adminCsrfProtection, passwordRe
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
     const confirmPassword = typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword.trim() : '';
     if (!isValidAdminPassword(newPassword)) {
-      return again(`كلمة المرور الجديدة يجب أن تكون ${MIN_ADMIN_PASSWORD_LENGTH} حرفاً على الأقل`);
+      return again(`كلمة السر الجديدة لازم تكون ${MIN_ADMIN_PASSWORD_LENGTH} حرف أو أكثر`);
     }
-    if (newPassword !== confirmPassword) return again('كلمة المرور وتأكيدها غير متطابقين');
+    if (newPassword !== confirmPassword) return again('كلمتين السر مش زي بعض');
     // The owner's devices hear of it before the change signs them out.
     await notifyAdmins('password-reset').catch(() => {});
     const updated = await resetOwnerPassword(token, newPassword);
@@ -442,7 +442,7 @@ router.post('/password-reset', privateResetPage, adminCsrfProtection, passwordRe
     if (typeof req.session?.regenerate === 'function') return req.session.regenerate(() => finish());
     return finish();
   } catch {
-    return again('حدث خطأ. يرجى المحاولة مرة أخرى.', 500);
+    return again('صار خلل. جرّب كمان مرة.', 500);
   }
 });
 
@@ -513,7 +513,7 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
     }
 
     req.session.regenerate(async (err) => {
-      if (err) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
+      if (err) return res.status(500).render('login', { error: 'صار خلل. جرّب كمان مرة.' });
       req.session.admin = {
         id: admin._id.toString(),
         email: admin.email,
@@ -532,7 +532,7 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
       // The list the owner sees; a session that missed it joins at its next request.
       await adminDevices.startSession(req, req.session.admin, device.hash).catch(() => {});
       req.session.save((saveErr) => {
-        if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
+        if (saveErr) return res.status(500).render('login', { error: 'صار خلل. جرّب كمان مرة.' });
         Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});
         if (device.isNew) {
           logAccountEvent(req, admin, 'تسجيل دخول من جهاز جديد');
@@ -561,17 +561,17 @@ router.post('/reset-password', requireAdminSession, adminCsrfProtection, async (
       status: 'active',
     }).select('+password');
     if (!admin || !(await adminPasswordMatches(currentPassword, admin.password))) {
-      return res.json({ success: false, message: 'كلمة المرور الحالية غير صحيحة' });
+      return res.json({ success: false, message: 'كلمة السر الحالية مش صحيحة' });
     }
     if (!isValidAdminPassword(newPassword)) {
-      return res.json({ success: false, message: `كلمة المرور الجديدة يجب أن تكون ${MIN_ADMIN_PASSWORD_LENGTH} حرفاً على الأقل` });
+      return res.json({ success: false, message: `كلمة السر الجديدة لازم تكون ${MIN_ADMIN_PASSWORD_LENGTH} حرف أو أكثر` });
     }
     if (newPassword !== confirmPassword) {
-      return res.json({ success: false, message: 'كلمة المرور وتأكيدها غير متطابقين' });
+      return res.json({ success: false, message: 'كلمتين السر مش زي بعض' });
     }
 
     if (await adminPasswordMatches(newPassword, admin.password)) {
-      return res.json({ success: false, message: 'اختر كلمة مرور جديدة تختلف عن الحالية.' });
+      return res.json({ success: false, message: 'اختار كلمة سر غير الحالية.' });
     }
 
     admin.password = await bcrypt.hash(newPassword, 12);
@@ -592,9 +592,9 @@ router.post('/reset-password', requireAdminSession, adminCsrfProtection, async (
     );
     logAccountEvent(req, admin, 'تغيير كلمة المرور الخاصة');
 
-    return res.json({ success: true, message: 'تم تغيير كلمة المرور بنجاح' });
+    return res.json({ success: true, message: 'تغيّرت كلمة السر' });
   } catch {
-    return res.status(500).json({ success: false, message: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
+    return res.status(500).json({ success: false, message: 'صار خلل. جرّب كمان مرة.' });
   }
 });
 
@@ -612,7 +612,7 @@ router.get('/2fa/status', requireAdminSession, adminCsrfProtection, async (req, 
     if (!admin) {
       return res.status(401).json({
         success: false,
-        message: 'انتهت الجلسة.',
+        message: 'خلص وقت الدخول. ادخل من جديد.',
       });
     }
 
@@ -625,7 +625,7 @@ router.get('/2fa/status', requireAdminSession, adminCsrfProtection, async (req, 
   } catch {
     return res.status(500).json({
       success: false,
-      message: 'حدث خطأ. يرجى المحاولة مرة أخرى.',
+      message: 'صار خلل. جرّب كمان مرة.',
     });
   }
 });
@@ -643,14 +643,14 @@ router.post('/2fa/setup', requireAdminSession, adminCsrfProtection, async (req, 
     if (!admin) {
       return res.status(401).json({
         success: false,
-        message: 'انتهت الجلسة.',
+        message: 'خلص وقت الدخول. ادخل من جديد.',
       });
     }
 
     if (admin.adminTotpEnabled === true) {
       return res.status(409).json({
         success: false,
-        message: 'المصادقة الثنائية مفعّلة بالفعل.',
+        message: 'القفل الثاني شغّال من قبل.',
       });
     }
 
@@ -675,7 +675,7 @@ router.post('/2fa/setup', requireAdminSession, adminCsrfProtection, async (req, 
   } catch {
     return res.status(500).json({
       success: false,
-      message: 'حدث خطأ. يرجى المحاولة مرة أخرى.',
+      message: 'صار خلل. جرّب كمان مرة.',
     });
   }
 });
@@ -696,21 +696,21 @@ router.post('/2fa/enable', requireAdminSession, adminCsrfProtection, async (req,
     if (!admin) {
       return res.status(401).json({
         success: false,
-        message: 'انتهت الجلسة.',
+        message: 'خلص وقت الدخول. ادخل من جديد.',
       });
     }
 
     if (!admin.adminTotpSecret) {
       return res.status(400).json({
         success: false,
-        message: 'ابدأ إعداد المصادقة الثنائية أولاً.',
+        message: 'بلّش بتجهيز القفل الثاني أول.',
       });
     }
 
     if (!(await acceptTotpCode(admin, code))) {
       return res.status(400).json({
         success: false,
-        message: 'رمز التحقق غير صحيح.',
+        message: 'الرمز مش صحيح.',
       });
     }
 
@@ -732,13 +732,13 @@ router.post('/2fa/enable', requireAdminSession, adminCsrfProtection, async (req,
     logAccountEvent(req, admin, 'تفعيل المصادقة الثنائية');
     return res.json({
       success: true,
-      message: 'تم تفعيل المصادقة الثنائية.',
+      message: 'اشتغل القفل الثاني للدخول.',
       recoveryCodes,
     });
   } catch {
     return res.status(500).json({
       success: false,
-      message: 'حدث خطأ. يرجى المحاولة مرة أخرى.',
+      message: 'صار خلل. جرّب كمان مرة.',
     });
   }
 });
@@ -770,7 +770,7 @@ router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req
     ) {
       return res.status(400).json({
         success: false,
-        message: 'كلمة المرور غير صحيحة.',
+        message: 'كلمة السر مش صحيحة.',
       });
     }
 
@@ -782,7 +782,7 @@ router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req
       if (!validTotp && !usedRecoveryCode) {
         return res.status(400).json({
           success: false,
-          message: 'رمز التحقق غير صحيح.',
+          message: 'الرمز مش صحيح.',
         });
       }
     }
@@ -804,12 +804,12 @@ router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req
     logAccountEvent(req, admin, 'تعطيل المصادقة الثنائية');
     return res.json({
       success: true,
-      message: 'تم تعطيل المصادقة الثنائية.',
+      message: 'انطفى القفل الثاني للدخول.',
     });
   } catch {
     return res.status(500).json({
       success: false,
-      message: 'حدث خطأ. يرجى المحاولة مرة أخرى.',
+      message: 'صار خلل. جرّب كمان مرة.',
     });
   }
 });

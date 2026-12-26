@@ -36,18 +36,18 @@
     const counts = data.counts || {};
     const total = Number(counts.total) || 0;
     countsLine.textContent = total
-      ? `حسابات قديمة لم تؤكّد بريدها: ${total} (زبائن ${counts.customer || 0}، سائقون ${counts.provider || 0}، متاجر ${counts.store || 0}).`
-      : 'كل الحسابات القديمة أكّدت بريدها.';
+      ? `حسابات قديمة لسا ما أكّدت إيميلها: ${total} (زبائن ${counts.customer || 0}، سائقين ${counts.provider || 0}، متاجر ${counts.store || 0}).`
+      : 'كل الحسابات القديمة أكّدت إيميلها.';
     if (!data.deadline) {
-      deadlineLine.textContent = 'لا يوجد موعد: يُطلب منهم التأكيد بلطف فقط، بدون أي منع.';
+      deadlineLine.textContent = 'ما في موعد: بيطلعلهم طلب التأكيد بس، وما حدا ممنوع من إشي.';
       deadlineLine.dataset.state = 'off';
       input.value = '';
     } else {
       const day = `${WEEKDAY.format(new Date(data.deadline))} ${formatDisplayDate(data.deadline)}`;
       const passed = new Date(data.deadline).getTime() <= Date.now();
       deadlineLine.textContent = passed
-        ? `الموعد مرّ (${day}): الحساب القديم الذي لم يؤكّد بريده يتصفّح فقط حتى يؤكّده.`
-        : `الموعد: ${day}. حتى ذلك يُطلب منهم التأكيد بلطف، ومن بدايته يتصفّح فقط من لم يؤكّد.`;
+        ? `الموعد مرّ (${day}): الحساب القديم اللي لسا ما أكّد إيميله بيتفرّج بس، وما بيطلب ولا بيشتغل لحد ما يأكّده.`
+        : `الموعد: ${day}. لحد هداك اليوم بيطلعلهم طلب التأكيد بس، ومن بدايته اللي ما أكّد بيتفرّج وما بيطلب.`;
       deadlineLine.dataset.state = passed ? 'passed' : 'set';
       input.value = formatDisplayDate(data.deadline);
     }
@@ -60,7 +60,7 @@
       if (!response.ok) throw new Error('load');
       show(await response.json());
     } catch {
-      countsLine.textContent = 'تعذّر التحميل. افتح الصفحة مرة أخرى.';
+      countsLine.textContent = 'ما قدرنا نحمّل. افتح الصفحة كمان مرة.';
     }
   }
 
@@ -76,13 +76,13 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setNote(data.message || 'تعذّر الحفظ. حاول مرة أخرى.', 'error');
+        setNote(data.message || 'ما انحفظ. جرّب كمان مرة.', 'error');
         return;
       }
       show(data);
-      setNote(data.message || 'تم الحفظ.', 'success');
+      setNote(data.message || 'انحفظ.', 'success');
     } catch {
-      setNote('تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote('ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       saving = false;
     }
@@ -95,12 +95,12 @@
       setNote('اكتب الموعد هكذا: يوم/شهر/سنة، مثل 10/01/2027.', 'error');
       return;
     }
-    const ok = await adminConfirm(`من بداية ${input.value.trim()}، كل حساب قديم لم يؤكّد بريده يتصفّح فقط حتى يؤكّده. تأكّد أن نسخة التطبيق الجديدة نزلت على المتاجر قبل هذا اليوم. نحفظ الموعد؟`);
+    const ok = await adminConfirm(`من بداية ${input.value.trim()}، كل حساب قديم لسا ما أكّد إيميله بيتفرّج بس، وما بيطلب ولا بيشتغل لحد ما يأكّده. تأكّد إنه نسخة التطبيق الجديدة نزلت على جوجل وآبل قبل هاليوم. نحفظ الموعد؟`);
     if (ok) save(day);
   });
 
   clearButton.addEventListener('click', async () => {
-    const ok = await adminConfirm('إلغاء الموعد؟ الحسابات القديمة يُطلب منها التأكيد بلطف فقط، ولا يُمنع أحد.');
+    const ok = await adminConfirm('نلغي الموعد؟ الحسابات القديمة بيضل يطلعلها طلب التأكيد بس، وما حدا بينمنع.');
     if (ok) save(null);
   });
 

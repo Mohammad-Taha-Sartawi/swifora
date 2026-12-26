@@ -13,18 +13,18 @@
     </button>
   </div>
   <form class="maintenance-form">
-    <div class="legal-meta"><span><%= pause.hint %></span></div>
-    <label for="pauseText-<%= key %>">الرسالة اللي بيشوفها الناس</label>
+    <div class="legal-meta"><span><strong>إذا وقّفته:</strong> <%= pause.hint %></span></div>
+    <label for="pauseText-<%= key %>" data-help-part="pause-text">الرسالة اللي بيشوفها الناس</label>
     <textarea id="pauseText-<%= key %>" class="maintenance-text" rows="2" maxlength="300" dir="auto" data-perm-disable="<%= permission %>"></textarea>
     <% if (pause.where) { %>
     <fieldset class="pause-where">
-      <legend>وين بيوقف؟ بدون اختيار: كل البلد</legend>
+      <legend data-help-part="pause-where">وين بيوقف؟ بدون اختيار: كل البلد</legend>
       <div class="pick-list" data-pause-where></div>
     </fieldset>
     <% } %>
     <div class="pause-times">
-      <label for="pauseStart-<%= key %>">يبلّش (اختياري)<input type="datetime-local" id="pauseStart-<%= key %>" name="startsAt" data-perm-disable="<%= permission %>"></label>
-      <label for="pauseEnd-<%= key %>">يخلص (اختياري)<input type="datetime-local" id="pauseEnd-<%= key %>" name="endsAt" data-perm-disable="<%= permission %>"></label>
+      <label for="pauseStart-<%= key %>">بيوقف الساعة (اختياري)<input type="datetime-local" id="pauseStart-<%= key %>" name="startsAt" data-perm-disable="<%= permission %>"></label>
+      <label for="pauseEnd-<%= key %>">بيرجع الساعة (اختياري)<input type="datetime-local" id="pauseEnd-<%= key %>" name="endsAt" data-perm-disable="<%= permission %>"></label>
     </div>
     <div class="maintenance-actions">
       <button type="submit" class="maintenance-save" data-perm-disable="<%= permission %>"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>

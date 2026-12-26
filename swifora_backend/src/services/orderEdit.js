@@ -113,7 +113,7 @@ function editableFields({ order, storeOrder }) {
 
 /** One field as the customer's own form would take it, or a clear refusal. */
 function checkedField(field, value, { order, storeOrder }) {
-  if (typeof value !== 'string') throw refuse(400, 'INVALID_INPUT', 'بيانات غير صالحة');
+  if (typeof value !== 'string') throw refuse(400, 'INVALID_INPUT', 'البيانات مش صحيحة');
   if (field === 'phone') {
     const phone = normalizePhoneNumber(value);
     if (!isValidPhoneNumber(phone)) throw refuse(400, 'INVALID_PHONE', INVALID_PHONE_MESSAGE);
@@ -256,7 +256,7 @@ async function editOrder({ io, kind, id, input = {}, actor }) {
     startSession: () => mongoose.startSession(),
     work: async (session) => {
       const { order, storeOrder } = await readPair(kind, id, session);
-      if (!order && !storeOrder) throw refuse(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
+      if (!order && !storeOrder) throw refuse(404, 'ORDER_NOT_FOUND', 'الطلب مش موجود');
       const current = editableFields({ order, storeOrder });
       if (!current) throw refuse(409, 'ORDER_CLOSED', 'الطلب خلص أو راجع للمتجر، فما عاد بينفع تعدّله.');
       const values = {};
@@ -287,7 +287,7 @@ async function editOrder({ io, kind, id, input = {}, actor }) {
         read,
       ).lean();
       if ((order && !newOrder) || (storeOrder && !newStoreOrder)) {
-        throw refuse(409, 'ORDER_CHANGED', 'تغيّر الطلب للتو وما تعدّل إشي. حدّث النافذة وجرّب مرة ثانية.');
+        throw refuse(409, 'ORDER_CHANGED', 'تغيّر الطلب هلأ وما تعدّل إشي. حدّث النافذة وجرّب مرة ثانية.');
       }
       await saveOrderEvent({
         kind: order ? 'order' : 'storeOrder',

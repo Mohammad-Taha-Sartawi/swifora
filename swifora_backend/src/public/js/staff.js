@@ -60,7 +60,7 @@
   // Presence: who is in the dashboard right now (services/adminPresence.js)
   // ------------------------------------------------
   const PRESENCE = {
-    active: 'نشط الآن في لوحة التحكم',
+    active: 'شغّال على اللوحة هلأ',
     idle: 'فاتح لوحة التحكم — بلا حركة',
     hidden: 'فاتح لوحة التحكم — الشاشة مصغّرة أو في الخلفية',
     offline: 'خارج لوحة التحكم',
@@ -83,7 +83,7 @@
     const state = presenceState(account);
     let detail = '';
     if (state === 'offline') {
-      detail = account.lastSeenAt ? `آخر ظهور: ${when(account.lastSeenAt)}` : 'لم يُسجَّل له ظهور بعد';
+      detail = account.lastSeenAt ? `آخر ظهور: ${when(account.lastSeenAt)}` : 'لسا ما فتح اللوحة ولا مرة';
     } else if (account.presence.since) {
       detail = `منذ ${ago(account.presence.since)}`;
     }
@@ -100,7 +100,7 @@
     }
     const count = (name) => staff.filter((account) => presenceState(account) === name).length;
     const parts = [
-      ['active', 'نشط الآن'],
+      ['active', 'شغّال هلأ'],
       ['idle', 'فاتح بلا حركة'],
       ['hidden', 'الشاشة مصغّرة'],
       ['offline', 'خارج اللوحة'],
@@ -165,7 +165,7 @@
       }
       setStatus('staffStatus', '');
     } catch {
-      setStatus('staffStatus', 'تعذر تحميل الحسابات. حاول مرة أخرى.', 'error');
+      setStatus('staffStatus', 'ما قدرنا نحمّل الحسابات. جرّب كمان مرة.', 'error');
     }
   }
 
@@ -183,11 +183,11 @@
       .filter(Boolean);
     return parts.length
       ? `<div class="staff-perm-chips">${parts.join('')}</div>`
-      : '<p class="staff-muted">بلا صلاحيات: يرى الرئيسية وإعدادات حسابه فقط.</p>';
+      : '<p class="staff-muted">ما سمحتله بإشي: بيشوف الصفحة الرئيسية وإعدادات حسابه بس.</p>';
   }
 
   const OUTSIDE_WORK = { hours: 'برّا دوامه هلأ', ended: 'خلصت مدته' };
-  const PRESENCE_SHORT = { active: 'نشط الآن', idle: 'فاتح بلا حركة', hidden: 'الشاشة مصغّرة', offline: 'خارج اللوحة' };
+  const PRESENCE_SHORT = { active: 'شغّال هلأ', idle: 'فاتح بلا حركة', hidden: 'الشاشة مصغّرة', offline: 'خارج اللوحة' };
 
   function initials(name) {
     const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -213,13 +213,13 @@
     const search = `${account.fullName || ''} ${account.email || ''}`.toLowerCase();
     return `
       <button type="button" class="staff-tile${frozen ? ' is-frozen' : ''}${account.isOwner ? ' is-owner' : ''}${pending ? ' has-pending' : ''}" data-staff-action="open" data-id="${id}" data-search="${escapeHtml(search)}">
-        ${pending ? `<span class="staff-tile-badge" title="طلبات بانتظار قرارك">${pending}</span>` : ''}
+        ${pending ? `<span class="staff-tile-badge" title="طلبات بيستنى قرارك">${pending}</span>` : ''}
         <span class="staff-tile-avatar" aria-hidden="true">${account.isOwner ? '<i class="fas fa-crown"></i>' : escapeHtml(initials(account.fullName))}</span>
         <span class="staff-tile-name">${escapeHtml(account.fullName || '—')}</span>
         <span class="staff-tile-status">${status}${account.mustChangePassword ? chip('كلمة مؤقتة', 'warning') : ''}</span>
         <span class="staff-tile-perms">
           <progress max="${account.isOwner ? 1 : Math.max(total, 1)}" value="${account.isOwner ? 1 : owned}" aria-hidden="true"></progress>
-          <small>${account.isOwner ? 'كل الصلاحيات' : `${owned} من ${total} صلاحية`}</small>
+          <small>${account.isOwner ? 'مسموح إله كل إشي' : `مسموح إله ${owned} من ${total}`}</small>
         </span>
         ${account.isOwner ? '' : `<span class="staff-tile-places"><i class="fas fa-location-dot" aria-hidden="true"></i> ${escapeHtml(staffPlaces.label(account.governorates))}</span>`}
       </button>`;
@@ -238,15 +238,15 @@
     const n = state.pending.length;
     banner.hidden = !n;
     document.getElementById('staffPendingCount').textContent = String(n);
-    document.getElementById('staffPendingText').textContent = n === 1 ? 'طلب من فريقك بانتظار قرارك'
-      : n === 2 ? 'طلبان من فريقك بانتظار قرارك'
-        : n <= 10 ? 'طلبات من فريقك بانتظار قرارك' : 'طلباً من فريقك بانتظار قرارك';
+    document.getElementById('staffPendingText').textContent = n === 1 ? 'طلب من فريقك بيستنى قرارك'
+      : n === 2 ? 'طلبان من فريقك بيستنى قرارك'
+        : n <= 10 ? 'طلبات من فريقك بيستنى قرارك' : 'طلباً من فريقك بيستنى قرارك';
   }
 
   function renderAccounts() {
     const staffCount = state.accounts.filter((account) => !account.isOwner).length;
     list.innerHTML = state.accounts.map(accountTile).join('')
-      + `<button type="button" class="staff-tile staff-tile-new" data-staff-action="new"><span class="staff-tile-avatar" aria-hidden="true"><i class="fas fa-plus"></i></span><span class="staff-tile-name">موظف جديد</span><small>${staffCount ? 'أنشئ حساباً وحدد صلاحياته' : 'لا يوجد موظفون بعد: أنشئ أول حساب'}</small></button>`;
+      + `<button type="button" class="staff-tile staff-tile-new" data-staff-action="new"><span class="staff-tile-avatar" aria-hidden="true"><i class="fas fa-plus"></i></span><span class="staff-tile-name">موظف جديد</span><small>${staffCount ? 'اعمل حساب وحدد شو مسموح إله' : 'لسا ما في موظفين: اعمل أول حساب'}</small></button>`;
     filterTiles();
     renderPresenceSummary();
     renderPendingBanner();
@@ -263,32 +263,32 @@
     const name = escapeHtml(account.fullName || '—');
     const id = escapeHtml(account.id);
     const chips = [];
-    if (account.isOwner) chips.push(chip('المدير — كل الصلاحيات', 'gold'));
+    if (account.isOwner) chips.push(chip('المدير — مسموح إله كل إشي', 'gold'));
     else chips.push(account.status === 'active' ? chip('نشط', 'success') : chip('مجمّد', 'danger'));
     if (account.outsideWork) chips.push(chip(OUTSIDE_WORK[account.outsideWork], 'warning'));
-    if (account.mustChangePassword) chips.push(chip('لم يغيّر كلمة المرور المؤقتة بعد', 'warning'));
-    if (account.twoFactor) chips.push(chip('المصادقة الثنائية مفعّلة', 'info'));
+    if (account.mustChangePassword) chips.push(chip('لسا ما غيّر كلمة السر المؤقتة', 'warning'));
+    if (account.twoFactor) chips.push(chip('القفل الثاني شغّال', 'info'));
 
     const facts = [
       `<span><i class="fas fa-right-to-bracket" aria-hidden="true"></i> آخر دخول: ${escapeHtml(when(account.lastLoginAt))}</span>`,
-      `<span><i class="fas fa-calendar-plus" aria-hidden="true"></i> أُنشئ: ${escapeHtml(when(account.createdAt))}</span>`,
+      `<span><i class="fas fa-calendar-plus" aria-hidden="true"></i> انعمل: ${escapeHtml(when(account.createdAt))}</span>`,
     ];
     if (!account.isOwner) {
       facts.push(`<span><i class="fas fa-location-dot" aria-hidden="true"></i> بيشتغل على: ${escapeHtml(staffPlaces.label(account.governorates))}</span>`);
     }
     if (account.status !== 'active' && account.frozenAt) {
-      facts.push(`<span><i class="fas fa-snowflake" aria-hidden="true"></i> جُمّد: ${escapeHtml(when(account.frozenAt))}</span>`);
+      facts.push(`<span><i class="fas fa-snowflake" aria-hidden="true"></i> تجمّد: ${escapeHtml(when(account.frozenAt))}</span>`);
     }
 
     // The everyday buttons in sight; the rare and harsh ones under «المزيد».
     const actions = [];
     const more = [];
     if (!account.isOwner) {
-      actions.push(`<button type="button" class="staff-btn staff-btn-primary" data-staff-action="edit" data-id="${id}"><i class="fas fa-user-pen" aria-hidden="true"></i> الصلاحيات والاسم</button>`);
+      actions.push(`<button type="button" class="staff-btn staff-btn-primary" data-staff-action="edit" data-id="${id}"><i class="fas fa-user-pen" aria-hidden="true"></i> غيّر اسمه وشو مسموح إله</button>`);
       more.push(account.status === 'active'
-        ? `<button type="button" class="staff-btn staff-btn-warning" data-staff-action="freeze" data-id="${id}"><i class="fas fa-snowflake" aria-hidden="true"></i> تجميد الدخول</button>`
-        : `<button type="button" class="staff-btn staff-btn-success" data-staff-action="unfreeze" data-id="${id}"><i class="fas fa-unlock" aria-hidden="true"></i> إلغاء التجميد</button>`);
-      more.push(`<button type="button" class="staff-btn" data-staff-action="reset-password" data-id="${id}"><i class="fas fa-key" aria-hidden="true"></i> كلمة مرور مؤقتة جديدة</button>`);
+        ? `<button type="button" class="staff-btn staff-btn-warning" data-staff-action="freeze" data-id="${id}"><i class="fas fa-snowflake" aria-hidden="true"></i> امنعه يدخل</button>`
+        : `<button type="button" class="staff-btn staff-btn-success" data-staff-action="unfreeze" data-id="${id}"><i class="fas fa-unlock" aria-hidden="true"></i> رجّعه يدخل</button>`);
+      more.push(`<button type="button" class="staff-btn" data-staff-action="reset-password" data-id="${id}"><i class="fas fa-key" aria-hidden="true"></i> اعمله كلمة سر جديدة</button>`);
       more.push(`<button type="button" class="staff-btn staff-btn-danger" data-staff-action="delete" data-id="${id}"><i class="fas fa-trash" aria-hidden="true"></i> حذف الحساب</button>`);
     }
     actions.push(`<button type="button" class="staff-btn" data-staff-action="activity" data-id="${id}"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> كل حركاته</button>`);
@@ -322,7 +322,7 @@
     }
     box.innerHTML = `
       <section class="staff-detail-section is-pending">
-        <div class="staff-detail-section-head"><h3><i class="fas fa-hourglass-half" aria-hidden="true"></i> طلباته بانتظار قرارك ${chip(String(rows.length), 'danger')}</h3></div>
+        <div class="staff-detail-section-head"><h3><i class="fas fa-hourglass-half" aria-hidden="true"></i> طلباته بيستنى قرارك ${chip(String(rows.length), 'danger')}</h3></div>
         <div class="staff-requests-list">${rows.map(staffRequestCard).join('')}</div>
       </section>`;
   }
@@ -330,13 +330,13 @@
   function renderDetailPerms(account) {
     const box = document.getElementById('staffDetailPerms');
     const body = account.isOwner
-      ? '<p class="staff-muted">حساب المدير: كل الصلاحيات. أنت وحدك تنشئ الحسابات وتوزع الصلاحيات وترى سجل الحركات.</p>'
+      ? '<p class="staff-muted">حساب المدير: كل إشي مسموح. وإنت بس بتعمل حسابات الموظفين، وبتحدد شو مسموح لكل واحد، وبتشوف سجل حركاتهم.</p>'
       : permissionSummary(account);
     const edit = account.isOwner ? '' : `<button type="button" class="staff-btn" data-staff-action="edit" data-id="${escapeHtml(account.id)}"><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>`;
     const total = account.isOwner ? '' : ` <small>${(account.permissions || []).length} من ${permissionTotal()}</small>`;
     box.innerHTML = `
       <section class="staff-detail-section">
-        <div class="staff-detail-section-head"><h3><i class="fas fa-shield-alt" aria-hidden="true"></i> الصلاحيات${total}</h3>${edit}</div>
+        <div class="staff-detail-section-head"><h3><i class="fas fa-shield-alt" aria-hidden="true"></i> شو مسموح إله${total}</h3>${edit}</div>
         ${body}
       </section>`;
   }
@@ -370,9 +370,9 @@
       const entries = (Array.isArray(data.entries) ? data.entries : []).slice(0, 6);
       body = entries.length
         ? `<ul class="staff-recent">${entries.map(recentLine).join('')}</ul>`
-        : '<p class="staff-muted">لا توجد له حركات بعد.</p>';
+        : '<p class="staff-muted">لسا ما عمل ولا حركة.</p>';
     } catch {
-      body = '<p class="staff-muted">تعذر تحميل حركاته. حاول مرة أخرى.</p>';
+      body = '<p class="staff-muted">ما قدرنا نحمّل حركاته. جرّب كمان مرة.</p>';
     }
     if (state.openId === account.id) box.innerHTML = section(body);
   }
@@ -484,7 +484,7 @@
     nameInput.value = account ? account.fullName : '';
     emailInput.value = account ? account.email : '';
     emailInput.readOnly = Boolean(account);
-    emailInput.title = account ? 'لا يتغير البريد. لبريد آخر: احذف الحساب وأنشئ حساباً جديداً.' : '';
+    emailInput.title = account ? 'الإيميل ما بيتغيّر. إذا بدك إيميل ثاني: احذف الحساب واعمل حساب جديد.' : '';
     editorMsg.className = 'msg';
     editorMsg.textContent = '';
     const template = account ? null : newestStaffAccount();
@@ -493,7 +493,7 @@
     staffPlaces.show(account?.governorates || []);
     permFrom.hidden = !template;
     permFrom.textContent = template
-      ? `الصلاحيات المحددة منسوخة من آخر حساب أُضيف (${template.fullName}). أضف أو أزل ما تريد.`
+      ? `اللي معلّم هلأ منسوخ عن آخر موظف ضفته (${template.fullName}). علّم أو شيل اللي بدك.`
       : '';
     editor.classList.add('show');
     nameInput.focus();
@@ -515,11 +515,11 @@
     const email = emailInput.value.trim().toLowerCase();
     const permissions = permissionBoxes().filter((input) => input.checked).map((input) => input.value);
     if (fullName.length < 2) return editorError('اكتب اسم صاحب الحساب (حرفان على الأقل).');
-    if (!state.editingId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return editorError('اكتب بريداً إلكترونياً صحيحاً.');
+    if (!state.editingId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return editorError('اكتب إيميل صحيح.');
     const governorates = staffPlaces.read();
     if (!governorates) return editorError('علّم محافظة وحدة على الأقل، أو اختر «كل المحافظات».');
     if (!permissions.length
-      && !(await adminConfirm('لم تحدد أي صلاحية: سيرى صاحب الحساب الرئيسية وإعدادات حسابه فقط. متابعة؟'))) return undefined;
+      && !(await adminConfirm('ما علّمت ولا إشي مسموح إله: رح يشوف الصفحة الرئيسية وإعدادات حسابه بس. بدك تكمّل؟'))) return undefined;
 
     const editing = state.editingId;
     saveButton.disabled = true;
@@ -530,13 +530,13 @@
         body: JSON.stringify({ fullName, permissions, permissionsVersion: state.permissionsVersion, governorates, ...(editing ? {} : { email }) }),
       });
       const data = await readJson(response);
-      if (!response.ok || !data.success) return editorError(data.message || 'تعذر حفظ الحساب.');
+      if (!response.ok || !data.success) return editorError(data.message || 'ما قدرنا نحفظ الحساب.');
       closeEditor();
       await loadStaff();
-      setStatus('staffStatus', data.message || 'تم الحفظ.', 'success');
+      setStatus('staffStatus', data.message || 'انحفظ.', 'success');
       if (data.temporaryPassword && data.account) showPassword(data.account, data.temporaryPassword);
     } catch {
-      editorError('حدث خطأ في الاتصال. حاول مرة أخرى.');
+      editorError('انقطع الاتصال. جرّب كمان مرة.');
     } finally {
       saveButton.disabled = false;
     }
@@ -566,14 +566,14 @@
   async function copyPassword() {
     try {
       await navigator.clipboard.writeText(passwordCode.textContent);
-      setStatus('staffStatus', 'تم نسخ كلمة المرور المؤقتة.', 'success');
+      setStatus('staffStatus', 'تم نسخ كلمة السر المؤقتة.', 'success');
     } catch {
       const range = document.createRange();
       range.selectNodeContents(passwordCode);
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      adminAlert('لم يسمح المتصفح بالنسخ التلقائي. الكلمة محددة الآن: انسخها يدوياً.');
+      adminAlert('المتصفح ما خلّانا ننسخها. الكلمة معلّمة: انسخها بإيدك.');
     }
   }
 
@@ -588,22 +588,22 @@
       const response = await adminFetch(`/admin/staff/${encodeURIComponent(id)}${path}`, { method });
       const data = await readJson(response);
       if (!response.ok || !data.success) {
-        adminAlert(data.message || 'تعذر تنفيذ العملية.');
+        adminAlert(data.message || 'ما زبط.');
         return;
       }
       await loadStaff();
       setStatus('staffStatus', data.message || 'تم.', 'success');
       if (data.temporaryPassword) showPassword(data.account || account, data.temporaryPassword);
     } catch {
-      adminAlert('حدث خطأ في الاتصال. حاول مرة أخرى.');
+      adminAlert('انقطع الاتصال. جرّب كمان مرة.');
     }
   }
 
   const ACCOUNT_ACTIONS = {
-    freeze: (id) => accountAction(id, '/freeze', 'POST', (account) => `تجميد دخول ${account.fullName}؟ يخرج من اللوحة فوراً، وتظهر له عند الدخول رسالة «تم تجميد حسابك من قبل المسؤول» حتى تلغي التجميد.`),
+    freeze: (id) => accountAction(id, '/freeze', 'POST', (account) => `نمنع دخول ${account.fullName}؟ بيطلع من اللوحة فوراً، ولما يحاول يدخل بتطلعله «تم تجميد حسابك من قبل المسؤول» لحد ما ترجّعه.`),
     unfreeze: (id) => accountAction(id, '/unfreeze', 'POST'),
-    'reset-password': (id) => accountAction(id, '/reset-password', 'POST', (account) => `إنشاء كلمة مرور مؤقتة جديدة لـ ${account.fullName}؟ تتوقف كلمة مروره الحالية ويخرج من اللوحة.`),
-    delete: (id) => accountAction(id, '', 'DELETE', (account) => `حذف حساب ${account.fullName} نهائياً؟ لن يستطيع الدخول أبداً، ويبقى اسمه وحركاته في سجل الحركات. يصبح بريده متاحاً لحساب جديد.`),
+    'reset-password': (id) => accountAction(id, '/reset-password', 'POST', (account) => `إنشاء اعمله كلمة سر جديدة لـ ${account.fullName}؟ كلمة سره اللي معه بتبطل تشتغل، وبيطلع من اللوحة.`),
+    delete: (id) => accountAction(id, '', 'DELETE', (account) => `حذف حساب ${account.fullName} نهائياً؟ ما بيقدر يدخل بعدها، واسمه وحركاته بيضلوا بسجل الحركات. وإيميله بتقدر تعمل فيه حساب جديد.`),
     edit: (id) => { const account = accountById(id); if (account) openEditor(account); },
     open: (id) => openAccount(id),
     back: () => closeAccount(),
@@ -693,7 +693,7 @@
     return `\u200E${hour % 12 || 12}:${pad(minute)}:${pad(second)} ${hour < 12 ? 'AM' : 'PM'}`;
   }
 
-  const RESULTS = { ok: 'تمّ', failed: 'ما نجح', denied: 'مرفوض: بدون صلاحية', view: 'اطّلاع فقط' };
+  const RESULTS = { ok: 'تمّ', failed: 'ما نجح', denied: 'انمنع: مش مسموح إله', view: 'بيشوف بس' };
   const toneOf = (entry) => entry.tone || (entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok');
 
   // Each changed field: what it was, and what it became.
@@ -782,7 +782,7 @@
           <i class="fas fa-${SUBJECT_ICONS[subject.type] || 'circle-dot'} activity-icon" aria-hidden="true"></i>
           <strong class="activity-headline">${escapeHtml(subject.label || '—')}</strong>
           <span class="staff-chip" data-tone="info">${escapeHtml(count(subject.count, 'حركة واحدة', 'حركتان', 'حركات', 'حركة'))}</span>
-          ${subject.denied ? `<span class="staff-chip" data-tone="danger">${escapeHtml(count(subject.denied, 'محاولة بدون صلاحية', 'محاولتان بدون صلاحية', 'محاولات بدون صلاحية', 'محاولة بدون صلاحية'))}</span>` : ''}
+          ${subject.denied ? `<span class="staff-chip" data-tone="danger">${escapeHtml(count(subject.denied, 'محاولة لإشي مش مسموح إله', 'محاولتين لإشي مش مسموح إله', 'محاولات لإشي مش مسموح إله', 'محاولة لإشي مش مسموح إله'))}</span>` : ''}
         </div>
         <p class="activity-meta">من: ${escapeHtml(names + more)}</p>
         <p class="activity-meta">آخرها: <span class="activity-latest" data-result="${escapeHtml(latest.tone || 'ok')}">${escapeHtml(latest.headline || '')}</span> — ${escapeHtml(latest.actorName || '')}، ${escapeHtml(when(subject.lastAt))}</p>
@@ -872,7 +872,7 @@
     const subjects = state.view === 'subjects';
     const params = activityParams(page);
     if (!params) {
-      setStatus('activityStatus', 'التاريخ غير صحيح. اكتبه هكذا: يوم/شهر/سنة، مثل 13/12/2026', 'error');
+      setStatus('activityStatus', 'التاريخ مش صحيح. اكتبه هيك: يوم/شهر/سنة، مثل 13/12/2026', 'error');
       return;
     }
     setStatus('activityStatus', 'جاري تحميل السجل…');
@@ -887,18 +887,18 @@
         const rows = Array.isArray(data.subjects) ? data.subjects : [];
         activityList.innerHTML = rows.length
           ? rows.map(subjectCard).join('')
-          : '<p class="staff-empty">لا توجد حركات مطابقة.</p>';
+          : '<p class="staff-empty">ما في حركات مطابقة.</p>';
         setStatus('activityStatus', count(Number(data.total) || 0, 'عنصر واحد', 'عنصران', 'عناصر', 'عنصراً'));
       } else {
         const entries = Array.isArray(data.entries) ? data.entries : [];
         activityList.innerHTML = entries.length
           ? entriesByDay(entries)
-          : '<p class="staff-empty">لا توجد حركات مطابقة.</p>';
+          : '<p class="staff-empty">ما في حركات مطابقة.</p>';
         setStatus('activityStatus', count(Number(data.total) || 0, 'حركة واحدة', 'حركتان', 'حركات', 'حركة'));
       }
     } catch {
       state.presetActor = '';
-      setStatus('activityStatus', 'تعذر تحميل السجل. حاول مرة أخرى.', 'error');
+      setStatus('activityStatus', 'ما قدرنا نحمّل السجل. جرّب كمان مرة.', 'error');
     }
   }
 
