@@ -147,6 +147,33 @@ test('somebody whose account was deleted a short while ago: the request says whe
   assert.equal((await read(limited, 'driver')).at(-1).deletedBefore.governorate, 'ثانية');
 });
 
+test('one governorate has several reps: each with his own code, and who signs up is of the one whose code it was', async () => {
+  const reps = [await h.rep(owner, { name: 'سامر عودة' }), await h.rep(owner, { name: 'رامي حسن' }), await h.rep(owner, { name: 'ليث كمال' })];
+  assert.equal(new Set(reps.map((rep) => rep.code)).size, 3);
+  assert.equal(new Set(reps.map((rep) => rep.link)).size, 3);
+  assert.deepEqual(reps.map((rep) => rep.governorate), ['نابلس', 'نابلس', 'نابلس']);
+  for (const [i, rep] of reps.entries()) {
+    /* eslint-disable no-await-in-loop */
+    await check({ code: rep.code, ...NABLUS }).expect(200);
+    const side = i === 1 ? 'store' : 'driver';
+    await h.signUp(side, { repCode: rep.code }).expect(201);
+    const [request] = await h.waiting(side);
+    assert.match((await owner.post(h.approveUrl(side, request._id)).expect(200)).body.message, new RegExp(`تابع للمندوب ${rep.name}`));
+    /* eslint-enable no-await-in-loop */
+  }
+  const joined = async (rep) => { const { drivers, stores } = await h.row(owner, rep.id); return [drivers.joined, stores.joined]; };
+  assert.deepEqual([await joined(reps[0]), await joined(reps[1]), await joined(reps[2])], [[1, 0], [0, 1], [1, 0]]);
+  // One of them stopped: the others' codes go on.
+  await owner.post(`/admin/reps/${reps[0].id}/stop`, { version: (await h.row(owner, reps[0].id)).version }).expect(200);
+  assert.equal((await check({ code: reps[0].code, ...NABLUS }).expect(400)).body.code, 'REP_CODE_INVALID');
+  await check({ code: reps[1].code, ...NABLUS }).expect(200);
+  // The same name in the same governorate is asked about, and may be another man.
+  const same = { name: 'رامي حسن', governorate: 'نابلس', driverPercent: 30, storePercent: 20, months: 6 };
+  assert.equal((await owner.post('/admin/reps', same).expect(409)).body.code, 'REP_EXISTS');
+  await owner.post('/admin/reps', { ...same, sameName: true }).expect(200);
+  assert.equal(await FieldRep.countDocuments({ governorate: 'نابلس' }), 4);
+});
+
 test('a customer has no rep', async () => {
   const rep = await h.rep(owner);
   await h.request().post('/api/auth/register').set('X-Forwarded-For', h.from()).send({

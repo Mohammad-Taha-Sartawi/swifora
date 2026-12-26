@@ -111,6 +111,26 @@ test('the drawing: the page, the link, the invoice and the money page say the sa
   await owner.get(`/admin/reps/${rep.id}/statement.xlsx?from=2026-11-01&to=2026-11-10`).expect(200);
 });
 
+test('two reps of one governorate: each has his own percentage, share, payments and invoice', async () => {
+  const [ahmad, omar] = [await h.driver({ fullName: 'أحمد سالم' }), await h.driver({ fullName: 'عمر ناجي' })];
+  const one = await repWith([[ahmad, 'driver', '2026-09-10', '2026-10-10']], { name: 'سامر عودة', driverPercent: 30 });
+  const two = await repWith([[omar, 'driver', '2026-09-10', '2026-10-10']], { name: 'رامي حسن', driverPercent: 10 });
+  assert.equal(one.governorate, two.governorate);
+  await h.order(ahmad, '2026-11-02', 100); await h.paid(ahmad, '2026-11-05', 100);
+  await h.order(omar, '2026-11-03', 200); await h.paid(omar, '2026-11-06', 200);
+  await pay(one, { amount: 12, day: '2026-11-30', left: 30, payVia: 'cash', requestId: 'press-two-1' }).expect(200);
+  // 100 at 30% less the 12 he took; 200 at 10%.
+  const figures = async (rep) => { const { received, earned, paid, left } = await h.row(owner, rep.id); return [received, earned, paid, left]; };
+  assert.deepEqual([await figures(one), await figures(two)], [[100, 30, 12, 18], [200, 20, 0, 20]]);
+  assert.deepEqual((await owner.get('/admin/reps').expect(200)).body.totals, { joined: 2, left: 38, paid: 12 });
+  assert.deepEqual((await money()).reps, { count: 2, left: 38, paid: 12 });
+  const names = async (rep) => (await owner.get(`/admin/reps/${rep.id}/statement?month=2026-11`).expect(200)).body.rows.map((row) => row.name);
+  assert.deepEqual([await names(one), await names(two)], [['أحمد سالم'], ['عمر ناجي']]);
+  const page = (await h.request().get(new URL(two.link).pathname).expect(200)).text;
+  assert.match(page, /رامي/);
+  assert.ok(page.includes(two.code) && !page.includes(one.code) && !page.includes('سامر'));
+});
+
 test('periods: any days, never ahead, and nonsense is refused', async () => {
   const { rep } = await drawing();
   const read = (query, status = 200) => owner.get(`/admin/reps/${rep.id}/statement?${query}`).expect(status).then((res) => res.body);
