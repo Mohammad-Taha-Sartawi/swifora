@@ -127,7 +127,7 @@ test('an account that comes back goes on in the same months, and counts once', a
   assert.equal(new Date(row.monthsUntil).getTime(), later);
   assert.deepEqual((await h.row(owner, rep.id)).drivers, { joined: 1, now: 1 });
   assert.equal((await owner.get('/admin/reps').expect(200)).body.totals.joined, 1);
-  assert.match((await h.request().get(new URL(rep.link).pathname).set('X-Forwarded-For', h.from()).expect(200)).text, /سائقين سجّلوا<\/span><strong>1</);
+  assert.match((await h.request().get(new URL(rep.link).pathname).set('X-Forwarded-For', h.from()).expect(200)).text, /عدد اللي جبتهم<\/span><strong class="rep-count">1</);
 });
 
 test('one given long after its free month has what is left of the months, or none', async () => {
@@ -322,7 +322,7 @@ test('he took more than his: said as «أخد زيادة», without a minus, on 
   await h.repSince(rep.id, '2026-08-01');
   await give(rep, 'driver', one);
   const pay = (body) => owner.post(`/admin/reps/${rep.id}/payments`, { day: '2026-11-05', ...body });
-  assert.match((await pay({ amount: 30, left: 0, confirmMore: true }).expect(200)).body.message, /أخد زيادة 30\.00/);
+  await h.takenBefore(rep, '2026-11-05', 30);
   const more = (await pay({ amount: 5, left: -30 }).expect(409)).body.message;
   assert.match(more, /أخد زيادة 30\.00 ₪ من قبل/);
   assert.doesNotMatch(more, /-30|−30/);
@@ -350,7 +350,7 @@ test('the private page says «شوي شوي» as a page, not as code', async () 
   const path = new URL(rep.link).pathname;
   const ip = h.from();
   let res;
-  for (let turn = 0; turn < 121; turn += 1) res = await h.request().get(path).set('X-Forwarded-For', ip); // eslint-disable-line no-await-in-loop
+  for (let turn = 0; turn < 401; turn += 1) res = await h.request().get(path).set('X-Forwarded-For', ip); // eslint-disable-line no-await-in-loop
   assert.equal(res.status, 429);
   assert.match(res.headers['content-type'], /html/);
   assert.match(res.text, /جرّب كمان شوي/);

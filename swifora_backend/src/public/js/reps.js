@@ -103,7 +103,8 @@
       ${tile('متاجر', rep.stores.joined)}
       ${tile('وصلنا منهم', money(rep.received))}
       ${tile('أخد', money(rep.paid))}
-      ${rep.left < 0 ? tile('أخد زيادة', money(-rep.left), 'is-over') : tile('باقي إله', money(rep.left), 'is-left')}
+      ${tile('هالشهر لحد هلأ', money(rep.thisMonth))}
+      ${rep.due < 0 ? tile('أخد زيادة', money(-rep.due), 'is-over') : tile('إله للدفع', money(rep.due), 'is-left')}
     </div>`;
 
   function cardHtml(rep) {
@@ -137,7 +138,8 @@
     return `
       <div class="reps-squares">
         ${square('سجّلوا عن طريقهم', totals.joined)}
-        ${square('إلهم عنا هلأ', money(totals.left))}
+        ${square('هالشهر لحد هلأ', money(totals.thisMonth))}
+        ${square('إلهم للدفع من الشهور اللي خلصت', money(totals.due))}
         ${square('دفعنالهم من البداية', money(totals.paid))}
       </div>
       ${reps.length ? reps.map(cardHtml).join('') : `<p class="empty-state">${empty}</p>`}`;
@@ -326,31 +328,29 @@
     else adminAlert(answer.message);
   }
 
+  /** «دفعتله»: only for the months that are over (repPayments.js). */
   function openPay(rep) {
+    if (!(rep.due > 0)) {
+      adminAlert(`${rep.due < 0 ? `${rep.name} أخد زيادة ${shekels(-rep.due)} من قبل.` : `ما في إشي يندفع لـ${rep.name} هلأ.`}\nربحه بهالشهر لحد هلأ ${shekels(rep.thisMonth)}، وبيندفع بعد ما يخلص الشهر.`);
+      return;
+    }
     const requestId = crypto.randomUUID();
-    let { left } = rep;
-    const what = (now) => (now > 0 ? `باقي إله ${money(now)}` : now < 0 ? `أخد زيادة ${money(-now)}` : 'ما إله إشي باقي هلأ.');
+    let left = rep.due;
+    const what = (now) => (now > 0 ? `إله للدفع من الشهور اللي خلصت ${money(now)}` : 'ما في إشي يندفع هلأ.');
     const { form } = openForm(`دفعتله: ${rep.name}`, `
       <p class="reps-left-now" data-left-now>${what(left)}</p>
-      ${field('rep-pay', 'المبلغ (₪)', 'amount', textBox('rep-pay', 'amount', left > 0 ? left : '', 'data-number inputmode="decimal" dir="ltr" maxlength="10"'))}
+      ${field('rep-pay', 'المبلغ (₪)', 'amount', textBox('rep-pay', 'amount', left, 'data-number inputmode="decimal" dir="ltr" maxlength="10"'))}
       ${field('rep-pay', 'اليوم', 'day', textBox('rep-pay', 'day', formatDisplayDate(today()), 'inputmode="numeric" dir="ltr" maxlength="10" placeholder="13/12/2026"'))}
       ${field('rep-pay', 'كيف؟ (إذا بدك)', 'payVia', selectBox('rep-pay', 'payVia', [['', 'بدون تحديد'], ...Object.entries(PAY_VIA_LABELS)], ''))}
       ${field('rep-pay', 'ملاحظة (إذا بدك)', 'note', textBox('rep-pay', 'note', '', `maxlength="${PAY_NOTE_MAX}" dir="auto"`))}
-      <p class="reps-note">بتنكتب لحالها مصروف بـ«حساب المصاري».</p>`, ['amount', 'day', 'payVia', 'note'], async (values) => {
+      <p class="reps-note">ربحه بهالشهر لحد هلأ ${money(rep.thisMonth)}، وبيندفع بعد ما يخلص الشهر. الدفعة بتنكتب لحالها مصروف بـ«حساب المصاري».</p>`, ['amount', 'day', 'payVia', 'note'], async (values) => {
       if (!(Number(values.amount) > 0)) return 'اكتب المبلغ.';
       // «1,500»: the number box makes its comma a dot.
       if (/\.\d{3}/.test(values.amount)) return 'اكتب المبلغ بدون فاصلة للألوف: 1500 مش 1,500. وبعد النقطة رقمين بالكثير.';
       const day = isoDay(values.day);
       if (!day) return 'اكتب اليوم هيك: يوم/شهر/سنة، مثل 13/12/2026.';
-      const sent = { ...values, day, left, requestId };
-      let answer = await send(repUrl(rep.id, '/payments'), sent);
-      if (answer.code === 'MORE_THAN_LEFT') {
-        left = answer.left;
-        form.querySelector('[data-left-now]').innerHTML = what(left);
-        if (!await adminConfirm(`${answer.message}\nأكيد بدك تسجّلها؟`)) return 'ما انسجّلت.';
-        answer = await send(repUrl(rep.id, '/payments'), { ...sent, left, confirmMore: true });
-      }
-      if (answer.code === 'LEFT_CHANGED') {
+      const answer = await send(repUrl(rep.id, '/payments'), { ...values, day, left, requestId });
+      if (answer.code === 'MORE_THAN_DUE' || answer.code === 'LEFT_CHANGED') {
         left = answer.left;
         form.querySelector('[data-left-now]').innerHTML = what(left);
         load();
@@ -455,7 +455,7 @@
       <section class="reps-part">
         <div class="reps-part-head"><h3>كوده ورابطه</h3></div>
         ${codeBox(rep)}
-        <p class="reps-note">الرابط لإله هو بس: بيشوف كوده، كم واحد سجّل، قديش باقي إله، وآخر دفعاته. بدون أسماء.${rep.linkRenewedAt ? ` تجدّد ${formatDisplayDateTime(rep.linkRenewedAt)}.` : ''}</p>
+        <p class="reps-note">الرابط لإله هو بس: بيشوف نسبته، ربحه بهالشهر لحد هلأ (بيتحدّث لحاله)، ربحه بكل شهر قبله، كوده، وكم واحد سجّل. ما بيشوف قديش باقي إله ولا قديش أخد، ولا أسماء.${rep.linkRenewedAt ? ` تجدّد ${formatDisplayDateTime(rep.linkRenewedAt)}.` : ''}</p>
         <div class="reps-actions">${button('copy-link', 'link', 'انسخ رابطه', rep.id)}${owner ? button('renew-link', 'rotate', 'جدّد رابطه', rep.id) : ''}</div>
       </section>
       ${terms.length > 1 ? `<details class="reps-part"><summary>كيف تغيّرت نسبته</summary><ul class="reps-list">${terms.map((term) => `<li><div><strong>${termsText(term)}</strong><small>من ${formatDisplayDateTime(term.at)}${term.byName ? ` · ${escapeHtml(term.byName)}` : ''}</small></div></li>`).join('')}</ul></details>` : ''}`;

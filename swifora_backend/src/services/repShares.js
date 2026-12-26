@@ -189,8 +189,10 @@ class RepBook {
     this.payments = payments.filter((payment) => !payment.undoneAt);
   }
 
-  earned(fromDay, toDay) {
-    return this.links.reduce((sum, link) => sum + link.between(fromDay, toDay).share, 0);
+  /** His share of a period; of the accounts of one [side] only, when given. */
+  earned(fromDay, toDay, side = '') {
+    return this.links.filter((link) => !side || link.side === side)
+      .reduce((sum, link) => sum + link.between(fromDay, toDay).share, 0);
   }
 
   received(fromDay, toDay) {
@@ -199,6 +201,16 @@ class RepBook {
 
   paid(fromDay = '', toDay = LAST_DAY) {
     return this.payments.reduce((sum, { day, amount }) => (day >= fromDay && day <= toDay ? sum + Math.round(amount * 100) : sum), 0);
+  }
+
+  /**
+   * What may be paid to him on [today] (the owner, 2026-12-26: a month is
+   * paid when it is over, never before): the months that are over, without
+   * what he took. Money taken back in this month comes off it at once.
+   */
+  due(today) {
+    // Every day of the months before sorts under «2026-12-00».
+    return Math.min(this.earned('', `${today.slice(0, 7)}-00`), this.earned()) - this.paid();
   }
 
   /** «باقي إله». Below zero: he took more than what is his. */

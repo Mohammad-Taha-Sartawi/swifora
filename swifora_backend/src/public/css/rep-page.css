@@ -33,9 +33,14 @@ body { margin: 0; background: #e3eaed; background: var(--bg); color: #0c1f2c; co
 section { margin-bottom: 16px; }
 h1 { margin: 0 0 16px; font-size: 26px; line-height: 1.4; overflow-wrap: break-word; }
 h2 { margin: 0 0 10px; font-size: 18px; }
-.rep-left { padding: 22px 12px; border-radius: 22px; background: #00727b; background: var(--accent); color: #ffffff; color: var(--accent-text); text-align: center; }
-.rep-left span, .rep-left strong { display: block; }
-.rep-left strong { margin: 2px 0; font-size: 42px; line-height: 1.3; }
+.rep-month { padding: 22px 12px; border-radius: 22px; background: #00727b; background: var(--accent); color: #ffffff; color: var(--accent-text); text-align: center; }
+.rep-month span, .rep-month strong { display: block; }
+.rep-month strong { margin: 2px 0; font-size: 42px; line-height: 1.3; }
+.rep-live { font-size: 15px; }
+.rep-live b { font-weight: 400; }
+.rep-dot { display: inline-block; width: 10px; height: 10px; margin-left: 4px; border-radius: 50%; background: currentColor; }
+/* No answer for now: a ring, and the words say so too. */
+.is-off .rep-dot { border: 2px solid currentColor; background: transparent; }
 .rep-code { padding: 16px; border: 2px solid #00727b; border-color: var(--accent); border-radius: 22px; background: #eefaf9; background: var(--tint); text-align: center; }
 .rep-code.is-stopped { border-color: #d7e2e6; border-color: var(--border); }
 .rep-code-text { margin: 0 0 12px; padding: 12px 4px; border: 2px solid #00727b; border-color: var(--accent); border-radius: 14px; background: #fdfefe; background: var(--paper); font-weight: 700; font-size: 17px; font-size: min(4.6vw, 21px); -webkit-user-select: all; user-select: all; }
@@ -49,9 +54,13 @@ button:focus:not(:focus-visible) { outline: 0; }
 .rep-counts { display: flex; }
 .rep-counts div { flex: 1; padding: 14px 6px; border-radius: 18px; background: #eef4f6; background: var(--soft); text-align: center; }
 .rep-counts div + div { margin-right: 12px; }
-.rep-counts span, .rep-note, .rep-payments span { color: #526b7b; color: var(--muted); }
-.rep-counts strong { display: block; font-size: 26px; line-height: 1.4; }
-.rep-payments { margin: 0; padding: 0; list-style: none; }
-.rep-payments li { display: flex; justify-content: space-between; padding: 13px 0; border-top: 1px solid #d7e2e6; border-top-color: var(--border); }
+.rep-counts span, .rep-note, .rep-months span { color: #526b7b; color: var(--muted); }
+.rep-counts h2 { margin: 0 0 6px; }
+.rep-counts span { display: block; font-size: 15px; }
+.rep-counts strong { display: block; margin-bottom: 6px; font-size: 24px; line-height: 1.4; }
+.rep-counts .rep-count { font-size: 34px; line-height: 1.3; color: #00727b; color: var(--accent); }
+.rep-note.rep-when { margin-bottom: 20px; text-align: center; }
+.rep-months { margin: 0; padding: 0; list-style: none; }
+.rep-months li { display: flex; justify-content: space-between; padding: 13px 0; border-top: 1px solid #d7e2e6; border-top-color: var(--border); }
 .rep-note { margin: 0; }
 .rep-foot { margin-top: 28px; font-size: 15px; }

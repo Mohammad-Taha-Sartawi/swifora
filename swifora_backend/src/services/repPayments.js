@@ -3,7 +3,7 @@
 // entry there is written, and cancelled, in the same transaction.
 const mongoose = require('mongoose');
 const RepPayment = require('../models/RepPayment');
-const { dayStart, formatDate } = require('./displayTime');
+const { dayStart, formatDate, isoDay } = require('./displayTime');
 const { amountInput, amountText, cancelRepExpense, dayInput, writeRepExpense } = require('./moneyEntries');
 const { refuseClosedDays } = require('./moneyMonthLock');
 const { paymentExtras } = require('./paymentMethods');
@@ -23,7 +23,13 @@ async function lockRep(id, session) {
 }
 
 /** What stands between us now, in words: below zero he took more than what is his. */
-const standing = (left) => (left < 0 ? `أخد زيادة ${amountText(shekels(-left))}` : `الباقي إله ${amountText(shekels(left))}`);
+const standing = (left) => (left < 0 ? `أخد زيادة ${amountText(shekels(-left))}` : `الباقي إله من الشهور اللي خلصت ${amountText(shekels(left))}`);
+
+/** The first day of the month after [day]'s, as it is read. */
+function nextMonth(day) {
+  const [year, month] = day.split('-').map(Number);
+  return `01/${String((month % 12) + 1).padStart(2, '0')}/${month === 12 ? year + 1 : year}`;
+}
 
 const inTransaction = (work) => executeTransaction({ startSession: () => mongoose.startSession(), work });
 
@@ -36,9 +42,10 @@ function sentBefore(stored, repId, fields) {
 }
 
 /**
- * Records a payment. [input].left is what the page showed as left for him:
- * when it is less now (another screen paid him), nothing is saved. More than
- * what is left needs [input].confirmMore.
+ * Records a payment. A month is paid when it is over (the owner,
+ * 2026-12-26): never more than what is left of the months before this one
+ * (RepBook.due). [input].left is what the page showed of it: when it is less
+ * now (another screen paid him), nothing is saved.
  */
 async function payRep({ id, input = {}, admin = {}, now = new Date() }) {
   const amount = amountInput(input.amount);
@@ -50,7 +57,10 @@ async function payRep({ id, input = {}, admin = {}, now = new Date() }) {
   const fields = { amount, day, payVia, note };
   const requestId = requestIdOf(input);
   const rep = await repById(id);
-  const earned = (await readBooks([rep])).books.get(String(rep._id)).earned();
+  const book = (await readBooks([rep])).books.get(String(rep._id));
+  const today = isoDay(now);
+  // Before what he took: that is read again inside.
+  const earned = book.due(today) + book.paid();
 
   const { payment, left } = await inTransaction(async (session) => {
     await lockRep(id, session);
@@ -61,9 +71,8 @@ async function payRep({ id, input = {}, admin = {}, now = new Date() }) {
     if (leftNow < cents(input.left)) {
       throw refuse(409, 'LEFT_CHANGED', `تغيّر حسابه، وهلأ ${standing(leftNow)}. شوفه وجرّب كمان مرة.`, { left: shekels(leftNow) });
     }
-    const over = cents(amount) - Math.max(leftNow, 0);
-    if (over > 0 && input.confirmMore !== true) {
-      throw refuse(409, 'MORE_THAN_LEFT', `${standing(leftNow)}${leftNow < 0 ? ' من قبل' : ' بس'}، وإنت كاتب ${amountText(amount)}: زيادة ${amountText(shekels(over))}. إذا كمّلت، الزيادة بتنخصم من اللي بيجيه بعدين.`, { left: shekels(leftNow), over: shekels(over) });
+    if (cents(amount) > Math.max(leftNow, 0)) {
+      throw refuse(409, 'MORE_THAN_DUE', `${standing(leftNow)}${leftNow < 0 ? ' من قبل' : ' بس'}، وإنت كاتب ${amountText(amount)}. ربح هالشهر بيندفع بعد ما يخلص، من ${nextMonth(today)}.`, { left: shekels(leftNow) });
     }
     const [created] = await RepPayment.create([{
       repId: id, ...fields, at: now, adminId: admin.adminId || null, adminName: admin.adminName || '', requestId,

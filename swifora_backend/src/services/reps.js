@@ -8,7 +8,7 @@ const RepLink = require('../models/RepLink');
 const RepPayment = require('../models/RepPayment');
 const Store = require('../models/Store');
 const User = require('../models/User');
-const { isoDay } = require('./displayTime');
+const { formatTime, isoDay } = require('./displayTime');
 const { readAccounts } = require('./moneyLedgerReader');
 const { OrderActionError } = require('./orderEvents');
 const { NOT_HIS, hisHere, wholePlatform } = require('./placeScope');
@@ -20,7 +20,7 @@ const { executeTransaction } = require('./transaction');
 const NAME_MAX = 60;
 const MAX_MONTHS = 60;
 const MAX_REPS = 500;
-const LAST_PAYMENTS = 10;
+const PAST_MONTHS = 12;
 
 const refuse = (status, code, message, extra) => new OrderActionError(status, code, message, extra);
 const shekels = (cents) => (cents === 0 ? 0 : cents / 100);
@@ -102,7 +102,10 @@ async function repById(id) {
 
 const linkPath = (rep) => `/rep/${rep.linkToken}`;
 
-function repView(rep, book, base = '') {
+/** The first day of the month [day] is in. */
+const monthStart = (day) => `${day.slice(0, 7)}-01`;
+
+function repView(rep, book, base = '', today = isoDay(new Date())) {
   const terms = termsAt(rep.terms, Infinity);
   return {
     id: String(rep._id),
@@ -123,6 +126,9 @@ function repView(rep, book, base = '') {
     earned: shekels(book.earned()),
     paid: shekels(book.paid()),
     left: shekels(book.left()),
+    // This month until now, and what may be paid of the months before it.
+    thisMonth: shekels(book.earned(monthStart(today))),
+    due: shekels(book.due(today)),
   };
 }
 
@@ -147,8 +153,9 @@ async function repsList({ base = '' } = {}) {
   return {
     totals: {
       joined: rows.reduce((total, row) => total + row.drivers.joined + row.stores.joined, 0),
-      // What is owed to those who are owed, without what others took too early.
-      left: Math.round(rows.reduce((total, row) => total + Math.max(row.left, 0) * 100, 0)) / 100,
+      // What may be paid now to those who are owed, without what others took too early.
+      due: Math.round(rows.reduce((total, row) => total + Math.max(row.due, 0) * 100, 0)) / 100,
+      thisMonth: sum('thisMonth'),
       paid: sum('paid'),
     },
     reps: rows,
@@ -250,19 +257,41 @@ async function repDetails(id, { base = '', now = new Date() } = {}) {
   const named = await namesOf(links);
   const toDay = isoDay(now);
   return {
-    rep: repView(rep, book, base),
+    rep: repView(rep, book, base, toDay),
     terms: rep.terms.toReversed().map(({ at, driverPercent, storePercent, months, byName }) => ({ at, driverPercent, storePercent, months, byName })),
     accounts: book.links.map((shares) => linkRow(shares, named, { toDay, at: now.getTime() })),
     payments: payments.map(paymentView),
   };
 }
 
-/** The rep's own page (his private link): no account's name, number or phone, and no id of anything. */
-async function privatePage(token) {
+/** His months before the one of [today] that brought him something, newest first: [{ month, earned }]. */
+function pastMonths(book, today) {
+  const months = [];
+  let [year, month] = today.split('-').map(Number);
+  for (let i = 0; i < PAST_MONTHS; i += 1) {
+    month -= 1;
+    if (month === 0) { month = 12; year -= 1; }
+    const key = `${year}-${String(month).padStart(2, '0')}`;
+    const earned = book.earned(`${key}-01`, `${key}-31`);
+    if (earned !== 0) months.push({ month: key, earned: shekels(earned) });
+  }
+  return months;
+}
+
+/**
+ * The rep's own page (his private link): his share of this month until now
+ * and what each month before brought (the owner, 2026-12-26: not what is left
+ * for him nor what he took). No account's name, number or phone, and no id of
+ * anything.
+ */
+async function privatePage(token, now = new Date()) {
   const rep = await FieldRep.findOne({ linkToken: token }).lean();
   if (!rep) return null;
-  const { books, payments } = await readBooks([rep]);
-  const view = repView(rep, books.get(String(rep._id)));
+  const { books } = await readBooks([rep]);
+  const book = books.get(String(rep._id));
+  const today = isoDay(now);
+  const view = repView(rep, book, '', today);
+  const ofMonth = (side) => shekels(book.earned(monthStart(today), undefined, side));
   return {
     name: view.name,
     governorate: view.governorate,
@@ -271,12 +300,15 @@ async function privatePage(token) {
     code: rep.stoppedAt ? '' : view.code,
     drivers: view.drivers.joined,
     stores: view.stores.joined,
-    left: view.left,
-    paid: view.paid,
+    month: today.slice(0, 7),
+    thisMonth: view.thisMonth,
+    fromDrivers: ofMonth('driver'),
+    fromStores: ofMonth('store'),
+    pastMonths: pastMonths(book, today),
+    at: formatTime(now),
     driverPercent: view.driverPercent,
     storePercent: view.storePercent,
     months: view.months,
-    payments: payments.filter((payment) => !payment.undoneAt).slice(0, LAST_PAYMENTS).map(({ day, amount }) => ({ day, amount })),
   };
 }
 
