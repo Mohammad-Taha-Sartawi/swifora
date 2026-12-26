@@ -387,7 +387,7 @@ router.put('/reset-all', async (req, res) => {
     res.json({
       success: true, drivers, skipped, orders, amount, batchId,
       // For the staff log.
-      message: `انمسح اللي على ${drivers} سائق (${amount.toFixed(2)} ₪)${skipped ? `، وتُرك ${skipped} تغيّرت مستحقاتهم` : ''}`,
+      message: `انمسح اللي على ${drivers} سائق (${amount.toFixed(2)} ₪)${skipped ? `، وضل ${skipped} ما انمسح اللي عليهم لأنه تغيّر بهاللحظة` : ''}`,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

@@ -2565,7 +2565,7 @@ test("a store whose only open order is a pickup waiting for its customer: its fi
   assert.equal(block.count, waiting.active + waiting.pickupWaiting);
   const refused = await owner.delete(`/admin/stores/${shop.store._id}`);
   assert.equal(refused.status, 409, refused.text);
-  assert.match(refused.body.message, /عنده 1 طلب لم يُسلَّم بعد/);
+  assert.match(refused.body.message, /عنده 1 طلب لسا ما تسلّم/);
   const atStore = (await owner.get(`/admin/stores/orders?status=active&storeId=${shop.store._id}`).expect(200)).body;
   assert.equal(atStore.total, waiting.active + waiting.pickupWaiting);
   assert.deepEqual(atStore.orders.map((row) => row.id), [id]);
@@ -2623,7 +2623,7 @@ test('a deletion request of a customer with a pickup not taken yet: counted apar
   await shopApp(other).put(`/store/${delivery.id}/price`, { goodsPrice: 20 }).expect(200);
   await api(buyer.token).put(`/${delivery.id}/agree`).expect(200);
   assert.deepEqual(await check(), [2, 1]);
-  assert.match(await refusal(), /2 طلب من متجر قيد التحضير أو التوصيل أو بانتظار استلامه من المحل/);
+  assert.match(await refusal(), /2 طلب من متجر لسا ما خلص/);
 
   // The pickup is taken: the delivery alone blocks it, in the words it always had.
   await shopApp(shop).put(`/store/${id}/picked-up`).expect(200);

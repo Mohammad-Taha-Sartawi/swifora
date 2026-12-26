@@ -8715,7 +8715,7 @@ async function uploadDriverDocument() {
       return;
     }
     resetDriverDocumentForm();
-    setDriverDocumentStatus(data.message || 'تم رفع الوثيقة.', 'ok');
+    setDriverDocumentStatus(data.message || 'انرفعت الوثيقة.', 'ok');
     papersChanged(providerId);
     await reloadDriverDocuments();
   } catch (_) {
@@ -8755,7 +8755,7 @@ async function deleteDriverDocument(documentId, label) {
       adminAlert(data.message || 'ما قدرنا نحذف الوثيقة.');
       return;
     }
-    setDriverDocumentStatus(data.message || 'تم حذف الوثيقة.', 'ok');
+    setDriverDocumentStatus(data.message || 'انحذفت الوثيقة.', 'ok');
     papersChanged(providerId);
     await reloadDriverDocuments();
   } catch (_) {

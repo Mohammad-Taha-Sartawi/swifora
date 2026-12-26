@@ -319,7 +319,7 @@ test('undoing a payment, and changing what a driver owes, wait for the owner too
   assert.equal(refused.body.code, 'OWNER_APPROVAL_REQUIRED');
   assert.equal(await due(owner, driver), 5);
   const dueAsked = await staff.post('/admin/staff-requests', { kind: 'driverDueAdjust', targetId: String(driver._id), to: 2, reason: REASON }).expect(200);
-  assert.match(dueAsked.body.request.summary, /من 5\.00 ₪ إلى 2\.00 ₪ \(خصم 3\.00 ₪\)/);
+  assert.match(dueAsked.body.request.summary, /من 5\.00 ₪ لـ 2\.00 ₪ \(خصم 3\.00 ₪\)/);
   await owner.post(`/admin/staff-requests/${dueAsked.body.request.id}/approve`).expect(200);
   // Another amount than the approved one: refused.
   await staff.put(`/admin/drivers/${driver._id}/profile`, { ...profile, commissionDue: 1 }).expect(403);

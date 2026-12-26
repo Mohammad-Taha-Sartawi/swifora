@@ -255,7 +255,7 @@ test('the customer says it arrived: completed on that driver with its commission
 
   const report = await Report.findOne({ reportType: 'driver', reportedPublicId: driver.publicId }).lean();
   assert.ok(report, 'the driver is reported');
-  assert.equal(report.category, 'أبلغ أنه لا يستطيع التوصيل والزبون استلم الطلب');
+  assert.equal(report.category, 'بلّغ إنه ما بيقدر يوصّل، والزبون استلم الطلب');
   assert.ok(await Notification.findOne({ userId: driver.id, type: 'delivery_confirmed', orderId }).lean());
   assert.equal(await AccountActivity.countDocuments({ type: 'delivery_confirmed', orderId }), 1);
   assert.equal((await DeliveryReturn.findOne({ orderId }).lean()).customerAnswer, 'received');

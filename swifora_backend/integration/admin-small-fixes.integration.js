@@ -253,7 +253,7 @@ test('the staff log names a new driver and the driver of an undone payment', asy
   assert.equal(undone.body.message, 'تم التراجع عن دفع 5.00 ₪ للسائق سائق المستحقات (66900)');
 
   const all = await owner.put('/admin/commissions/reset-all').expect(200);
-  assert.match(all.body.message, /^صُفّرت عمولات 1 سائق \(5\.00 ₪\)/);
+  assert.match(all.body.message, /^انمسح اللي على 1 سائق \(5\.00 ₪\)/);
   const batch = await owner.post(`/admin/commissions/undo-batch/${all.body.batchId}`).expect(200);
   assert.match(batch.body.message, /^تم التراجع عن تصفير الكل لـ 1 سائق \(5\.00 ₪\)/);
 });

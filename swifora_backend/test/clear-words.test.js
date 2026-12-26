@@ -9,6 +9,9 @@ const { PERMISSION_GROUPS } = require('../src/services/adminPermissions');
 
 test('an action reads in the words of today, with its joined letters', () => {
   assert.equal(clearWords('تصفير عمولة سائق'), 'مسامحة سائق باللي عليه');
+  assert.equal(clearWords('تسجيل دفع مستحقات السائق أحمد علي (62014)'), 'تسجيل دفع اللي على السائق أحمد علي (62014)');
+  assert.equal(clearWords('إضافة قالب صلاحيات'), 'إضافة قالب جاهز لشو مسموح للموظف');
+  assert.equal(clearWords('عرض أنواع أقسام المتاجر'), 'عرض أنواع المتاجر');
   assert.doesNotMatch(clearWords('إلغاء شارة الحساب الموثّق'), /شارة|الموثّق/);
 });
 
