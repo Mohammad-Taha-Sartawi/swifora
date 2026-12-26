@@ -224,6 +224,84 @@ test('the invoice: its figures, a number once, and an old one of the same period
   assert.equal(state.popup, undefined);
 });
 
+test('an invoice just issued stays on a slow connection, whatever is read again meanwhile', async () => {
+  const world = await open({ reply: () => ({ body: { success: true, invoice: { id: 'i7', number: 7 }, message: 'طلعت.' } }) });
+  const { page, press } = world;
+  await press('invoice');
+  const box = page.document.getElementById('repInvoice');
+  const real = page.context.adminFetch;
+  const held = [];
+  // The invoice itself is slow to come; the live event of it arrives before.
+  page.context.adminFetch = async (url, init) => {
+    if (url.endsWith('/invoices/i7')) await new Promise((go) => { held.push(go); });
+    return real(url, init);
+  };
+  const pressed = press('issue', box);
+  await page.settle();
+  await page.settle();
+  assert.equal(held.length, 1);
+  page.context.window.repsLive(new Set(['reps']));
+  await page.settle();
+  for (let turn = 0; turn < 4; turn += 1) {
+    held.splice(0).forEach((go) => go());
+    await page.settle(); // eslint-disable-line no-await-in-loop
+  }
+  await pressed;
+  assert.ok(box.textContent.includes('فاتورة رقم 7') && !box.textContent.includes('لسا بدون رقم'), box.textContent);
+});
+
+test('a month not over says until when, and more taken than his is never a minus', async () => {
+  const { page, press } = await open();
+  const real = page.context.adminFetch;
+  const totals = { received: 0, earned: 0, before: -30, taken: 5, left: -35 };
+  const period = { fromDay: '2026-12-01', toDay: '2026-12-26', month: '2026-12' };
+  const old = { id: 'i7', number: 7, period, totals, issuedAt: 'T', byName: '' };
+  page.context.adminFetch = async (url, init) => {
+    const body = url.endsWith('/invoices') ? { success: true, invoices: [old] }
+      : url.includes('/invoices/') ? { success: true, invoice: { ...DOC, ...old }, totalsNow: { earned: 1, left: -34 } } : { success: true, ...DOC, period, totals };
+    return init?.method ? real(url, init) : { ok: true, status: 200, json: async () => body };
+  };
+  await press('invoice');
+  const box = page.document.getElementById('repInvoice');
+  assert.equal(box.textContent.split('عن شهر 12/2026 لحد 26/12/2026').length, 3, 'its heading and in the list');
+  await press('open-invoice', box);
+  const text = box.textContent;
+  for (const words of ['أخد زيادة من قبل30.00', 'أخد زيادة35.00', 'أخد زيادة 35.00', 'وأخد زيادة 34.00']) assert.ok(text.includes(words), words);
+  assert.doesNotMatch(text, /[−-]\d/);
+});
+
+test('one deleted says since when, and one elsewhere is not told where', async () => {
+  const deleted = { ...ACCOUNT, deleted: true, canOpen: false, state: 'deleted', stateText: 'محذوف', deletedDay: '2026-12-20' };
+  const elsewhere = { ...ACCOUNT, linkId: 'l2', state: 'left', stateText: 'بطل تابع له', name: 'حساب من محافظة ثانية', leftWhy: 'governorate', leftTo: '', leftDay: '2026-12-21', canOpen: false };
+  const { page, press } = await open({ accounts: [deleted, elsewhere] });
+  await press('open');
+  const box = page.document.getElementById('repWindow');
+  assert.match(box.textContent, /محذوف\s*من يوم 20\/12\/2026/);
+  assert.doesNotMatch(box.textContent, /حسابه محذوف/);
+  assert.match(box.textContent, /غيّر محافظته يوم 21\/12\/2026/);
+  assert.equal(box.querySelector('[data-rep-do="remove-account"]'), null);
+});
+
+test('giving an account says until when he takes from it, that it was his, and that its months are over', async () => {
+  const { page, press, state } = await open();
+  const found = [
+    { side: 'driver', accountId: 'd9', name: 'يزن', publicId: '', signedUpDay: '2026-12-01', monthsUntil: '2027-06-25', monthsOver: false, wasHis: true },
+    { side: 'driver', accountId: 'd8', name: 'رامي', publicId: '', signedUpDay: '2026-01-01', monthsUntil: '2026-08-01', monthsOver: true, wasHis: false },
+  ];
+  const real = page.context.adminFetch;
+  page.context.adminFetch = async (url, init) => (url.includes('/candidates') ? { ok: true, status: 200, json: async () => ({ success: true, accounts: found }) } : real(url, init));
+  await press('open');
+  // The form is on the page before it is searched.
+  Object.defineProperty(Node.prototype, 'isConnected', { value: true, configurable: true, writable: true });
+  await press('add-account');
+  const list = state.popup.content;
+  assert.match(list.textContent, /كان تابع إله من قبل، فبتكمّل نفس شهوره: بياخد منه لحد 25\/06\/2027/);
+  assert.match(list.textContent, /شهوره عليه خلصت يوم 01\/08\/2026، فما بياخد منه إشي/);
+  state.yes = false;
+  await list.querySelectorAll('[data-add-account]')[1].fire('click');
+  assert.match(page.said.at(-1), /شهوره عليه خلصت يوم 01\/08\/2026/);
+});
+
 test('the server is away: it says so and reads again on a press', async () => {
   const world = await open();
   const real = world.page.context.adminFetch;
@@ -241,4 +319,9 @@ test('a join request: whose code, and why it would not be linked', async () => {
   assert.equal(requestRepHtml(null), '');
   const text = requestRepHtml({ id: 'r1', name: '<i>', governorate: 'نابلس', problem: 'الطلب من جنين.' });
   assert.ok(text.includes('&#60;i&#62;') && text.includes('ما بينربط فيه: الطلب من جنين.'));
+  // Had an account that was deleted: said beside the code, and without one.
+  const before = { role: 'provider', governorate: 'جنين', day: '2026-12-20' };
+  for (const rep of [null, { id: 'r1', name: 'سامر', governorate: 'نابلس', problem: '' }]) {
+    assert.ok(requestRepHtml(rep, before).includes('كان عنده حساب من قبل بمحافظة جنين، وانحذف يوم 20/12/2026'));
+  }
 });

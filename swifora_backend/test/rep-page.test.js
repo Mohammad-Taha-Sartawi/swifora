@@ -14,7 +14,7 @@ const REP = {
   name: 'سامر عودة', governorate: 'نابلس', active: true, code: 'K7QX-M4RT-9WHD-P3VC', drivers: 12, stores: 3, left: 60, paid: 120,
   driverPercent: 30, storePercent: 20, months: 6, payments: [{ day: '2026-12-01', amount: 70 }],
 };
-const words = (rep, failed = false) => ejs.render(read('views/admin/rep-page.ejs'), { rep: rep && { ...REP, ...rep }, failed, time })
+const words = (rep, why = '') => ejs.render(read('views/admin/rep-page.ejs'), { rep: rep && { ...REP, ...rep }, why, time })
   .replace(/<title>.*<\/title>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 test('his name, what is left, what he took, his code, the two counts and his payments', () => {
@@ -32,7 +32,8 @@ test('a stopped rep has no code to hand out; more than his is said so; a dead li
   assert.ok(stopped.includes('كودك موقوف هلأ') && stopped.includes('لسا ما في دفعات.') && !stopped.includes('انسخ الكود'));
   assert.ok(words({ left: -15 }).includes('أخدت زيادة عن اللي إلك 15.00 ₪'));
   assert.ok(words(null).includes('هالرابط ما عاد يشتغل'));
-  assert.ok(words(null, true).includes('جرّب كمان شوي'));
+  assert.match(words(null, 'failed'), /صار خلل عنا.*جرّب كمان شوي/);
+  assert.match(words(null, 'busy'), /انفتحت الصفحة مرات كثير.*جرّب كمان شوي/);
 });
 
 /** The button of the page; [clipboard] as the phone has it, [old] whether the old way copies. */

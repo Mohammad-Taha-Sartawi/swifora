@@ -18,11 +18,16 @@
   const words = rep ? rep.name.split(' ') : [];
   const hello = words.slice(0, /^(عبد|أبو|ابو|أم|ام)$/.test(words[0]) ? 2 : 1).join(' ');
   const over = rep && rep.left < 0;
+  // Why there is no rep to show.
+  const [title, note] = {
+    failed: ['صار خلل عنا', 'جرّب كمان شوي.'],
+    busy: ['انفتحت الصفحة مرات كثير', 'جرّب كمان شوي.'],
+  }[locals.why] || ['هالرابط ما عاد يشتغل', 'اطلب رابطك الجديد من إدارة سويفورا.'];
 %>
 <main class="rep">
 <% if (!rep) { %>
-  <h1><%= failed ? 'صار خلل عنا' : 'هالرابط ما عاد يشتغل' %></h1>
-  <p class="rep-note"><%= failed ? 'جرّب كمان شوي.' : 'اطلب رابطك الجديد من إدارة سويفورا.' %></p>
+  <h1><%= title %></h1>
+  <p class="rep-note"><%= note %></p>
 <% } else { %>
   <h1>أهلاً <%= hello %></h1>
   <section class="rep-left" aria-label="حسابك">

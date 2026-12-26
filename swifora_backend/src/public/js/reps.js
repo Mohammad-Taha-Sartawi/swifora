@@ -13,7 +13,7 @@
   const NO_CONNECTION = 'ما في اتصال. تأكد من الإنترنت وجرّب كمان مرة.';
   const SIDES = Object.freeze({ driver: 'سائق', store: 'متجر' });
   // By services/repShares.js STATES.
-  const TONES = Object.freeze({ on: 'ok', left: 'warn', free: '', over: '' });
+  const TONES = Object.freeze({ on: 'ok', left: 'warn', deleted: 'warn', free: '', over: '' });
 
   const isOwner = () => adminAccount.isOwner === true;
   const repUrl = (id, rest = '') => `${URL_BASE}/${encodeURIComponent(id)}${rest}`;
@@ -34,15 +34,19 @@
 
   const termsText = ({ driverPercent, storePercent, months }) => `${Number(driverPercent)}% من السائق · ${Number(storePercent)}% من المتجر · لمدة ${monthsText(months)}`;
 
+  /** «عن شهر 11/2026» (with its last day when it is not over yet), or the days. */
   function periodText({ fromDay, toDay, month }) {
-    if (month) return `عن شهر ${month.slice(5)}/${month.slice(0, 4)}`;
+    // Its last day: day 0 of the month after it.
+    const last = month && `${month}-${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate()}`;
+    if (month) return `عن شهر ${month.slice(5)}/${month.slice(0, 4)}${toDay < last ? ` لحد ${formatDisplayDate(toDay)}` : ''}`;
     return fromDay === toDay ? `عن يوم ${formatDisplayDate(fromDay)}` : `من ${formatDisplayDate(fromDay)} لـ ${formatDisplayDate(toDay)}`;
   }
 
-  /** Where an account that left went, and that nothing after it counts. */
-  function leftText({ state, leftWhy, leftTo, leftDay }) {
+  /** Where an account that left went (when he may know), and that nothing after it counts. */
+  function leftText({ state, leftWhy, leftTo, leftDay, deletedDay }) {
+    if (state === 'deleted') return deletedDay || leftDay ? `من يوم ${formatDisplayDate(deletedDay || leftDay)}` : '';
     if (state !== 'left') return '';
-    const how = leftWhy === 'governorate' && leftTo ? `غيّر محافظته ل${leftTo.replace(/^ال/, 'ل')}` : 'انشال عنه';
+    const how = leftWhy === 'governorate' ? `غيّر محافظته${leftTo ? ` ل${leftTo.replace(/^ال/, 'ل')}` : ''}` : 'انشال عنه';
     return `${how} يوم ${formatDisplayDate(leftDay)}، محسوب لحد هاليوم بس`;
   }
 
@@ -409,10 +413,10 @@
   function accountRow(row, repId) {
     const note = leftText(row);
     const by = row.by === 'team' ? `<small>ضافه الفريق${row.byName ? `: ${escapeHtml(row.byName)}` : ''}</small>` : '';
-    const remove = isOwner() && row.state !== 'left'
+    const remove = isOwner() && !['left', 'deleted'].includes(row.state)
       ? `<button type="button" class="reps-small" data-rep-do="remove-account" data-rep-id="${escapeHtml(repId)}" data-link-id="${escapeHtml(row.linkId)}">شيله عنه</button>` : '';
     return `<tr${row.state === 'left' ? ' class="reps-gone"' : ''}>
-        <th scope="row"><strong>${accountName(row, row.canOpen)}</strong><small>${SIDES[row.side]}${row.publicId ? ` · ID ${escapeHtml(row.publicId)}` : ''}${row.deleted ? ' · حسابه محذوف' : ''}</small>${by}</th>
+        <th scope="row"><strong>${accountName(row, row.canOpen)}</strong><small>${SIDES[row.side]}${row.publicId ? ` · ID ${escapeHtml(row.publicId)}` : ''}${row.deleted && row.state !== 'deleted' ? ' · حسابه محذوف' : ''}</small>${by}</th>
         <td data-label="سجّل يوم">${formatDisplayDate(row.signedUpDay)}</td>
         <td data-label="وصلنا منه">${money(row.received)}</td>
         <td data-label="النسبة">${percentsText(row)}</td>
@@ -509,6 +513,13 @@
 
   // ---- «ضيف حساب نسي الكود» ----
 
+  /** Until when he takes from [account] (services/repLinks.js linkStarts), or ''. */
+  function untilText({ monthsUntil, monthsOver, wasHis }) {
+    if (!monthsUntil) return '';
+    const until = monthsOver ? `شهوره عليه خلصت يوم ${formatDisplayDate(monthsUntil)}، فما بياخد منه إشي` : `بياخد منه لحد ${formatDisplayDate(monthsUntil)}`;
+    return `${wasHis ? 'كان تابع إله من قبل، فبتكمّل نفس شهوره: ' : ''}${until}`;
+  }
+
   function openAddAccount(rep) {
     const popup = openActionPopup(`ضيف حساب للمندوب ${rep.name}`, `
       <p class="reps-note">بيطلعوا هون السائقين والمتاجر اللي بمحافظة ${escapeHtml(rep.governorate)} وما إلهم مندوب. وبينحسب إله من هلأ وطالع بس.</p>
@@ -529,7 +540,7 @@
       if (mine !== turn || !form.isConnected) return;
       if (!answer.ok) { found.innerHTML = `<p class="form-error" role="alert">${escapeHtml(answer.message)}</p>`; return; }
       found.innerHTML = answer.accounts.length ? `<ul class="reps-list">${answer.accounts.map((one, index) => `<li>
-          <div><strong>${escapeHtml(one.name || 'بدون اسم')}</strong><small>${one.publicId ? `ID ${escapeHtml(one.publicId)} · ` : ''}سجّل ${formatDisplayDate(one.signedUpDay)}</small></div>
+          <div><strong>${escapeHtml(one.name || 'بدون اسم')}</strong><small>${one.publicId ? `ID ${escapeHtml(one.publicId)} · ` : ''}سجّل ${formatDisplayDate(one.signedUpDay)}</small>${untilText(one) ? `<small>${untilText(one)}</small>` : ''}</div>
           <button type="button" class="reps-small" data-add-account="${index}" aria-label="ضيف ${escapeHtml(one.name || 'الحساب')}">ضيفه</button>
         </li>`).join('')}</ul>` : '<p class="empty-state">ما لقينا حساب هيك بدون مندوب بمحافظته.</p>';
       found.querySelectorAll('[data-add-account]').forEach((press) => press.addEventListener('click', async () => {
@@ -548,7 +559,7 @@
 
   /** Asks, then links [account] { side, accountId, name } to [rep] from now on. Returns whether it is his now. */
   async function linkAccount(rep, account) {
-    if (!await adminConfirm(`بدك تخلّي ال${SIDES[account.side]} ${account.name} تابع للمندوب ${rep.name}؟ بينحسب إله من هلأ وطالع، مش من قبل.`)) return false;
+    if (!await adminConfirm(`بدك تخلّي ال${SIDES[account.side]} ${account.name} تابع للمندوب ${rep.name}؟ بينحسب إله من هلأ وطالع، مش من قبل.${untilText(account) ? ` ${untilText(account)}.` : ''}`)) return false;
     const answer = await send(repUrl(rep.id, '/accounts'), { side: account.side, accountId: account.accountId });
     if (!answer.ok) { adminAlert(answer.message); return false; }
     await done(answer.message);
@@ -568,7 +579,7 @@
 
   // ---- The invoice ----
 
-  // { id, query, doc, issued: the list, invoiceId, totalsNow, choosing }
+  // { id, query, doc, issued: the list, invoiceId, totalsNow, choosing, reading, stale }
   let paper = null;
 
   const monthNow = () => today().slice(0, 7);
@@ -587,10 +598,12 @@
     return months;
   }
 
-  const TOTALS = (month) => [
-    ['earned', month ? 'إله عن هالشهر' : 'إله عن هالمدة'],
-    ['before', 'باقي من قبل'],
-    ['taken', month ? 'أخد خلال الشهر' : 'أخد خلال المدة'],
+  // Below zero he took more than what was his: said so, without a minus.
+  const leftTotal = (left) => [left < 0 ? 'أخد زيادة' : 'باقي إله', money(Math.abs(left))];
+  const TOTALS = (month, { earned, before, taken }) => [
+    [month ? 'إله عن هالشهر' : 'إله عن هالمدة', earned],
+    [before < 0 ? 'أخد زيادة من قبل' : 'باقي من قبل', Math.abs(before)],
+    [month ? 'أخد خلال الشهر' : 'أخد خلال المدة', taken],
   ];
 
   function invoiceRow(row) {
@@ -626,7 +639,7 @@
   function issuedHtml() {
     if (!paper.issued?.length) return '';
     return `<section class="reps-part"><div class="reps-part-head"><h3>فواتير طلعت إله</h3></div><ul class="reps-list">${paper.issued.map((one) => `<li>
-        <div><strong>فاتورة رقم ${escapeHtml(one.number)}</strong><small>${periodText(one.period)} · باقي إله ${money(one.totals.left)}</small><small>طلعت ${formatDisplayDateTime(one.issuedAt)}${one.byName ? ` · ${escapeHtml(one.byName)}` : ''}</small></div>
+        <div><strong>فاتورة رقم ${escapeHtml(one.number)}</strong><small>${periodText(one.period)} · ${leftTotal(one.totals.left).join(' ')}</small><small>طلعت ${formatDisplayDateTime(one.issuedAt)}${one.byName ? ` · ${escapeHtml(one.byName)}` : ''}</small></div>
         ${one.id === paper.invoiceId ? '<small>مفتوحة هلأ</small>' : `<button type="button" class="reps-small" data-rep-do="open-invoice" data-rep-id="${escapeHtml(paper.id)}" data-invoice-id="${escapeHtml(one.id)}" aria-label="افتح فاتورة رقم ${escapeHtml(one.number)}">افتحها</button>`}
       </li>`).join('')}</ul></section>`;
   }
@@ -642,11 +655,11 @@
       </div>
       ${paper.choosing ? periodForm() : ''}
       ${doc.number ? `<p class="reps-note">طلعت ${formatDisplayDateTime(doc.issuedAt)}${doc.byName ? ` · ${escapeHtml(doc.byName)}` : ''}. أرقامها ما بتتغيّر.</p>` : ''}
-      ${totalsNow ? `<p class="reps-warning" role="note">أرقام هالمدة تغيّرت بعد ما طلعت الفاتورة: لو طلعت اليوم، إله ${money(totalsNow.earned)} وباقي إله ${money(totalsNow.left)}.</p>` : ''}
+      ${totalsNow ? `<p class="reps-warning" role="note">أرقام هالمدة تغيّرت بعد ما طلعت الفاتورة: لو طلعت اليوم، إله ${money(totalsNow.earned)} و${leftTotal(totalsNow.left).join(' ')}.</p>` : ''}
       ${rows.length ? tableHtml(rows.map(invoiceRow).join(''), 'السائقين والمتاجر بهالمدة') : '<p class="empty-state">ما في حسابات بهالمدة.</p>'}
       <dl class="reps-totals">
-        ${TOTALS(month).map(([key, label]) => `<div><dt>${label}</dt><dd>${money(totals[key])}</dd></div>`).join('')}
-        <div class="is-left"><dt>${totals.left < 0 ? 'أخد زيادة' : 'باقي إله'}</dt><dd>${money(Math.abs(totals.left))}</dd></div>
+        ${TOTALS(month, totals).map(([label, value]) => `<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}
+        <div class="is-left"><dt>${leftTotal(totals.left)[0]}</dt><dd>${leftTotal(totals.left)[1]}</dd></div>
       </dl>
       <div class="reps-actions">
         <a class="reps-btn is-main" href="${escapeHtml(paperUrl('print'))}" target="_blank" rel="noopener"><i class="fas fa-print" aria-hidden="true"></i> <span>اطبعها أو احفظها PDF</span></a>
@@ -680,13 +693,18 @@
     // What was asked for last is what stays on the screen.
     mine.turn = (mine.turn || 0) + 1;
     const { turn } = mine;
+    mine.reading = true;
     const [answer, issued] = await Promise.all([
       ask(repUrl(mine.id, invoiceId ? `/invoices/${encodeURIComponent(invoiceId)}` : `/statement?${new URLSearchParams(query)}`)),
       ask(repUrl(mine.id, '/invoices')),
     ]);
     if (paper !== mine || mine.turn !== turn) return '';
+    mine.reading = false;
     if (!answer.ok) return answer.message;
+    // Something changed while it was on its way.
+    if (mine.stale) setTimeout(refreshInvoice, 0);
     Object.assign(mine, {
+      stale: false,
       query, invoiceId, choosing: false,
       doc: invoiceId ? answer.invoice : answer,
       totalsNow: invoiceId ? answer.totalsNow : null,
@@ -704,9 +722,13 @@
     if (problem) overlay.querySelector('.reps-window-body').innerHTML = `<p class="empty-state" role="alert">${escapeHtml(problem)}</p>`;
   }
 
+  /** What is on the screen, read again. */
   async function refreshInvoice() {
     // Not under someone choosing its days.
-    if (paper?.doc && !paper.choosing) await readPaper(paper.query, paper.invoiceId);
+    if (!paper?.doc || paper.choosing) return;
+    // Another one was asked for and is on its way: this must not take its place.
+    if (paper.reading) { paper.stale = true; return; }
+    await readPaper(paper.query, paper.invoiceId);
   }
 
   async function issue() {
@@ -797,10 +819,15 @@
     load();
   });
 
-  /** «كود المندوب» in a join request; [rep] is null when he wrote none. */
-  function requestRepHtml(rep) {
-    if (!rep) return '';
-    return `<small class="reps-request">كود المندوب: <strong>${escapeHtml(rep.name)}</strong> · ${escapeHtml(rep.governorate)}</small>${rep.problem ? `<small class="reps-request is-problem">ما بينربط فيه: ${escapeHtml(rep.problem)}</small>` : ''}`;
+  /**
+   * «كود المندوب» in a join request; [rep] is null when he wrote none.
+   * [before]: the account of his that was deleted a short while ago
+   * (services/deletedBefore.js), or null.
+   */
+  function requestRepHtml(rep, before) {
+    const old = before ? `<small class="reps-request is-problem">كان عنده حساب من قبل${before.governorate ? ` بمحافظة ${escapeHtml(before.governorate)}` : ''}، وانحذف يوم ${formatDisplayDate(before.day)}</small>` : '';
+    if (!rep) return old;
+    return `<small class="reps-request">كود المندوب: <strong>${escapeHtml(rep.name)}</strong> · ${escapeHtml(rep.governorate)}</small>${rep.problem ? `<small class="reps-request is-problem">ما بينربط فيه: ${escapeHtml(rep.problem)}</small>` : ''}${old}`;
   }
 
   Object.assign(window, {

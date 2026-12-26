@@ -108,8 +108,9 @@ const {
 } = require('../services/phoneNumbers');
 const { normalizeHours, publicHours } = require('../services/storeHours');
 const { applyDriverHours, resumeWorkHours } = require('../services/workHours');
+const { deletedBefore } = require('../services/deletedBefore');
 const { approvedNote, linkApproved, repsOfRequests } = require('../services/repLinks');
-const { plannedChange, saveChange } = require('../services/governorateChanges');
+const { leftRepDetails, plannedChange, saveChange } = require('../services/governorateChanges');
 const { actorOf } = require('../services/orderEvents');
 const { sendMoneyFailure } = require('../services/moneyFailure');
 const { generatePublicId, isValidAdminPublicId } = require('../utils/publicId');
@@ -1117,7 +1118,9 @@ router.put('/:id/profile', async (req, res) => {
     const save = (session) => User.findOneAndUpdate(
       {
         _id: driver._id,
-        ...(moved ? { governorate: driver.governorate || { $in: ['', null] } } : {}),
+        // Where he was as this was opened: a form about something else would
+        // put him back where another one has just moved him from.
+        governorate: driver.governorate || { $in: ['', null] },
         // Still as it was read (null: an old account without the field): a
         // freeze may end by itself at any moment.
         status: { $in: [driver.status, null] },
@@ -1138,7 +1141,7 @@ router.put('/:id/profile', async (req, res) => {
       startSession: () => mongoose.startSession(),
       work: async (session) => {
         const saved = await save(session);
-        if (saved) await saveChange(moved, { admin: actorOf(req), session });
+        if (saved) req.activityMore = leftRepDetails(await saveChange(moved, { admin: actorOf(req), session }));
         return saved;
       },
     }) : await save(null);
@@ -2006,9 +2009,10 @@ router.get('/pending', async (req, res) => {
   try {
     const pending = await PendingProvider.find().sort({ createdAt: -1 }).lean();
     // The rep whose code it came with, and why it would not be his, if so.
-    const reps = await repsOfRequests(pending);
+    const [reps, before] = await Promise.all([repsOfRequests(pending), deletedBefore(pending)]);
     for (const request of pending) {
       request.rep = reps.get(String(request._id)) || null;
+      request.deletedBefore = before.get(String(request._id)) || null;
       delete request.repId;
       if (request.banMatch) request.banMatch = matchView(request.banMatch);
       request.papers = signupPapersView(request);

@@ -1,6 +1,8 @@
 // «المندوبين» (the owner, 2026-12-25): the reps themselves, and what their
 // page and their private links show. Every figure is worked out by
 // services/repShares.js from the money page's own ledger.
+const mongoose = require('mongoose');
+const DeletedAccount = require('../models/DeletedAccount');
 const FieldRep = require('../models/FieldRep');
 const RepLink = require('../models/RepLink');
 const RepPayment = require('../models/RepPayment');
@@ -9,10 +11,11 @@ const User = require('../models/User');
 const { isoDay } = require('./displayTime');
 const { readAccounts } = require('./moneyLedgerReader');
 const { OrderActionError } = require('./orderEvents');
-const { hisHere, wholePlatform } = require('./placeScope');
+const { NOT_HIS, hisHere, wholePlatform } = require('./placeScope');
 const { canonicalGovernorate, PRIMARY_GOVERNORATES } = require('./registrationLocation');
 const { makeCode, makeToken, shownCode } = require('./repCodes');
 const { STATES, repBooks, termsAt } = require('./repShares');
+const { executeTransaction } = require('./transaction');
 
 const NAME_MAX = 60;
 const MAX_MONTHS = 60;
@@ -82,6 +85,10 @@ function readBooks(reps) {
       RepLink.find({ repId: { $in: ids } }).sort({ from: -1, _id: -1 }).lean(),
       RepPayment.find({ repId: { $in: ids } }).sort({ day: -1, at: -1, _id: -1 }).lean(),
     ]);
+    // Deleted, and still able to come back.
+    const archives = await DeletedAccount.find({ userId: { $in: links.map((link) => link.userId) } }).select('userId deletedAt').lean();
+    const deletedAt = new Map(archives.map((archive) => [String(archive.userId), archive.deletedAt]));
+    links.forEach((link) => { link.deletedAt = deletedAt.get(String(link.userId)) || null; });
     const books = repBooks({ reps, links, payments, accounts: await readAccounts(accountsOf(links)) });
     return { books, payments };
   });
@@ -97,8 +104,6 @@ const linkPath = (rep) => `/rep/${rep.linkToken}`;
 
 function repView(rep, book, base = '') {
   const terms = termsAt(rep.terms, Infinity);
-  const [drivers, stores] = ['driver', 'store'].map((side) => book.links.filter((link) => link.side === side));
-  const own = (links) => ({ joined: links.length, now: links.filter((link) => link.link.open).length });
   return {
     id: String(rep._id),
     name: rep.name,
@@ -112,8 +117,8 @@ function repView(rep, book, base = '') {
     stoppedAt: rep.stoppedAt || null,
     createdAt: rep.createdAt,
     version: rep.version,
-    drivers: own(drivers),
-    stores: own(stores),
+    drivers: book.count('driver'),
+    stores: book.count('store'),
     received: shekels(book.received()),
     earned: shekels(book.earned()),
     paid: shekels(book.paid()),
@@ -152,9 +157,28 @@ async function repsList({ base = '' } = {}) {
   };
 }
 
-/** Names today of the accounts of [links], by the account's id; those deleted for good keep none. */
+const idsOn = (links, side) => links.filter((link) => link.side === side).map((link) => link.accountId);
+
+/**
+ * Whether an account of a rep ({ side, accountId }) is of the governorates of
+ * whoever asks: one that moved since it was his is not
+ * (services/placeScope.js). Its money is told all the same, as everywhere.
+ */
+async function accountsHere(links) {
+  const [drivers, stores] = await Promise.all([hisHere('account', idsOn(links, 'driver')), hisHere('store', idsOn(links, 'store'))]);
+  return ({ side, accountId }) => (side === 'store' ? stores : drivers)(String(accountId));
+}
+
+/** What is told instead of an account of another governorate. */
+const ELSEWHERE = Object.freeze({ accountId: '', name: NOT_HIS.account, publicId: '' });
+
+/**
+ * Names today of the accounts of [links], and whether whoever asks may open
+ * them; those deleted for good keep none.
+ */
 async function namesOf(links) {
-  const ids = (side) => links.filter((link) => link.side === side).map((link) => link.accountId);
+  const here = await accountsHere(links);
+  const ids = (side) => idsOn(links, side);
   return wholePlatform(async () => {
     const [drivers, stores, owners] = await Promise.all([
       User.find({ _id: { $in: ids('driver') } }).select('fullName publicId deleted').lean(),
@@ -168,10 +192,15 @@ async function namesOf(links) {
     ]);
     return (link) => {
       const now = live.get(String(link.accountId));
+      const his = here(link);
+      // Deleted for good it is nowhere any more, and was here until then.
+      if (!his && link.ended?.why !== 'deleted') return { ...ELSEWHERE, deleted: !now, canOpen: false, elsewhere: true };
       return {
+        accountId: String(link.accountId),
         name: now?.name || link.name,
         publicId: now ? now.publicId ?? publicIds.get(String(link.userId)) ?? link.publicId : link.publicId,
         deleted: !now,
+        canOpen: Boolean(now) && his,
       };
     };
   });
@@ -180,14 +209,14 @@ async function namesOf(links) {
 /** One account of a rep over a period, as his page and his invoice show it. */
 function linkRow(shares, named, { fromDay = '', toDay, at }) {
   const { link } = shares;
+  const { elsewhere = false, ...who } = named(link);
   const { received, share, percents } = shares.between(fromDay, toDay);
   const state = shares.state(at);
   const today = shares.percentNow(at);
   return {
     linkId: String(link._id),
-    accountId: String(link.accountId),
     side: link.side,
-    ...named(link),
+    ...who,
     signedUpDay: isoDay(link.signedUpAt || link.from),
     since: link.from,
     by: link.by,
@@ -201,8 +230,12 @@ function linkRow(shares, named, { fromDay = '', toDay, at }) {
     state,
     stateText: STATES[state],
     ...(state === 'left' ? {
-      leftDay: isoDay(link.until), leftTo: link.ended?.to || '', leftWhy: link.ended?.why || '', leftReason: link.ended?.reason || '', leftByName: link.ended?.byName || '',
+      leftDay: isoDay(link.until),
+      leftWhy: link.ended?.why || '',
+      ...(elsewhere ? { leftTo: '', leftReason: '', leftByName: '' }
+        : { leftTo: link.ended?.to || '', leftReason: link.ended?.reason || '', leftByName: link.ended?.byName || '' }),
     } : {}),
+    ...(state === 'deleted' ? { deletedDay: isoDay(shares.deletedAt) } : {}),
     monthsFrom: new Date(shares.months.start),
     monthsUntil: new Date(shares.monthsEnd(at)),
   };
@@ -215,19 +248,11 @@ async function repDetails(id, { base = '', now = new Date() } = {}) {
   const book = books.get(String(rep._id));
   const links = book.links.map((shares) => shares.link);
   const named = await namesOf(links);
-  const [hisDriver, hisStore] = await Promise.all([
-    hisHere('account', links.filter((link) => link.side === 'driver').map((link) => link.accountId)),
-    hisHere('store', links.filter((link) => link.side === 'store').map((link) => link.accountId)),
-  ]);
   const toDay = isoDay(now);
   return {
     rep: repView(rep, book, base),
     terms: rep.terms.toReversed().map(({ at, driverPercent, storePercent, months, byName }) => ({ at, driverPercent, storePercent, months, byName })),
-    accounts: book.links.map((shares) => {
-      const row = linkRow(shares, named, { toDay, at: now.getTime() });
-      // Whether whoever asks may open its file: it may have moved to another governorate.
-      return { ...row, canOpen: !row.deleted && (row.side === 'store' ? hisStore : hisDriver)(row.accountId) };
-    }),
+    accounts: book.links.map((shares) => linkRow(shares, named, { toDay, at: now.getTime() })),
     payments: payments.map(paymentView),
   };
 }
@@ -270,13 +295,13 @@ async function repsStanding(accounts) {
 
 // ---- Changing ----------------------------------------------------------------
 
-/** Saves [change] on the rep at the version the screen had. */
-async function saveRep(id, version, update) {
+/** Saves [update] on the rep at the version the screen had. */
+async function saveRep(id, version, update, session = null) {
   if (!Number.isInteger(version)) throw refuse(400, 'VERSION_REQUIRED', 'حدّث الصفحة وجرّب كمان مرة.');
   const saved = await FieldRep.findOneAndUpdate(
     { _id: id, version },
     { ...update, $inc: { version: 1 } },
-    { returnDocument: 'after', runValidators: true },
+    { returnDocument: 'after', runValidators: true, session },
   ).lean();
   if (saved) return saved;
   await repById(id);
@@ -311,21 +336,27 @@ async function editRep({ id, input = {}, admin = {}, now = new Date() }) {
   const typed = repInput(input);
   const was = termsAt(before.terms, Infinity);
   const moved = typed.governorate !== before.governorate;
-  if (moved && input.confirmGovernorate !== true) {
-    const linked = await RepLink.countDocuments({ repId: before._id, open: true });
-    if (linked > 0) {
-      throw refuse(409, 'REP_HAS_ACCOUNTS', `المندوب ${before.name} إله ${linked === 1 ? 'حساب واحد' : `${linked} حسابات`} بمحافظة ${before.governorate}. إذا غيّرت محافظته بيضلوا إله، وكوده بيصير لمحافظة ${typed.governorate} بس.`, { linked });
-    }
-  }
   const changes = [];
   if (typed.name !== before.name) changes.push({ field: 'name', label: 'الاسم', from: before.name, to: typed.name });
   if (moved) changes.push({ field: 'governorate', label: 'المحافظة', from: before.governorate, to: typed.governorate });
   const newTerms = Object.entries(TERM_LABELS).filter(([field]) => typed[field] !== was[field]);
   newTerms.forEach(([field, [label, show]]) => changes.push({ field, label, from: show(was[field]), to: show(typed[field]) }));
   if (changes.length === 0) return { changes, name: before.name, message: 'ما تغيّر إشي.' };
-  await saveRep(id, input.version, {
-    $set: { name: typed.name, governorate: typed.governorate },
-    ...(newTerms.length > 0 ? { $push: { terms: termsLine(typed, now, admin) } } : {}),
+  await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      await saveRep(id, input.version, {
+        $set: { name: typed.name, governorate: typed.governorate },
+        ...(newTerms.length > 0 ? { $push: { terms: termsLine(typed, now, admin) } } : {}),
+      }, session);
+      if (!moved || input.confirmGovernorate === true) return;
+      // Counted with the rep held: an account given to him at this moment
+      // (services/repLinks.js) is in it, or is refused after it.
+      const linked = await RepLink.countDocuments({ repId: before._id, open: true }).session(session);
+      if (linked > 0) {
+        throw refuse(409, 'REP_HAS_ACCOUNTS', `المندوب ${before.name} إله ${linked === 1 ? 'حساب واحد' : `${linked} حسابات`} بمحافظة ${before.governorate}. إذا غيّرت محافظته بيضلوا إله، وكوده بيصير لمحافظة ${typed.governorate} بس.`, { linked });
+      }
+    },
   });
   return {
     changes,
@@ -353,5 +384,5 @@ async function renewLink({ id, version, base = '', now = new Date() }) {
 }
 
 module.exports = {
-  addRep, editRep, linkRow, namesOf, paymentView, privatePage, readBooks, refuse, renewLink, repById, repDetails, repsList, repsStanding, setStopped, shekels,
+  ELSEWHERE, accountsHere, addRep, editRep, linkRow, namesOf, paymentView, privatePage, readBooks, refuse, renewLink, repById, repDetails, repsList, repsStanding, setStopped, shekels,
 };

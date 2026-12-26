@@ -37,6 +37,7 @@ const {
 } = require('../services/providerDocumentStorage');
 const {
   DeletedAccountRestoreConflict,
+  RESTORED_KEY,
   purgeDeletedAccount,
   restoreDeletedAccount,
 } = require('../services/deletedAccounts');
@@ -363,6 +364,9 @@ router.get('/:id/documents/:documentId', async (req, res) => {
 router.post('/:id/restore', async (req, res) => {
   try {
     const restored = await restoreDeletedAccount(new mongoose.Types.ObjectId(req.params.id));
+    // Not shown: the line is of an archive that is gone, and names him. When
+    // he is deleted for good one day it is found by this (services/deletedAccounts.js).
+    req.activityMore = [{ key: RESTORED_KEY, label: RESTORED_KEY, value: String(restored.userId) }];
     const who = { provider: 'السائق', store: 'المتجر' }[restored.role] || 'الزبون';
     res.json({
       success: true,

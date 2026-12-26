@@ -14,24 +14,18 @@
 // - All in agorot. A share is rounded once on everything received up to a day,
 //   and a period is the difference between its two ends: any periods add up
 //   to the whole.
+const { monthsAfter } = require('./billingMonth');
 const { isoDay } = require('./displayTime');
 const { ROWS, time } = require('./moneyLedger');
 
 const STATES = Object.freeze({
-  on: 'تابع له', left: 'بطل تابع له', free: 'بالشهر المجاني', over: 'خلصت شهوره',
+  on: 'تابع له', left: 'بطل تابع له', free: 'بالشهر المجاني', over: 'خلصت شهوره', deleted: 'محذوف',
 });
 const SHARED_ROWS = new Set([ROWS.commission, ROWS.subscription]);
 const LAST_DAY = '9999-12-31';
 
-/** [at] and [months] calendar months, on the last day of a shorter month. */
-function addMonths(at, months) {
-  const date = new Date(at);
-  const day = date.getUTCDate();
-  date.setUTCDate(1);
-  date.setUTCMonth(date.getUTCMonth() + months);
-  date.setUTCDate(Math.min(day, new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()));
-  return date.getTime();
-}
+/** [at] and [months] calendar months, by the clock of Palestine. */
+const addMonths = (at, months) => monthsAfter(at, months).getTime();
 
 /** What the rep was promised at [at]: his terms then (the first ones before them). */
 function termsAt(terms, at) {
@@ -40,15 +34,17 @@ function termsAt(terms, at) {
 
 /**
  * The account's free days, one after the other: [{ from, to }]. [free] is
- * what the link kept of them: { at, from, until }, the first one as the
- * account was linked and one more at every change (services/freeMonth.js). A
- * change replaces what was still ahead; days added after a month already
- * charged start at [from].
+ * what the link of [linkFrom] kept of them: { at, from, until }, the first
+ * one as the account was linked and one more at every change
+ * (services/freeMonth.js). A change replaces what was still ahead; days added
+ * after a month already charged start at [from]. The days it was linked with
+ * had started before; those given to an account later start when given.
  */
-function freeSpans(free = []) {
+function freeSpans(free = [], linkFrom = null) {
   const spans = [];
   free.forEach((change, index) => {
-    const from = index === 0 ? -Infinity : time(change.from) ?? time(change.at);
+    const atLink = index === 0 && time(change.at) <= time(linkFrom);
+    const from = time(change.from) ?? (atLink ? -Infinity : time(change.at));
     spans.forEach((span) => { span.to = Math.min(span.to, from); });
     const until = time(change.until);
     if (until !== null) spans.push({ from, to: until });
@@ -56,11 +52,15 @@ function freeSpans(free = []) {
   return spans.filter((span) => span.to > span.from).sort((a, b) => a.from - b.from);
 }
 
-/** The rep's months for one account: from its first day that is not free. */
+/**
+ * The rep's months for one account: from the end of its free month. One that
+ * was over before the link, or an earlier link of the same rep, is where the
+ * link says they are counted from (services/repLinks.js).
+ */
 class Months {
   constructor(link) {
-    this.spans = freeSpans(link.free);
-    this.start = this.spans.reduce((at, span) => (span.from <= at && at < span.to ? span.to : at), time(link.from));
+    this.spans = freeSpans(link.free, link.from);
+    this.start = this.spans.reduce((at, span) => (span.from <= at && at < span.to ? span.to : at), time(link.countedFrom) ?? time(link.from));
   }
 
   /** Their end. Free days given inside them later push it by as much. */
@@ -72,6 +72,12 @@ class Months {
   isFree(at) {
     return this.spans.some((span) => span.from <= at && at < span.to);
   }
+}
+
+/** The rep's months for [link] by the terms of [at]: { from, until }. */
+function monthsOf(link, terms, at) {
+  const months = new Months(link);
+  return { from: months.start, until: months.end(termsAt(terms, at).months) };
 }
 
 /** Rounds half an agora away from zero, so what is taken back is what was given. */
@@ -86,7 +92,11 @@ class LinkShares {
     this.side = link.side;
     this.terms = rep.terms;
     this.months = new Months(link);
-    this.until = time(link.until);
+    // Deleted for good, or still able to come back: it owes nothing more, and
+    // what it paid stays whole.
+    const purged = link.ended?.why === 'deleted';
+    this.until = purged ? null : time(link.until);
+    this.deletedAt = purged ? time(link.until) : time(link.deletedAt);
     // percent -> day -> received, in agorot.
     this.received = new Map();
     (account?.movements || []).forEach((move) => this.add(move));
@@ -162,9 +172,10 @@ class LinkShares {
     return this.months.end(termsAt(this.terms, at).months);
   }
 
-  /** 'on', 'left', 'free' or 'over' at [at]. */
+  /** 'on', 'left', 'deleted', 'free' or 'over' at [at]. */
   state(at) {
     if (this.until !== null && this.until <= at) return 'left';
+    if (this.deletedAt !== null && this.deletedAt <= at) return 'deleted';
     if (this.months.isFree(at)) return 'free';
     return at >= this.monthsEnd(at) ? 'over' : 'on';
   }
@@ -195,6 +206,17 @@ class RepBook {
     return this.earned() - this.paid();
   }
 
+  /** How many accounts he brought on [side], each once however often it came back, and how many are his now. */
+  count(side) {
+    const links = this.links.filter((link) => link.side === side).map(({ link, deletedAt }) => ({ ...link, deletedAt }));
+    const accounts = (some) => new Set(some.map((link) => String(link.accountId))).size;
+    return {
+      // Given to him by mistake and taken back: he did not bring it.
+      joined: accounts(links.filter((link) => link.by === 'code' || link.ended?.why !== 'removed')),
+      now: accounts(links.filter((link) => link.open && link.deletedAt === null)),
+    };
+  }
+
   /** A period's four figures, in agorot: before + earned - taken = left. */
   totals(fromDay, toDay) {
     const dayBefore = fromDay ? isoDay(new Date(`${fromDay}T00:00:00Z`).getTime() - 12 * 3600 * 1000) : '';
@@ -216,4 +238,4 @@ function repBooks({ reps, links, payments, accounts }) {
   return new Map(reps.map((rep) => [String(rep._id), new RepBook(rep, of(links, rep), of(payments, rep), accountOf)]));
 }
 
-module.exports = { STATES, addMonths, percentOf, repBooks, termsAt };
+module.exports = { STATES, addMonths, monthsOf, percentOf, repBooks, termsAt };

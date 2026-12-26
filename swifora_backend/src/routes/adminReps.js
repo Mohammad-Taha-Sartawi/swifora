@@ -73,6 +73,10 @@ const excel = (res, doc, figures) => res.type(XLSX)
   .send(repInvoiceWorkbook(doc));
 
 const detail = (label, value) => ({ key: label, label, value: String(value) });
+// Whose account it was, not shown (services/staffActivity.js): the line is of
+// the rep, and names a driver whose name goes when he is deleted for good
+// (services/staffRequestPurge.js forgetFormLines).
+const about = (userId) => ({ key: 'userId', label: 'userId', value: String(userId) });
 
 router.get('/', show((req) => repsList({ base: linkBaseUrl(req) })));
 router.post('/', change((req, input, admin) => addRep({ input, admin })));
@@ -89,12 +93,12 @@ router.get('/:id/candidates', show(async (req) => ({
   accounts: await candidates({ rep: await repById(req.params.id), side: req.query.side, search: req.query.search }),
 })));
 router.post('/:id/accounts', change(async (req, { side, accountId }, admin) => {
-  const { rep, name, ...answer } = await addAccount({ repId: req.params.id, side: String(side || ''), accountId, admin });
-  return { ...answer, story: { details: [detail('الحساب', `${SIDE_NAMES[side]} ${name}`)] } };
+  const { rep, name, userId, ...answer } = await addAccount({ repId: req.params.id, side: String(side || ''), accountId, admin });
+  return { ...answer, story: { details: [detail('الحساب', `${SIDE_NAMES[side]} ${name}`), about(userId)] } };
 }));
 router.post('/:id/accounts/:linkId/remove', change(async (req, { reason }, admin) => {
   const { link, message } = await removeAccount({ repId: req.params.id, linkId: req.params.linkId, reason, admin });
-  return { message, story: { details: [detail('الحساب', `${SIDE_NAMES[link.side]} ${link.name}`), detail('السبب', link.ended.reason)] } };
+  return { message, story: { details: [detail('الحساب', `${SIDE_NAMES[link.side]} ${link.name}`), detail('السبب', link.ended.reason), about(link.userId)] } };
 }));
 
 router.post('/:id/payments', change((req, input, admin) => payRep({ id: req.params.id, input, admin })));

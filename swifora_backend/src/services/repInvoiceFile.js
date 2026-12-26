@@ -1,21 +1,23 @@
 // The rep's invoice on paper and as an Excel file, from the same figures the
 // page shows (services/repInvoices.js): an issued one, or a period not issued.
+const { lastDay } = require('./calendarMonth');
 const { dayStart, formatDate, formatDateTime } = require('./displayTime');
 const { workbook } = require('./xlsxFile');
 
 const SIDES = Object.freeze({ driver: 'سائق', store: 'متجر' });
 const dateText = (day) => formatDate(dayStart(day));
 
-/** «عن شهر 11/2026», or the days. */
+/** «عن شهر 11/2026» (with its last day when it is not over yet), or the days. */
 function periodText({ fromDay, toDay, month }) {
-  if (month) return `عن شهر ${month.slice(5)}/${month.slice(0, 4)}`;
+  if (month) return `عن شهر ${month.slice(5)}/${month.slice(0, 4)}${toDay < lastDay(month) ? ` لحد ${dateText(toDay)}` : ''}`;
   return fromDay === toDay ? `عن يوم ${dateText(fromDay)}` : `من ${dateText(fromDay)} لـ ${dateText(toDay)}`;
 }
 
-/** Under «بطل تابع له»: where it went and when. */
+/** Under «بطل تابع له»: where it went and when. Not where to, when that is not told. */
 function stateNote({ state, leftWhy, leftTo, leftDay }) {
+  if (state === 'deleted') return leftDay ? `من يوم ${dateText(leftDay)}` : '';
   if (state !== 'left') return '';
-  const how = leftWhy === 'governorate' ? `غيّر محافظته ل${leftTo.replace(/^ال/, 'ل')}` : 'انشال عنه';
+  const how = leftWhy === 'governorate' ? `غيّر محافظته${leftTo ? ` ل${leftTo.replace(/^ال/, 'ل')}` : ''}` : 'انشال عنه';
   return `${how} يوم ${dateText(leftDay)}، محسوب لحد هاليوم بس`;
 }
 
@@ -45,9 +47,10 @@ function repInvoiceDocument({ rep, period, rows, totals, number = null, issuedAt
     totals: [
       ['received', 'وصلنا منهم', totals.received],
       ['earned', month ? 'إله عن هالشهر' : 'إله عن هالمدة', totals.earned],
-      ['before', 'باقي من قبل', totals.before],
+      // Below zero he took more than what was his: said so, without a minus.
+      ['before', totals.before < 0 ? 'أخد زيادة من قبل' : 'باقي من قبل', Math.abs(totals.before)],
       ['taken', month ? 'أخد خلال الشهر' : 'أخد خلال المدة', totals.taken],
-      ['left', 'باقي إله', totals.left],
+      ['left', totals.left < 0 ? 'أخد زيادة' : 'باقي إله', Math.abs(totals.left)],
     ].map(([key, label, amount]) => ({ key, label, amount })),
     empty: 'ما في حسابات بهالمدة.',
     foot: 'النسبة من عمولة المنصة اللي وصلت فعلاً، بدون الضريبة وبدون شيكل التأمين، بعد الشهر المجاني لكل حساب.',

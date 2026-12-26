@@ -18,14 +18,47 @@ abstract final class RepCode {
     r'(?<![A-Z0-9])([A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}|[A-Z0-9]{16})(?![A-Z0-9])',
   );
 
+  /// Words of four of a code's letters (services/repCodes.js ALPHABET) one
+  /// after the other: four of them are a code copied with spaces.
+  static final _groups = RegExp(
+    r'(?<![A-Z0-9])[A-HJKMNP-Z2-9]{4}(?:[\s\-]+[A-HJKMNP-Z2-9]{4})*(?![A-Z0-9])',
+  );
+
+  /// A link, the rep's page or the app's: its letters are no code.
+  static final _links = RegExp(r'\S*(?:://|WWW\.|\.[A-Z]{2,}/)\S*');
+
+  /// The whole code standing in [text] by itself, or null.
+  static String? _whole(String text) {
+    final words = _latin(text).replaceAll(_links, ' ');
+    final joined = _inside.firstMatch(words)?.group(1);
+    if (joined != null) return letters(joined);
+    for (final run in _groups.allMatches(words)) {
+      final code = letters(run.group(0)!);
+      if (code.length == length) return code;
+    }
+    return null;
+  }
+
+  /// The code in what was copied, or null: letters of other words are never
+  /// put together into one.
+  static String? copied(String text) {
+    final whole = _whole(text);
+    if (whole != null) return whole;
+    final code = letters(text);
+    // Broken anywhere, with nothing beside it.
+    return code.length == length &&
+            RegExp(r'^[A-HJKMNP-Z2-9\s\-_.]*$').hasMatch(_latin(text))
+        ? code
+        : null;
+  }
+
   /// Everything a code may be made of in [text], in capitals.
   static String letters(String text) =>
       _latin(text).replaceAll(RegExp(r'[^A-Z0-9]'), '');
 
   /// The code in [text], or as much of one as is there.
   static String of(String text) {
-    final whole = _inside.firstMatch(_latin(text))?.group(1);
-    final code = letters(whole ?? text);
+    final code = _whole(text) ?? letters(text);
     return code.length > length ? code.substring(0, length) : code;
   }
 
@@ -64,9 +97,9 @@ class RepCodeFormatter extends TextInputFormatter {
     TextEditingValue now,
   ) {
     final typed = RepCode.letters(now.text);
-    // Full: one more letter does not push the last one out.
-    if (typed.length == RepCode.length + 1 &&
-        RepCode.letters(old.text).length == RepCode.length) {
+    // Full: one more letter does not push the last one out. And a link or a
+    // message pasted without a code in it leaves the field as it was.
+    if (typed.length > RepCode.length && RepCode.copied(now.text) == null) {
       return old;
     }
     final code = RepCode.of(now.text);
@@ -204,10 +237,11 @@ class RepCodeDraft extends ChangeNotifier {
 
   void clear() => field.clear();
 
-  /// The sign-up itself was refused for the code.
-  void refuse(String code) {
+  /// The sign-up itself was refused for the code, which is for [governorate]
+  /// when the server named it.
+  void refuse(String code, {String governorate = ''}) {
     _asked++;
-    _set(RepCodeState.wrong, problem: code);
+    _set(RepCodeState.wrong, problem: code, governorate: governorate);
   }
 
   void _look() {

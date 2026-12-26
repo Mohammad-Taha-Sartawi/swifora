@@ -82,12 +82,13 @@ test('free days the owner gives later push the end, and what was earned stays', 
   // (The first line is the free days at the link: none.)
   const link = { free: [{ at: at('2026-09-01'), from: null, until: null }, ...free] };
   const shares = book({ orders: [order('2026-09-10', 10), order('2027-03-05', 10)], payments: [paid('2027-03-06', 20)] }, { link });
-  assert.equal(new Date(shares.links[0].monthsEnd(Date.now())).toISOString(), at('2027-03-11').toISOString());
+  // (The same hour there: the clock went back in between.)
+  assert.equal(new Date(shares.links[0].monthsEnd(Date.now())).toISOString(), at('2027-03-11', 11).toISOString());
   assert.equal(shares.received(), 2000);
   assert.equal(shares.links[0].state(at('2026-11-05').getTime()), 'free');
   // Given after his months were over: nothing opens again.
   const late = { free: [{ at: at('2026-09-01'), until: null }, { at: at('2027-06-01'), until: at('2027-07-01') }] };
-  assert.equal(new Date(book({}, { link: late }).links[0].monthsEnd(Date.now())).toISOString(), at('2027-03-01').toISOString());
+  assert.equal(new Date(book({}, { link: late }).links[0].monthsEnd(Date.now())).toISOString(), at('2027-03-01', 11).toISOString());
 });
 
 test('a changed percentage or number of months counts from the change on', () => {
@@ -176,7 +177,65 @@ test('the invoice of the drawing: 98 this month, 32 before, 70 taken, 60 left', 
   assert.deepEqual(shares.links.map((link) => link.state(at('2026-11-30', 20).getTime())), ['on', 'on', 'on', 'left', 'free']);
 });
 
-test('months are calendar months', () => {
-  const add = (day, months) => new Date(addMonths(at(day), months)).toISOString().slice(0, 10);
-  assert.deepEqual([add('2026-01-31', 1), add('2026-11-15', 6), add('2027-12-31', 2)], ['2026-02-28', '2027-05-15', '2028-02-29']);
+test('free days given to an account that had none push the end only: the past stays his', () => {
+  const rows = { orders: [order('2026-09-10', 100), order('2026-10-10', 100)], payments: [paid('2026-10-11', 200)] };
+  // Linked without free days, with the line of that and without it.
+  for (const start of [[{ at: at('2026-09-01'), from: null, until: null }], []]) {
+    const later = [...start, { at: at('2026-11-01'), from: null, until: at('2026-11-06') }];
+    assert.equal(book(rows, { link: { free: start } }).earned(), 6000);
+    const shares = book(rows, { link: { free: later } });
+    assert.equal(shares.earned(), 6000);
+    assert.deepEqual(new Date(shares.links[0].months.start), at('2026-09-01'));
+    assert.equal(shares.links[0].state(at('2026-11-03').getTime()), 'free');
+  }
+});
+
+test('days still ahead of him keep their place when they are changed again', () => {
+  // A month charged until 31/10; five days after it, then five more of them.
+  const start = { at: at('2026-09-01'), from: null, until: null };
+  const after = (day, until) => ({ at: at(day), from: at('2026-10-31', 0), until: at(until, 0) });
+  const window = (free) => { const [link] = book({}, { link: { free } }).links; return [link.months.start, link.monthsEnd(Date.now()), link.state(at('2026-10-20').getTime())]; };
+  assert.deepEqual(window([start, after('2026-10-10', '2026-11-05'), after('2026-10-12', '2026-11-10')]), window([start, after('2026-10-10', '2026-11-10')]));
+  // Linked while the charged month runs: his months start at once.
+  assert.equal(window([{ ...after('2026-10-05', '2026-11-05'), at: at('2026-09-01') }])[2], 'on');
+});
+
+test('his months are counted from the end of the free month, however late he got the account', () => {
+  // Free until 10/10, his since 10/01: three of the six months are gone.
+  const link = { from: at('2027-01-10'), countedFrom: at('2026-10-10'), free: [{ at: at('2027-01-10'), from: null, until: null }] };
+  const rows = { orders: [order('2027-01-05', 10), order('2027-02-05', 10), order('2027-04-20', 10)], payments: [paid('2027-05-01', 30)] };
+  const shares = book(rows, { link });
+  assert.equal(shares.received(), 1000, 'only what was charged while it was his, inside his months');
+  assert.equal(shares.links[0].state(at('2027-04-20').getTime()), 'over');
+});
+
+test('an account counts once, however often it came back; one given to him by mistake does not', () => {
+  const link = (accountId, extra) => linkOf({ accountId, by: 'code', open: false, ended: { why: 'governorate' }, until: at('2026-10-01'), ...extra });
+  const links = [link('d1'), link('d1', { by: 'team', open: true, ended: null, until: null }), link('d2', { by: 'team', ended: { why: 'removed' } }), link('d3', { ended: { why: 'removed' } }),
+    link('d4', { open: true, ended: null, until: null, deletedAt: at('2026-12-01') }), link('s1', { side: 'store', ended: { why: 'deleted' } })];
+  const shares = repBooks({ reps: [{ _id: 'r1', terms: TERMS }], links, payments: [], accounts: [] }).get('r1');
+  assert.deepEqual([shares.count('driver'), shares.count('store')], [{ joined: 3, now: 1 }, { joined: 1, now: 0 }]);
+});
+
+test('an account deleted for good is not cut off: the subscription it paid stays whole', () => {
+  const charge = { bookedAt: at('2026-10-01', 0), amount: 300, vat: 0, periodFrom: at('2026-10-01', 0), periodTo: at('2026-10-31', 0) };
+  const rows = { charges: [charge], payments: [paid('2026-10-01', 300)] };
+  const shares = book(rows, { link: { open: false, until: at('2026-10-11', 0), ended: { why: 'deleted' } } });
+  assert.equal(shares.received(), 30000);
+  assert.deepEqual(['2026-10-05', '2026-10-12'].map((day) => shares.links[0].state(at(day).getTime())), ['on', 'deleted']);
+  // Deleted, and still able to come back.
+  const kept = book(rows, { link: { deletedAt: at('2026-10-11', 0) } }).links[0];
+  assert.deepEqual(['2026-10-05', '2026-10-12'].map((day) => kept.state(at(day).getTime())), ['on', 'deleted']);
+  // It had left him before that.
+  assert.equal(book(rows, { link: { until: at('2026-10-05'), ended: { why: 'governorate' }, deletedAt: at('2026-10-11') } }).links[0].state(at('2026-10-12').getTime()), 'left');
+});
+
+test('months are calendar months, by the clock of Palestine', () => {
+  const day = (date) => date.toLocaleString('sv-SE', { timeZone: 'Asia/Hebron' }).slice(0, 16);
+  const add = (moment, months) => day(new Date(addMonths(moment, months)));
+  assert.deepEqual([add(at('2026-01-31'), 1), add(at('2026-11-15'), 6), add(at('2027-12-31'), 2)].map((text) => text.slice(0, 10)), ['2026-02-28', '2027-05-15', '2028-02-29']);
+  // 00:30 and 01:00 at night there are still the day before in UTC.
+  assert.equal(add(new Date('2027-02-28T22:30:00Z'), 1), '2027-04-01 00:30');
+  assert.equal(add(new Date('2027-02-28T22:30:00Z'), 6), '2027-09-01 00:30');
+  assert.equal(add(new Date('2026-11-30T23:00:00Z'), 6), '2027-06-01 01:00');
 });

@@ -207,12 +207,21 @@ async function runFreeMonthNotices({ io = null, now = new Date() } = {}) {
  */
 function extendFields(account, days, now = new Date(), chargedUntil = null) {
   const freeUntil = extendedFreeUntil(account?.freeUntil, days, now, chargedUntil);
-  const before = extendedFreeUntil(account?.freeUntil, days, now);
   return {
     freeUntil,
-    freeFrom: freeUntil > before ? new Date(chargedUntil) : null,
+    freeFrom: afterCharged(freeUntil, now, chargedUntil),
     set: { freeUntil, freeSoonNoticeAt: null, freeEndedNoticeAt: null },
   };
+}
+
+/**
+ * When the free days that end at [freeUntil] start, if the month the account
+ * is charged for comes first; null when they run from now. Asked again at
+ * every change of them: added to twice, they still start when it ends.
+ */
+function afterCharged(freeUntil, now, chargedUntil) {
+  const charged = chargedUntil ? new Date(chargedUntil) : null;
+  return charged && charged > now && new Date(freeUntil) > charged ? charged : null;
 }
 
 const NOT_FREE_ERROR = 'هذا الحساب مش بالشهر المجاني هلأ: ما في إشي تقصّره أو تنهيه.';
@@ -263,6 +272,9 @@ function changeFreeMonth(account, mode, days, now = new Date(), chargedUntil = n
     if (freeUntil > now) {
       return {
         freeUntil,
+        // By where they were: shortened to before the end of the charged
+        // month, none of them is left.
+        freeFrom: afterCharged(account.freeUntil, now, chargedUntil),
         set: { freeUntil, freeSoonNoticeAt: null, freeEndedNoticeAt: null, ...monthFields(account, freeUntil, now, chargedUntil) },
         told: 'changed',
       };
@@ -375,6 +387,7 @@ async function extendAllFreeMonths(kind, days, { io = null, now = new Date() } =
 const EXTEND_DAYS_ERROR = `اكتب عدد الأيام من 1 إلى ${MAX_EXTEND_DAYS}.`;
 
 module.exports = {
+  afterCharged,
   EXTEND_DAYS_ERROR,
   NOT_FREE_ERROR,
   changeFreeMonth,

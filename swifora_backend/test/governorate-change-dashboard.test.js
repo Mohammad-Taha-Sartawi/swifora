@@ -14,7 +14,7 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#
 const SAMER = { id: 'r1', name: 'سامر <b>', governorate: 'نابلس', since: '2026-09-15T00:00:00.000Z' };
 const NOW = { success: true, name: 'عمر', governorate: 'نابلس', area: 'Huwara', rep: SAMER, changes: [] };
 
-function open({ now = NOW, put = () => ({ body: { success: true, message: 'تغيّرت.' } }), owner = true, rights = ['reps.view'] } = {}) {
+function open({ now = NOW, put = () => ({ body: { success: true, message: 'تغيّرت.' } }), owner = true, rights = ['reps.view'], governorates = [] } = {}) {
   const seen = { read: [], given: [], popup: null };
   const state = { now };
   let page;
@@ -29,7 +29,7 @@ function open({ now = NOW, put = () => ({ body: { success: true, message: 'تغ�
         const { status = 200, body } = init.method ? put(JSON.parse(init.body)) : { body: state.now };
         return { ok: status < 400, status, json: async () => structuredClone(body) };
       },
-      adminAccount: { isOwner: owner },
+      adminAccount: { isOwner: owner, governorates },
       adminCan: (right) => rights.includes(right),
       adminAreaNatives: { 'نابلس|Huwara': 'حوارة' },
       ensureAdminAreasLoaded: async () => {},
@@ -178,6 +178,15 @@ test('staff: a rep is a name without a link when they may not see the reps, and 
   assert.equal(file.querySelector('[data-admin-action="giveAccountRep"]'), null);
 });
 
+test('staff of some governorates: moving is offered only when they have another to move to', async () => {
+  for (const [governorates, offered] of [[[], true], [['نابلس'], false], [['نابلس', 'جنين'], true]]) {
+    const { page, get } = open({ owner: false, governorates });
+    get('file').innerHTML = page.context.governorateSection('driver', 'd1');
+    await page.context.loadGovernorate(get('file')); // eslint-disable-line no-await-in-loop
+    assert.equal(get('file').querySelector('[data-admin-action="changeGovernorate"]') !== null, offered, governorates.join());
+  }
+});
+
 test('«ضيفه لمندوب»: the account and its governorate as they are now', async () => {
   const { page, seen } = open({ now: { ...NOW, rep: null } });
   await page.context.openGiveAccountRep('driver', 'd1');
@@ -187,6 +196,55 @@ test('«ضيفه لمندوب»: the account and its governorate as they are now
 
 const main = fs.readFileSync(path.join(__dirname, '../src/public/js/main.js'), 'utf8').replace(/\r\n/g, '\n');
 const cut = (from, to) => main.slice(main.indexOf(from), main.indexOf(to, main.indexOf(from)) + to.length);
+
+/** The lists of places of main.js, for staff of [governorates]. */
+function places(governorates) {
+  const context = vm.createContext({
+    escapeHtml, adminAccount: { governorates },
+    adminAreasByGovernorate: { 'نابلس': ['Huwara', 'Aqraba'], 'جنين': ['Yabad'], 'الخليل': ['Dura'] },
+    adminAreaNatives: { 'نابلس|Huwara': 'حوارة', 'نابلس|Aqraba': 'عقربا' },
+  });
+  for (const name of ['governoratesToPick', 'villagesToPick', 'inlineOption', 'inlineGovernorateOptions', 'inlineAreaOptions']) vm.runInContext(cut(`function ${name}(`, '\n}\n'), context);
+  return context;
+}
+const optionsOf = (html) => [...html.matchAll(/value="([^"]*)"[^>]*>([^<]*)</g)].map(([, value, label]) => [value, label]).slice(1);
+
+
+test('the places to choose: villages by their Arabic names, and only the governorates staff have', () => {
+  const all = places([]);
+  assert.deepEqual(optionsOf(all.inlineAreaOptions('نابلس', 'Huwara')).slice(1), [['Huwara', 'حوارة'], ['Aqraba', 'عقربا']]);
+  assert.match(all.inlineAreaOptions('نابلس', 'Huwara'), /value="Huwara" selected/);
+  // One without a name in the list is shown as it is stored.
+  assert.deepEqual(optionsOf(all.inlineAreaOptions('جنين', '')).at(-1), ['Yabad', 'Yabad']);
+  const names = (context, ...args) => optionsOf(context.inlineGovernorateOptions(...args)).map(([value]) => value);
+  assert.deepEqual(names(all, '', 'نابلس'), ['الخليل', 'جنين']);
+  const some = places(['نابلس', 'جنين']);
+  assert.deepEqual(names(some, '', 'نابلس'), ['جنين']);
+  // The account's own stays in its form.
+  assert.deepEqual(names(some, 'الخليل'), ['الخليل', 'جنين', 'نابلس']);
+});
+
+test('a driver with no governorate yet: the first one asks for no reason', async () => {
+  const { page, get } = open();
+  for (const [governorate, from] of [['غير محدد', ''], ['', ''], ['نابلس', 'نابلس']]) {
+    const watched = [];
+    const box = new Node();
+    const context = vm.createContext({
+      console, escapeHtml, VEHICLE_TYPES: [], document: { getElementById: (id) => (id === 'driverResult' ? box : new Node()) },
+      vehicleTypeOptions: () => '', inlineOption: () => '', billingFormFields: () => '', bindBillingFormFields() {}, renderHoursEditor() {}, governorateChangeBox: () => '', saveInlineDriverEdits() {}, searchDriver() {},
+      inlineGovernorateOptions: (selected) => `<option value="${selected}" selected></option>`, inlineAreaOptions: () => '',
+      watchGovernorateChange: (_, about) => watched.push(about.from),
+    });
+    vm.runInContext(cut('function renderInlineDriverEditor(', '\n}\n'), context);
+    context.renderInlineDriverEditor({ _id: 'd1', name: 'عمر', governorate });
+    assert.deepEqual(watched, [from]);
+    get('formBox').innerHTML = `<select id="xGovernorate"></select>${page.context.governorateChangeBox('x')}`;
+    page.context.watchGovernorateChange('x', { side: 'driver', id: 'd1', from: watched[0] });
+    get('xGovernorate').value = 'جنين';
+    assert.equal(Boolean(page.context.governorateChangeSent('x').error), from !== '');
+  }
+});
+
 const EDITORS = [
   { prefix: 'inlineDriver', code: `${cut('async function saveInlineDriverEdits(', '\n}\n')};save = saveInlineDriverEdits;` },
   // The store's form is the one of its change requests too.

@@ -5,6 +5,7 @@
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./repsHarness');
+const { presentActivity } = require('../src/services/staffActivity');
 
 const { HUWARA, JENIN, NABLUS, at } = h;
 const User = h.model('User');
@@ -99,10 +100,14 @@ for (const side of ['driver', 'store']) {
     // Only the owner gives it again, from that day.
     await owner.post(`/admin/reps/${rep.id}/accounts`, { side, accountId: String(id) }).expect(200);
     const { accounts, rep: row } = await h.details(owner, rep.id);
-    assert.deepEqual([accounts.length, row[`${side}s`]], [2, { joined: 2, now: 1 }]);
+    assert.deepEqual([accounts.length, row[`${side}s`]], [2, { joined: 1, now: 1 }]);
 
     const entry = await h.logged({ action: side === 'store' ? 'تغيير محافظة متجر' : 'تغيير محافظة سائق', success: true });
     assert.match(entry.message, /من نابلس إلى جنين|من جنين إلى نابلس/);
+    // Read with the change itself: why, and whose it was.
+    const first = await h.logged({ _id: { $ne: entry._id }, action: entry.action, success: true, message: /للمندوب سامر عودة/ });
+    const { details } = presentActivity(first);
+    assert.deepEqual(details.filter(({ value }) => [REASON, 'سامر عودة'].includes(value)).length, 2, JSON.stringify(details));
   });
 }
 

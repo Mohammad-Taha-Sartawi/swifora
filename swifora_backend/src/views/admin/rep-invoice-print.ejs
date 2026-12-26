@@ -34,11 +34,11 @@
       <% doc.rows.forEach((row) => { %>
         <tr class="is-<%= row.state %>">
           <td class="typed"><strong><%= row.name %></strong><br><span class="muted small"><%= row.side %><% if (row.publicId) { %> · <bdi dir="ltr"><%= row.publicId %></bdi><% } %></span></td>
-          <td class="nowrap"><%= row.signedUp %></td>
-          <td class="nowrap"><bdi dir="ltr"><%= time.money(row.received) %></bdi> ₪</td>
-          <td class="nowrap"><bdi><%= row.percent %></bdi></td>
-          <td class="nowrap"><strong><bdi dir="ltr"><%= time.money(row.share) %></bdi> ₪</strong></td>
-          <td><span class="tag"><%= row.stateText %></span><% if (row.note) { %><br><span class="muted small"><%= row.note %></span><% } %></td>
+          <td class="nowrap" data-label="سجّل يوم"><%= row.signedUp %></td>
+          <td class="nowrap" data-label="وصلنا منه"><bdi dir="ltr"><%= time.money(row.received) %></bdi> ₪</td>
+          <td class="nowrap" data-label="النسبة"><bdi><%= row.percent %></bdi></td>
+          <td class="nowrap" data-label="إله"><strong><bdi dir="ltr"><%= time.money(row.share) %></bdi> ₪</strong></td>
+          <td data-label="وضعه"><span class="tag"><%= row.stateText %></span><% if (row.note) { %><br><span class="muted small"><%= row.note %></span><% } %></td>
         </tr>
       <% }); %>
       </tbody>

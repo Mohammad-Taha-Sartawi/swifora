@@ -36,8 +36,46 @@ void main() {
     }
   });
 
+  group('what was copied', () {
+    for (final (text, code) in <(String, String?)>[
+      ('كودي بسويفورا Swifora: K7QX M4RT 9WHD P3VC', 'K7QXM4RT9WHDP3VC'),
+      ('Swifora code K7QX M4RT 9WHD P3VC', 'K7QXM4RT9WHDP3VC'),
+      ('Your code: k7qx - m4rt - 9whd - p3vc. Welcome', 'K7QXM4RT9WHDP3VC'),
+      ('K7QXM4RT\n9WHDP3VC', 'K7QXM4RT9WHDP3VC'),
+      ('$goodCode\nhttps://api.swifora.com/rep/x1', 'K7QXM4RT9WHDP3VC'),
+      // One that is not right is still a code, and the server says so.
+      ('K7QX-M4RT-9WHD-P3V0', 'K7QXM4RT9WHDP3V0'),
+      ('https://api.swifora.com/rep/Zk3vT9wQxR7mB2nC5hJ8kP4d', null),
+      ('https://api.swifora.com/rep/abcdefghjkmnpqrs', null),
+      ('https://api.swifora.com/rep/x-K7QX-M4RT-9WHD-P3VC', null),
+      ('https://play.google.com/store/apps/details?id=com.swifora.app', null),
+      ('api.swifora.com/rep/abcdefghjkmnpqrs', null),
+      ('hello my dear friend', null),
+      ('K7QX M4RT', null),
+      ('', null),
+    ]) {
+      test('«$text»', () => expect(RepCode.copied(text), code));
+    }
+  });
+
   group('typing', () {
     const formatter = RepCodeFormatter();
+    test('a link pasted into the field is not made a code', () {
+      final typed = _at('K7QX-M');
+      for (final link in [
+        'https://api.swifora.com/rep/abcdefghjkmnpqrs',
+        'https://play.google.com/store/apps/details?id=com.swifora.app',
+      ]) {
+        expect(
+          formatter.formatEditUpdate(TextEditingValue.empty, _at(link)).text,
+          '',
+        );
+        expect(formatter.formatEditUpdate(typed, _at('K7QX-M$link')), typed);
+      }
+      final message = _at('كودي بسويفورا Swifora: K7QX M4RT 9WHD P3VC');
+      expect(formatter.formatEditUpdate(typed, message).text, goodCode);
+    });
+
     test('groups of four, in capitals', () {
       var value = TextEditingValue.empty;
       for (final letter in 'k7qxm4rt9whdp3vc'.split('')) {

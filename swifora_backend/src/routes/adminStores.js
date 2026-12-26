@@ -75,9 +75,10 @@ const { deliveryStage } = require('../services/storeHandover');
 const storeBilling = require('../services/storeBilling');
 const { undoStorePayment, undoablePayment } = require('../services/storePaymentUndo');
 const { codeLockView, unlockPaymentCode } = require('../services/paymentCodeHours');
-const { actorOf } = require('../services/orderEvents');
+const { OrderActionError, actorOf } = require('../services/orderEvents');
+const { deletedBefore } = require('../services/deletedBefore');
 const { approvedNote, linkApproved, repsOfRequests } = require('../services/repLinks');
-const { plannedChange, saveChange } = require('../services/governorateChanges');
+const { leftRepDetails, plannedChange, saveChange } = require('../services/governorateChanges');
 const { sendMoneyFailure } = require('../services/moneyFailure');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
@@ -251,7 +252,7 @@ router.get('/requests', async (req, res) => {
   try {
     const requests = await PendingStore.find().sort({ createdAt: -1 }).lean();
     const names = await sectionNames(requests.map((request) => request.sectionId));
-    const reps = await repsOfRequests(requests);
+    const [reps, before] = await Promise.all([repsOfRequests(requests), deletedBefore(requests)]);
     return res.json(requests.map((request) => ({
       id: String(request._id),
       storeName: request.storeName,
@@ -268,6 +269,8 @@ router.get('/requests', async (req, res) => {
       location: request.location,
       // The rep whose code it came with, and why it would not be his, if so.
       rep: reps.get(String(request._id)) || null,
+      // His account of before, deleted a short while ago.
+      deletedBefore: before.get(String(request._id)) || null,
       banMatch: matchView(request.banMatch),
       // Refused before, and put back (services/refusedSignups.js).
       returned: request.returned || null,
@@ -1182,6 +1185,7 @@ router.get('/orders/:id/chat/images/:imageId', async (req, res) => {
 // with role 'store' in userId.
 
 const STORE_NOT_FOUND = 'المتجر غير موجود';
+const STORE_CHANGED = 'تغيّر حساب المتجر للتو. حدّث الصفحة وأعد المحاولة.';
 
 /** The store and its account, or null. */
 /**
@@ -1620,19 +1624,22 @@ router.put('/:id/profile', async (req, res) => {
         );
         if (written.matchedCount !== 1) return false;
         if (moved) {
-          await saveChange(moved, { admin: actorOf(req), session });
+          req.activityMore = leftRepDetails(await saveChange(moved, { admin: actorOf(req), session }));
           // Its owner is where his store is: he cannot change it himself.
           await User.updateOne({ _id: owner._id }, { $set: { governorate: place.governorate, area: place.area } }, { session });
         }
-        await Store.updateOne(
-          { _id: store._id },
+        // Where it was as this was opened: a form about something else would
+        // put it back where another one has just moved it from.
+        const { matchedCount } = await Store.updateOne(
+          { _id: store._id, governorate: store.governorate || { $in: ['', null] } },
           { $set: set },
           { runValidators: true, session },
         );
+        if (matchedCount !== 1) throw new OrderActionError(409, 'ACCOUNT_CHANGED', STORE_CHANGED);
         return true;
       },
     });
-    if (!saved) return fail(res, 409, 'تغيّر حساب المتجر للتو. حدّث الصفحة وأعد المحاولة.');
+    if (!saved) return fail(res, 409, STORE_CHANGED);
     await hold.release();
     if (emailChanged) await afterEmailChange(req, owner, email);
     await recordAccountChanges({

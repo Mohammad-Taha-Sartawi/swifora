@@ -32,8 +32,8 @@ const fieldRepSchema = new mongoose.Schema({
   createdByName: { type: String, default: '' },
   // Moves with every change: two screens never write over each other.
   version: { type: Number, default: 1 },
-  // Moves with every payment, undo and invoice, so two at once go one after
-  // the other (services/repPayments.js).
+  // Moves with every payment, undo, invoice and account given to him, so two
+  // at once go one after the other (services/repLinks.js holdRep).
   moneyVersion: { type: Number, default: 0 },
 }, { versionKey: false });
 

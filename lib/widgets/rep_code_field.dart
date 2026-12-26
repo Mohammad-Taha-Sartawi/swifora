@@ -74,8 +74,8 @@ class _RepCodeFieldState extends State<RepCodeField> {
       // Not allowed to read it: said below.
     }
     if (!mounted) return;
-    final code = RepCode.of(copied ?? '');
-    if (code.length < RepCode.length) {
+    final code = RepCode.copied(copied ?? '');
+    if (code == null) {
       AppFeedback.warning(
         context,
         AppLocalization.get(context, 'rep_code_nothing_copied'),

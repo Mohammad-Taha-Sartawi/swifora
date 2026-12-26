@@ -22,15 +22,19 @@ router.use((req, res, next) => {
   });
   next();
 });
-router.use(createIpActionLimiter({ prefix: 'rep-page', windowMs: 15 * 60 * 1000, limit: 120 }));
+/** The page without a rep: [why] is '' (no such address), 'failed' or 'busy'. */
+const without = (res, status, why = '') => res.status(status).render('rep-page', { rep: null, time: displayTime, why });
+router.use(createIpActionLimiter({
+  prefix: 'rep-page', windowMs: 15 * 60 * 1000, limit: 120, refuse: (_req, res) => without(res, 429, 'busy'),
+}));
 
 router.get('/:token', async (req, res) => {
   try {
     const rep = isToken(req.params.token) ? await privatePage(req.params.token) : null;
-    return res.status(rep ? 200 : 404).render('rep-page', { rep, time: displayTime, failed: false });
+    return rep ? res.render('rep-page', { rep, time: displayTime, why: '' }) : without(res, 404);
   } catch (err) {
     logServerError(err, { source: 'rep page', req });
-    return res.status(500).render('rep-page', { rep: null, time: displayTime, failed: true });
+    return without(res, 500, 'failed');
   }
 });
 

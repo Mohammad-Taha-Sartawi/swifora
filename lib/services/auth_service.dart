@@ -51,7 +51,15 @@ class AuthRequestException implements Exception {
   /// [VehiclePapers.problemPart]).
   final String papersPart;
 
-  const AuthRequestException(this.message, {this.code, this.papersPart = ''});
+  /// The governorate the refusal names (that of a rep's code), or ''.
+  final String governorate;
+
+  const AuthRequestException(
+    this.message, {
+    this.code,
+    this.papersPart = '',
+    this.governorate = '',
+  });
 
   /// From the server's refusal, in the app's language.
   factory AuthRequestException.of(DioException error) {
@@ -63,6 +71,7 @@ class AuthRequestException implements Exception {
       papersPart: data is Map
           ? VehiclePapers.problemPart(code, data['part'])
           : '',
+      governorate: data is Map ? '${data['governorate'] ?? ''}' : '',
     );
   }
 

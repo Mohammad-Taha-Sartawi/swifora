@@ -9,11 +9,23 @@
 .rep-invoice tr { break-inside: avoid; }
 .rep-invoice .is-left td { background: #fff9ec; }
 .rep-invoice .is-on .tag { background: #e3f6ea; color: #145c36; }
-.rep-invoice .is-left .tag { background: #fbeed5; color: #7a4a00; }
+.rep-invoice .is-left .tag, .rep-invoice .is-deleted .tag { background: #fbeed5; color: #7a4a00; }
 .rep-totals { width: min(420px, 100%); margin: 18px 0 0; margin-inline-start: auto; break-inside: avoid; }
 .rep-totals div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--border); }
 .rep-totals dt { color: var(--text); font-size: 15px; }
 .rep-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rep-totals .is-left { margin-top: 12px; padding: 13px 16px; border: 0; border-radius: 12px; background: var(--accent); }
 .rep-totals .is-left dt, .rep-totals .is-left dd { color: var(--accent-text); font-size: 18px; font-weight: 800; }
+/* On a phone the table folds as it does in the dashboard (css/reps.css):
+   who, then the figures under their names. On paper it stays a table. */
+@media screen and (max-width: 700px) {
+  .rep-invoice table, .rep-invoice tbody { display: block; overflow: visible; }
+  .rep-invoice thead { display: none; }
+  .rep-invoice tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 14px 10px; border: 1px solid var(--border); border-radius: 12px; }
+  .rep-invoice tbody tr + tr { margin-top: 10px; }
+  .rep-invoice tbody td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .rep-invoice tbody td:first-child, .rep-invoice tbody td:last-child { grid-column: 1 / -1; }
+  .rep-invoice tbody td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12.5px; }
+  .rep-invoice tbody .is-left { background: #fff9ec; }
+}
 @media print { .rep-invoice { font-size: 13px; } }

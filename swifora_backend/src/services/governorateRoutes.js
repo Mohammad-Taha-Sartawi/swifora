@@ -6,7 +6,7 @@ const express = require('express');
 const User = require('../models/User');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { publicMobileUser } = require('./mobileSession');
-const { changeGovernorate, governorateView } = require('./governorateChanges');
+const { changeGovernorate, governorateView, leftRepDetails } = require('./governorateChanges');
 const { moveDriverRooms } = require('./driverRooms');
 const { sendMoneyFailure } = require('./moneyFailure');
 const { actorOf } = require('./orderEvents');
@@ -27,6 +27,7 @@ function governorateRoutes(side) {
   router.put('/:id/governorate', async (req, res) => {
     try {
       const { change, userId, message } = await changeGovernorate({ side, id: req.params.id, body: req.body || {}, admin: actorOf(req) });
+      req.activityMore = leftRepDetails(change);
       const user = await User.findById(userId).lean();
       const io = req.app.get('io');
       // His open app follows at once: its orders and what it shows.

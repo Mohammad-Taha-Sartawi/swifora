@@ -80,6 +80,9 @@ async function saveChange(plan, { admin = {}, now = new Date(), session }) {
   return { ...change, repName: rep?.name || '' };
 }
 
+/** The rep it left, for the staff log beside the change itself. */
+const leftRepDetails = (change) => (change?.repName ? [{ key: 'leftRep', label: 'المندوب اللي بطّل تابع إله', value: change.repName }] : []);
+
 const changedText = ({ side, from, to, repName }, name) => `تغيّرت محافظة ${SIDE_NAMES[side]} ${name} من ${from} إلى ${to}.${repName ? ` وانتهت تبعيته للمندوب ${repName}.` : ''}`;
 
 /** «غيّر المحافظة» on an account's file: the governorate and the village only. */
@@ -140,5 +143,5 @@ async function governorateView(side, id) {
 }
 
 module.exports = {
-  LOCKED, changeGovernorate, changedText, governorateView, mayPickItself, plannedChange, saveChange,
+  LOCKED, changeGovernorate, changedText, governorateView, leftRepDetails, mayPickItself, plannedChange, saveChange,
 };

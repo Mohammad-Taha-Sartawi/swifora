@@ -289,7 +289,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     } on StoreRequestException catch (e) {
       if (!mounted) return;
       if (RepCodeDraft.isRefusal(e.code)) {
-        _repCode.refuse(e.code!);
+        _repCode.refuse(e.code!, governorate: e.governorate);
         _backToRepCode(e.message);
       } else {
         AppFeedback.error(context, e.message);

@@ -402,6 +402,9 @@ const userSchema = new mongoose.Schema({
   freeUntil: { type: Date, default: null },
   freeSoonNoticeAt: { type: Date, default: null },
   freeEndedNoticeAt: { type: Date, default: null },
+  // Moves when the account is given to a rep, so that never crosses a change
+  // of its governorate (services/repLinks.js addAccount).
+  repGivenCount: { type: Number, select: false },
   createdAt: { type: Date, default: Date.now },
   // Set when an admin deletes the account. The email and publicId are then
   // released for reuse (see services/accountRelease.js) and kept here.

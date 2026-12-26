@@ -3400,11 +3400,24 @@ async function ensureAdminAreasLoaded() {
   await loadAreasForDropdown();
 }
 
+/** The governorates to choose from: the server refuses staff of some only any other; [kept] is the account's own. */
+function governoratesToPick(kept = '') {
+  const his = adminAccount.governorates;
+  return Object.keys(adminAreasByGovernorate).filter((name) => his.length === 0 || his.includes(name) || name === kept).sort();
+}
+
+/** The villages of [governorate] as { value, label }, by their Arabic names (the stored values are English). */
+function villagesToPick(governorate) {
+  return (adminAreasByGovernorate[governorate] || [])
+    .map((city) => ({ value: city, label: adminAreaNatives[`${governorate}|${city}`] || city }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'ar'));
+}
+
 function fillEditGovernorateSelect(selected, selectId) {
   const select = document.getElementById(selectId);
   if (!select) return;
   select.innerHTML = '<option value="">اختر المحافظة...</option>';
-  Object.keys(adminAreasByGovernorate).sort().forEach((governorate) => {
+  governoratesToPick(selected).forEach((governorate) => {
     const option = document.createElement('option');
     option.value = governorate;
     option.textContent = governorate;
@@ -3429,10 +3442,10 @@ function fillEditAreaSelect(governorate, selected, selectId) {
   itself.textContent = `من ${governorate} نفسها`;
   select.appendChild(itself);
 
-  for (const city of adminAreasByGovernorate[governorate] || []) {
+  for (const { value, label } of villagesToPick(governorate)) {
     const option = document.createElement('option');
-    option.value = city;
-    option.textContent = city;
+    option.value = value;
+    option.textContent = label;
     select.appendChild(option);
   }
 
@@ -3476,10 +3489,11 @@ function inlineOption(value, label, selected) {
   return `<option value="${escapeHtml(value)}"${value === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
 }
 
-function inlineGovernorateOptions(selected) {
+/** [but] is left out: where the account is now. */
+function inlineGovernorateOptions(selected, but = '') {
   return '<option value="">اختر المحافظة...</option>'
-    + Object.keys(adminAreasByGovernorate)
-      .sort()
+    + governoratesToPick(selected)
+      .filter((governorate) => governorate !== but)
       .map((governorate) => inlineOption(governorate, governorate, selected))
       .join('');
 }
@@ -3494,8 +3508,8 @@ function inlineAreaOptions(governorate, selected) {
     selected,
   );
 
-  for (const city of adminAreasByGovernorate[governorate] || []) {
-    html += inlineOption(city, city, selected);
+  for (const { value, label } of villagesToPick(governorate)) {
+    html += inlineOption(value, label, selected);
   }
 
   if (
@@ -3536,6 +3550,8 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
   const status = ['inactive', 'blocked'].includes(driver.status)
     ? 'blocked'
     : 'active';
+  // «غير محدد» is how the server says none: the first one is no change to give a reason for.
+  const governorateNow = driver.governorate === 'غير محدد' ? '' : (driver.governorate || '');
 
   container.innerHTML = `
     <div class="driver-inline-editor">
@@ -3554,8 +3570,8 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group full-width"><label>أرقام إضافية <small>حتى 3 أرقام، اترك الخانة فاضية لحذف الرقم</small></label><div class="other-phones">${[0, 1, 2].map((index) => `<input id="inlineDriverPhone${index + 2}" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي ${index + 1}" value="${escapeHtml((driver.otherPhones || [])[index] || '')}">`).join('')}</div></div>
           <div class="form-group"><label>رقم المركبة</label><input id="inlineDriverVehiclePlate" type="text" maxlength="20" dir="auto" value="${escapeHtml(driver.vehiclePlate || '')}"><small>يظهر للزبون مع صورة السائق بعد قبول عرضه.</small></div>
           <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>عمومي: كل أنواع الطلبات. خصوصي: كل الطلبات بدون توصيل أشخاص، إلا إذا الزبون اختار سيارة خاصة أو الاثنين معاً. ديلفري: منتجات وبضائع. الدراجة النارية أو الكهربائية: طلبات المنتجات بس.</small></div>
-          <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
-          <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
+          <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(governorateNow)}</select></div>
+          <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(governorateNow, driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           ${governorateChangeBox('inlineDriver')}
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
           ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (₪)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
@@ -3588,7 +3604,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
       const area = document.getElementById('inlineDriverArea');
       if (area) area.innerHTML = inlineAreaOptions(governorate.value, '');
     });
-    watchGovernorateChange('inlineDriver', { side: 'driver', id: driver._id, from: driver.governorate });
+    watchGovernorateChange('inlineDriver', { side: 'driver', id: driver._id, from: governorateNow });
   }
 
   const cancel = document.getElementById('inlineDriverCancel');
@@ -13519,7 +13535,7 @@ async function loadStoreRequests() {
         <td>${request.sectionName ? escapeHtml(request.sectionName) : '<strong>بدون قسم</strong>'}${request.sectionNote ? `<br><small>يبيع: ${escapeHtml(request.sectionNote)}</small>` : ''}</td>
         <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small>${emailConfirmNote(request)}</td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
-        <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small>${requestRepHtml(request.rep)}</td>
+        <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small>${requestRepHtml(request.rep, request.deletedBefore)}</td>
         <td>${storeMapLink(request.location)}</td>
         ${timeCell(request.createdAt)}
         <td>${button('approveStoreRequest', request.id, 'success', 'fa-check', 'قبول')}${button('rejectStoreRequest', request.id, 'danger', 'fa-times', 'رفض')}</td>
@@ -15639,7 +15655,7 @@ async function loadPendingProviders() {
           + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}${provider.returned ? returnedRequestNote(provider.returned) : ''}</td>`
           + `<td>${escapeHtml(provider.email)}${emailConfirmNote(provider)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
-          + `<td>${escapeHtml(provider.governorate || 'غير محدد')}${requestRepHtml(provider.rep)}</td>`
+          + `<td>${escapeHtml(provider.governorate || 'غير محدد')}${requestRepHtml(provider.rep, provider.deletedBefore)}</td>`
           + `<td>${escapeHtml(provider.city || provider.area || 'غير محدد')}</td>`
           + `<td>${escapeHtml(formatDisplayDate(provider.createdAt))}</td>`
           + timeCell(provider.createdAt)

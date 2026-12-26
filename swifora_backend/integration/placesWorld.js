@@ -257,7 +257,16 @@ async function cross(here, there) {
     number: 7777, code: 'INV-7777', driverId: his.driver, driver: { name: 'سائق', publicId: here.publicId.driver, ...place, governorate: here.governorate, area: here.area }, issuedAt: ago(1), periodTo: ago(1), paidAmount: 4, totalDue: 4,
     orders: [{ orderId: byHisDriver._id, orderNumber: String(byHisDriver._id).slice(-8), type: 'توصيل', description: `طلب ${FAR}`, customerName: `زبون ${there.signs[0]}`, customerPublicId: there.publicId.user, price: 31, commission: 4 }],
   });
-  const ids = { byHisDriver, underway, ofHisCustomer, fromHisStore, hisStoreOrder, theirStoreOrder, ban, invoice };
+  // An account of theirs that was his rep's until it moved there.
+  const left = { repId: his.rep, open: false, until: ago(5), ended: { why: 'governorate', to: there.governorate, reason: `انتقل ${FAR}`, byName: 'المدير' }, from: ago(15), signedUpAt: ago(15), by: 'team' };
+  await put('RepLink', { ...left, side: 'driver', accountId: theirs.driver, userId: theirs.driver, name: `سائق ${there.signs[0]}`, publicId: there.publicId.driver });
+  await put('RepLink', { ...left, side: 'store', accountId: theirs.store, userId: theirs.merchant, name: `متجر ${there.signs[0]}` });
+  const repInvoice = await put('RepInvoice', {
+    repId: his.rep, number: 7778, fromDay: '2026-10-01', toDay: '2026-10-31', month: '2026-10', issuedAt: ago(1),
+    rep: { name: 'مندوب', governorate: here.governorate, driverPercent: 30, storePercent: 20 }, totals: { received: 40, earned: 12, before: 0, taken: 0, left: 12 },
+    rows: [{ accountId: theirs.driver, side: 'driver', name: `سائق ${there.signs[0]}`, publicId: there.publicId.driver, signedUpDay: '2026-10-02', received: 40, share: 12, percents: [{ percent: 30, received: 40, share: 12 }], state: 'left', leftTo: there.governorate, leftDay: '2026-10-20', leftWhy: 'governorate' }],
+  });
+  const ids = { byHisDriver, underway, ofHisCustomer, fromHisStore, hisStoreOrder, theirStoreOrder, ban, invoice, repInvoice };
   return Object.fromEntries(Object.entries(ids).map(([name, doc]) => [name, String(doc._id)]));
 }
 

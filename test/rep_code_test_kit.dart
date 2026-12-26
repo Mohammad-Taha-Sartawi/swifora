@@ -159,6 +159,12 @@ Future<void> pasteCode(WidgetTester tester, String? text) async {
 /// Nothing, or the state the field shows («right», «wrong»...).
 Finder answerOf(String state) => find.byKey(Key('repCodeAnswer:$state'));
 
+/// [words] in the answer under the field, not in the notice of the screen.
+Finder underCode(String words) => find.descendant(
+  of: find.byKey(const Key('repCode')),
+  matching: find.textContaining(words),
+);
+
 String codeIn(WidgetTester tester) => tester
     .widget<TextField>(find.byKey(const Key('repCodeInput')))
     .controller!

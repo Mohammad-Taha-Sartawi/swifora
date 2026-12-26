@@ -47,10 +47,18 @@ class AuthError extends AuthState {
   /// Which picture of a driver's sign-up it is about, or ''.
   final String papersPart;
 
-  AuthError({required this.message, this.code, this.papersPart = ''});
+  /// The governorate the refusal names (that of a rep's code), or ''.
+  final String governorate;
+
+  AuthError({
+    required this.message,
+    this.code,
+    this.papersPart = '',
+    this.governorate = '',
+  });
 
   @override
-  List<Object?> get props => [message, code, papersPart];
+  List<Object?> get props => [message, code, papersPart, governorate];
 }
 
 /// A driver account that exists but still waits for admin approval: after a

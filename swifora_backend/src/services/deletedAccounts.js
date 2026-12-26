@@ -170,6 +170,9 @@ async function forgetApplicationLines(archive) {
   return asked.filter((id) => id && !others.includes(String(id)));
 }
 
+/** On the staff log's line of a restore: whose account it was (routes/adminDeletedAccounts.js). */
+const RESTORED_KEY = 'restoredUserId';
+
 /**
  * Removes everything personal left of [archive] (a DeletedAccount, lean or
  * not) and then the archive itself. Safe to run again after a failure: the
@@ -192,6 +195,8 @@ async function purgeDeletedAccount(archive) {
   // Log entries about the account, its archive and its deletion request.
   const deletionRequests = await AccountDeletionRequest.distinct('_id', { userId });
   const logTargets = [userId, archive._id, ...deletionRequests].map(String);
+  // Deleted and restored before: the lines about that archive name it too.
+  logTargets.push(...await StaffActivity.distinct('target.id', { details: { $elemMatch: { key: RESTORED_KEY, value: String(userId) } } }));
 
   // Applications of the same person the team refused (30 days at most), and
   // the names in the log's lines about the one it was accepted with.
@@ -259,6 +264,8 @@ async function purgeDeletedAccount(archive) {
     GovernorateChange.deleteMany({ userId }),
     RepLink.updateMany({ userId, side: 'driver' }, { $set: { name: DELETED_LABEL, publicId: '' } }),
     RepLink.updateMany({ userId, ended: { $ne: null } }, { $set: { 'ended.reason': '' } }),
+    // It is his no more, from the day it was deleted.
+    RepLink.updateMany({ userId, open: true }, { $set: { open: false, until: archive.deletedAt, ended: { why: 'deleted', to: '', reason: '', byName: '' } } }),
     RepInvoice.updateMany(
       { 'rows.accountId': userId },
       { $set: { 'rows.$[row].name': DELETED_LABEL, 'rows.$[row].publicId': '' } },
@@ -518,6 +525,7 @@ module.exports = {
   DELETED_ACCOUNT_RETENTION_MS,
   DELETED_LABEL,
   DeletedAccountRestoreConflict,
+  RESTORED_KEY,
   archiveAccount,
   purgeDeletedAccount,
   purgeExpiredDeletedAccounts,

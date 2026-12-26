@@ -130,7 +130,10 @@
   .reps-square strong { font-size: 20px; }
   .reps-card, .reps-add { padding: 16px 14px; }
   .reps-top .reps-btn, .reps-code { width: 100%; }
-  .reps-code { font-size: 15.5px; }
+  /* A code of wide letters goes to a second line between its groups, whole. */
+  .reps-code { font-size: min(4.2vw, 15.5px); line-height: 1.4; white-space: normal; }
+  .reps-code .rep-code-text { min-width: 0; text-align: center; overflow-wrap: anywhere; }
+  .reps-card, .reps-card header, .reps-part { min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .reps-who { flex-basis: 180px; }
   .reps-actions .reps-btn { flex: 1 1 40%; padding: 0 12px; }
   .reps-actions .is-main { flex-basis: 100%; }

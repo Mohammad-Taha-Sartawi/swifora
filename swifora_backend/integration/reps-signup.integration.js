@@ -4,6 +4,8 @@
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./repsHarness');
+const { ALL_PERMISSIONS } = require('../src/services/adminPermissions');
+const { isoDay } = require('../src/services/displayTime');
 const { setGoogleTokenVerifierForTests } = require('../src/services/googleSignIn');
 
 const { JENIN, NABLUS } = h;
@@ -123,6 +125,27 @@ for (const side of ['driver', 'store']) {
     assert.equal(await RepLink.countDocuments(), 0);
   });
 }
+
+test('somebody whose account was deleted a short while ago: the request says where he was', async () => {
+  const rep = await h.rep(owner);
+  const one = await h.driver(JENIN);
+  const merchant = await User.findById((await h.store(JENIN)).userId).lean();
+  await owner.del(`/admin/drivers/${one._id}`).expect(200);
+  await owner.del(`/admin/stores/${(await Store.findOne({ userId: merchant._id }).lean())._id}`).expect(200);
+  // By his number, and by his email; a new one is nobody's.
+  await h.signUp('driver', { repCode: rep.code, phone: one.phoneNumbers[0].number }).expect(201);
+  await h.signUp('store', { email: merchant.email }).expect(201);
+  await h.signUp('driver').expect(201);
+  const read = async (who, side) => (await who.get(side === 'store' ? '/admin/stores/requests' : '/admin/drivers/pending').expect(200)).body;
+  const day = isoDay(new Date());
+  const [fresh, back] = await read(owner, 'driver');
+  assert.equal(fresh.deletedBefore, null);
+  assert.deepEqual([back.deletedBefore, back.rep.name], [{ role: 'provider', governorate: 'جنين', day }, rep.name]);
+  assert.deepEqual((await read(owner, 'store'))[0].deletedBefore, { role: 'store', governorate: 'جنين', day });
+  // Staff of نابلس: that he had one, not where.
+  const limited = await h.browserOf(await h.staffAccount([...ALL_PERMISSIONS], { governorates: ['نابلس'] }));
+  assert.equal((await read(limited, 'driver')).at(-1).deletedBefore.governorate, 'ثانية');
+});
 
 test('a customer has no rep', async () => {
   const rep = await h.rep(owner);

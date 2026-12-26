@@ -470,7 +470,7 @@ function changesNote(changes) {
 
 // What was sent, kept next to what changed: the rest is either in the
 // changes or was sent unchanged.
-const KEPT_WITH_CHANGES = new Set(['amount', 'reply', 'text', 'message', 'content', 'body']);
+const KEPT_WITH_CHANGES = new Set(['amount', 'reply', 'text', 'message', 'content', 'body', 'governorateReason', 'leftRep']);
 const DETAIL_FIELDS = { reason: 'freezeReason', day: 'licenseExpiresOn', available: 'isAvailable', verified: 'accountVerified' };
 
 /** The details worth showing under the changes (keys kept). */

@@ -1130,7 +1130,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             _scrollToTop();
                           }
                           if (!_isLogin && RepCodeDraft.isRefusal(state.code)) {
-                            _repCode.refuse(state.code!);
+                            _repCode.refuse(
+                              state.code!,
+                              governorate: state.governorate,
+                            );
                             _backToRepCode();
                           }
                           AppFeedback.error(

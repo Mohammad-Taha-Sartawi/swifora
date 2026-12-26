@@ -725,6 +725,9 @@ function logOnFinish(req, res, {
       ? responseBody.message
       : typeof responseBody?.error === 'string' ? responseBody.error : '';
     const details = story ? [...story.details] : req.method === 'GET' ? [] : requestDetails(req.body);
+    // What came of it beside the record's own changes, as the route knows it
+    // (the rep an account left: services/governorateChanges.js).
+    if (ok && !denied && req.activityMore) details.push(...req.activityMore);
     // A team note that was removed: what it said (services/accountNotes.js).
     if (ok && !denied && req.method === 'DELETE' && typeof responseBody?.note === 'string') {
       details.push({ key: 'note', label: FIELD_LABELS.note, value: clip(responseBody.note) });

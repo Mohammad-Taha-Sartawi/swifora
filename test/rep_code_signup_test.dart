@@ -428,11 +428,16 @@ void main() {
     // The rep was stopped meanwhile.
     server.replies['/auth/register'] = (
       400,
-      {'error': 'كود المندوب مش صحيح.', 'code': 'REP_CODE_INVALID'},
+      {
+        'error': 'هالكود لمحافظة جنين. امسحه وكمّل بدونه.',
+        'code': 'REP_CODE_OTHER_GOVERNORATE',
+        'governorate': 'جنين',
+      },
     );
     await create(tester);
     expect(find.text('الخطوة 1 من 5'), findsOneWidget);
     expect(answerOf('wrong').hitTestable(), findsOneWidget);
+    expect(underCode('هالكود لمحافظة جنين'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 11));
     await tapKey(tester, 'repCodeAction');
     server.replies['/auth/register'] = (200, {'pending': true, 'message': 'x'});
@@ -582,6 +587,7 @@ void main() {
       );
       expect(find.text('الخطوة 1 من 3'), findsOneWidget);
       expect(answerOf('wrong').hitTestable(), findsOneWidget);
+      expect(underCode('هالكود لمحافظة نابلس'), findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 11));
       await tapKey(tester, 'repCodeAction');
       expect(tester.widget<TextField>(code).controller!.text, '');
@@ -697,13 +703,15 @@ void main() {
     await tapSignupNext(tester);
     await tapKey(tester, 'commissionPlanOption:per_order');
     stores.refusal = const StoreRequestException(
-      'كود المندوب مش صحيح.',
-      code: 'REP_CODE_INVALID',
+      'هالكود لمحافظة جنين. امسحه وكمّل بدونه.',
+      code: 'REP_CODE_OTHER_GOVERNORATE',
+      governorate: 'جنين',
     );
     await tapKey(tester, 'storeRegisterSubmit');
     expect(stores.sent.single.repCode, 'K7QXM4RT9WHDP3VC');
     expect(find.text('الخطوة 2 من 4'), findsOneWidget);
     expect(answerOf('wrong').hitTestable(), findsOneWidget);
+    expect(underCode('هالكود لمحافظة جنين'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 11));
     await tapKey(tester, 'repCodeAction');
     stores.refusal = null;

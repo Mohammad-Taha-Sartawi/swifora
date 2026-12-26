@@ -15,11 +15,15 @@ const repLinkSchema = new mongoose.Schema({
   publicId: { type: String, default: '' },
   signedUpAt: { type: Date, default: null },
   from: { type: Date, required: true },
+  // Where the rep's months are counted from when that is before [from]: the
+  // end of a free month that was over by then, or his earlier link to the
+  // same account (services/repLinks.js).
+  countedFrom: { type: Date, default: null },
   // His code at the sign-up, or the owner by hand.
   by: { type: String, enum: ['code', 'team'], required: true },
   byName: { type: String, default: '' },
-  // The account's free days as the link started, then every change of them
-  // (services/repShares.js freeSpans).
+  // The account's free days as the link started, then every change of them,
+  // also after it ended (services/repShares.js freeSpans).
   free: {
     type: [new mongoose.Schema({
       at: { type: Date, required: true },
@@ -33,7 +37,8 @@ const repLinkSchema = new mongoose.Schema({
   until: { type: Date, default: null },
   ended: {
     type: new mongoose.Schema({
-      why: { type: String, enum: ['governorate', 'removed'], required: true },
+      // 'deleted': the account was deleted for good (services/deletedAccounts.js).
+      why: { type: String, enum: ['governorate', 'removed', 'deleted'], required: true },
       // The governorate it moved to.
       to: { type: String, default: '' },
       reason: { type: String, default: '' },

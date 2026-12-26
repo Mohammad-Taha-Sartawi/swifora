@@ -2,12 +2,12 @@
 // it moves, so the rep's share is an expense on the day it is paid, once: its
 // entry there is written, and cancelled, in the same transaction.
 const mongoose = require('mongoose');
-const FieldRep = require('../models/FieldRep');
 const RepPayment = require('../models/RepPayment');
 const { dayStart, formatDate } = require('./displayTime');
 const { amountInput, amountText, cancelRepExpense, dayInput, writeRepExpense } = require('./moneyEntries');
 const { refuseClosedDays } = require('./moneyMonthLock');
 const { paymentExtras } = require('./paymentMethods');
+const { holdRep } = require('./repLinks');
 const { readBooks, refuse, repById, shekels } = require('./reps');
 const { executeTransaction } = require('./transaction');
 
@@ -17,10 +17,13 @@ const requestIdOf = (input) => (REQUEST_ID.test(String(input.requestId || '')) ?
 
 /** Puts the money actions of a rep one after the other: a second one at the same moment waits and reads again. */
 async function lockRep(id, session) {
-  const rep = await FieldRep.findOneAndUpdate({ _id: id }, { $inc: { moneyVersion: 1 } }, { returnDocument: 'after', session }).lean();
+  const rep = await holdRep(id, session);
   if (!rep) throw refuse(404, 'REP_NOT_FOUND', 'هالمندوب مش موجود.');
   return rep;
 }
+
+/** What stands between us now, in words: below zero he took more than what is his. */
+const standing = (left) => (left < 0 ? `أخد زيادة ${amountText(shekels(-left))}` : `الباقي إله ${amountText(shekels(left))}`);
 
 const inTransaction = (work) => executeTransaction({ startSession: () => mongoose.startSession(), work });
 
@@ -56,11 +59,11 @@ async function payRep({ id, input = {}, admin = {}, now = new Date() }) {
     const before = await RepPayment.find({ repId: id, undoneAt: null }).select('amount').session(session).lean();
     const leftNow = earned - before.reduce((sum, row) => sum + cents(row.amount), 0);
     if (leftNow < cents(input.left)) {
-      throw refuse(409, 'LEFT_CHANGED', `الباقي إله تغيّر، وصار ${amountText(shekels(leftNow))}. شوفه وجرّب كمان مرة.`, { left: shekels(leftNow) });
+      throw refuse(409, 'LEFT_CHANGED', `تغيّر حسابه، وهلأ ${standing(leftNow)}. شوفه وجرّب كمان مرة.`, { left: shekels(leftNow) });
     }
     const over = cents(amount) - Math.max(leftNow, 0);
     if (over > 0 && input.confirmMore !== true) {
-      throw refuse(409, 'MORE_THAN_LEFT', `الباقي إله ${amountText(shekels(leftNow))} بس، وإنت كاتب ${amountText(amount)}: زيادة ${amountText(shekels(over))}. إذا كمّلت، الزيادة بتنخصم من اللي بيجيه بعدين.`, { left: shekels(leftNow), over: shekels(over) });
+      throw refuse(409, 'MORE_THAN_LEFT', `${standing(leftNow)}${leftNow < 0 ? ' من قبل' : ' بس'}، وإنت كاتب ${amountText(amount)}: زيادة ${amountText(shekels(over))}. إذا كمّلت، الزيادة بتنخصم من اللي بيجيه بعدين.`, { left: shekels(leftNow), over: shekels(over) });
     }
     const [created] = await RepPayment.create([{
       repId: id, ...fields, at: now, adminId: admin.adminId || null, adminName: admin.adminName || '', requestId,
@@ -72,7 +75,7 @@ async function payRep({ id, input = {}, admin = {}, now = new Date() }) {
     paymentId: String(payment._id),
     left: shekels(left),
     name: rep.name,
-    message: `انسجّل إنك دفعت ${amountText(amount)} للمندوب ${rep.name} بيوم ${formatDate(dayStart(day))}. الباقي إله ${amountText(shekels(left))}.`,
+    message: `انسجّل إنك دفعت ${amountText(amount)} للمندوب ${rep.name} بيوم ${formatDate(dayStart(day))}. ${standing(left)}.`,
   };
 }
 

@@ -27,7 +27,7 @@ async function askGovernorate(side, id, body) {
   }
 }
 
-const governorateWarning = (name) => `تابع للمندوب ${name}. لما تحفظ بيبطّل تابع له، وبينحسب لـ${name} لحد اليوم بس. ولو رجع لمحافظته ما بيرجع له لحاله.`;
+const governorateWarning = (name) => `تابع للمندوب ${name}. لما تحفظ بيبطّل تابع له، وبينحسب ل${name} لحد اليوم بس. ولو رجع لمحافظته ما بيرجع له لحاله.`;
 
 // ---- The reason and the warning, in a form that has a governorate ----
 
@@ -123,7 +123,7 @@ async function openGovernorateChange(side, id) {
     <form class="payment-code-form reps-form gov-form" novalidate>
       <div class="gov-pair">
         <div class="form-group"><label for="govNow">من</label><input id="govNow" type="text" value="${escapeHtml(now.governorate || 'غير محدد')}" readonly></div>
-        <div class="form-group"><label for="govMoveGovernorate">إلى</label><select id="govMoveGovernorate">${inlineGovernorateOptions('')}</select></div>
+        <div class="form-group"><label for="govMoveGovernorate">إلى</label><select id="govMoveGovernorate">${inlineGovernorateOptions('', now.governorate)}</select></div>
       </div>
       <div class="form-group"><label for="govMoveArea">القرية / المدينة</label><select id="govMoveArea" disabled>${inlineAreaOptions('', '')}</select></div>
       <div class="form-group"><label for="govMoveReason">السبب</label><input id="govMoveReason" type="text" maxlength="300" autocomplete="off" dir="auto"></div>
@@ -200,8 +200,10 @@ function governorateHtml(side, id, { governorate, area, rep, changes }) {
   const name = rep && (adminCan('reps.view')
     ? `<button type="button" class="qa-link" data-open-rep="${escapeHtml(rep.id)}" title="افتح المندوب">${escapeHtml(rep.name)}</button>`
     : escapeHtml(rep.name));
+  // Staff of one governorate have no other to move it to.
+  const his = adminAccount.governorates;
   const buttons = [
-    accountActionButton('changeGovernorate', [side, id], 'غيّر المحافظة', 'location-dot', 'edit'),
+    his.length === 0 || his.some((one) => one !== governorate) ? accountActionButton('changeGovernorate', [side, id], 'غيّر المحافظة', 'location-dot', 'edit') : '',
     // A forgotten code, or an account from before the reps: the owner's.
     !rep && governorate && adminAccount.isOwner === true ? accountActionButton('giveAccountRep', [side, id], 'ضيفه لمندوب', 'user-plus') : '',
   ].filter(Boolean);

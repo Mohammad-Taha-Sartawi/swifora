@@ -213,7 +213,7 @@ class _GoogleCompleteProfileScreenState
     } on AuthRequestException catch (error) {
       if (!mounted) return;
       if (RepCodeDraft.isRefusal(error.code)) {
-        widget.repCode.refuse(error.code!);
+        widget.repCode.refuse(error.code!, governorate: error.governorate);
         _backToRepCode(error.message);
         return;
       }

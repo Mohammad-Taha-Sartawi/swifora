@@ -543,6 +543,9 @@ class StoreRequestException implements Exception {
   /// like the one above is counted on the server's clock, not the phone's.
   final DateTime? serverNow;
 
+  /// The governorate the refusal names (that of a rep's code), or ''.
+  final String governorate;
+
   const StoreRequestException(
     this.message, {
     this.code,
@@ -551,6 +554,7 @@ class StoreRequestException implements Exception {
     this.itemId,
     this.allowedAt,
     this.serverNow,
+    this.governorate = '',
   });
 
   @override
@@ -974,6 +978,7 @@ class StoreService {
         data['error'] as String,
         code: data['code']?.toString(),
         attemptsLeft: (data['attemptsLeft'] as num?)?.toInt(),
+        governorate: '${data['governorate'] ?? ''}',
       );
     }
     return StoreRequestException(ErrorText.of(e));
