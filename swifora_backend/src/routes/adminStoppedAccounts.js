@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
     const role = text(req.query.role);
     const kind = text(req.query.kind);
     if (allowed.length === 0 || (role && !allowed.includes(role))) {
-      return res.status(403).json({ success: false, message: 'أنت غير مخوّل لعرض هالحسابات.' });
+      return res.status(403).json({ success: false, message: 'هالحسابات مش مسموحة لحسابك.' });
     }
     const seesMoney = canSeeMoney(req.adminUser);
     if (kind && (!KINDS.includes(kind) || kind === (seesMoney ? 'held' : 'dues'))) {

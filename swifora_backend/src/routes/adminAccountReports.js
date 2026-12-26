@@ -70,9 +70,9 @@ router.get('/invoices', async (req, res) => {
 
 router.get('/invoices/:id', async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return notFound(res, 'الفاتورة غير موجودة');
+    if (!mongoose.isValidObjectId(req.params.id)) return notFound(res, 'الفاتورة مش موجودة');
     const invoice = await DriverInvoice.findById(req.params.id).lean();
-    if (!invoice) return notFound(res, 'الفاتورة غير موجودة');
+    if (!invoice) return notFound(res, 'الفاتورة مش موجودة');
     res.set('Cache-Control', 'no-store');
     res.render('driver-invoice', {
       invoice: invoiceView(await invoiceDetails(invoice), { names: true }),
@@ -91,7 +91,7 @@ router.get('/invoices/:id', async (req, res) => {
 router.get('/:kind/:id', async (req, res) => {
   try {
     const user = await findAccount(req.params.kind, req.params.id);
-    if (!user) return notFound(res, 'الحساب غير موجود');
+    if (!user) return notFound(res, 'الحساب مش موجود');
     const range = rangeOf(req.query);
     const statement = await buildStatement(user, range);
     res.set('Cache-Control', 'no-store');
@@ -114,7 +114,7 @@ router.get('/:kind/:id', async (req, res) => {
 router.get('/:kind/:id/export.csv', async (req, res) => {
   try {
     const user = await findAccount(req.params.kind, req.params.id);
-    if (!user) return notFound(res, 'الحساب غير موجود');
+    if (!user) return notFound(res, 'الحساب مش موجود');
     const range = rangeOf(req.query);
     const statement = await buildStatement(user, range);
     const format = timeFormatOf(req);

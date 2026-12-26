@@ -140,20 +140,20 @@ test('several partial hits come back as a list to choose from', async () => {
 test('drivers and customers stay apart, nothing found is said clearly', async () => {
   // Three digits are too few to search part of a number (and match no ID).
   const short = await findDriver('456').expect(200);
-  assert.equal(short.body.error, 'لم يتم العثور على سائق');
+  assert.equal(short.body.error, 'ما لقينا سائق');
 
   const customerAsDriver = await findDriver('sara@gmail.com').expect(200);
-  assert.equal(customerAsDriver.body.error, 'لم يتم العثور على سائق');
+  assert.equal(customerAsDriver.body.error, 'ما لقينا سائق');
 
   const missing = await findDriver('0591111111').expect(200);
-  assert.equal(missing.body.error, 'لم يتم العثور على سائق');
+  assert.equal(missing.body.error, 'ما لقينا سائق');
 
   const empty = await findDriver('   ').expect(200);
   assert.match(empty.body.error, /رقم الهاتف/);
 
   // Text that looks like a pattern is searched literally.
   const pattern = await findDriver('.*').expect(200);
-  assert.equal(pattern.body.error, 'لم يتم العثور على سائق');
+  assert.equal(pattern.body.error, 'ما لقينا سائق');
 });
 
 test('a customer is found by ID, email or number', async () => {
@@ -163,7 +163,7 @@ test('a customer is found by ID, email or number', async () => {
     assert.equal(res.body.user.publicId, '70001', query);
   }
   const notACustomer = await findUser('48213').expect(200);
-  assert.equal(notACustomer.body.error, 'لم يتم العثور على مستخدم');
+  assert.equal(notACustomer.body.error, 'ما لقينا زبون');
 });
 
 test('the commissions rows and the areas names and search carry the email and every number', async () => {
@@ -214,7 +214,7 @@ test("an account's ID gives that account only, never suggestions from part of a 
   const customer = await findUser('70001').expect(200);
   assert.equal(customer.body.user.publicId, '70001');
   const driver = await findDriver('70001').expect(200);
-  assert.equal(driver.body.error, 'لم يتم العثور على سائق');
+  assert.equal(driver.body.error, 'ما لقينا سائق');
   assert.equal(driver.body.matches, undefined);
 
   // The driver's own ID still finds him; part of his number (not an ID)

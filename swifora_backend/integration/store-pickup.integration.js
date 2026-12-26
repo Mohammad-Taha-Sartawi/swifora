@@ -847,7 +847,7 @@ test("the dashboard's switch: who may read it, who may change it, and the staff 
   assert.equal(on.body.success, true);
   assert.equal(on.body.enabled, true);
   assert.ok(on.body.updatedAt);
-  assert.equal(on.body.message, 'تم تشغيل «استلام من المحل»: يظهر للزبائن عند المتاجر التي حدّثت تطبيقها.');
+  assert.equal(on.body.message, 'اشتغل «استلام من المحل»: بيظهر للزبائن عند المتاجر اللي حدّثت تطبيقها.');
   const shown = await viewer.get('/admin/stores/pickup').expect(200);
   assert.equal(shown.body.enabled, true);
   assert.equal(shown.body.updatedAt, on.body.updatedAt);
@@ -859,7 +859,7 @@ test("the dashboard's switch: who may read it, who may change it, and the staff 
 
   const offAgain = await owner.put('/admin/stores/pickup', { enabled: false }).expect(200);
   assert.equal(offAgain.body.enabled, false);
-  assert.equal(offAgain.body.message, 'تم إيقاف «استلام من المحل»: الطلبات الجديدة توصيل فقط، والطلبات الجارية تكمل.');
+  assert.equal(offAgain.body.message, 'انطفى «استلام من المحل»: الطلبات الجديدة توصيل بس، واللي ماشية بتكمل.');
   assert.equal(await pickupOffered(shop), false);
 });
 
@@ -1904,7 +1904,7 @@ test('the team cancels a waiting pickup: not sold, both sides told; a handed-ove
   const ledger = await ledgers();
   const refused = await owner.post(`/admin/stores/orders/${second.id}/cancel`, { reason: 'خطأ من الفريق' });
   assert.equal(refused.status, 409);
-  assert.equal(refused.body.message, 'الطلب لم يعد لدى المتجر، فلا يمكن إلغاؤه من هنا.');
+  assert.equal(refused.body.message, 'الطلب ما عاد عند المتجر، فما بينلغى من هون.');
   assert.deepEqual(await ledgers(), ledger);
   assert.equal((await StoreOrder.findById(second.id).lean()).status, 'ready');
 
@@ -2206,7 +2206,7 @@ test('the dashboard: the filter by how the order is taken, the pickup\'s stage o
   assert.deepEqual(idsOf(await list('?fulfillment=all')), idsOf(all));
   const wrong = await owner.get('/admin/stores/orders?fulfillment=walk');
   assert.equal(wrong.status, 400);
-  assert.equal(wrong.body.message, 'طريقة استلام غير صحيحة');
+  assert.equal(wrong.body.message, 'طريقة الاستلام مش صحيحة');
   // The figures follow the store, never the filters.
   assert.deepEqual(pickups.counts, all.counts);
   assert.deepEqual(deliveries.pickupCounts, all.pickupCounts);
@@ -2511,7 +2511,7 @@ test("the store's file says which app it runs, and the team clears its old phone
   // (no ownDelivery=1): it is an old phone for that one, so two in all.
   assert.equal(cleared.body.clearedPhones, 2);
   assert.equal(JSON.stringify(cleared.body).includes(entry.device), false);
-  assert.equal(cleared.body.message, 'تم مسح الجوالات القديمة لهذا المتجر. إن كان أحدها ما زال يُستعمل بنسخة قديمة فسيعود للقائمة عند أول استعمال.');
+  assert.equal(cleared.body.message, 'انمسحت الجوالات القديمة لهالمتجر. إذا واحد منها لسا بيستعمل نسخة قديمة، بيرجع يطلع أول ما يفتح التطبيق.');
   assert.deepEqual(await oldPhonesOf(shop), []);
   assert.equal(new Date(await capableAtOf(shop)).toISOString(), capableAt);
   assert.deepEqual((await fileOf()).store.pickupApp, { ready: true, capableAt, oldPhones: 0, lastOldAt: null, ownDeliveryReady: false, ownDeliveryOldPhones: 0 });
@@ -2615,7 +2615,7 @@ test('a deletion request of a customer with a pickup not taken yet: counted apar
 
   // Only the pickup, waiting at the store: nothing will arrive.
   assert.deepEqual(await check(), [1, 1]);
-  assert.equal(await refusal(), 'لا يمكن حذف الحساب لأن لديه 1 طلب استلام من المحل لم يستلمه بعد. يستلمه من المتجر أولاً، أو يلغيه المتجر أو الإدارة.');
+  assert.equal(await refusal(), 'ما بينحذف الحساب: عنده 1 طلب استلام من المحل لسا ما أخده. لازم ياخده أول، أو يلغيه المتجر أو الفريق.');
 
   // And a delivery being prepared at another store.
   const other = await openStore({ name: 'مخبز السنابل' });
@@ -2628,7 +2628,7 @@ test('a deletion request of a customer with a pickup not taken yet: counted apar
   // The pickup is taken: the delivery alone blocks it, in the words it always had.
   await shopApp(shop).put(`/store/${id}/picked-up`).expect(200);
   assert.deepEqual(await check(), [1, 0]);
-  assert.equal(await refusal(), 'لا يمكن حذف الحساب لأن لديه 1 طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.');
+  assert.equal(await refusal(), 'ما بينحذف الحساب: عنده 1 طلب من متجر عم يتحضّر أو بالطريق. استنى يخلص، أو يلغيه المتجر أو الفريق.');
   assert.ok(await User.exists({ _id: buyer.user._id }));
 
   // A pickup still being prepared is one too (it will not be delivered).

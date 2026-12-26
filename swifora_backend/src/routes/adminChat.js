@@ -68,13 +68,13 @@ router.get('/messages/:type/:id', async (req, res) => {
     const { type, id } = req.params;
 
     if (type !== 'driver' && type !== 'user') {
-      return res.status(400).json({ error: 'نوع المحادثة غير صالح' });
+      return res.status(400).json({ error: 'نوع المحادثة مش صحيح' });
     }
 
     const target = await findTarget(type, id);
 
     if (!target) {
-      return res.status(404).json({ error: 'الطرف غير موجود' });
+      return res.status(404).json({ error: 'الحساب مش موجود' });
     }
 
     const paging = pageRequest(req.query);
@@ -96,13 +96,13 @@ router.post('/send/:type/:id', async (req, res) => {
     const { type, id } = req.params;
 
     if (type !== 'driver' && type !== 'user') {
-      return res.status(400).json({ success: false, message: 'نوع المحادثة غير صالح' });
+      return res.status(400).json({ success: false, message: 'نوع المحادثة مش صحيح' });
     }
 
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
 
     if (!text) {
-      return res.status(400).json({ success: false, message: 'الرجاء كتابة رسالة' });
+      return res.status(400).json({ success: false, message: 'اكتب الرسالة' });
     }
 
     if (text.length > 2000) {
@@ -116,7 +116,7 @@ router.post('/send/:type/:id', async (req, res) => {
     const target = await findTarget(type, id);
 
     if (!target) {
-      return res.status(404).json({ success: false, message: 'الطرف غير موجود' });
+      return res.status(404).json({ success: false, message: 'الحساب مش موجود' });
     }
 
     // The same rule as the support inbox: one employee at a time answers

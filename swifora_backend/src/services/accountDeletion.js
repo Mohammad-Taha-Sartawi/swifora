@@ -61,12 +61,12 @@ class AccountDeletionBlockedError extends Error {
  */
 function storeOrdersBlockMessage(count, pickups = 0) {
   if (pickups > 0 && pickups >= count) {
-    return `لا يمكن حذف الحساب لأن لديه ${count} طلب استلام من المحل لم يستلمه بعد. يستلمه من المتجر أولاً، أو يلغيه المتجر أو الإدارة.`;
+    return `ما بينحذف الحساب: عنده ${count} طلب استلام من المحل لسا ما أخده. لازم ياخده أول، أو يلغيه المتجر أو الفريق.`;
   }
   if (pickups > 0) {
-    return `لا يمكن حذف الحساب لأن لديه ${count} طلب من متجر قيد التحضير أو التوصيل أو بانتظار استلامه من المحل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.`;
+    return `ما بينحذف الحساب: عنده ${count} طلب من متجر لسا ما خلص (عم يتحضّر، أو بالطريق، أو بيستنى ياخده من المحل). استنى يخلص، أو يلغيه المتجر أو الفريق.`;
   }
-  return `لا يمكن حذف الحساب لأن لديه ${count} طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.`;
+  return `ما بينحذف الحساب: عنده ${count} طلب من متجر عم يتحضّر أو بالطريق. استنى يخلص، أو يلغيه المتجر أو الفريق.`;
 }
 
 /**
@@ -99,7 +99,7 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
   });
   if (activeOrders > 0) {
     throw new AccountDeletionBlockedError(
-      `لا يمكن حذف الحساب لأن لديه ${activeOrders} طلب قيد التنفيذ. أنهِ الطلب أو ألغِه أولاً.`,
+      `ما بينحذف الحساب: عنده ${activeOrders} طلب لسا ماشي. كمّل الطلب أو الغيه أول.`,
       activeOrders,
     );
   }
@@ -120,7 +120,7 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
     const debt = await customerDebt(user._id);
     if (isWorthAsking(debt)) {
       throw new AccountDeletionBlockedError(
-        `لا يمكن حذف الحساب لأن على الزبون دين تأمين ${debt.toFixed(2)} ₪. خليه يدفعه مع طلب، أو اشطبه من صفحة التأمين، أو ارفض الطلب وابعتله السبب.`,
+        `ما بينحذف الحساب: على الزبون دين تأمين ${debt.toFixed(2)} ₪. خليه يدفعه مع طلب، أو اشطبه من صفحة التأمين، أو ارفض الطلب وابعتله السبب.`,
         0,
         'CUSTOMER_OWES_INSURANCE',
       );

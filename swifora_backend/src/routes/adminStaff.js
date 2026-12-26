@@ -74,7 +74,7 @@ function disconnect(req, adminId) {
 }
 
 function notFound(res) {
-  return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+  return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
 }
 
 /**
@@ -316,12 +316,12 @@ router.post('/', async (req, res) => {
   try {
     const fullName = validName(req.body?.fullName);
     const email = String(req.body?.email || '').trim().toLowerCase();
-    if (!fullName) return res.json({ success: false, message: 'الاسم يجب أن يكون بين حرفين و120 حرفاً.' });
+    if (!fullName) return res.json({ success: false, message: 'الاسم لازم يكون من حرفين لـ 120 حرف.' });
     if (!EMAIL_PATTERN.test(email) || email.length > 254) {
-      return res.json({ success: false, message: 'البريد الإلكتروني غير صالح.' });
+      return res.json({ success: false, message: 'الإيميل مش صحيح.' });
     }
     if (await Admin.exists({ email })) {
-      return res.json({ success: false, message: 'يوجد حساب بهذا البريد الإلكتروني.' });
+      return res.json({ success: false, message: 'في حساب بهالإيميل من قبل.' });
     }
     const places = cleanGovernorates(req.body?.governorates);
     if (places.error) return res.status(400).json({ success: false, message: places.error });
@@ -340,12 +340,12 @@ router.post('/', async (req, res) => {
     });
     return res.json({
       success: true,
-      message: `تم إنشاء حساب ${fullName}.`,
+      message: `انعمل حساب ${fullName}.`,
       account: accountView(admin.toObject()),
       temporaryPassword: password,
     });
   } catch (error) {
-    if (error?.code === 11000) return res.json({ success: false, message: 'يوجد حساب بهذا البريد الإلكتروني.' });
+    if (error?.code === 11000) return res.json({ success: false, message: 'في حساب بهالإيميل من قبل.' });
     return sendInternalServerFailure(res, error);
   }
 });
@@ -357,7 +357,7 @@ router.put('/:id', async (req, res) => {
     const before = admin.toObject();
     if (req.body?.fullName !== undefined) {
       const fullName = validName(req.body.fullName);
-      if (!fullName) return res.json({ success: false, message: 'الاسم يجب أن يكون بين حرفين و120 حرفاً.' });
+      if (!fullName) return res.json({ success: false, message: 'الاسم لازم يكون من حرفين لـ 120 حرف.' });
       admin.fullName = fullName;
     }
     if (req.body?.permissions !== undefined) {
@@ -378,7 +378,7 @@ router.put('/:id', async (req, res) => {
     if (io) io.to(`admin:${admin._id}`).emit('admin_permissions_changed', { at: new Date().toISOString() });
     // Support messages stop (or start) now, not when the page reloads.
     applySupportChatAccess(io, admin);
-    return res.json({ success: true, message: 'تم حفظ الحساب والصلاحيات.', account: accountView(admin.toObject()) });
+    return res.json({ success: true, message: 'انحفظ الحساب والمسموح إله.', account: accountView(admin.toObject()) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -396,7 +396,7 @@ router.post('/:id/freeze', async (req, res) => {
     // The reports he had are free again (services/reportHolders.js).
     await releaseIfNeeded(req.app.get('io'), admin);
     disconnect(req, admin._id);
-    return res.json({ success: true, message: `تم تجميد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
+    return res.json({ success: true, message: `تجمّد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -410,7 +410,7 @@ router.post('/:id/unfreeze', async (req, res) => {
     admin.frozenAt = null;
     admin.frozenBy = null;
     await admin.save();
-    return res.json({ success: true, message: `تم إلغاء تجميد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
+    return res.json({ success: true, message: `رجع حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -437,8 +437,8 @@ router.post('/:id/reset-password', async (req, res) => {
     return res.json({
       success: true,
       message: hadTwoFactor
-        ? `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}، وأُلغيت مصادقته الثنائية ليعيد إعدادها عند الدخول.`
-        : `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}.`,
+        ? `انعملت كلمة سر مؤقتة لحساب ${admin.fullName}، وانشال القفل الثاني: بيعمله من جديد لما يدخل.`
+        : `انعملت كلمة سر مؤقتة لحساب ${admin.fullName}.`,
       account: accountView(admin.toObject()),
       temporaryPassword: password,
     });
@@ -466,7 +466,7 @@ router.delete('/:id', async (req, res) => {
     await AdminPushSubscription.deleteMany({ adminId: admin._id });
     await releaseIfNeeded(req.app.get('io'), admin);
     disconnect(req, admin._id);
-    return res.json({ success: true, message: `تم حذف حساب ${name}.` });
+    return res.json({ success: true, message: `انحذف حساب ${name}.` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

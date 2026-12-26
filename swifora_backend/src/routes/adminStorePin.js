@@ -30,7 +30,7 @@ router.put('/:id/pin', async (req, res) => {
     if (error) return res.status(400).json({ success: false, message: error });
     const store = await Store.findById(req.params.id).select('pin').lean();
     const pinned = store && await pinStore(store._id, { until, actor: actorOf(req), now });
-    if (!pinned) return res.status(404).json({ success: false, message: 'المتجر غير موجود' });
+    if (!pinned) return res.status(404).json({ success: false, message: 'المتجر مش موجود' });
     const pin = pinView(pinned, now);
     logged(req, pinView(store, now), pin);
     return res.json({ success: true, pin, message: `تثبّت متجر «${pinned.name}» أول القائمة لحد آخر يوم ${lastDay(pin)}.` });
@@ -43,7 +43,7 @@ router.delete('/:id/pin', async (req, res) => {
   try {
     const now = new Date();
     const store = await Store.findById(req.params.id).select('pin').lean();
-    if (!store) return res.status(404).json({ success: false, message: 'المتجر غير موجود' });
+    if (!store) return res.status(404).json({ success: false, message: 'المتجر مش موجود' });
     const unpinned = await unpinStore(store._id, now);
     if (!unpinned) return res.status(409).json({ success: false, message: 'المتجر مش مثبّت هلأ.' });
     logged(req, pinView(store, now), null);

@@ -19,7 +19,7 @@ function sendFailure(res, err) {
     return res.status(err.status).json({ success: false, code: err.code, message: err.message, ...err.extra });
   }
   if (lifecycle.isTransactionUnavailable(err)) {
-    return res.status(503).json({ success: false, message: 'خدمة الطلبات غير متاحة مؤقتاً' });
+    return res.status(503).json({ success: false, message: 'في خلل بالطلبات هلأ. جرّب كمان شوي.' });
   }
   return sendInternalServerFailure(res, err);
 }
@@ -44,7 +44,7 @@ function sharedRoutes(kind) {
 
   router.get('/:id/file', answer(async (req, res) => {
     const file = await orderFile({ kind, id: req.params.id, adminUser: req.adminUser });
-    if (!file) return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+    if (!file) return res.status(404).json({ success: false, message: 'الطلب مش موجود' });
     return res.json({ success: true, file });
   }));
 

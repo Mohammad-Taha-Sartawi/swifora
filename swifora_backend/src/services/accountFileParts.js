@@ -62,7 +62,7 @@ function driverFileParts() {
       driverBadge(req.params.id),
       User.findById(req.params.id).select(DRIVER_PART_FIELDS).lean(),
     ]);
-    if (!badge) throw new BadgeConditionError('السائق غير موجود', 404);
+    if (!badge) throw new BadgeConditionError('السائق مش موجود', 404);
     return { badge, outside: outsideView(driver), fake: fakePlaceView(driver), papers: papersView(driver) };
   }));
 
@@ -106,7 +106,7 @@ function storeFileParts() {
     const store = await Store.findById(req.params.id).select('userId logo cover location hours').lean();
     const owner = store && await User.findOne({ _id: store.userId, deleted: { $ne: true } })
       .select(`${EMAIL_STATE_FIELDS} accountVerified`).lean();
-    if (!owner) throw new BadgeConditionError('المتجر غير موجود', 404);
+    if (!owner) throw new BadgeConditionError('المتجر مش موجود', 404);
     return { badge: await storeBadge(store, owner) };
   }));
   return router;

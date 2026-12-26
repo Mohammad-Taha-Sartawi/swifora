@@ -2,6 +2,8 @@
 // the names stored in the log stay as they are (services/clearWords.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { clearWords } = require('../src/services/clearWords');
 const { PERMISSION_GROUPS } = require('../src/services/adminPermissions');
 
@@ -18,4 +20,17 @@ test('what a person wrote stays as they wrote it, and what is not text is left a
 test('said twice, it says the same: nothing is changed again', () => {
   const labels = JSON.stringify(PERMISSION_GROUPS || []).match(/[\u0600-\u06ff][^"]*/g) || [];
   for (const label of labels) assert.equal(clearWords(clearWords(label)), clearWords(label), label);
+});
+
+test('an alert to the team sends to a page by the name it has now, and shows no formal words', () => {
+  const alerts = fs.readFileSync(path.join(__dirname, '../src/services/adminAlerts.js'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, '../src/views/admin/index.ejs'), 'utf8');
+  const texts = [...alerts.matchAll(/title: '([^']*)', body: '([^']*)'/g)].map((found) => `${found[1]} ${found[2]}`);
+  assert.ok(texts.length > 20);
+  for (const text of texts) {
+    for (const [, name] of text.matchAll(/افتح «([^»]+)»|شوف «([^»]+)»/g)) {
+      if (name) assert.ok(page.includes(`name: '${name}'`), `${name}: no such page`);
+    }
+    assert.doesNotMatch(text, /المنصة|المسؤول|ينتظر|إن لم|لم يؤكد|بلاغ/, text);
+  }
 });

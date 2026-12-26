@@ -257,7 +257,7 @@ test('a staff member resets a commission only after the owner approved that exac
   assert.equal(requested.actorName, 'موظف 1');
   const decided = await lastLog('قبول طلب موظف');
   assert.equal(decided.actorIsOwner, true);
-  assert.match(decided.message, /^قبل المدير طلب موظف 1: تصفير عداد السائق/);
+  assert.match(decided.message, /^المدير قبل طلب موظف 1: تصفير عداد السائق/);
   const done = await lastLog('تصفير عمولة سائق');
   assert.equal(done.actorName, 'موظف 1');
   const approval = done.details.find((detail) => detail.key === 'approval');

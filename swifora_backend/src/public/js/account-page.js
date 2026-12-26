@@ -322,7 +322,7 @@ async function sendAccountDirect(form) {
     titleInput.value = '';
     bodyInput.value = '';
     updateAccountDirectPreview(form);
-    adminAlert(data.message || 'تم إرسال الرسالة.');
+    adminAlert(data.message || 'انبعتت الرسالة.');
     loadAccountDirect(section.closest('.acct-card'));
   } catch (_) {
     error.textContent = 'ما قدرنا نبعت الرسالة. جرّب كمان مرة.';

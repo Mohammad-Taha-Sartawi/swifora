@@ -167,7 +167,7 @@ test('the dashboard counts old accounts and saves the day; a wrong or past day i
   const saved = await request(app).put('/admin/email-confirmation').send({ deadline: day }).expect(200);
   const [year, month, date] = day.split('-').map(Number);
   assert.equal(saved.body.deadline, palestineDayStart(year, month, date).toISOString());
-  assert.match(saved.body.message, /يتصفّح فقط/);
+  assert.match(saved.body.message, /بيتفرّج بس/);
 
   // Before the day: still kind, and the app is told the day.
   const { user } = await signIn('c1@example.com');

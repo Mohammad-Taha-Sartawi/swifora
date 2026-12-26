@@ -68,7 +68,7 @@ async function stepsNow(storeOrder) {
 
 async function orderToDo(storeOrderId) {
   const storeOrder = await StoreOrder.findById(storeOrderId).select('storeUserId storeId kind fulfillment').lean();
-  if (!storeOrder) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
+  if (!storeOrder) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب مش موجود');
   return storeOrder;
 }
 
@@ -97,7 +97,7 @@ const what = (updated) => updated.description.replace(/\s+/g, ' ').slice(0, 160)
  */
 async function acceptForStore({ io, storeOrderId, goodsPrice, seenText, seenTotal, prepMinutes, actor }) {
   const minutes = await prepMinutesOf(prepMinutes);
-  if (minutes === undefined) throw new OrderActionError(400, 'INVALID_PREP_MINUTES', 'اختر وقت التحضير من القائمة.');
+  if (minutes === undefined) throw new OrderActionError(400, 'INVALID_PREP_MINUTES', 'اختار وقت التحضير من القائمة.');
   const { storeUserId, kind } = await orderToDo(storeOrderId);
   await assertStoreCanWork(storeUserId);
   const cart = kind === 'cart';

@@ -53,7 +53,7 @@ function repInvoiceDocument({ rep, period, rows, totals, number = null, issuedAt
       ['left', totals.left < 0 ? 'أخد زيادة' : 'باقي إله', Math.abs(totals.left)],
     ].map(([key, label, amount]) => ({ key, label, amount })),
     empty: 'ما في حسابات بهالمدة.',
-    foot: 'النسبة من عمولة المنصة اللي وصلت فعلاً، بدون الضريبة وبدون شيكل التأمين، بعد الشهر المجاني لكل حساب.',
+    foot: 'النسبة من عمولة سويفورا اللي وصلت فعلاً، بدون الضريبة وبدون شيكل التأمين، بعد الشهر المجاني لكل حساب.',
   };
 }
 

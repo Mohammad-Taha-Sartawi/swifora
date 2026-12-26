@@ -318,7 +318,7 @@ test('what happened on the order, in order, with who did it', async () => {
   assert.match(all, /وصل عرض من السائق provider/);
   assert.match(all, /بدّل فريق سويفورا \(صاحب المنصة\) السائق .* وعيّن السائق .* بسعر 25 ₪ \(السبب: سيارته تعطلت\)/);
   assert.match(all, /رمز الاستلام غلط/);
-  assert.match(all, /بلاغ «تأخير»/);
+  assert.match(all, /شكوى «تأخير»/);
   assert.equal(all.match(new RegExp(next.name, 'g')).length, 1, 'giving him the order is one line, not three');
   const times = file.timeline.map((row) => new Date(row.at).getTime());
   assert.deepEqual(times, [...times].sort((a, b) => a - b));

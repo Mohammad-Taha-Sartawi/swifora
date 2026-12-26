@@ -26,7 +26,7 @@ router.get('/', answering(async () => ({})));
 router.put('/', answering((req) => saveRules(req.adminUser.id, req.body || {})));
 router.post('/reset', answering((req) => resetRules(req.adminUser.id, req.body || {})));
 router.put('/staff/:id', answering((req) => {
-  if (!mongoose.isValidObjectId(req.params.id)) throw new ApprovalRulesError(404, 'الموظف غير موجود.');
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApprovalRulesError(404, 'الموظف مش موجود.');
   return saveExemptions(req.params.id, req.body || {});
 }));
 

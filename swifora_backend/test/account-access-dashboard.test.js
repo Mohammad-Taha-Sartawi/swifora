@@ -226,7 +226,7 @@ test('«المجمّدين والمحظورين»: every kind in words, a name o
   const rows = [
     ROW,
     { ...ROW, kind: 'timed', until: AT },
-    { ...ROW, role: 'store', kind: 'dues', fileId: 's1', why: 'ما دفع المستحق عليه للمنصة', by: 'تلقائي' },
+    { ...ROW, role: 'store', kind: 'dues', fileId: 's1', why: 'ما دفع اللي عليه لسويفورا', by: 'تلقائي' },
     { ...ROW, kind: 'partial', what: 'المحادثة' },
     { ...ROW, kind: 'licence' },
     { ...ROW, kind: 'blocked', name: '', publicId: '', phone: '', fileId: '', since: null, by: '', blocks: [{ kind: 'phone', label: '590000009' }, { kind: 'device', label: 'Android' }] },

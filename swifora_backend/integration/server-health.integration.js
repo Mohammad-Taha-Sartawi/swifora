@@ -114,7 +114,7 @@ test('critical is told at once and every day; clearing it ends it', async () => 
   await check({ disk: 75 }, START);
   await check({ disk: 86 }, START + 5 * MINUTE);
   assert.equal(pushes.length, 2);
-  assert.match(pushes[1].body, /زد المساحة الآن/);
+  assert.match(pushes[1].body, /زيد المساحة هلأ/);
   await check({ disk: 86 }, START + 60 * MINUTE);
   assert.equal(pushes.length, 2);
   await check({ disk: 86 }, START + 2 * DAY);

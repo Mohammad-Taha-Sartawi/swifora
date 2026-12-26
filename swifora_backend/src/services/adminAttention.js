@@ -140,7 +140,7 @@ async function insuranceCases() {
   ]);
   const customers = await User.find({ _id: { $in: cases.map((c) => c.customerId) } }).select('fullName').lean();
   const names = new Map(customers.map((u) => [String(u._id), u.fullName || '']));
-  const reasons = { customer_refused: 'الزبون رفض الاستلام', customer_unreachable: 'الزبون لا يرد' };
+  const reasons = { customer_refused: 'الزبون رفض الاستلام', customer_unreachable: 'الزبون ما بيرد' };
   return {
     count,
     items: cases.map((c) => ({
@@ -186,7 +186,7 @@ async function support() {
       const user = byId.get(String(conversation._id));
       return {
         id: String(conversation._id),
-        title: user?.fullName || 'حساب غير معروف',
+        title: user?.fullName || 'حساب مش معروف',
         publicId: user?.publicId || '',
         role: user?.role || '',
         detail: `${roleLabel(user?.role)} · ${conversation.unread} رسالة غير مقروءة: ${preview(conversation.lastText)}`,
@@ -231,7 +231,7 @@ function reports(reportType) {
       count,
       items: items.map((report) => ({
         id: String(report.reportId),
-        title: `${report.category || 'بلاغ'} — ID ${report.reportedPublicId || ''}`,
+        title: `${report.category || 'شكوى'} — ID ${report.reportedPublicId || ''}`,
         detail: `من ${senderOf(report)}: ${preview(report.content)}`,
         at: report.createdAt || null,
       })),
@@ -315,8 +315,8 @@ async function feedback() {
 }
 
 const OVERDUE_STATUS_LABELS = Object.freeze({
-  accepted: 'مقبول ولم يبدأ',
-  fulfilling: 'قيد التوصيل',
+  accepted: 'انقبل ولسا ما بلّش',
+  fulfilling: 'بالطريق',
 });
 
 const personLabel = (user) => (user
@@ -337,7 +337,7 @@ async function overdueOrders() {
   ]);
   return {
     count,
-    hint: `مقبولة منذ ${counted(acceptedHours, 'hour')} ولم تبدأ، أو قيد التوصيل منذ ${counted(fulfillingHours, 'hour')}، أو سُلّمت بدون رمز والزبون ما أكّد`,
+    hint: `انقبلت من ${counted(acceptedHours, 'hour')} ولسا ما بلّشت، أو بالطريق من ${counted(fulfillingHours, 'hour')}، أو تسلّمت بدون رمز والزبون ما أكّد`,
     items: orders.map((order) => ({
       id: String(order._id),
       title: `طلب ${String(order._id).slice(-8)} — ${order.customerMustConfirm && order.completionRequestedAt ? 'سُلّم بدون رمز والزبون ما أكّد' : OVERDUE_STATUS_LABELS[order.status] || order.status}: ${preview(order.description)}`,

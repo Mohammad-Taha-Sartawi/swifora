@@ -57,7 +57,7 @@ const BODY_MAX = 100 * 1024;
 const OPEN_MAX = 30;
 const GRANT_CACHE_MS = 15 * 1000;
 
-const DENIED_MESSAGE = 'أنت غير مخوّل للقيام بهذا الإجراء.';
+const DENIED_MESSAGE = 'هالإشي مش مسموح لحسابك.';
 
 const cleanText = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
@@ -278,10 +278,10 @@ function readUpload(req, res) {
 
 function uploadErrorMessage(error) {
   if (error?.code === 'LIMIT_FILE_SIZE') {
-    return `الملف المرفق أكبر من ${FILE_MAX_BYTES / (1024 * 1024)} ميغابايت، فلا يمكن إرساله للمدير.`;
+    return `الملف أكبر من ${FILE_MAX_BYTES / (1024 * 1024)} ميغا، فما بينبعت للمدير.`;
   }
-  if (error?.code === 'LIMIT_FILE_COUNT') return `لا يمكن إرسال أكثر من ${FILES_MAX} ملفات للمدير في طلب واحد.`;
-  return 'تعذّرت قراءة الملفات المرفقة، فلم يُرسَل الطلب للمدير.';
+  if (error?.code === 'LIMIT_FILE_COUNT') return `أكثر إشي ${FILES_MAX} ملفات بالطلب الواحد.`;
+  return 'ما قدرنا نقرأ الملفات، فما انبعت الطلب للمدير.';
 }
 
 /**
@@ -294,7 +294,7 @@ async function captureAction(req, res, { matched, permission, byRule = false }) 
   const admin = req.adminUser;
   const method = String(req.method || '').toUpperCase();
   const path = pathOf(req);
-  if (path.length > PATH_MAX) return { error: 'عنوان هذا الطلب أطول من المسموح، فلا يمكن إرساله للمدير.' };
+  if (path.length > PATH_MAX) return { error: 'هالطلب طويل كثير، فما بينبعت للمدير.' };
   let files = [];
   if (isUpload(req)) {
     const error = await readUpload(req, res);
@@ -309,7 +309,7 @@ async function captureAction(req, res, { matched, permission, byRule = false }) 
     }));
   }
   const body = bodyText(req.body);
-  if (!body) return { error: 'هذا الطلب أكبر من أن يُرسَل للمدير.' };
+  if (!body) return { error: 'هالطلب كبير كثير، فما بينبعت للمدير.' };
   const fileKey = files.map((file) => `${file.field}:${file.sha256}`).join(',');
   const open = await StaffRequest.findOne({
     adminId: admin.id,
@@ -322,7 +322,7 @@ async function captureAction(req, res, { matched, permission, byRule = false }) 
   });
   if (open) return { request: open, existing: true };
   if (await tooMany(admin)) {
-    return { error: `لديك ${OPEN_MAX} طلباً بانتظار قرار المدير. انتظر قراره أو ألغِ بعضها أولاً.` };
+    return { error: `عندك ${OPEN_MAX} طلب بيستنوا جواب المدير. استنى جوابه، أو الغي منهم أول.` };
   }
   const described = await describeAction(matched, JSON.parse(body), permission, {
     admin, method, path, files,
@@ -350,7 +350,7 @@ async function captureAction(req, res, { matched, permission, byRule = false }) 
     } catch (error) {
       console.error('Staff request files not kept:', String(error?.message || error).split('\n')[0]);
       await StaffRequest.deleteOne({ _id: request._id });
-      return { error: 'تعذّر حفظ الملفات المرفقة، فلم يُرسَل الطلب للمدير.' };
+      return { error: 'ما قدرنا نحفظ الملفات، فما انبعت الطلب للمدير.' };
     }
   }
   return { request, existing: false };
@@ -374,9 +374,9 @@ async function forgetRequestFiles(requestId) {
 async function createViewRequest(admin, input = {}) {
   const permission = String(input.permission || '');
   if (!VIEW_SET.has(permission)) {
-    return { error: 'لا يمكن طلب هذه الصلاحية.', status: 400 };
+    return { error: 'هالإشي ما بينطلب من المدير.', status: 400 };
   }
-  if (adminCan(admin, permission)) return { error: 'لديك هذه الصلاحية.', status: 400 };
+  if (adminCan(admin, permission)) return { error: 'هالإشي مسموح إلك من قبل.', status: 400 };
   if ((await viewGrantsFor(admin)).includes(permission)) {
     return { error: 'وافق المدير على عرضها لك. أعد تحميل الصفحة.', status: 409 };
   }
@@ -384,7 +384,7 @@ async function createViewRequest(admin, input = {}) {
   const open = await StaffRequest.findOne({ adminId: admin.id, kind: 'view', status: 'pending', permission });
   if (open) return { request: open, existing: true };
   if (await tooMany(admin)) {
-    return { error: `لديك ${OPEN_MAX} طلباً بانتظار قرار المدير. انتظر قراره أو ألغِ بعضها أولاً.`, status: 429 };
+    return { error: `عندك ${OPEN_MAX} طلب بيستنوا جواب المدير. استنى جوابه، أو الغي منهم أول.`, status: 429 };
   }
   const request = await StaffRequest.create({
     adminId: admin.id,
@@ -394,7 +394,7 @@ async function createViewRequest(admin, input = {}) {
     permission,
     permissionsVersion: PERMISSIONS_VERSION,
     details: { page },
-    summary: `عرض ${page ? `صفحة «${page}»: ` : ''}${permissionLabel(permission)} (للقراءة فقط، لمدة ${VIEW_HOURS} ساعة).`,
+    summary: `عرض ${page ? `صفحة «${page}»: ` : ''}${permissionLabel(permission)} (للمشاهدة بس، لمدة ${VIEW_HOURS} ساعة).`,
     reason: cleanText(input.reason, REASON_MAX),
   });
   return { request, existing: false };

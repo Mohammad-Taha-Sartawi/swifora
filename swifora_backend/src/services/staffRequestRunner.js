@@ -130,7 +130,7 @@ function runnerApp(app, { key, staff, request }) {
   runner.use(emptyBody);
   ADMIN_ROUTES.forEach(([base, name]) => runner.use(base, requireAdminPermission, routerOf(name)));
   SELF_GUARDED_ROUTES.forEach(([base, name]) => runner.use(base, routerOf(name)));
-  runner.use((req, res) => res.status(404).json({ success: false, message: 'لم يعد هذا الإجراء موجوداً.' }));
+  runner.use((req, res) => res.status(404).json({ success: false, message: 'هالإشي ما عاد موجود.' }));
   // eslint-disable-next-line no-unused-vars
   runner.use((error, req, res, next) => {
     console.error('Approved staff request failed:', String(error?.message || error).split('\n')[0]);
@@ -236,12 +236,12 @@ async function runApprovedAction(app, request) {
   }).select('_id email fullName isOwner permissions permissionsVersion governorates timeFormat sessionVersion workHours lastWorkDay').lean();
   // After his last day too; outside his hours the owner's yes still counts.
   if (!staff || outsideWork(staff) === 'ended') {
-    return { ok: false, statusCode: 0, message: 'حساب الموظف لم يعد فعّالاً، فلم يُنفَّذ الإجراء.' };
+    return { ok: false, statusCode: 0, message: 'حساب الموظف ما عاد شغّال، فما صار إشي.' };
   }
   const method = String(request.call?.method || '').toUpperCase();
   const path = String(request.call?.path || '');
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || !/^\/(admin|api\/chat\/admin)\//.test(path)) {
-    return { ok: false, statusCode: 0, message: 'لا يمكن تنفيذ هذا الطلب.' };
+    return { ok: false, statusCode: 0, message: 'هالطلب ما بيزبط ينعمل.' };
   }
   if (request.byRule) {
     const stale = await staleBecause(request, ruleFor(method, path));
@@ -253,7 +253,7 @@ async function runApprovedAction(app, request) {
       form = rebuiltForm(request.call?.body, await requestFiles(request._id), request.details.files);
     } catch (error) {
       console.error('Approved staff request files:', String(error?.message || error).split('\n')[0]);
-      return { ok: false, statusCode: 0, message: 'الملفات المرفقة بالطلب لم تعد كما رآها المدير، فلم يُنفَّذ.' };
+      return { ok: false, statusCode: 0, message: 'الملفات اللي مع الطلب تغيّرت بعد ما شافها المدير، فما صار إشي.' };
     }
   }
   const key = crypto.randomBytes(32).toString('base64url');
@@ -272,10 +272,10 @@ async function runApprovedAction(app, request) {
       : typeof json?.error === 'string' ? json.error : '';
     const [kind, param] = ruleFor(method, path)?.rule.target || [];
     const id = ok && param === 'created' ? createdId(json) : '';
-    return { ok, statusCode, message: message || (ok ? 'تم التنفيذ.' : 'تعذّر التنفيذ.'), made: id ? { kind, id } : null };
+    return { ok, statusCode, message: message || (ok ? 'تم.' : 'ما زبط.'), made: id ? { kind, id } : null };
   } catch (error) {
     console.error('Approved staff request failed:', String(error?.message || error).split('\n')[0]);
-    return { ok: false, statusCode: 0, message: 'تعذّر الوصول إلى الإجراء لتنفيذه.' };
+    return { ok: false, statusCode: 0, message: 'ما قدرنا نعمله. جرّب كمان مرة.' };
   } finally {
     server.close();
     if (typeof server.closeAllConnections === 'function') server.closeAllConnections();

@@ -61,14 +61,14 @@ async function driverDetails(driver, now = new Date()) {
 router.get('/driver', async (req, res) => {
   try {
     const id = typeof req.query.id === 'string' ? req.query.id.trim() : '';
-    if (!id) return res.json({ error: 'أدخل ID السائق.' });
+    if (!id) return res.json({ error: 'اكتب رقم حساب السائق (ID).' });
 
     const found = await findAccounts(
       User,
       { role: 'provider', deleted: { $ne: true } },
       id,
     );
-    if (found.accounts.length === 0) return res.json({ error: 'لم يتم العثور على سائق بهذا الـ ID.' });
+    if (found.accounts.length === 0) return res.json({ error: 'ما لقينا سائق بهالرقم (ID).' });
     if (found.accounts.length > 1) {
       return res.json({ matches: found.accounts.map(accountSummary), more: found.more });
     }
@@ -82,7 +82,7 @@ router.get('/driver', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } });
-    if (!driver) return res.status(404).json({ error: 'السائق غير موجود' });
+    if (!driver) return res.status(404).json({ error: 'السائق مش موجود' });
     res.json({ driver: await driverDetails(driver) });
   } catch (err) {
     sendInternalServerFailure(res, err);

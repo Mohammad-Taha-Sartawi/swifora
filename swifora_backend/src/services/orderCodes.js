@@ -88,9 +88,9 @@ function codesView(order, storeOrder, now = new Date()) {
 /** The order with [which] of its codes, or a refusal in words. */
 async function readCode(orderId, which) {
   const code = Object.hasOwn(CODES, which) ? CODES[which] : null;
-  if (!code) throw new OrderActionError(404, 'CODE_NOT_FOUND', 'هالرمز غير موجود.');
+  if (!code) throw new OrderActionError(404, 'CODE_NOT_FOUND', 'هالرمز مش موجود.');
   const order = await Order.findById(orderId).select('+deliveryCode').lean();
-  if (!order) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
+  if (!order) throw new OrderActionError(404, 'ORDER_NOT_FOUND', 'الطلب مش موجود');
   const storeOrder = order.storeOrderId ? await StoreOrder.findById(order.storeOrderId).lean() : null;
   if (!code.inUse(order, storeOrder)) throw notInUse(code);
   return { code, order, storeOrder, doc: code.Model === Order ? order : storeOrder };

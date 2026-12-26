@@ -7091,7 +7091,7 @@ function deletionBlockers(request) {
       blockers.push({ key: 'store-deliveries', label: `${count(request.storeOpenDeliveries)} طلب توصيله أو بضاعته بالطريق`, reason: `عندك ${count(request.storeOpenDeliveries)} طلب توصيله أو بضاعته لسّا بالطريق`, fix: 'استنى لحد ما يخلص التوصيل' });
     }
   } else if (count(request.inProgressOrders) > 0) {
-    blockers.push({ key: 'orders', label: `${count(request.inProgressOrders)} طلب قيد التنفيذ`, reason: `عندك ${count(request.inProgressOrders)} طلب لسّا قيد التنفيذ`, fix: 'كمّل الطلبات اللي معك' });
+    blockers.push({ key: 'orders', label: `${count(request.inProgressOrders)} طلب لسا ماشي`, reason: `عندك ${count(request.inProgressOrders)} طلب لسّا قيد التنفيذ`, fix: 'كمّل الطلبات اللي معك' });
   }
   if (request.role === 'customer') {
     // «استلام من المحل» is counted apart: nothing is on its way, the

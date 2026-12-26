@@ -129,13 +129,13 @@ router.post('/', async (req, res) => {
     if (versionCode === null) {
       return res.status(400).json({
         success: false,
-        message: `رقم النسخة يجب أن يكون رقماً صحيحاً بين 1 و ${MAX_APP_BUILD}`,
+        message: `رقم النسخة لازم يكون رقم كامل من 1 لـ ${MAX_APP_BUILD}`,
       });
     }
     const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
     const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
     if (!title || !body) {
-      return res.status(400).json({ success: false, message: 'الرجاء إدخال عنوان ونص للإشعار' });
+      return res.status(400).json({ success: false, message: 'اكتب عنوان الإشعار ونصّه' });
     }
     if (title.length > TITLE_MAX || body.length > BODY_MAX) {
       return res.status(400).json({ success: false, message: 'عنوان الإشعار أو نصه أطول من الحد المسموح' });
@@ -143,7 +143,7 @@ router.post('/', async (req, res) => {
     const mandatory = req.body?.mandatory === true;
     const platform = req.body?.platform === undefined ? 'android' : String(req.body.platform);
     if (!PLATFORMS.includes(platform)) {
-      return res.status(400).json({ success: false, message: 'اختر المنصة: أندرويد أو آيفون' });
+      return res.status(400).json({ success: false, message: 'اختار: أندرويد أو آيفون' });
     }
     if (!storeUrlFor(platform)) {
       return res.status(400).json({ success: false, message: 'رابط التطبيق على App Store موقوف على السيرفر (IOS_APP_STORE_URL).' });
@@ -158,7 +158,7 @@ router.post('/', async (req, res) => {
     if (newest && versionCode < newest.versionCode) {
       return res.status(400).json({
         success: false,
-        message: `أُرسل من قبل إشعار للنسخة ${newest.versionCode}، فلا يمكن الإعلان عن نسخة أقدم منها`,
+        message: `انبعت قبل إشعار للنسخة ${newest.versionCode}، فما بيزبط تبعت لنسخة أقدم منها`,
       });
     }
 
@@ -187,7 +187,7 @@ router.post('/', async (req, res) => {
 
     res.json({
       success: true,
-      message: `تم إرسال إشعار التحديث إلى ${devices.length} جهاز`,
+      message: `انبعت إشعار التحديث لـ ${devices.length} جهاز`,
       count: devices.length,
       notice: noticeJson(notice.toObject()),
     });
@@ -201,7 +201,7 @@ router.post('/', async (req, res) => {
 router.post('/:id/withdraw', async (req, res) => {
   try {
     if (!/^[a-f0-9]{24}$/i.test(String(req.params.id))) {
-      return res.status(400).json({ success: false, message: 'إشعار غير صالح' });
+      return res.status(400).json({ success: false, message: 'إشعار مش صحيح' });
     }
     const notice = await AppUpdateNotice.findOneAndUpdate(
       { _id: req.params.id, withdrawnAt: null },
@@ -209,9 +209,9 @@ router.post('/:id/withdraw', async (req, res) => {
       { returnDocument: 'after' },
     ).lean();
     if (!notice) {
-      return res.status(404).json({ success: false, message: 'الإشعار غير موجود أو أُلغي من قبل' });
+      return res.status(404).json({ success: false, message: 'الإشعار مش موجود، أو انلغى من قبل' });
     }
-    res.json({ success: true, message: 'تم إلغاء إشعار التحديث', notice: noticeJson(notice) });
+    res.json({ success: true, message: 'انلغى إشعار التحديث', notice: noticeJson(notice) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

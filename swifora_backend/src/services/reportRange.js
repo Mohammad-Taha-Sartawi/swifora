@@ -51,7 +51,7 @@ function reportRange(query = {}, now = new Date()) {
   const { from, to } = query;
   if (!from && !to) {
     const key = query.range || 'month';
-    if (!QUICK_RANGES.includes(key)) return { error: 'اختر فترة صحيحة.' };
+    if (!QUICK_RANGES.includes(key)) return { error: 'اختار فترة صحيحة.' };
     return { range: quickRange(key, today) };
   }
   if (typeof from !== 'string' || typeof to !== 'string' || !dayStart(from) || !dayStart(to)) {

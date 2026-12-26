@@ -168,7 +168,7 @@ test('handing it to a staff member: he alone is told, takes it back or gives it 
   await lina.put(`/admin/reports/${id}/holder`, { to: String(samirId), seen: '' }).expect(200);
   await settle();
   assert.deepEqual(alerts.map((alert) => [alert.to.endsWith(String(samirId)), alert.page]), [[true, 'driver-reports']]);
-  assert.match(alerts[0].body, new RegExp(`سلّمك البلاغ ${id}`));
+  assert.match(alerts[0].body, new RegExp(`سلّمك الشكوى ${id}`));
   // Somebody looking at an old page.
   assert.match((await lina.put(`/admin/reports/${id}/holder`, { to: String(linaId), seen: '' }).expect(409)).body.message, /صار مع موظف/);
   assert.match((await lina.post(`/admin/reports/${id}/holder/mine`).expect(409)).body.message, /صار مع/);

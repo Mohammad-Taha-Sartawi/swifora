@@ -48,8 +48,8 @@ router.put('/', async (req, res) => {
       success: true,
       ...(await payload(state)),
       message: state.deadline
-        ? 'تم حفظ الموعد. من بدايته، الحساب القديم الذي لم يؤكّد بريده يتصفّح فقط حتى يؤكّده.'
-        : 'تم إلغاء الموعد. الحسابات القديمة يُطلب منها التأكيد بلطف فقط، بدون منع.',
+        ? 'انحفظ الموعد. من بدايته، الحساب القديم اللي ما أكّد إيميله بيتفرّج بس لحد ما يأكّده.'
+        : 'انلغى الموعد. الحسابات القديمة بيطلعلها طلب التأكيد بس، وما حدا بينمنع.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -65,19 +65,19 @@ router.post('/send/:id', async (req, res) => {
         .select(`fullName email ${EMAIL_STATE_FIELDS}`)
         .lean()
       : null;
-    if (!user) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!user) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     if (emailStateOf(user) === 'none') {
-      return res.status(409).json({ success: false, message: 'هذا الحساب ما إله إيميل (بيدخل باسم دخول من رقمه)، فما في إشي نأكّده.' });
+      return res.status(409).json({ success: false, message: 'هالحساب ما إله إيميل (بيدخل باسم دخول من رقمه)، فما في إشي نأكّده.' });
     }
     if (emailStateOf(user) === 'confirmed') {
-      return res.status(409).json({ success: false, message: 'بريد هذا الحساب مؤكَّد من قبل.' });
+      return res.status(409).json({ success: false, message: 'إيميل هالحساب مؤكَّد من قبل.' });
     }
     const result = await sendVerificationEmail({ email: user.email, name: user.fullName, req });
     if (!result.sent) {
       const status = result.code === 'EMAIL_VERIFICATION_SEND_FAILED' ? 503 : 429;
       return res.status(status).json({ success: false, code: result.code, message: result.error });
     }
-    return res.json({ success: true, message: `أُرسل رابط التأكيد إلى ${user.email}. صلاحيته 24 ساعة.` });
+    return res.json({ success: true, message: `انبعت رابط التأكيد لـ ${user.email}. بيشتغل 24 ساعة.` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -94,15 +94,15 @@ router.post('/message-link/:id', async (req, res) => {
         .select('fullName phoneNumbers role')
         .lean()
       : null;
-    if (!user) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    if (!user) return res.status(404).json({ success: false, message: 'الحساب مش موجود.' });
     const link = await messageLinkForAccount(user._id, { req, anyUnconfirmed: true });
     if (!link) {
-      return res.status(409).json({ success: false, message: 'بريد هذا الحساب مؤكَّد من قبل.' });
+      return res.status(409).json({ success: false, message: 'إيميل هالحساب مؤكَّد من قبل.' });
     }
     const phone = primaryPhoneOf(user);
     return res.json({
       success: true,
-      message: 'جهّزنا رابط تأكيد يعمل مرة واحدة خلال 24 ساعة. ابعته لصاحب الحساب برسالة، وبضغطة عليه يتأكد بريده.',
+      message: 'جهّزنا رابط تأكيد بيشتغل مرة وحدة خلال 24 ساعة. ابعته لصاحب الحساب برسالة، وبكبسة عليه بيتأكد إيميله.',
       contact: { ...signupContact({ name: user.fullName, phone, role: user.role, outcome: 'confirm' }), confirmLink: link },
     });
   } catch (err) {

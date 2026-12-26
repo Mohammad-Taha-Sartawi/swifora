@@ -366,7 +366,7 @@ test('a refused driver is told why when signing in, and can sign up again', asyn
   assert.equal(await PendingProvider.countDocuments(), 1);
   const refused = await request(app).delete(`/admin/drivers/pending/${pending._id}/reject`)
     .send({ reason: 'صورة الرخصة غير واضحة' }).expect(200);
-  assert.match(refused.body.message, /يرى السبب عند تسجيل الدخول/);
+  assert.match(refused.body.message, /بيشوف السبب لما يدخل التطبيق/);
   assert.equal(await PendingProvider.countDocuments(), 0);
   const kept = await RejectedSignup.findOne({ email: 'refused.driver@example.test' }).select('+password').lean();
   assert.equal(kept.role, 'provider');

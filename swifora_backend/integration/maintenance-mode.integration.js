@@ -119,7 +119,7 @@ test('on: customer, driver and store get 503 MAINTENANCE with the message; the r
   assert.equal(res.body.success, true);
   assert.equal(res.body.enabled, true);
   assert.equal(res.body.text, 'صيانة مجدولة حتى الساعة 3 فجراً.');
-  assert.match(res.body.message, /تم تشغيل وضع الصيانة/);
+  assert.match(res.body.message, /وقف التطبيق/);
 
   for (const { token } of accounts) {
     const refused = await me(token).expect(503);
@@ -157,7 +157,7 @@ test('off again: everything comes back at once', async () => {
   await save({ enabled: true, text: 'نعود قريباً' }).expect(200);
   await me(token).expect(503);
   const res = await save({ enabled: false, text: 'نعود قريباً' }).expect(200);
-  assert.match(res.body.message, /تم إيقاف وضع الصيانة/);
+  assert.match(res.body.message, /رجع التطبيق شغّال/);
   await me(token).expect(200);
   assert.equal((await request(app).get('/api/maintenance')).body.maintenance, false);
   // The message is kept for the next time.
@@ -201,7 +201,7 @@ test('every change is in the staff activity log, with who and what', async () =>
   assert.equal(done.permission, 'settings.maintenance');
   assert.equal(done.actorName, 'موظف الصيانة');
   assert.equal(done.success, true);
-  assert.match(done.message, /تم تشغيل وضع الصيانة/);
+  assert.match(done.message, /وقف التطبيق/);
   const details = Object.fromEntries(done.details.map((detail) => [detail.key, detail.value]));
   assert.equal(details.enabled, 'نعم');
   assert.equal(details.text, 'تحديث الخوادم');

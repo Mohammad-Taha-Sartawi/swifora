@@ -16,7 +16,7 @@ function answer(res, err) {
     return res.status(err.status).json({ success: false, error: err.message, message: err.message, field: err.field || null });
   }
   if (err?.code === 11000) {
-    return res.status(409).json({ success: false, error: 'اسم المستخدم مستعمل.', message: 'اسم المستخدم مستعمل.', field: 'login' });
+    return res.status(409).json({ success: false, error: 'اسم الدخول مستعمل.', message: 'اسم الدخول مستعمل.', field: 'login' });
   }
   return sendInternalServerFailure(res, err);
 }

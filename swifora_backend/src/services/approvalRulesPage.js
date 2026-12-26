@@ -107,7 +107,7 @@ async function saveExemptions(staffId, { exempt: sent, seen }) {
   const wanted = wantedKeys(sent);
   const on = keysOn((await readFresh(KEY))?.value);
   const staff = await Admin.findOne({ ...STAFF, _id: staffId }).select('fullName approvalExempt').lean();
-  if (!staff) throw new ApprovalRulesError(404, 'الموظف غير موجود.');
+  if (!staff) throw new ApprovalRulesError(404, 'الموظف مش موجود.');
   const refused = [...wanted].find((key) => ACTIONS.get(key).locked);
   if (refused) throw new ApprovalRulesError(400, `«${nameOf(refused)}» دايماً بموافقتك، وما بينستثنى منه حدا.`);
   if ([...wanted].some((key) => !on.has(key))) throw new ApprovalRulesError(409, CHANGED, 'SETTING_CHANGED');

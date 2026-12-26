@@ -70,7 +70,7 @@ test('the form: whom, from whom, and one report however many times it is pressed
   assert.match(said(), /ما لقينا طلب/);
   assert.deepEqual(reloaded, []);
 
-  answer = { status: 201, body: { success: true, message: 'انفتح البلاغ RPT-1.' } };
+  answer = { status: 201, body: { success: true, message: 'انفتحت الشكوى RPT-1.' } };
   await page.submit(window);
   const posts = page.asked.filter((one) => one.url === '/admin/reports' && one.method === 'POST').map((one) => Object.fromEntries(one.body.parts.filter(([name]) => name !== 'images')));
   assert.equal(posts.length, 2);
@@ -79,7 +79,7 @@ test('the form: whom, from whom, and one report however many times it is pressed
   const { key, ...rest } = posts[1];
   assert.deepEqual(rest, { type: 'driver', aboutId: 'a1', fromId: '', fromName: 'أم أحمد', cameBy: 'phone', category: KINDS[0], order: 'abcdef12', content: 'تأخر ساعة', mine: '' });
   assert.deepEqual(reloaded, ['driver']);
-  assert.equal(page.said.at(-1), 'انفتح البلاغ RPT-1.');
+  assert.equal(page.said.at(-1), 'انفتحت الشكوى RPT-1.');
 });
 
 test('the one who complained has an account: his name is not asked, and it is said what he sees', async () => {

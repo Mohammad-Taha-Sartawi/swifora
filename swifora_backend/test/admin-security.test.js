@@ -326,7 +326,7 @@ test('the dashboard page: no idle sign-out on a saved device, and every session 
   assert.match(mainJs, /if \(ADMIN_SESSION_ENDS_AT && Date\.now\(\) >= ADMIN_SESSION_ENDS_AT\) \{\s+signOutForIdle\('expired'\);/);
   assert.match(mainJs, /if \(!ADMIN_SESSION_REMEMBERED\) \{\s+if \(idle >= ADMIN_IDLE_LIMIT_MS\) \{\s+signOutForIdle\(\);/);
   // The sign-in page says how long a saved device stays open.
-  assert.match(loginView, /يضل الدخول مفتوح 7 أيام بدون خروج تلقائي/);
+  assert.match(loginView, /بتضل داخل 7 أيام/);
   // The choice is the person's, at sign-in, off unless this browser chose it before.
   assert.match(loginView, /<input type="checkbox" name="rememberDevice" value="1"<%= typeof rememberChecked !== 'undefined' && rememberChecked \? ' checked' : '' %>>/);
 });

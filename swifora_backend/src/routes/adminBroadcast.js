@@ -38,7 +38,7 @@ function failed(res, err) {
 async function formOf(req, res) {
   // Only these audiences exist; anything else must not fall through to
   // "customers".
-  if (!BROADCAST_AUDIENCES[req.params.target]) return refuse(res, 400, 'جهة الإرسال غير صالحة');
+  if (!BROADCAST_AUDIENCES[req.params.target]) return refuse(res, 400, 'ما اخترت لمين الرسالة');
   // A staff member of some governorates writes to one of them.
   const notHis = await formRefusal(req.adminUser, 'groupMessage', req.body);
   if (notHis) return refuse(res, notHis.status, notHis.message, notHis.code);
@@ -56,13 +56,13 @@ router.post('/:target', broadcastPicture, async (req, res) => {
     const { count, message, gone } = await sendToGroup(req.app.get('io'), form);
     if (count === 0) {
       deleteAdImageByUrl(form.image);
-      return refuse(res, 409, `ما في ولا ${group} حالياً، فما انبعتت الرسالة.`, 'NO_RECIPIENTS');
+      return refuse(res, 409, `ما في ولا ${group} هلأ، فما انبعتت الرسالة.`, 'NO_RECIPIENTS');
     }
     if (gone) return refuse(res, 409, 'الرسالة انسحبت وهي بتنبعت، فما ضلّت عند حدا.', 'WITHDRAWN');
 
     return res.json({
       success: true,
-      message: `تم إرسال الرسالة بنجاح إلى ${count} ${group}`,
+      message: `انبعتت الرسالة لـ ${count} ${group}`,
       audience: form.audience,
       title: form.title,
       count,
@@ -256,10 +256,10 @@ router.post('/:target/to/:userId', async (req, res) => {
   try {
     const audience = BROADCAST_AUDIENCES[req.params.target];
     if (!audience) {
-      return res.status(400).json({ success: false, message: 'جهة الإرسال غير صالحة' });
+      return res.status(400).json({ success: false, message: 'ما اخترت لمين الرسالة' });
     }
     if (!mongoose.isValidObjectId(req.params.userId)) {
-      return res.status(400).json({ success: false, message: 'الحساب غير صالح' });
+      return res.status(400).json({ success: false, message: 'الحساب مش صحيح' });
     }
     const message = readText(req.body);
     if (message.error) return refuse(res, message.status, message.error);
@@ -268,7 +268,7 @@ router.post('/:target/to/:userId', async (req, res) => {
       .select('_id status fullName')
       .lean();
     if (!user) {
-      return res.status(404).json({ success: false, message: 'الحساب غير موجود' });
+      return res.status(404).json({ success: false, message: 'الحساب مش موجود' });
     }
     // As a message to everyone: an account frozen from the dashboard cannot
     // open the app.
@@ -276,7 +276,7 @@ router.post('/:target/to/:userId', async (req, res) => {
       return res.status(409).json({
         success: false,
         code: 'ACCOUNT_NOT_ACTIVE',
-        message: 'الحساب غير مفعّل، فلن تصله الرسالة.',
+        message: 'الحساب مش شغّال، فما بتوصله الرسالة.',
       });
     }
 
@@ -292,7 +292,7 @@ router.post('/:target/to/:userId', async (req, res) => {
 
     res.json({
       success: true,
-      message: `تم إرسال الرسالة إلى ${user.fullName || audience.label}`,
+      message: `انبعتت الرسالة لـ ${user.fullName || audience.label}`,
       title: message.title,
       count: 1,
       sentAt: archiveEntry.sentAt,
@@ -307,7 +307,7 @@ router.post('/:target/to/:userId', async (req, res) => {
 router.get('/to/:userId', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.userId)) {
-      return res.status(400).json({ error: 'الحساب غير صالح' });
+      return res.status(400).json({ error: 'الحساب مش صحيح' });
     }
     const filter = { recipientId: req.params.userId };
     const paging = pageRequest(req.query);

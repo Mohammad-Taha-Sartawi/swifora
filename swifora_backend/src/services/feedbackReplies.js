@@ -48,7 +48,7 @@ async function reply(id, { text, seen }, { io, admin, now = new Date() }) {
   const version = Number.isInteger(seen) && seen > 0 ? seen : 0;
 
   const item = await Feedback.findById(id).lean();
-  if (!item) throw new ReplyError('الاقتراح غير موجود', 404);
+  if (!item) throw new ReplyError('الاقتراح مش موجود', 404);
   if (!await User.exists({ _id: item.userId, deleted: { $ne: true } })) {
     throw new ReplyError('حساب صاحب الاقتراح محذوف، فما في لمين يوصل الرد.', 409);
   }

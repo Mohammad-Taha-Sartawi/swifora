@@ -53,7 +53,7 @@ function notFound(res) {
   return res.status(404).json({
     success: false,
     code: 'DELETED_ACCOUNT_NOT_FOUND',
-    message: 'الحساب المحذوف غير موجود (ربما استُرجع أو حُذف نهائياً).',
+    message: 'الحساب مش بالمحذوفات (يمكن رجع، أو انمسح نهائياً).',
   });
 }
 
@@ -324,13 +324,13 @@ router.get('/:id/orders', async (req, res) => {
 router.get('/:id/documents/:documentId', async (req, res) => {
   try {
     if (!isProviderDocumentId(String(req.params.documentId))) {
-      return res.status(404).json({ success: false, code: 'DOCUMENT_NOT_FOUND', message: 'الوثيقة غير موجودة' });
+      return res.status(404).json({ success: false, code: 'DOCUMENT_NOT_FOUND', message: 'الوثيقة مش موجودة' });
     }
     const archive = await DeletedAccount.findById(req.params.id).select('documents').lean();
     if (!archive) return notFound(res);
     const document = findProviderDocumentById(archive.documents, req.params.documentId);
     if (!document) {
-      return res.status(404).json({ success: false, code: 'DOCUMENT_NOT_FOUND', message: 'الوثيقة غير موجودة' });
+      return res.status(404).json({ success: false, code: 'DOCUMENT_NOT_FOUND', message: 'الوثيقة مش موجودة' });
     }
 
     let filePath;
@@ -338,7 +338,7 @@ router.get('/:id/documents/:documentId', async (req, res) => {
       filePath = providerDocumentPath(document.storageKey);
       await fs.access(filePath);
     } catch (_) {
-      return res.status(404).json({ success: false, code: 'DOCUMENT_NOT_FOUND', message: 'الوثيقة غير موجودة' });
+      return res.status(404).json({ success: false, code: 'DOCUMENT_NOT_FOUND', message: 'الوثيقة مش موجودة' });
     }
 
     const isPdf = document.contentType === 'application/pdf';
@@ -370,7 +370,7 @@ router.post('/:id/restore', async (req, res) => {
     const who = { provider: 'السائق', store: 'المتجر' }[restored.role] || 'الزبون';
     res.json({
       success: true,
-      message: `تم استرجاع حساب ${who} (${restored.fullName}). يحتاج تسجيل الدخول من جديد.`,
+      message: `رجع حساب ${who} (${restored.fullName}). لازم يدخل من جديد.`,
     });
   } catch (err) {
     if (err instanceof DeletedAccountRestoreConflict) {
@@ -391,7 +391,7 @@ router.delete('/:id', async (req, res) => {
     // Asked by a staff member: the log says who approved it, not the name.
     if (req.staffRun) Object.assign(req.staffRun, { summary: 'حذف حساب نهائياً.', reason: '' });
     // No name: this answer is kept in the staff log, after the purge.
-    res.json({ success: true, message: 'تم حذف الحساب نهائياً من السيرفر.' });
+    res.json({ success: true, message: 'انمسح الحساب نهائياً.' });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

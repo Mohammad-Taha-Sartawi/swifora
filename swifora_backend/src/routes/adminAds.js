@@ -30,7 +30,7 @@ async function missingAdStore(link) {
   if (!storeId) return null;
   return (await Store.exists({ _id: storeId }))
     ? null
-    : 'المتجر المختار للإعلان غير موجود.';
+    : 'المتجر اللي اخترته للإعلان مش موجود.';
 }
 
 /** Store id -> name, for the ads that open a store's page. */
@@ -120,7 +120,7 @@ router.get('/stats', async (req, res) => {
 router.get('/stats/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'الإعلان غير موجود.' });
+      return res.status(404).json({ success: false, message: 'الإعلان مش موجود.' });
     }
     const days = await adDailyReport({
       adId: req.params.id,
@@ -187,7 +187,7 @@ router.post('/', uploadMiddleware, async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'تم إنشاء الإعلان.',
+      message: 'انضاف الإعلان.',
       ad: serializeAd(ad),
     });
   } catch (err) {
@@ -204,7 +204,7 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
       await cleanupRequestFiles(req);
       return res.status(404).json({
         success: false,
-        message: 'الإعلان غير موجود.',
+        message: 'الإعلان مش موجود.',
       });
     }
 
@@ -214,7 +214,7 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
       await cleanupRequestFiles(req);
       return res.status(404).json({
         success: false,
-        message: 'الإعلان غير موجود.',
+        message: 'الإعلان مش موجود.',
       });
     }
 
@@ -258,7 +258,7 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
       await cleanupRequestFiles(req);
       return res.status(404).json({
         success: false,
-        message: 'الإعلان غير موجود.',
+        message: 'الإعلان مش موجود.',
       });
     }
 
@@ -272,7 +272,7 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
 
     return res.json({
       success: true,
-      message: 'تم تحديث الإعلان.',
+      message: 'انحفظ الإعلان.',
       ad: serializeAd(ad),
     });
   } catch (err) {
@@ -285,11 +285,11 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
 router.put('/:id/countdown', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: 'الإعلان غير موجود.' });
+      return res.status(404).json({ success: false, message: 'الإعلان مش موجود.' });
     }
     const showCountdown = req.body?.showCountdown;
     if (typeof showCountdown !== 'boolean') {
-      return res.status(400).json({ success: false, message: 'قيمة العدّاد غير صالحة.' });
+      return res.status(400).json({ success: false, message: 'وقت العدّاد مش صحيح.' });
     }
     const ad = await Ad.findByIdAndUpdate(
       req.params.id,
@@ -297,11 +297,11 @@ router.put('/:id/countdown', async (req, res) => {
       { returnDocument: 'after' },
     ).lean();
     if (!ad) {
-      return res.status(404).json({ success: false, message: 'الإعلان غير موجود.' });
+      return res.status(404).json({ success: false, message: 'الإعلان مش موجود.' });
     }
     return res.json({
       success: true,
-      message: showCountdown ? 'سيظهر العدّاد التنازلي على الإعلان.' : 'تم إخفاء العدّاد التنازلي.',
+      message: showCountdown ? 'رح يظهر العدّاد على الإعلان.' : 'اختفى العدّاد.',
       ad: serializeAd(ad),
     });
   } catch (err) {
@@ -314,7 +314,7 @@ router.put('/:id/status', async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({
         success: false,
-        message: 'الإعلان غير موجود.',
+        message: 'الإعلان مش موجود.',
       });
     }
 
@@ -322,7 +322,7 @@ router.put('/:id/status', async (req, res) => {
     if (typeof isActive !== 'boolean') {
       return res.status(400).json({
         success: false,
-        message: 'حالة الإعلان غير صالحة.',
+        message: 'حالة الإعلان مش صحيحة.',
       });
     }
 
@@ -335,13 +335,13 @@ router.put('/:id/status', async (req, res) => {
     if (!ad) {
       return res.status(404).json({
         success: false,
-        message: 'الإعلان غير موجود.',
+        message: 'الإعلان مش موجود.',
       });
     }
 
     return res.json({
       success: true,
-      message: isActive ? 'تم تفعيل الإعلان.' : 'تم إيقاف الإعلان.',
+      message: isActive ? 'اشتغل الإعلان.' : 'وقف الإعلان.',
       ad: serializeAd(ad),
     });
   } catch (err) {
@@ -354,7 +354,7 @@ router.delete('/:id', async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({
         success: false,
-        message: 'الإعلان غير موجود.',
+        message: 'الإعلان مش موجود.',
       });
     }
 
@@ -365,7 +365,7 @@ router.delete('/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({
         success: false,
-        message: 'الإعلان غير موجود.',
+        message: 'الإعلان مش موجود.',
       });
     }
 
@@ -377,7 +377,7 @@ router.delete('/:id', async (req, res) => {
 
     return res.json({
       success: true,
-      message: 'تم حذف الإعلان.',
+      message: 'انحذف الإعلان.',
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);

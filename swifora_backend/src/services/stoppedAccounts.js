@@ -83,7 +83,7 @@ async function duesRows(roles, seesMoney) {
   const owners = new Set((stores.length
     ? await User.find({ _id: { $in: stores.map((store) => store.userId) }, ...REAL }).select('_id').lean()
     : []).map((user) => String(user._id)));
-  const [kind, why] = seesMoney ? ['dues', 'ما دفع المستحق عليه للمنصة'] : ['held', 'خدمته موقوفة: اسأل المدير'];
+  const [kind, why] = seesMoney ? ['dues', 'ما دفع اللي عليه لسويفورا'] : ['held', 'خدمته موقوفة: اسأل المدير'];
   const by = AUTOMATIC;
   return [
     ...drivers.map((user) => row(user._id, 'provider', kind, user.commissionBilling.frozenAt, { why, by })),

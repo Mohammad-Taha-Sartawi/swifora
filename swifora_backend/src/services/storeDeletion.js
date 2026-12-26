@@ -48,7 +48,7 @@ async function storeDeletionBlock(store) {
     return {
       code: 'STORE_HAS_ACTIVE_ORDERS',
       count: active,
-      message: `لا يمكن حذف المتجر لأن عنده ${active} طلب لم يُسلَّم بعد. انتظر حتى ينتهي أو يُلغى، أو جمّد المتجر بدل الحذف.`,
+      message: `ما بينحذف المتجر: عنده ${active} طلب لسا ما تسلّم. استنى يخلص أو ينلغى، أو جمّد المتجر بدل الحذف.`,
     };
   }
   const out = await storeOrdersOutWithDriver(store);
@@ -56,7 +56,7 @@ async function storeDeletionBlock(store) {
     return {
       code: 'STORE_HAS_OPEN_DELIVERIES',
       count: out,
-      message: `لا يمكن حذف المتجر لأن عنده ${out} طلب جاهز لم ينتهِ توصيله أو بضاعته في طريق العودة. انتظر حتى ينتهي، أو جمّد المتجر بدل الحذف.`,
+      message: `ما بينحذف المتجر: عنده ${out} طلب لسا بالطريق، أو بضاعته راجعة إله. استنى يخلص، أو جمّد المتجر بدل الحذف.`,
     };
   }
   const owed = await storeBilling.balanceOf(store._id);
@@ -66,7 +66,7 @@ async function storeDeletionBlock(store) {
       code: 'STORE_OWES',
       count: 0,
       owed,
-      message: `لا يمكن حذف المتجر لأن عليه ${owed} ₪ للمنصة. سجّل دفعها، أو أسقطها بتعديل من الإدارة مع السبب، ثم احذفه.`,
+      message: `ما بينحذف المتجر: عليه ${owed} ₪ لسويفورا. سجّل إنه دفعها، أو نزّلها عنه مع السبب، وبعدها احذفه.`,
     };
   }
   return null;

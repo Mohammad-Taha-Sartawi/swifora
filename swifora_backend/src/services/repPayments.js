@@ -93,7 +93,7 @@ async function undoPayment({ repId, paymentId, admin = {}, now = new Date() }) {
   const rep = await repById(repId);
   const before = await RepPayment.findOne({ _id: paymentId, repId }).lean();
   if (!before) throw refuse(404, 'PAYMENT_NOT_FOUND', 'هالدفعة مش موجودة.');
-  await refuseClosedDays([before.day], 'حتى تتراجع عن الدفعة، افتح الشهر أول من «حساب المصاري».');
+  await refuseClosedDays([before.day], 'عشان تتراجع عن الدفعة، افتح الشهر أول من «حساب المصاري».');
   await inTransaction(async (session) => {
     await lockRep(repId, session);
     const { modifiedCount } = await RepPayment.updateOne(

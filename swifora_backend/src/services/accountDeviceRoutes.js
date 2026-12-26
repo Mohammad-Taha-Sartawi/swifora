@@ -14,9 +14,9 @@ const { accountDevicesView, liftBlock } = require('./accountBans');
 
 const ROLE = Object.freeze({ driver: 'provider', user: 'customer', store: 'store' });
 const MISSING = Object.freeze({
-  driver: 'السائق غير موجود',
-  user: 'الزبون غير موجود',
-  store: 'المتجر غير موجود',
+  driver: 'السائق مش موجود',
+  user: 'الزبون مش موجود',
+  store: 'المتجر مش موجود',
 });
 
 /** The account the file is about: a store's file is its owner's account. */
@@ -50,9 +50,9 @@ function accountDeviceRoutes(kind) {
       const userId = await accountIdOf(kind, req.params.id);
       if (!userId) return res.status(404).json({ success: false, message: MISSING[kind] });
       if (!await liftBlock(userId, req.params.blockId, req.adminUser)) {
-        return res.status(404).json({ success: false, message: 'الحظر غير موجود أو رُفع من قبل' });
+        return res.status(404).json({ success: false, message: 'المنع مش موجود، أو انشال من قبل' });
       }
-      return res.json({ success: true, message: 'رُفع الحظر' });
+      return res.json({ success: true, message: 'انشال المنع' });
     } catch (err) {
       return sendInternalServerError(res, err);
     }

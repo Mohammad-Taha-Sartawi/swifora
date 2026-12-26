@@ -19,63 +19,63 @@ const { mayOpen } = require('./placeScope');
 const { limitOf, placesText } = require('./staffPlaces');
 
 const KINDS = Object.freeze({
-  support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
-  'pending-driver': { title: 'سائق جديد ينتظر الموافقة', body: 'وصل طلب تسجيل سائق جديد.', page: 'pending-providers' },
-  'pending-store': { title: 'متجر جديد ينتظر الموافقة', body: 'وصل طلب تسجيل متجر جديد.', page: 'store-requests' },
+  support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة على محادثات الدعم.', page: 'support-chat' },
+  'pending-driver': { title: 'سائق جديد بيستنى الموافقة', body: 'وصل طلب انضمام من سائق جديد.', page: 'pending-providers' },
+  'pending-store': { title: 'متجر جديد بيستنى الموافقة', body: 'وصل طلب انضمام من متجر جديد.', page: 'store-requests' },
   // «اطلب تغيير بيانات المتجر» (services/storeChangeRequests.js).
   'store-change': { title: 'طلب تغيير بيانات متجر', body: 'طلب متجر تغيير بياناته (الاسم أو العنوان أو غيرها).', page: 'store-changes' },
   // A driver's new name or number, and his licence (services/driverNameRequests.js,
   // accountChanges.js, driverLicence.js).
   'driver-name-change': { title: 'سائق بدّه يغيّر اسمه', body: 'كتب سائق اسم جديد بالتطبيق. بيضل اسمه القديم لحد ما توافق أو ترفض.', page: 'driver-changes' },
   'driver-phone-change': { title: 'سائق غيّر رقم تلفونه', body: 'غيّر سائق رقم تلفونه من التطبيق. شوف الرقم القديم والجديد.', page: 'driver-changes' },
-  'driver-licence': { title: 'رخصة سائق خلصت أو قرّبت', body: 'في سائق رخصته خلصت أو بتخلص خلال شهر. افتح «رخص السائقين».', page: 'driver-licences' },
+  'driver-licence': { title: 'رخصة سائق خلصت أو قرّبت', body: 'في سائق رخصته خلصت أو بتخلص خلال شهر. افتح «رخص خلصت أو قرّبت».', page: 'driver-licences' },
   // A driver sent a paper from his app, without a sound (services/driverPapers.js).
-  'driver-paper': { title: 'سائق رفع وثيقة', body: 'رفع سائق وثيقة من تطبيقه، وصارت بملفه. افتح «وثائق السائقين».', page: 'driver-papers', quiet: true },
+  'driver-paper': { title: 'سائق رفع وثيقة', body: 'رفع سائق وثيقة من تطبيقه، وصارت بملفه. افتح «سائقين ناقصهم وثائق».', page: 'driver-papers', quiet: true },
   // His vehicle with its papers, to accept or refuse (services/paperReviews.js).
-  'driver-papers-review': { title: 'وثائق سائق بتستنى مراجعتك', body: 'سائق بعت نوع مركبته ووثائقها. افتح «مراجعة وثائق السائقين»، قارن، واقبل أو ارفض.', page: 'driver-paper-reviews' },
+  'driver-papers-review': { title: 'وثائق سائق بتستنى موافقتك', body: 'سائق بعت نوع مركبته ووثائقها. افتح «وثائق بتستنى موافقتك»، قارن، واقبل أو ارفض.', page: 'driver-paper-reviews' },
   // A made-up place, once a day for a driver, without a sound (services/fakePlace.js).
-  'fake-place': { title: 'سائق بعت مكان وهمي', body: 'حاول تلفون سائق يبعت مكان مش حقيقي، وما انقبل. افتح «أماكن وهمية».', page: 'fake-places', quiet: true },
-  'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
+  'fake-place': { title: 'سائق بعت مكان مش حقيقي', body: 'حاول تلفون سائق يبعت مكان مش حقيقي، وما انقبل. افتح «سائقين موقعهم مش حقيقي».', page: 'fake-places', quiet: true },
+  'store-no-driver': { title: 'طلب متجر ما أخده سائق', body: 'طلب جاهز عند متجر، وصار 10 دقايق وما أخده سائق، فانبعت لكل سائقين المحافظة.', page: 'store-orders' },
   // «استلام من المحل» (services/storePickupFlow.js): a ready order nobody
   // closed for 24 hours, and one stuck at a store on an old app.
-  'store-pickup-unconfirmed': { title: 'طلب المتجر ما أكّد تسليمه', body: 'مرّت 24 ساعة على طلب استلام من المحل، أو طلب بيوصّله المتجر بنفسه، بدون ما يسكّره المتجر، فأُغلق بدون احتساب. تأكد من المتجر.', page: 'store-orders' },
-  'store-pickup-old-app': { title: 'طلب استلام عالق عند متجر على نسخة قديمة', body: 'ضغط متجر «جاهز» على طلب استلام من المحل من تطبيق قديم فرُفض. اطلب منه تحديث التطبيق، أو ألغِ الطلب من طلبات المتاجر.', page: 'store-orders' },
+  'store-pickup-unconfirmed': { title: 'المتجر ما أكّد إنه سلّم الطلب', body: 'صار 24 ساعة على طلب بيستلمه الزبون من المحل، أو بيوصّله المتجر بنفسه، والمتجر ما سكّره. تسكّر الطلب لحاله وما انحسب. اسأل المتجر.', page: 'store-orders' },
+  'store-pickup-old-app': { title: 'طلب استلام واقف عند متجر نسخته قديمة', body: 'كبس متجر «جاهز» على طلب استلام من المحل من نسخة قديمة، وما زبط. اطلب منه يحدّث التطبيق، أو الغي الطلب من «طلبات المتاجر».', page: 'store-orders' },
   // Finished without the customer's code (services/deliveryCompletion.js).
-  'delivery-unconfirmed': { title: 'تسليم بدون رمز والزبون ما أكّد', body: 'سلّم سائق طلباً بدون رمز الاستلام ولم يؤكد الزبون بالوقت المحدد. الطلب لا يكتمل لحاله: تواصل مع الزبون ثم أكمله من «طوّلت».', page: 'orders' },
-  'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
-  'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
-  'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
+  'delivery-unconfirmed': { title: 'تسليم بدون رمز والزبون ما أكّد', body: 'سلّم سائق طلب بدون رمز الاستلام، والزبون ما أكّد بالوقت. الطلب ما بيكمل لحاله: احكي مع الزبون، وبعدها كمّله من الطلبات المتأخرة.', page: 'orders' },
+  'driver-report': { title: 'شكوى جديدة على سائق', body: 'وصلت شكوى جديدة على سائق.', page: 'driver-reports' },
+  'user-report': { title: 'شكوى جديدة على زبون', body: 'وصلت شكوى جديدة على زبون.', page: 'user-reports' },
+  'store-report': { title: 'شكوى جديدة على متجر', body: 'وصلت شكوى جديدة على متجر.', page: 'store-reports' },
   // Handed to one staff member (services/reportHolders.js), who alone is told.
-  'report-given': { title: 'بلاغ صار معك', body: 'زميلك سلّمك بلاغ لتتابعه.', page: 'driver-reports' },
+  'report-given': { title: 'شكوى صارت معك', body: 'زميلك سلّمك شكوى تتابعها.', page: 'driver-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
-  feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
+  feedback: { title: 'اقتراح جديد', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
   // A customer signed up (routes/auth.js); the body names them.
-  'new-customer': { title: 'زبون جديد سجّل', body: 'سجّل زبون جديد في التطبيق.', page: 'users' },
+  'new-customer': { title: 'زبون جديد سجّل', body: 'سجّل زبون جديد بالتطبيق.', page: 'users' },
   // Blocked phones and numbers (services/accountBans.js).
-  'account-review': { title: 'حساب جديد ينتظر المراجعة', body: 'سجّل زبون من جهاز أو برقم محظور، وحسابه ينتظر موافقتك.', page: 'users' },
-  'blocked-device-login': { title: 'دخول من جهاز محظور', body: 'دخل حساب فعّال من جهاز محظور بسبب حساب آخر مجمّد. راجع أجهزة الحساب.', page: 'users' },
+  'account-review': { title: 'حساب جديد بيستنى موافقتك', body: 'سجّل زبون من تلفون ممنوع أو برقم ممنوع، وحسابه بيستنى موافقتك.', page: 'users' },
+  'blocked-device-login': { title: 'دخول من تلفون ممنوع', body: 'حساب شغّال دخل من تلفون منعتوه بسبب حساب ثاني مجمّد. شوف التلفونات بملف الحساب.', page: 'users' },
   // Security: to the owner, and to the account concerned.
-  'new-device': { title: 'دخول من جهاز جديد', body: 'سُجّل دخول إلى لوحة التحكم من جهاز أو متصفح جديد. راجع سجل النشاط.', page: 'staff-activity' },
-  'new-device-self': { title: 'دخول إلى حسابك من جهاز جديد', body: 'سُجّل دخول إلى حسابك في لوحة التحكم من جهاز جديد. إن لم تكن أنت فأبلغ المسؤول فوراً.', page: 'dashboard' },
-  'login-lockout': { title: 'محاولات دخول خاطئة متكررة', body: 'أُوقف الدخول مؤقتاً لأحد حسابات لوحة التحكم بعد محاولات خاطئة متكررة. راجع سجل النشاط.', page: 'staff-activity' },
-  'login-lockout-self': { title: 'محاولات دخول خاطئة إلى حسابك', body: 'أُوقف الدخول إلى حسابك مؤقتاً بعد محاولات خاطئة متكررة. إن لم تكن أنت فأبلغ المسؤول.', page: 'dashboard' },
+  'new-device': { title: 'دخول من جهاز جديد', body: 'حدا دخل على لوحة التحكم من جهاز أو متصفح جديد. شوف «سجل حركات الموظفين».', page: 'staff-activity' },
+  'new-device-self': { title: 'دخول على حسابك من جهاز جديد', body: 'حدا دخل على حسابك بلوحة التحكم من جهاز جديد. إذا مش إنت، خبّر المدير فوراً.', page: 'dashboard' },
+  'login-lockout': { title: 'محاولات دخول غلط كثيرة', body: 'وقف الدخول شوي على واحد من حسابات اللوحة، بعد محاولات غلط كثيرة. شوف «سجل حركات الموظفين».', page: 'staff-activity' },
+  'login-lockout-self': { title: 'محاولات دخول غلط على حسابك', body: 'وقف الدخول شوي على حسابك، بعد محاولات غلط كثيرة. إذا مش إنت، خبّر المدير.', page: 'dashboard' },
   // The owner's password is being changed through an emailed link
   // (services/adminPasswordReset.js); sent before the change signs out
   // every device.
-  'password-reset': { title: 'تغيير كلمة مرور صاحب المنصة', body: 'يجري الآن تغيير كلمة مرورك في لوحة التحكم عبر رابط أُرسل إلى بريدك. إن لم تكن أنت فاطلب رابطاً جديداً فوراً وراجع بريدك.', page: 'dashboard' },
-  'staff-activity': { title: 'حركات جديدة للموظفين', body: 'سجّل موظفو لوحة التحكم حركات جديدة. افتح سجل الحركات لمراجعتها.', page: 'staff-activity' },
+  'password-reset': { title: 'كلمة سر المدير عم تتغيّر', body: 'هلأ عم تتغيّر كلمة سرك بلوحة التحكم، من رابط انبعت على إيميلك. إذا مش إنت، اطلب رابط جديد فوراً وشوف إيميلك.', page: 'dashboard' },
+  'staff-activity': { title: 'حركات جديدة للموظفين', body: 'الموظفين عملوا حركات جديدة. افتح «سجل حركات الموظفين» وشوفها.', page: 'staff-activity' },
   // A staff member asks the owner (services/permissionRequests.js,
   // services/staffRequests.js); the body says who and what (alertStaffRequest).
-  'staff-request': { title: 'طلب من موظف بانتظار قرارك', body: 'طلب موظف إجراءً لا يملك صلاحيته. افتح «طلبات الموظفين» لتوافق أو ترفض.', page: 'staff-requests' },
+  'staff-request': { title: 'طلب من موظف بيستنى جوابك', body: 'موظف طلب إشي مش مسموح إله. افتح «طلبات الموظفين» ووافق أو ارفض.', page: 'staff-requests' },
   // One that was scheduled (services/broadcastSchedule.js); the body says which and why.
   'broadcast-missed': { title: 'رسالة مجدولة ما انبعتت', body: 'في رسالة جماعية كان إلها موعد وما انبعتت. افتح صفحة الرسائل.', page: 'dashboard' },
   // The disk, memory or processor is running out (services/serverHealth.js);
   // the body says which, and how much is left.
-  'server-health': { title: 'تنبيه من السيرفر', body: 'أحد موارد السيرفر يقترب من الامتلاء. افتح المزيد ← السيرفر.', page: 'server-health' },
+  'server-health': { title: 'تنبيه من السيرفر', body: 'في إشي بالسيرفر قرّب يتعبّى. افتح «صحة السيرفر».', page: 'server-health' },
   // The nightly backup failed or is late (services/backupStatus.js).
-  backup: { title: 'النسخة الاحتياطية بدها انتباهك', body: 'آخر نسخة احتياطية ما نجحت أو تأخرت. افتح المزيد ← النسخ الاحتياطي.', page: 'backup-status' },
+  backup: { title: 'نسخة الأمان بدها انتباهك', body: 'آخر نسخة أمان من البيانات ما نجحت أو تأخرت. افتح «نسخة الأمان من البيانات».', page: 'backup-status' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
-  test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
+  test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات شغّالة على هالجهاز.', page: 'dashboard' },
 });
 
 // Who is told: only accounts allowed to see that section.

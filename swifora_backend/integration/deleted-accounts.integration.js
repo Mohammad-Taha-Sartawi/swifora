@@ -391,7 +391,7 @@ test('an account whose phone is used by someone new is not restored', async () =
 
   const res = await owner.post(`/admin/deleted-accounts/${archive._id}/restore`).expect(409);
   assert.equal(res.body.code, 'PHONE_TAKEN');
-  assert.equal(res.body.message, `لا يمكن الاسترجاع: رقم الهاتف ${phone} مستخدم في حساب آخر الآن.`);
+  assert.equal(res.body.message, `ما بيرجع: رقم التلفون ${phone} صار مع حساب ثاني.`);
   assert.equal(await User.countDocuments({ _id: customer._id }), 0);
   assert.equal(await DeletedAccount.countDocuments({}), 1);
 });

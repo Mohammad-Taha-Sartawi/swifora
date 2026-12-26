@@ -33,11 +33,11 @@ router.get('/config', (req, res) => {
 router.post('/subscriptions', async (req, res) => {
   try {
     if (!isConfigured()) {
-      return res.status(409).json({ success: false, code: 'PUSH_NOT_CONFIGURED', message: 'إشعارات الأجهزة غير مفعّلة على الخادم.' });
+      return res.status(409).json({ success: false, code: 'PUSH_NOT_CONFIGURED', message: 'إشعارات الأجهزة مش شغّالة على السيرفر.' });
     }
     const subscription = readSubscription(req.body);
     if (!subscription) {
-      return res.status(400).json({ success: false, code: 'INVALID_SUBSCRIPTION', message: 'بيانات الاشتراك غير صالحة.' });
+      return res.status(400).json({ success: false, code: 'INVALID_SUBSCRIPTION', message: 'ما زبط تشغيل الإشعارات. جرّب كمان مرة.' });
     }
     const adminId = req.adminUser.id;
     const existed = await AdminPushSubscription.exists({ endpoint: subscription.endpoint });
@@ -67,7 +67,7 @@ router.delete('/subscriptions', async (req, res) => {
   try {
     const endpoint = req.body?.endpoint;
     if (typeof endpoint !== 'string' || endpoint.length > 2048) {
-      return res.status(400).json({ success: false, code: 'INVALID_SUBSCRIPTION', message: 'بيانات الاشتراك غير صالحة.' });
+      return res.status(400).json({ success: false, code: 'INVALID_SUBSCRIPTION', message: 'ما زبط تشغيل الإشعارات. جرّب كمان مرة.' });
     }
     await AdminPushSubscription.deleteOne({ endpoint, adminId: req.adminUser.id });
     return res.json({ success: true });
@@ -80,7 +80,7 @@ router.delete('/subscriptions', async (req, res) => {
 router.post('/test', async (req, res) => {
   try {
     if (!isConfigured()) {
-      return res.status(409).json({ success: false, code: 'PUSH_NOT_CONFIGURED', message: 'إشعارات الأجهزة غير مفعّلة على الخادم.' });
+      return res.status(409).json({ success: false, code: 'PUSH_NOT_CONFIGURED', message: 'إشعارات الأجهزة مش شغّالة على السيرفر.' });
     }
     const result = await notifyAdmins('test', { adminId: req.adminUser.id });
     return res.json({ success: true, sent: result.sent || 0, throttled: result.throttled === true });

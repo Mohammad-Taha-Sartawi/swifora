@@ -16,8 +16,8 @@ const { executeTransaction } = require('./transaction');
 
 const { StoreBillingError } = storeBilling;
 const UNDONE = 'payment_undone';
-const NOT_FOUND = 'الدفعة غير موجودة';
-const ALREADY_UNDONE = 'تم التراجع عن هذه الدفعة مسبقاً.';
+const NOT_FOUND = 'الدفعة مش موجودة';
+const ALREADY_UNDONE = 'هالدفعة تراجعتوا عنها من قبل.';
 
 const adminRef = (id) => (mongoose.isValidObjectId(id) ? id : null);
 const time = (value) => (value ? new Date(value).getTime() : 0);
@@ -98,7 +98,7 @@ function writeUndo({ payment, store, restore, adminId, now }) {
           { session },
         );
         if (restored.matchedCount !== 1) {
-          throw new StoreBillingError('STORE_CHANGED', 409, 'تغيّر حساب المتجر للتو. حدّث الصفحة وتأكد قبل ما تعيد.');
+          throw new StoreBillingError('STORE_CHANGED', 409, 'تغيّر حساب المتجر هلأ. حدّث الصفحة وتأكد قبل ما تعيد.');
         }
       }
     },
@@ -129,7 +129,7 @@ async function undoClaimed({ io, storeId, paymentId, adminId, now }) {
  * In the store's payment turn, so no payment is recorded meanwhile.
  */
 async function undoStorePayment({ io = null, storeId, paymentId, adminId = null, now = new Date() }) {
-  if (!mongoose.isValidObjectId(storeId)) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  if (!mongoose.isValidObjectId(storeId)) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر مش موجود');
   if (!mongoose.isValidObjectId(paymentId)) throw new StoreBillingError('PAYMENT_NOT_FOUND', 404, NOT_FOUND);
   return storeBilling.withPaymentSlot(storeId, now, () => undoClaimed({ io, storeId, paymentId, adminId, now }));
 }

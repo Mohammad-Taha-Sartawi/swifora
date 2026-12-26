@@ -40,7 +40,7 @@ function accountVerifiedRoute({ role, notFoundMessage, sendFailure }) {
     try {
       const verified = req.body?.verified;
       if (typeof verified !== 'boolean') {
-        return res.status(400).json({ success: false, message: 'قيمة التوثيق غير صالحة' });
+        return res.status(400).json({ success: false, message: 'الاختيار مش صحيح' });
       }
 
       const result = await setAccountVerified({ userId: req.params.id, role, verified });

@@ -73,9 +73,9 @@ test('the order state is spelled "تم إنجاز الطلب" everywhere', () =>
 test('the login error names the email the form asks for', () => {
   const login = read('src/views/admin/login.ejs');
   const auth = read('src/routes/adminAuth.js');
-  assert.match(login, /type="email" name="identifier" placeholder="البريد الإلكتروني"/);
-  assert.ok(login.includes('البريد الإلكتروني أو كلمة المرور غير صحيحة'));
-  assert.ok(auth.includes("const invalidCredentialsMessage = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';"));
+  assert.match(login, /type="email" name="identifier" placeholder="الإيميل"/);
+  assert.ok(login.includes('الإيميل أو كلمة السر مش صحيحة'));
+  assert.ok(auth.includes("const invalidCredentialsMessage = 'الإيميل أو كلمة السر مش صحيحة';"));
   for (const source of [login, auth, main, read('src/views/admin/partials/modals.ejs')]) {
     assert.ok(!source.includes('اسم المستخدم'));
   }

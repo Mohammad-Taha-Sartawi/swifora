@@ -313,9 +313,9 @@ test('a store frozen for some days: the answer names the day', async () => {
   const timed = await freeze({ days: 4 });
   const { frozenUntil } = await read(shop);
   assert.ok(timed.body.message.includes(`لحد ${formatDateTime(frozenUntil)}`), timed.body.message);
-  assert.doesNotMatch(timed.body.message, /حتى يُفعَّل/);
+  assert.doesNotMatch(timed.body.message, /لحد ما ترجّعه/);
   await admin.put(`${fileOf('store', shop)}/status`, { status: 'active' }).expect(200);
-  assert.match((await freeze({})).body.message, /حتى يُفعَّل/);
+  assert.match((await freeze({})).body.message, /لحد ما ترجّعه/);
 });
 
 test('a deleted account cannot be stopped, and is told nothing', async () => {

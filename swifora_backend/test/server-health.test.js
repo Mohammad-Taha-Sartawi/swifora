@@ -70,8 +70,8 @@ test('a real reading of this machine, without a database', async () => {
 
 test('the alert says which resource and how much is left', () => {
   const disk = { percent: 71.6, free: 45.25 * GB };
-  assert.match(health.alertText('disk', 'warning', disk), /72%.*45\.3 GB.*التخطيط/);
-  assert.match(health.alertText('disk', 'critical', disk), /زد المساحة الآن/);
+  assert.match(health.alertText('disk', 'warning', disk), /72%.*45\.3 GB.*تزيد المساحة/);
+  assert.match(health.alertText('disk', 'critical', disk), /زيد المساحة هلأ/);
   assert.match(health.alertText('memory', 'critical', { percent: 96 }), /96%/);
 });
 

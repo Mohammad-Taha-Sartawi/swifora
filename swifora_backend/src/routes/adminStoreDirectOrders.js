@@ -19,7 +19,7 @@ const LABEL = 'طلب سائق مباشرة';
 /** A store that is gone, or already as asked (a second press, another person). */
 async function notChanged(req, res, message) {
   const exists = await Store.exists({ _id: req.params.id });
-  return res.status(exists ? 409 : 404).json({ success: false, message: exists ? message : 'المتجر غير موجود' });
+  return res.status(exists ? 409 : 404).json({ success: false, message: exists ? message : 'المتجر مش موجود' });
 }
 
 /** Saved already: a notice that could not be written does not undo it. */

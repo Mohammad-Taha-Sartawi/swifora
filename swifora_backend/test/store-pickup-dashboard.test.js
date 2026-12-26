@@ -623,13 +623,13 @@ test('the switch: «لا» sends nothing; a refusal leaves it as it was', async 
 
   // The server refuses (no permission): its words, and still off.
   const refused = await pickupSwitch({
-    put: async () => ({ ok: false, json: async () => ({ success: false, message: 'أنت غير مخوّل للقيام بهذا الإجراء.' }) }),
+    put: async () => ({ ok: false, json: async () => ({ success: false, message: 'هالإشي مش مسموح لحسابك.' }) }),
   });
   await refused.click();
   assert.equal(refused.calls.at(-1).method, 'PUT');
   assert.equal(refused.els.storePickupBar.dataset.state, 'off');
   assert.equal(refused.toggle.attributes['aria-checked'], 'false');
-  assert.equal(refused.els.storePickupMessage.textContent, 'أنت غير مخوّل للقيام بهذا الإجراء.');
+  assert.equal(refused.els.storePickupMessage.textContent, 'هالإشي مش مسموح لحسابك.');
   assert.equal(refused.els.storePickupMessage.className, 'settings-message error');
   assert.equal(refused.toggle.disabled, false);
 
@@ -756,7 +756,7 @@ test('the switch without stores.pickup: left open, the server refuses and the ow
   const refusal = {
     success: false,
     code: 'ADMIN_PERMISSION_DENIED',
-    message: 'أنت غير مخوّل للقيام بهذا الإجراء.',
+    message: 'هالإشي مش مسموح لحسابك.',
     requestable: true,
     change: true,
     permission: 'stores.pickup',

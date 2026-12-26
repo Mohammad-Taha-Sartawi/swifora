@@ -313,6 +313,6 @@ test('a withdrawn request cannot be declined', async () => {
   const [row] = await list();
   const res = await request(app).post(`/admin/deletion-requests/${row.id}/decline`).send({ reason: 'سبب ما' }).expect(200);
   assert.equal(res.body.code, 'REQUEST_CLOSED');
-  assert.match(res.body.message, /ألغى صاحب الحساب/);
+  assert.match(res.body.message, /صاحب الحساب لغى/);
   assert.equal(await Notification.countDocuments(), 0);
 });

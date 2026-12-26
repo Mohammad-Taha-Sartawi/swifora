@@ -40,12 +40,12 @@ const driver = (extra = {}) => ({
 test('a driver who owes: «تفاصيل» and «رفض», no «احذف»; once paid «احذف» is back', () => {
   const { deletionBlockers, deletionStateHtml } = listHelpers();
   const owes = driver({ hasUnpaidCommission: true, unpaidCommission: 120, inProgressOrders: 1 });
-  assert.deepEqual(deletionBlockers(owes).map((b) => b.label), ['عليه 120.00 ₪ عمولة', '1 طلب قيد التنفيذ']);
+  assert.deepEqual(deletionBlockers(owes).map((b) => b.label), ['عليه 120.00 ₪ عمولة', '1 طلب لسا ماشي']);
   const html = deletionStateHtml(owes);
   assert.doesNotMatch(html, /data-admin-action="approveDeletionRequest"/);
   assert.match(html, /data-deletion-file="r1">تفاصيل</);
   assert.match(html, /data-admin-action="declineDeletionRequest"/);
-  assert.match(html, /<ul class="deletion-blockers"><li>عليه 120.00 ₪ عمولة<\/li><li>1 طلب قيد التنفيذ<\/li><\/ul>/);
+  assert.match(html, /<ul class="deletion-blockers"><li>عليه 120.00 ₪ عمولة<\/li><li>1 طلب لسا ماشي<\/li><\/ul>/);
 
   const clear = deletionStateHtml(driver());
   assert.match(clear, /data-admin-action="approveDeletionRequest"[^>]*>احذف</);

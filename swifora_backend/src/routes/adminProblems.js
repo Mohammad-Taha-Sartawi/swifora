@@ -37,7 +37,7 @@ router.post('/mails/:id/resend', async (req, res) => {
   try {
     const result = mongoose.isValidObjectId(req.params.id)
       ? await resendFailedMail(req.params.id, req) : { state: 'missing' };
-    if (result.state === 'missing') return refuse(res, 404, 'هالبريد ما عاد هون: وصل أو راح وقته.');
+    if (result.state === 'missing') return refuse(res, 404, 'هالإيميل ما عاد هون: وصل أو راح وقته.');
     if (result.state === 'wait') return refuse(res, 429, result.message);
     if (result.state === 'failed') return refuse(res, 502, `${result.name}: ما انبعت هالمرة كمان. السبب مكتوب تحته.`);
     return res.json({

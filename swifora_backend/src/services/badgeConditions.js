@@ -113,7 +113,7 @@ async function setBadgeTick({ id, key, done, admin }) {
     ? { $set: { [field]: { at: new Date(), byId: admin?.id || null, byName: admin?.fullName || admin?.email || '' } } }
     : { $unset: { [field]: 1 } };
   const result = await User.updateOne({ ...driver, [`${field}.at`]: { $exists: !done } }, update);
-  if (result.matchedCount === 0 && !await User.exists(driver)) throw new BadgeConditionError('السائق غير موجود', 404);
+  if (result.matchedCount === 0 && !await User.exists(driver)) throw new BadgeConditionError('السائق مش موجود', 404);
   return { label, done, changed: result.matchedCount === 1 };
 }
 

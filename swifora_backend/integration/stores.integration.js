@@ -321,7 +321,7 @@ test('a store added from the dashboard is active at once; its owner signs in and
   for (const [change, message] of [
     [{ location: 'https://maps.app.goo.gl/abc' }, /رابط قصير.*«حدّد على الخريطة»/],
     [{ location: '0, 0' }, /موقع المتجر غير مفهوم/],
-    [{ passwordConfirm: 'Other!Tree2026#Shop' }, /غير متطابقتين/],
+    [{ passwordConfirm: 'Other!Tree2026#Shop' }, /مش زي بعض/],
     [{ sectionId: '' }, /اختر قسم المتجر/],
     [{ area: 'Nowhere' }, /اختر المحافظة/],
   ]) {
