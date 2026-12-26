@@ -37,7 +37,7 @@
     const known = enabled === true || enabled === false;
     bar.dataset.state = known ? (enabled ? 'on' : 'off') : 'unknown';
     toggle.setAttribute('aria-checked', enabled === true ? 'true' : 'false');
-    if (stateLabel) stateLabel.textContent = known ? (enabled ? 'شغّال' : 'مطفي') : 'غير معروف';
+    if (stateLabel) stateLabel.textContent = known ? (enabled ? 'شغّال' : 'مطفي') : 'مش معروف';
     toggle.disabled = !known || saving || locked();
     if (!status) return;
     status.className = 'feature-bar-message';
@@ -108,15 +108,15 @@
         if (res.status === 403 && data.code === 'ADMIN_PERMISSION_DENIED' && data.requestable === true && data.change === true) {
           setNote('ما تغيّر إشي: تشغيله أو إيقافه بده موافقة المدير.');
         } else {
-          setNote(data.message || 'تعذر الحفظ', 'error');
+          setNote(data.message || 'ما انحفظ', 'error');
         }
         return;
       }
       saving = false;
       apply(data);
-      setNote(data.message || 'تم الحفظ', 'success');
+      setNote(data.message || 'انحفظ', 'success');
     } catch (_) {
-      setNote('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote('ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       saving = false;
       if (current) showState(current.enabled);

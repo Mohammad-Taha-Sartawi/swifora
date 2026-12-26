@@ -103,7 +103,7 @@
       render();
     } catch (error) {
       if (mine !== asked) return;
-      list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'تعذّر التحميل. افتح الصفحة مرة أخرى.')}</p>`;
+      list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'ما قدرنا نحمّل. افتح الصفحة كمان مرة.')}</p>`;
     }
   }
 
@@ -115,7 +115,7 @@
       body: JSON.stringify({ governorate: data.governorate, ...body }),
     });
     const answer = await response.json().catch(() => ({}));
-    if (!response.ok || answer.success !== true) throw new Error(answer.message || 'تعذّر الحفظ. حاول مرة أخرى.');
+    if (!response.ok || answer.success !== true) throw new Error(answer.message || 'ما انحفظ. جرّب كمان مرة.');
     return answer.message;
   }
 

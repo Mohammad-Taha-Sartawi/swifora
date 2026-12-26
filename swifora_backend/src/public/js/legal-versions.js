@@ -41,7 +41,7 @@ async function loadLegalPeople(page) {
       : '<p class="empty-state">ما في حدا هون.</p>';
   } catch (error) {
     if (mine !== legalPeopleAsked) return;
-    list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'تعذّر التحميل. افتح الصفحة مرة أخرى.')}</p>`;
+    list.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'ما قدرنا نحمّل. افتح الصفحة كمان مرة.')}</p>`;
   }
 }
 

@@ -86,7 +86,7 @@
     item.toggle.setAttribute('aria-checked', state && !state.active ? 'true' : 'false');
     item.toggle.disabled = !state || item.saving || item.toggle.classList.contains('perm-locked');
     item.label.textContent = state ? (state.active ? 'موقوف' : state.enabled ? 'شغّال لحد الموعد' : 'شغّال') : '...';
-    item.status.textContent = state ? statusLine(item) : 'تعذر معرفة الحالة. حدّث الصفحة.';
+    item.status.textContent = state ? statusLine(item) : 'ما قدرنا نعرف الوضع. حدّث الصفحة.';
   }
 
   /** The governorates as boxes to tick, once. */
@@ -162,15 +162,15 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.success !== true) {
-        setNote(item, data.message || 'تعذر الحفظ', 'error');
+        setNote(item, data.message || 'ما انحفظ', 'error');
         return;
       }
       item.state = data.parts[item.part];
       fillForm(item);
-      setNote(item, data.message || 'تم الحفظ', 'success');
+      setNote(item, data.message || 'انحفظ', 'success');
       document.dispatchEvent(new CustomEvent('admin:stops-changed'));
     } catch (_) {
-      setNote(item, 'تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote(item, 'ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       item.saving = false;
       showPanel(item);

@@ -5,8 +5,8 @@
 // Uses main.js: adminFetch, adminAlert, adminCanOpenPage, escapeHtml, navigateTo,
 // formatDisplayDateTime, ensureAdminAreasLoaded, adminAreasByGovernorate,
 // adminAreaNatives, VEHICLE_TYPES, vehicleTypeLabel, and the three loaders.
-const LIST_FILTER_STATE = [['active', 'فعّال'], ['frozen', 'مجمّد']];
-const LIST_FILTER_VERIFIED = [['yes', 'موثّق'], ['no', 'مش موثّق']];
+const LIST_FILTER_STATE = [['active', 'شغّال'], ['frozen', 'مجمّد']];
+const LIST_FILTER_VERIFIED = [['yes', 'موجودة'], ['no', 'مش موجودة']];
 // name: the query's key; options: [value, words]; a function: read when opened.
 const LIST_FILTERS = Object.freeze({
   drivers: {
@@ -19,7 +19,7 @@ const LIST_FILTERS = Object.freeze({
       { name: 'unreached', label: 'وصول الطلبات', options: [['yes', 'مش عم توصله طلبات']] },
       { name: 'licence', label: 'الرخصة', options: [['expired', 'خلصت'], ['soon', 'بتخلص خلال شهر'], ['unwritten', 'تاريخها مش مكتوب']] },
       { name: 'vehicle', label: 'نوع المركبة', options: () => [...VEHICLE_TYPES.map((type) => [type, vehicleTypeLabel(type)]), ['unset', 'مش محدد']] },
-      { name: 'verified', label: 'التوثيق', options: LIST_FILTER_VERIFIED },
+      { name: 'verified', label: 'العلامة الزرقا', options: LIST_FILTER_VERIFIED },
     ],
   },
   users: {
@@ -27,7 +27,7 @@ const LIST_FILTERS = Object.freeze({
     search: true,
     fields: [
       { name: 'account', label: 'حالة الحساب', options: [...LIST_FILTER_STATE, ['waiting', 'بيستنّى مراجعتنا']] },
-      { name: 'verified', label: 'التوثيق', options: LIST_FILTER_VERIFIED },
+      { name: 'verified', label: 'العلامة الزرقا', options: LIST_FILTER_VERIFIED },
       { name: 'joined', label: 'وقت التسجيل', options: [['month', 'جديد هالشهر']] },
     ],
   },
@@ -36,7 +36,7 @@ const LIST_FILTERS = Object.freeze({
     waitingPage: 'store-requests',
     fields: [
       { name: 'account', label: 'حالة الحساب', options: [...LIST_FILTER_STATE, ['waiting', 'بيستنّوا الموافقة']] },
-      { name: 'section', label: 'القسم', options: storeSectionChoices },
+      { name: 'section', label: 'نوع المتجر', options: storeSectionChoices },
     ],
   },
 });
@@ -84,7 +84,7 @@ function drawListFilters(list) {
       <strong data-filter-result role="status"></strong>
     </div>
     <div class="list-filters-fields" hidden>
-      ${search ? filterField('q', 'ابحث جوّا القائمة', '<input type="search" dir="auto" data-filter="q" maxlength="100" placeholder="اسم، ID، جوال، أو بريد" autocomplete="off">') : ''}
+      ${search ? filterField('q', 'ابحث جوّا القائمة', '<input type="search" dir="auto" data-filter="q" maxlength="100" placeholder="اسم، ID، جوال، أو إيميل" autocomplete="off">') : ''}
       ${filterField('governorate', 'المحافظة', select('governorate', filterOptions([], 'الكل')))}
       ${filterField('area', 'القرية / المدينة', select('area', filterOptions([], 'الكل'), true))}
       ${fields.map(({ name, label, options }) => filterField(name, label, select(name, Array.isArray(options) ? filterOptions(options, 'الكل') : filterOptions([], 'الكل')))).join('')}
@@ -127,7 +127,7 @@ function chooseListFilter(list, control) {
   if (name === 'account' && value === 'waiting' && waitingPage) {
     control.value = listFiltersChosen[list].account || '';
     if (adminCanOpenPage(waitingPage)) navigateTo(waitingPage);
-    else adminAlert('طلبات الانضمام مش من صلاحياتك.');
+    else adminAlert('طلبات الانضمام مش مسموحة لحسابك.');
     return;
   }
   if (value) listFiltersChosen[list][name] = value;

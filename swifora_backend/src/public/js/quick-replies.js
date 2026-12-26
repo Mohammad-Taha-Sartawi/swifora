@@ -100,7 +100,7 @@
       if (!replies) await load();
     } catch (_) {
       list.innerHTML = '';
-      list.append(el('p', 'quick-replies-empty', 'تعذّر تحميل الردود. جرّب كمان مرة.'));
+      list.append(el('p', 'quick-replies-empty', 'ما قدرنا نحمّل الردود. جرّب كمان مرة.'));
       return;
     }
     if (canManage && !panel.querySelector('.quick-replies-manage')) {
@@ -193,7 +193,7 @@
             if (editing === reply.id) startNew();
             renderList();
           } catch (err) {
-            note.textContent = err.message && err.message !== 'delete' ? err.message : 'تعذّر الحذف. جرّب كمان مرة.';
+            note.textContent = err.message && err.message !== 'delete' ? err.message : 'ما انحذف. جرّب كمان مرة.';
           }
         });
         rowActions.append(edit, remove);
@@ -212,7 +212,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
-          note.textContent = data.message || 'تعذّر الحفظ.';
+          note.textContent = data.message || 'ما انحفظ.';
           return;
         }
         replies = editing
@@ -221,9 +221,9 @@
         replies.sort((a, b) => a.title.localeCompare(b.title, 'ar'));
         renderList();
         startNew();
-        note.textContent = 'تم الحفظ.';
+        note.textContent = 'انحفظ.';
       } catch (_) {
-        note.textContent = 'تعذّر الحفظ. جرّب كمان مرة.';
+        note.textContent = 'ما انحفظ. جرّب كمان مرة.';
       } finally {
         save.disabled = false;
       }

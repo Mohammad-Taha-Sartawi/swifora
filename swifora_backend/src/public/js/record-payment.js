@@ -82,7 +82,7 @@ async function openDriverPayment(driverId) {
 function renderDriverPayment(content, driverId, driver, approved) {
   const due = Number(driver?.commission) || 0;
   if (!driver || due <= 0) {
-    content.innerHTML = '<p class="not-found">ما على هالسائق مستحقات هلأ.</p>';
+    content.innerHTML = '<p class="not-found">ما على هالسائق إشي هلأ.</p>';
     return;
   }
   const late = driver.billingStage === 'grace' || driver.billingStage === 'frozen';

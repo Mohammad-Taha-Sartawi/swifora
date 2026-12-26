@@ -41,7 +41,7 @@
     const open = new Set([...box.querySelectorAll('details[open]')].map((group) => group.dataset.group));
     actions().forEach((action) => isOn.set(action.key, action.on));
     box.innerHTML = `
-      <p class="staff-hint">المعلّم: الموظف بيكبس الزر، وبيوصلك طلب، وما بيصير إشي إلا لما توافق. اللي مش معلّم: أي موظف عنده الصلاحية بيعمله لحاله. الطلبات اللي بتستنى هلأ بتضل على القاعدة القديمة.</p>
+      <p class="staff-hint">المعلّم: الموظف بيكبس الزر، وبيوصلك طلب، وما بيصير إشي إلا لما توافق. اللي مش معلّم: أي موظف مسموح إله بيعمله لحاله. الطلبات اللي بتستنى هلأ بتضل على القاعدة القديمة.</p>
       ${page.groups.map((group) => `
         <details class="approval-group" data-group="${escapeHtml(group.key)}"${open.has(group.key) ? ' open' : ''}>
           <summary>${groupHead(group)}</summary>
@@ -101,7 +101,7 @@
     const different = changed();
     const question = [
       list('بيصيروا بموافقتك كل مرة:', different.filter((input) => input.checked)),
-      list('بيصيروا بدون موافقتك، وأي موظف عنده الصلاحية بيعملهم لحاله:', different.filter((input) => !input.checked)),
+      list('بيصيروا بدون موافقتك، وأي موظف مسموح إله بيعملهم لحاله:', different.filter((input) => !input.checked)),
     ].filter(Boolean).join('\n\n');
     if (!await adminConfirm(question)) return null;
     const on = [...box.querySelectorAll('input[type="checkbox"]')].filter((input) => input.checked).map((input) => input.value);
@@ -114,12 +114,12 @@
     document.getElementById('listModalSub').textContent = staff.name;
     document.getElementById('listModalContent').innerHTML = may.length ? `
       <form class="freeze-form" id="approvalStaffForm" novalidate>
-        <p class="freeze-hint">علّم اللي بتخلّيه يعمله لحاله. هون بس اللي بده موافقتك وعنده صلاحيته. العادي: ولا واحد.</p>
+        <p class="freeze-hint">علّم اللي بتخلّيه يعمله لحاله. هون بس اللي بده موافقتك وهو مسموح إله. العادي: ولا واحد.</p>
         <div class="staff-alert-kinds">${may.map(({ key, action }) => `
           <label class="staff-check"><input type="checkbox" name="approvalExempt" value="${escapeHtml(key)}"${staff.exempt.includes(key) ? ' checked' : ''}> <span>${escapeHtml(action)}</span></label>`).join('')}</div>
         <p class="form-error" id="approvalStaffError" role="alert"></p>
         <div class="freeze-actions"><button type="submit" class="action-btn success"><i class="fas fa-check" aria-hidden="true"></i> احفظ</button></div>
-      </form>` : '<p class="not-found">ما في إجراء بده موافقتك وعنده صلاحيته.</p>';
+      </form>` : '<p class="not-found">ما في عنده إشي بده موافقتك.</p>';
     showPopup(document.getElementById('listModal'));
     const form = document.getElementById('approvalStaffForm');
     form?.addEventListener('submit', (event) => {

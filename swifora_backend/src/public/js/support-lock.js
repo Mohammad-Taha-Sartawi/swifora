@@ -118,7 +118,7 @@ function drawSupportLocks() {
 }
 
 async function changeSupportLock(userId, act, bar = null) {
-  if (act === 'take' && !await adminConfirm(`${supportLockOf(userId)?.text || 'موظف ثاني يباشر مع المستخدم'}. بدك تستلمها أنت؟ ما بيقدر يكتب فيها لحد ما تسلّمها أو تكبس «تم الحل».`)) return;
+  if (act === 'take' && !await adminConfirm(`${supportLockOf(userId)?.text || 'موظف ثاني عم يحكي معه'}. بدك تستلمها أنت؟ ما بيقدر يكتب فيها لحد ما تسلّمها أو تكبس «تم الحل».`)) return;
   bar?.querySelectorAll('button').forEach((button) => { button.disabled = true; });
   try {
     const res = await adminFetch(`/api/chat/admin/lock/${encodeURIComponent(userId)}/${act}`, { method: 'POST' });
@@ -146,7 +146,7 @@ async function loadSupportLock(userId) {
 function supportReplyRefused(userId, status, data) {
   if (status === 409 && data?.code === 'CHAT_LOCKED') {
     if ('lock' in data) setSupportLock(userId, data.lock);
-    return `ما انبعت ردّك: ${data.lock?.text || 'موظف ثاني يباشر مع المستخدم'}.`;
+    return `ما انبعت ردّك: ${data.lock?.text || 'موظف ثاني عم يحكي معه'}.`;
   }
   if (typeof supportPictureRefusal === 'function' && supportPictureRefusal(data)) {
     return `ما انبعت ردّك. ${supportPictureRefusal(data)}`;

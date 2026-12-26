@@ -90,7 +90,7 @@
       if (!isCurrent() || !data.success) return;
       draw(box, userId, data, isCurrent);
     } catch (_) {
-      failed(box, 'تعذّر تحميل باسم مين بترد.');
+      failed(box, 'ما قدرنا نحمّل باسم مين بترد.');
     }
   }
 

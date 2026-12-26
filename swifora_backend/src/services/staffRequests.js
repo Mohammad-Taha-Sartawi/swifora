@@ -36,17 +36,17 @@ const NOTE_MAX = 500;
 
 // Each kind: its name, and who may ask for it (the page it is done from).
 const KINDS = Object.freeze({
-  commissionReset: { label: 'تصفير عداد عمولة سائق', permission: 'commissions.view' },
-  commissionPay: { label: 'تسجيل دفع مستحقات سائق بدون رمز تأكيد', permission: 'commissions.view' },
-  commissionUndo: { label: 'التراجع عن دفع أو تصفير لسائق', permission: 'commissions.view' },
-  driverDueAdjust: { label: 'تعديل المبلغ المستحق على سائق يدوياً', permission: 'commissions.view' },
-  storeAdjust: { label: 'تعديل ما على متجر يدوياً', permission: 'storeBilling.view' },
+  commissionReset: { label: 'مسامحة سائق باللي عليه', permission: 'commissions.view' },
+  commissionPay: { label: 'تسجيل دفعة من سائق بدون رمز', permission: 'commissions.view' },
+  commissionUndo: { label: 'التراجع عن دفعة سائق، أو عن مسامحته', permission: 'commissions.view' },
+  driverDueAdjust: { label: 'زيادة أو تنقيص اللي على سائق بالإيد', permission: 'commissions.view' },
+  storeAdjust: { label: 'زيادة أو تنقيص اللي على متجر بالإيد', permission: 'storeBilling.view' },
   // The owner's choice, 2026-12-18: every money action of the team.
-  insuranceCompensate: { label: 'تعويض سائق أو متجر من المنصة (التأمين)', permission: 'insurance.credit' },
+  insuranceCompensate: { label: 'تعويض سائق أو متجر من سويفورا (التأمين)', permission: 'insurance.credit' },
   insuranceRefund: { label: 'إرجاع رصيد التأمين لزبون', permission: 'insurance.credit' },
   storePay: { label: 'تسجيل دفعة من متجر', permission: 'storeBilling.pay' },
-  storeCode: { label: 'توليد رمز تأكيد دفع لمتجر', permission: 'storeBilling.code' },
-  driverCode: { label: 'توليد رمز تأكيد دفع لسائق', permission: 'paymentCodes.generate' },
+  storeCode: { label: 'عمل رمز دفع لمتجر', permission: 'storeBilling.code' },
+  driverCode: { label: 'عمل رمز دفع لسائق', permission: 'paymentCodes.generate' },
   driverPostpone: { label: 'تأجيل تجميد سائق', permission: 'commissions.view' },
   storePostpone: { label: 'تأجيل تجميد متجر', permission: 'storeBilling.view' },
   // The free month waives the platform's money (the owner, 2026-12-19).
@@ -147,8 +147,8 @@ async function storeAmount(store, input) {
 
 // Any other permission the account lacks (services/permissionRequests.js).
 const GENERIC_KINDS = Object.freeze({
-  action: { label: 'إجراء ليس من صلاحياته' },
-  view: { label: 'عرض ما ليس من صلاحياته' },
+  action: { label: 'إشي مش مسموح إله' },
+  view: { label: 'يشوف إشي مش مسموح إله' },
 });
 
 const STATUS_LABELS = Object.freeze({

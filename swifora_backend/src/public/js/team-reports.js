@@ -117,7 +117,7 @@ async function openReportForm(type) {
     nameField.hidden = Boolean(person);
     note.hidden = !person;
   });
-  const note = reportEl('p', 'broadcast-edit-note', 'إله حساب: البلاغ بيظهر عنده بالتطبيق مع النص، وبيوصله خبر لما تتغير حالته. الصور بتضل عند الفريق.');
+  const note = reportEl('p', 'broadcast-edit-note', 'إله حساب: الشكوى بتظهر عنده بالتطبيق مع النص، وبيوصله خبر لما تتغير حالته. الصور بتضل عند الفريق.');
   note.hidden = true;
   const cameBy = reportChoice(Object.entries(lists.cameBy));
   const kind = reportChoice([['', '— اختر —'], ...lists.kinds.map((word) => [word, word])]);
@@ -138,7 +138,7 @@ async function openReportForm(type) {
   mineLabel.append(mine, reportEl('span', '', 'خليه معي، أنا بتابعه'));
   const error = reportEl('p', 'form-error');
   error.setAttribute('role', 'alert');
-  const send = reportEl('button', 'staff-btn staff-btn-primary', 'افتح البلاغ');
+  const send = reportEl('button', 'staff-btn staff-btn-primary', 'سجّل الشكوى');
   send.type = 'submit';
   const form = reportEl('form', 'broadcast-edit-form report-form');
   form.append(
@@ -146,16 +146,16 @@ async function openReportForm(type) {
     reportField('كيف وصلت الشكوى؟', cameBy), reportField('شو نوعها؟', kind),
     reportField('رقم الطلب (اختياري)', order), reportField('شو صار؟', content),
     reportField(`صور (اختياري، لحد ${REPORT_PICTURES_MAX})`, files), mineLabel,
-    reportEl('p', 'broadcast-edit-note', 'اللي البلاغ عنه ما بيوصله إشي.'), error, send,
+    reportEl('p', 'broadcast-edit-note', 'اللي الشكوى عنه ما بيوصله إشي.'), error, send,
   );
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (send.disabled) return;
     error.textContent = '';
-    const problem = !whom.chosen() ? 'اختر الحساب اللي البلاغ عنه.'
+    const problem = !whom.chosen() ? 'اختر الحساب اللي الشكوى عنه.'
       : !from.chosen() && !name.value.trim() ? 'اختر مين اشتكى، أو اكتب اسمه.'
-        : !kind.value ? 'اختر نوع البلاغ.'
+        : !kind.value ? 'اختر نوع الشكوى.'
           : !content.value.trim() ? 'اكتب شو صار.'
             : (files.files?.length || 0) > REPORT_PICTURES_MAX ? `أكثر إشي ${REPORT_PICTURES_MAX} صور.` : '';
     if (problem) { error.textContent = problem; return; }
@@ -172,7 +172,7 @@ async function openReportForm(type) {
       const res = await adminFetch('/admin/reports', { method: 'POST', body });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        error.textContent = data.message || 'ما انفتح البلاغ. جرّب كمان مرة.';
+        error.textContent = data.message || 'ما انسجّلت الشكوى. جرّب كمان مرة.';
         return;
       }
       closeListModal();
@@ -180,13 +180,13 @@ async function openReportForm(type) {
       loadDashboardStats();
       adminAlert(data.message);
     } catch (_) {
-      error.textContent = 'ما في اتصال بالسيرفر. جرّب كمان مرة، والبلاغ ما بينفتح مرتين.';
+      error.textContent = 'ما في اتصال بالسيرفر. جرّب كمان مرة، والشكوى ما بتنسجّل مرتين.';
     } finally {
       send.disabled = false;
     }
   });
 
-  document.getElementById('listModalTitle').textContent = 'افتح بلاغ';
+  document.getElementById('listModalTitle').textContent = 'سجّل شكوى';
   document.getElementById('listModalSub').textContent = 'لشكوى وصلت بالتلفون أو واتساب.';
   document.getElementById('listModalContent').replaceChildren(form);
   showPopup(document.getElementById('listModal'));
@@ -219,8 +219,8 @@ function reportTeamHtml(report, type) {
     buttons.push(accountActionButton('chooseReportHolder', args, report.holderId ? 'سلّمه لموظف ثاني' : 'سلّمه لموظف', 'user-check', 'info'));
   }
   const held = report.holderName
-    ? `<p>البلاغ مع: <strong>${isMyReport(report) ? 'معك' : escapeHtml(report.holderName)}</strong> · من ${escapeHtml(formatDisplayDateTime(report.holderSince))}</p>`
-    : isOpenReport(report) ? '<p>البلاغ لسا مش مع حدا.</p>' : '';
+    ? `<p>الشكوى مع: <strong>${isMyReport(report) ? 'معك' : escapeHtml(report.holderName)}</strong> · من ${escapeHtml(formatDisplayDateTime(report.holderSince))}</p>`
+    : isOpenReport(report) ? '<p>الشكوى لسا مش مع حدا.</p>' : '';
   if (held || buttons.length) parts.push(`${held}<div class="report-team-actions">${buttons.join('')}</div>`);
   const pictures = (report.moreImageIds || []).map((imageId) => supportPictureHtml({ imageId }, 'report')).join('');
   if (pictures) parts.push(`<div>${pictures}</div>`);
@@ -260,8 +260,8 @@ async function openHolderChoice(type, reportId, seen) {
     adminAlert(error.message || 'ما قدرنا نحمّل الموظفين. جرّب كمان مرة.');
     return;
   }
-  document.getElementById('listModalTitle').textContent = 'سلّم البلاغ لموظف';
-  document.getElementById('listModalSub').textContent = 'بيوصله تنبيه، والبلاغ بيظهر عنده تحت «بلاغاتي».';
+  document.getElementById('listModalTitle').textContent = 'سلّم الشكوى لموظف';
+  document.getElementById('listModalSub').textContent = 'بيوصله تنبيه، والشكوى بتظهر عنده تحت «اللي معي».';
   document.getElementById('listModalContent').replaceChildren(...staff.map((person) => {
     const button = reportEl('button', 'report-person', person.isOwner ? `${person.name} (المدير)` : person.name);
     button.type = 'button';
@@ -271,6 +271,6 @@ async function openHolderChoice(type, reportId, seen) {
     });
     return button;
   }));
-  if (!staff.length) document.getElementById('listModalContent').replaceChildren(reportEl('p', '', 'ما في موظف ثاني معه صلاحية البلاغات ومحافظة هالبلاغ.'));
+  if (!staff.length) document.getElementById('listModalContent').replaceChildren(reportEl('p', '', 'ما في موظف ثاني مسموحله الشكاوى وشغله على محافظة هالشكوى.'));
   showPopup(document.getElementById('listModal'));
 }

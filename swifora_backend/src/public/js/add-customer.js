@@ -8,7 +8,7 @@
 // order-window.js: openActionPopup.
 
 const ADD_CUSTOMER_FORM = `
-  <p class="order-window-note">الحساب بيشتغل فوراً، بدون ما يسجّل من التطبيق. بيدخل بكلمة المرور الأولية، وأول ما يدخل بينطلب منه يغيّرها.</p>
+  <p class="order-window-note">الحساب بيشتغل فوراً، بدون ما يسجّل من التطبيق. بيدخل بأول كلمة سر، وأول ما يدخل بينطلب منه يغيّرها.</p>
   <form class="order-action-form" id="addCustomerForm" autocomplete="off" novalidate>
     <div class="form-group"><label for="addCustomerName">الاسم الكامل</label><input id="addCustomerName" name="fullName" type="text" maxlength="80" required></div>
     <div class="form-group"><label for="addCustomerPhone">رقم الجوال</label><input id="addCustomerPhone" name="phone" type="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX" required></div>
@@ -18,8 +18,8 @@ const ADD_CUSTOMER_FORM = `
       <select id="addCustomerArea" name="area" required disabled><option value="">اختر القرية أو المدينة...</option></select>
     </div>
     <div class="form-group"><label for="addCustomerEmail">الإيميل <small>(اختياري)</small></label><input id="addCustomerEmail" name="email" type="email" dir="ltr" maxlength="254" autocomplete="off"><small>إذا ما عنده إيميل اتركه فاضي، وبنعمله اسم دخول من رقم جواله.</small></div>
-    <div class="form-group"><label for="addCustomerPassword">كلمة المرور الأولية</label><input id="addCustomerPassword" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 حرف أو أكثر" required></div>
-    <div class="form-group"><label for="addCustomerPasswordConfirm">تأكيد كلمة المرور</label><input id="addCustomerPasswordConfirm" name="passwordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></div>
+    <div class="form-group"><label for="addCustomerPassword">أول كلمة سر</label><input id="addCustomerPassword" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 حرف أو أكثر" required></div>
+    <div class="form-group"><label for="addCustomerPasswordConfirm">كلمة السر كمان مرة</label><input id="addCustomerPasswordConfirm" name="passwordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></div>
     <button type="submit" class="action-btn info"><i class="fas fa-user-plus" aria-hidden="true"></i> إضافة الزبون</button>
     <p class="settings-message" id="addCustomerMessage" role="status"></p>
   </form>`;
@@ -39,8 +39,8 @@ function addCustomerProblem(form) {
   const missing = emptyFields([...form.querySelectorAll('[required]')]);
   if (missing.length) return { text: missingFieldsMessage(missing), fields: missing };
   const { password, passwordConfirm } = form.elements;
-  if (password.value.length < 12) return { text: 'كلمة المرور الأولية لازم تكون 12 حرف أو أكثر.', fields: [password] };
-  if (password.value !== passwordConfirm.value) return { text: 'كلمتا المرور غير متطابقتين.', fields: [passwordConfirm] };
+  if (password.value.length < 12) return { text: 'أول كلمة سر لازم تكون 12 حرف أو أكثر.', fields: [password] };
+  if (password.value !== passwordConfirm.value) return { text: 'كلمتين السر مش زي بعض.', fields: [passwordConfirm] };
   return null;
 }
 

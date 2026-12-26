@@ -114,7 +114,7 @@ async function loadDriverLicences() {
     box.innerHTML = `${driverLicencesNew.length ? '<div class="acct-actions"><button type="button" class="action-btn" data-licences-seen><i class="fas fa-check" aria-hidden="true"></i> شفتهم، شيل التنبيه</button></div>' : ''}
       ${group('خلصت: ما بتوصلهم طلبات', data.expired, 'ما في رخص خلصانة.')}
       ${group('بتخلص خلال شهر', data.soon, 'ما في رخص بتخلص قريب.')}
-      <p class="report-sub">في ${escapeHtml(String(data.unwritten))} سائق ما إلهم تاريخ مكتوب، وما بينحسب عليهم إشي. بتقدر تطلّعهم من فلترة «السائقون».</p>`;
+      <p class="report-sub">في ${escapeHtml(String(data.unwritten))} سائق ما إلهم تاريخ مكتوب، وما بينحسب عليهم إشي. بتقدر تطلّعهم من صفحة «السائقين».</p>`;
   } catch (error) {
     if (mine !== driverLicencesAsked) return;
     box.innerHTML = `<p class="empty-state">${escapeHtml(error.message || 'ما قدرنا نحمّل القائمة. جرّب كمان مرة.')}</p>`;

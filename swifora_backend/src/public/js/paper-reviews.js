@@ -39,7 +39,7 @@ const loadPaperReviews = accountListPage({
   row: paperReviewRow,
   empty: 'ما في وثائق بتستنى مراجعتك.',
   // He may decide, but not see: nothing to compare until the owner opens it.
-  refused: (data) => (data.code !== 'ADMIN_PERMISSION_DENIED' ? '' : `<div class="empty-state"><p>حتى تراجع لازم تكون عندك كمان صلاحية «عرض وثائق السائقين».</p>
+  refused: (data) => (data.code !== 'ADMIN_PERMISSION_DENIED' ? '' : `<div class="empty-state"><p>حتى تراجع لازم يكون مسموح إلك كمان «عرض وثائق السائقين».</p>
     ${adminCanAskToView('drivers.documents') ? '<button type="button" class="action-btn info" data-paper-review-do="ask"><i class="fas fa-paper-plane" aria-hidden="true"></i> اطلبها من المدير</button>' : ''}</div>`),
 });
 

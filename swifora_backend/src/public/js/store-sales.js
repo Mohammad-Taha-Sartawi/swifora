@@ -35,7 +35,7 @@ function storeSalesSection(storeId) {
     ].filter(Boolean);
     const notes = [
       'الطلب بينحسب من لما الزبون وافق على سعره، والمبيعات هي سعر البضاعة بعد الخصم وبدون التوصيل. واللي ما تمّ بينحسب بيوم ما انبعت. نفس اللي بيشوفه المتجر بـ«مبيعاتي».',
-      withMoney ? '' : 'المبالغ بتظهر بس للي عنده صلاحية أرباح سويفورا.',
+      withMoney ? '' : 'المبالغ بتظهر بس للي مسموح إله يشوف أرباح سويفورا.',
     ].filter(Boolean);
     return `
       <p class="report-sub">${escapeHtml(reportDaysText(data.range))}</p>

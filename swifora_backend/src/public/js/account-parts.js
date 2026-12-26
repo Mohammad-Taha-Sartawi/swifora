@@ -22,7 +22,7 @@ function badgeConditionHtml(condition) {
     condition.note,
     condition.hand && condition.ok ? `علّمها ${condition.by || 'الفريق'} ${formatDisplayDateTime(condition.at)}` : '',
     condition.hand && !condition.ok ? 'بتتعلّم باليد' : '',
-    condition.saidAt && !condition.ok ? `لقينا «تم» منه بالدعم ${formatDisplayDateTime(condition.saidAt)}: تأكد إنها عن الشارة` : '',
+    condition.saidAt && !condition.ok ? `لقينا «تم» منه بالدعم ${formatDisplayDateTime(condition.saidAt)}: تأكد إنها عن العلامة الزرقا` : '',
   ].filter(Boolean).join(' · ');
   const button = condition.hand
     ? partButton('badge-tick', { key: condition.key, done: condition.ok ? 'false' : 'true' }, condition.ok ? 'شيل العلامة' : 'علّمها', condition.ok ? 'rotate-left' : 'check')
@@ -33,8 +33,8 @@ function badgeConditionHtml(condition) {
 
 function badgePartHtml(badge) {
   const state = badge.given
-    ? 'عنده الشارة الزرقاء، وبتضل عنده حتى لو نقص إشي من هون.'
-    : badge.missing.length ? `ناقصه ${badge.missing.length}. إنت اللي بتقرر: الزر «توثيق الحساب» بيشتغل حتى لو في ناقص.` : 'كل الشروط موجودة. اعطيه الشارة من زر «توثيق الحساب».';
+    ? 'عنده العلامة الزرقا، وبتضل عنده حتى لو نقص إشي من هون.'
+    : badge.missing.length ? `ناقصه ${badge.missing.length}. إنت اللي بتقرر: الزر «اعطيه العلامة الزرقا» بيشتغل حتى لو في ناقص.` : 'كل الشروط موجودة. اكبس زر «اعطيه العلامة الزرقا».';
   return `<p class="acct-hint">${escapeHtml(state)}</p><ul class="badge-conditions">${badge.conditions.map(badgeConditionHtml).join('')}</ul>`;
 }
 
@@ -129,7 +129,7 @@ function openOutsideForbid({ kind, id, name }) {
 }
 
 const FILE_PARTS = Object.freeze({
-  badge: { kinds: ['driver', 'store'], icon: 'circle-check', title: 'شروط الشارة الزرقاء', html: badgePartHtml },
+  badge: { kinds: ['driver', 'store'], icon: 'circle-check', title: 'شروط العلامة الزرقا', html: badgePartHtml },
   papers: { kinds: ['driver'], icon: 'folder-open', title: 'وثائقه', html: papersPartHtml },
   outside: { kinds: ['driver'], icon: 'route', title: 'الطلبات برّا محافظته', html: outsidePartHtml },
   fake: { kinds: ['driver'], icon: 'location-crosshairs', title: 'أماكن وهمية', html: fakePartHtml },
@@ -210,13 +210,13 @@ document.addEventListener('click', async (event) => {
  * go on. Nothing missing: no question.
  */
 async function badgeMayBeGiven(kind, id) {
-  let question = 'ما قدرنا نفحص شروط الشارة هلأ. تعطيه إياها على مسؤوليتك؟';
+  let question = 'ما قدرنا نفحص شروط العلامة الزرقا هلأ. تعطيه إياها على مسؤوليتك؟';
   try {
     const res = await adminFetch(partUrl(kind, id, 'parts'));
     const data = await res.json();
     if (res.ok && data.success) {
       if (data.badge.missing.length === 0) return true;
-      question = `ناقصه: ${data.badge.missing.join('، ')}. تعطيه الشارة الزرقاء على كل حال؟`;
+      question = `ناقصه: ${data.badge.missing.join('، ')}. تعطيه العلامة الزرقا على كل حال؟`;
     }
   } catch (_) { /* asked with the question above */ }
   return adminConfirm(question);

@@ -20,10 +20,10 @@ const NEEDS_YES_MESSAGE = 'هالإجراء بده موافقة المدير ك�
 // Money that leaves the platform or a debt that goes away by hand, and the
 // email that opens an account: never without the owner.
 const LOCKED = Object.freeze({
-  commissionReset: 'بيمحي مستحقات على سائق',
+  commissionReset: 'بيمحي مبلغ على سائق',
   driverDueAdjust: 'بيغيّر دين سائق بالإيد',
   storeAdjust: 'بيغيّر دين متجر بالإيد',
-  insuranceCompensate: 'مصاري بتطلع من المنصة',
+  insuranceCompensate: 'مصاري بتطلع من سويفورا',
   insuranceRefund: 'مصاري بترجع لزبون',
   customerRefund: 'مصاري بترجع لزبون',
   driversFreeMonthAll: 'بيوقف عمولة كل السائقين أو بيرجّعها',

@@ -29,7 +29,7 @@
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
-      const error = new Error(data.message || data.error || 'تعذّر التنفيذ. حاول مرة أخرى.');
+      const error = new Error(data.message || data.error || 'ما زبط. جرّب كمان مرة.');
       error.field = data.field || null;
       throw error;
     }
@@ -104,7 +104,7 @@
     const days = Number(body.days);
     if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) problems.push(['days', `المدة من يوم إلى ${MAX_DAYS} يوماً.`]);
     if (text(body.storeName).length < 2) problems.push(['storeName', 'اكتب اسم متجر العرض.']);
-    if (!text(body.sectionId)) problems.push(['sectionId', 'اختر قسم المتجر.']);
+    if (!text(body.sectionId)) problems.push(['sectionId', 'اختار نوع المتجر.']);
     if (!text(body.governorate)) problems.push(['governorate', 'اختر المحافظة.']);
     else if (!text(body.area)) problems.push(['area', 'اختر القرية أو المدينة.']);
     if (!/^\+?\d{9,15}$/.test(text(body.phone).replace(/[\s-]/g, ''))) problems.push(['phone', 'رقم الجوال غير صحيح. مثل: 0599123456']);
@@ -170,7 +170,7 @@
       const response = await adminFetch('/admin/stores/sections');
       const sections = response.ok ? await response.json() : [];
       const chosen = select.value;
-      select.innerHTML = '<option value="">اختر القسم...</option>';
+      select.innerHTML = '<option value="">اختار نوع المتجر...</option>';
       for (const section of Array.isArray(sections) ? sections : []) {
         if (section.active === false) continue;
         const option = document.createElement('option');

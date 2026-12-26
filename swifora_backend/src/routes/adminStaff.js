@@ -18,6 +18,7 @@ const { alertSettingsOf } = require('../services/staffAlertSettings');
 const { staffAccountStory } = require('../services/staffAccountStory');
 const { listTemplates } = require('../services/permissionTemplates');
 const { unseenStaffActivityFilter } = require('../services/adminAttention');
+const { clearWords } = require('../services/clearWords');
 const { presentActivity } = require('../services/staffActivity');
 const { PRIMARY_GOVERNORATES } = require('../services/registrationLocation');
 const { releaseIfNeeded } = require('../services/reportHolders');
@@ -90,6 +91,20 @@ function sentPermissions(body) {
 function validName(value) {
   const name = String(value || '').trim();
   return name.length >= 2 && name.length <= 120 ? name : '';
+}
+
+/** A line of the log in the words the dashboard uses now; what people wrote stays as it is. */
+function inClearWords(said) {
+  const labelled = (list) => list.map((one) => ({ ...one, label: clearWords(one.label) }));
+  return {
+    ...said,
+    sentence: clearWords(said.sentence),
+    needs: clearWords(said.needs),
+    headline: clearWords(said.headline),
+    note: clearWords(said.note),
+    changes: labelled(said.changes),
+    details: labelled(said.details),
+  };
 }
 
 router.get('/', async (req, res) => {
@@ -209,11 +224,11 @@ router.get('/activity', async (req, res) => {
         action: entry.action,
         // The same entry as one plain sentence, with only what a person
         // can read (services/staffActivity.js presentActivity).
-        ...presentActivity(entry),
+        ...inClearWords(presentActivity(entry)),
         success: entry.success !== false,
         denied: entry.denied === true,
         view: entry.view === true,
-        message: entry.message || '',
+        message: clearWords(entry.message || ''),
         // The same thing again within minutes: how many more times, the last one.
         repeats: Number(entry.repeats) || 0,
         lastAt: entry.lastAt || null,
@@ -276,7 +291,7 @@ router.get('/activity/subjects', async (req, res) => {
     res.json({
       subjects: (result?.rows || []).map((row) => {
         const subject = subjectOf(row.last);
-        const latest = presentActivity(row.last);
+        const latest = inClearWords(presentActivity(row.last));
         return {
           key: String(row._id),
           type: subject.type,

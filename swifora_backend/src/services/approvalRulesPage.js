@@ -2,6 +2,7 @@
 // shows, and what he saves.
 const Admin = require('../models/Admin');
 const { adminCan } = require('./adminPermissions');
+const { clearWords } = require('./clearWords');
 const {
   ACTIONS, KEY, OWNER_ONLY, actionGroups, keysOn,
 } = require('./approvalRules');
@@ -38,7 +39,7 @@ async function rulesPage() {
       label,
       actions: actions.map((action) => ({
         key: action.key,
-        action: action.action,
+        action: clearWords(action.action),
         // Who can do it: said beside the action, since without the owner's
         // yes everybody who has the permission does it alone.
         permission: action.permissions.map(permissionLabel).join(' / '),
@@ -47,7 +48,7 @@ async function rulesPage() {
         locked: action.locked,
       })),
     })),
-    ownerOnly: OWNER_ONLY,
+    ownerOnly: OWNER_ONLY.map(clearWords),
     staff: staff.map((one) => {
       const account = { isOwner: false, permissions: permissionsOf(one) };
       return {
@@ -70,7 +71,7 @@ function wantedKeys(sent) {
 }
 
 const said = (key, on) => ({
-  field: key, label: nameOf(key), from: on ? 'بدون موافقة' : 'بموافقة المدير كل مرة', to: on ? 'بموافقة المدير كل مرة' : 'بدون موافقة',
+  field: key, label: clearWords(nameOf(key)), from: on ? 'بدون موافقة' : 'بموافقة المدير كل مرة', to: on ? 'بموافقة المدير كل مرة' : 'بدون موافقة',
 });
 
 /** Saves the ticks [on] over the list of [version]; whoever was exempt from one that left it starts again. */

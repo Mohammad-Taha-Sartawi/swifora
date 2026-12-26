@@ -27,7 +27,7 @@
     // A name followed by its ID: «دانيا حسين ID 744887911506».
     // At most four words before the ID.
     { re: /([؀-ۿA-Za-z][؀-ۿA-Za-z'.\-]*(?: [؀-ۿA-Za-z'.\-]+){0,3})(\s+)(ID\s*)(\d{4,})/u, kind: 'name-id' },
-    { re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/, kind: 'البريد' },
+    { re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/, kind: 'الإيميل' },
     { re: /\bID\s*#?(\d{4,})/, kind: 'ID', group: 1 },
     { re: /(?:\+|00)?97[02][\s-]?5\d(?:[\s-]?\d){7}|\b05\d(?:[\s-]?\d){7}\b/, kind: 'الرقم' },
     { re: /\b[A-Z]{2,6}-\d{3,}\b/, kind: 'الرمز' },

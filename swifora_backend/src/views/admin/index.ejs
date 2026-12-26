@@ -72,7 +72,7 @@
       { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. اللي خلصت بتلاقيها بـ«المنتهية».' },
     ] },
     { id: 'more', icon: 'fa-grip', name: 'المزيد', desc: 'التطبيق والأرقام والموظفون', tabs: [
-      { page: 'more', name: 'المزيد', about: 'باقي خيارات اللوحة، كل خيار بشاشته. وتقدر تكتب اسم أي خيار في البحث فوق وبيفتح فوراً.' },
+      { page: 'more', name: 'المزيد', about: 'باقي صفحات اللوحة، كل خيار بشاشته. وتقدر تكتب اسم أي خيار في البحث فوق وبيفتح فوراً.' },
     ] },
 
     // ---- الطلبات ----
@@ -112,7 +112,7 @@
       { page: 'fake-places', name: 'سائقين موقعهم مش حقيقي', old: 'أماكن وهمية', about: 'كل سائق حاول تلفونه يبعت مكان وهمي: كم مرة، وأول وآخر مرة. المكان نفسه ما بينقبل ولا بينحفظ، وما حدا بيتجمّد لحاله. اضغط على الاسم بيفتح ملفه.' },
     ] },
     { id: 'stopped', door: 'accounts', icon: 'fa-user-lock', name: 'الحسابات الموقوفة', desc: 'مين موقوف، ليش، ومن أيمتى', tabs: [
-      { page: 'stopped-accounts', name: 'الحسابات الموقوفة', old: 'المجمّدين والمحظورين', about: 'كل زبون وسائق ومتجر موقوف بمكان واحد: مجمّد، أو ممنوع من المحادثة أو التقييم، أو رقمه أو جهازه محظور، أو رخصته خلصت. اضغط على الاسم بينفتح ملفه.' },
+      { page: 'stopped-accounts', name: 'الحسابات الموقوفة', old: 'المجمّدين والممنوعين', about: 'كل زبون وسائق ومتجر موقوف بمكان واحد: مجمّد، أو ممنوع من المحادثة أو التقييم، أو رقمه أو جهازه ممنوع، أو رخصته خلصت. اضغط على الاسم بينفتح ملفه.' },
     ] },
     { id: 'store-images', door: 'accounts', icon: 'fa-images', name: 'صور بتستنى موافقتك', desc: 'صور المتاجر قبل ما تظهر', tabs: [
       { page: 'store-images', name: 'صور بتستنى موافقتك', old: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور بتستنى موافقتك', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
@@ -121,7 +121,7 @@
       { page: 'store-deals', name: 'خصومات المتاجر', old: 'عروض المتاجر', about: 'الأصناف اللي نزّل المتجر سعرها: بتظهر للزبون فوراً وبتنتهي لحالها. إذا في خصم غلط أو كذاب شيله واكتب السبب، وبيوصل للمتجر.' },
     ] },
     { id: 'store-sections', door: 'accounts', icon: 'fa-shapes', name: 'أنواع المتاجر', desc: 'مطاعم، بقالة، صيدليات…', tabs: [
-      { page: 'store-sections', name: 'أنواع المتاجر', old: 'أقسام المتاجر', about: 'الأنواع اللي بيختار منها الزبون لما يتسوّق (مطاعم، صيدليات، بقالة…): الاسم والصورة، والأسهم بترتّبها زي ما بدك.' },
+      { page: 'store-sections', name: 'أنواع المتاجر', old: 'أنواع المتاجر', about: 'الأنواع اللي بيختار منها الزبون لما يتسوّق (مطاعم، صيدليات، بقالة…): الاسم والصورة، والأسهم بترتّبها زي ما بدك.' },
     ] },
     { id: 'deletion', door: 'accounts', icon: 'fa-user-slash', name: 'حذف الحسابات', desc: 'طلبات الحذف والمحذوفة', tabs: [
       { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'ناس طلبوا نحذف حساباتهم. قبل ما توافق، شوف إذا عليهم فلوس أو معهم طلب ماشي.' },
@@ -169,9 +169,9 @@
 
     // ---- الدعم ----
     { id: 'reports', door: 'support', icon: 'fa-flag', name: 'الشكاوى', desc: 'على سائقين وزبائن ومتاجر', tabs: [
-      { page: 'driver-reports', name: 'على سائقين', old: 'البلاغات عن سائقين', badge: 'driverReportsBadge', about: 'شكاوى بعتوها الزبائن والمتاجر من التطبيق على سائقين. الشكوى المسكّرة بتنحذف لحالها بعد سنة.' },
-      { page: 'user-reports', name: 'على زبائن', old: 'البلاغات عن زبائن', badge: 'userReportsBadge', about: 'شكاوى بعتوها السائقين والمتاجر من التطبيق على زبائن. الشكوى المسكّرة بتنحذف لحالها بعد سنة.' },
-      { page: 'store-reports', name: 'على متاجر', old: 'البلاغات عن متاجر', badge: 'storeReportsBadge', about: 'شكاوى بعتوها الزبائن والسائقين من التطبيق على متاجر. الشكوى المسكّرة بتنحذف لحالها بعد سنة.' },
+      { page: 'driver-reports', name: 'على سائقين', old: 'الشكاوى عن سائقين', badge: 'driverReportsBadge', about: 'شكاوى بعتوها الزبائن والمتاجر من التطبيق على سائقين. الشكوى المسكّرة بتنحذف لحالها بعد سنة.' },
+      { page: 'user-reports', name: 'على زبائن', old: 'الشكاوى عن زبائن', badge: 'userReportsBadge', about: 'شكاوى بعتوها السائقين والمتاجر من التطبيق على زبائن. الشكوى المسكّرة بتنحذف لحالها بعد سنة.' },
+      { page: 'store-reports', name: 'على متاجر', old: 'الشكاوى عن متاجر', badge: 'storeReportsBadge', about: 'شكاوى بعتوها الزبائن والسائقين من التطبيق على متاجر. الشكوى المسكّرة بتنحذف لحالها بعد سنة.' },
     ] },
     { id: 'feedback', door: 'support', icon: 'fa-lightbulb', name: 'الاقتراحات', desc: 'أفكار من الناس', tabs: [
       { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات بعتوها الناس لتحسين التطبيق: علّمها مقروءة، أو «عملناها».' },
@@ -194,7 +194,7 @@
       { page: 'legal', name: 'الشروط والخصوصية', about: 'نص «شروط الاستخدام» و«سياسة الخصوصية» اللي بيقراه الناس بالتطبيق.' },
     ] },
     { id: 'email-confirm', door: 'more', group: 'التطبيق', icon: 'fa-envelope-open-text', name: 'تأكيد إيميل الحسابات القديمة', desc: 'لأي يوم معهم يأكّدوه', tabs: [
-      { page: 'email-confirm', name: 'تأكيد إيميل الحسابات القديمة', old: 'تأكيد البريد', about: 'كم حساب قديم لسا ما أكّد إيميله، ولأي يوم معهم. بعده اللي ما أكّد ما بيقدر يطلب.' },
+      { page: 'email-confirm', name: 'تأكيد إيميل الحسابات القديمة', old: 'تأكيد الإيميل', about: 'كم حساب قديم لسا ما أكّد إيميله، ولأي يوم معهم. بعده اللي ما أكّد ما بيقدر يطلب.' },
     ] },
     { id: 'maintenance', door: 'more', group: 'التطبيق', icon: 'fa-wrench', name: 'إيقاف التطبيق مؤقتاً', desc: 'كله، أو المتاجر، أو الطلبات الجديدة', tabs: [
       { page: 'maintenance', name: 'إيقاف التطبيق مؤقتاً', old: 'وضع الصيانة', about: 'بتوقف التطبيق كله عن كل الناس مع رسالة منك، أو بتوقف المتاجر أو الطلبات الجديدة بس. أخضر يعني شغّال، وأحمر يعني موقوف. لوحة التحكم بتضل شغّالة.' },
@@ -358,7 +358,7 @@
            name. Each kind only for an account allowed to see it. -->
       <form class="global-search" id="globalSearchForm" role="search" autocomplete="off">
         <i class="fas fa-search" aria-hidden="true"></i>
-        <input id="globalSearchInput" type="search" dir="auto" maxlength="100" placeholder="دوّر على أي إشي: اسم، رقم، طلب، خيار" data-phone-hint="دوّر هون" aria-label="بحث في الحسابات والطلبات وخيارات اللوحة" aria-controls="globalSearchResults" aria-expanded="false">
+        <input id="globalSearchInput" type="search" dir="auto" maxlength="100" placeholder="دوّر على أي إشي: اسم، رقم، طلب، خيار" data-phone-hint="دوّر هون" aria-label="بحث في الحسابات والطلبات وصفحات اللوحة" aria-controls="globalSearchResults" aria-expanded="false">
         <kbd aria-hidden="true">/</kbd>
         <div class="global-search-results" id="globalSearchResults" role="region" aria-label="نتائج البحث" aria-live="polite" hidden></div>
       </form>
@@ -425,7 +425,7 @@
     <% }); %>
     <!-- A door whose list this account may not see: its options are above. -->
     <div class="door-locked" id="doorLocked" hidden>
-      <p>القائمة هون مش ضمن صلاحيات حسابك.</p>
+      <p>القائمة هون مش مسموحة لحسابك.</p>
       <button type="button" class="staff-btn" id="doorLockedAsk"><i class="fas fa-hand" aria-hidden="true"></i> اطلب من المدير يفتحها إلك</button>
     </div>
 
@@ -631,7 +631,7 @@
           <option value="false">لسا ما عملناها</option>
           <option value="true">عملناها</option>
         </select>
-        <select id="feedbackRoleFilter" aria-label="المرسل">
+        <select id="feedbackRoleFilter" aria-label="من مين">
           <option value="">الكل</option>
           <option value="provider">السائقون</option>
           <option value="customer">الزبائن</option>
@@ -1060,12 +1060,12 @@
             <div class="form-group"><label for="adTitle">عنوان الإعلان (اختياري)</label><input type="text" id="adTitle" maxlength="120" placeholder="مثال: خصم خاص على التوصيل"></div>
             <div class="form-group"><label for="adAudience">مين بيشوف الإعلان؟</label>
               <select id="adAudience">
-                <option value="all">الزبائن والسائقون</option>
+                <option value="all">الزبائن والسائقين</option>
                 <option value="customers">الزبائن بس</option>
                 <option value="providers">السائقين بس</option>
                 <option value="stores">أصحاب المتاجر بس</option>
               </select>
-              <small>«الزبائن والسائقون» ما بيظهر للمتاجر. إذا بدك المتاجر كمان، اعمل إعلان ثاني إلهم. وبيظهر لصاحب المتجر من النسخة الجديدة للتطبيق.</small>
+              <small>«الزبائن والسائقين» ما بيظهر للمتاجر. إذا بدك المتاجر كمان، اعمل إعلان ثاني إلهم. وبيظهر لصاحب المتجر من النسخة الجديدة للتطبيق.</small>
             </div>
             <div class="form-group full-width"><label for="adWhere">وين بيظهر؟</label>
               <select id="adWhere">
@@ -1108,7 +1108,7 @@
                 <option value="support">التواصل مع الدعم</option>
                 <option value="notifications">الإشعارات</option>
                 <optgroup label="من النسخة الجديدة للتطبيق بس">
-                  <option value="insurance_wallet">محفظة التأمين</option>
+                  <option value="insurance_wallet">رصيد التأمين</option>
                   <option value="shop" data-ad-for="customers">التسوّق من المتاجر (للزبائن)</option>
                   <option value="deals" data-ad-for="customers">خصومات وعروض المتاجر (للزبائن)</option>
                   <option value="earnings" data-ad-for="providers">سجل الأرباح (للسائقين)</option>
@@ -1150,7 +1150,7 @@
         <div id="adStatsTotals" class="ad-stats-cards"></div>
         <div id="adStatsList" class="commissions-table-container"><p>جاري التحميل...</p></div>
         <div id="adStatsDaily" class="commissions-table-container" hidden></div>
-        <p class="ad-tracking-note">«المشاهدات»: كم مرة ظهر الإعلان على شاشة حدا. «الضغطات»: كم مرة كبسوا عليه. «الأشخاص»: كم واحد مختلف شافه بكل يوم. «نسبة الضغط»: من كل 100 مشاهدة، كم وحدة انكبست. الأيام بتوقيت فلسطين.</p>
+        <p class="ad-tracking-note">«المشاهدات»: كم مرة ظهر الإعلان على شاشة حدا. «الضغطات»: كم مرة كبسوا عليه. «الأشخاص»: كم واحد مختلف شافه بكل يوم. «من كل 100 شافوه، كم ضغط»: من كل 100 مشاهدة، كم وحدة انكبست. الأيام بتوقيت فلسطين.</p>
       </div>
     </div>
 
@@ -1684,7 +1684,7 @@
     <div id="page-email-texts" class="page-section" data-texts="emails">
       <div class="settings-card text-settings">
         <p>الإيميلات نص عادي بدون صور. اللي مكتوب جنبه «فيه رمز أو رابط» ما بينحط فيه رابط ثاني، حتى ما حدا ينغش بإيميل منكم.</p>
-        <p>إيميلات لوحة التحكم نفسها (كلمة مرورك وتنبيهات السيرفر) مش هون: بتوصلك إنت بس.</p>
+        <p>إيميلات لوحة التحكم نفسها (كلمة سرك وتنبيهات السيرفر) مش هون: بتوصلك إنت بس.</p>
         <div class="text-settings-body"></div>
       </div>
     </div>

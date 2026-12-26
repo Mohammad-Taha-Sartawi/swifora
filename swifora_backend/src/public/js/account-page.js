@@ -25,7 +25,7 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   support: 'الدعم',
   orders: 'الطلبات',
   sales: 'المبيعات',
-  reports: 'البلاغات',
+  reports: 'الشكاوى',
   refusals: 'طلبيات ما استلمها',
   money: 'المال',
   insurance: 'التأمين',
@@ -43,13 +43,13 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   governorate: 'المحافظة والمندوب',
   app: 'تطبيقه وإشعاراته',
   stops: 'منع من إشي واحد',
-  badge: 'شروط الشارة',
+  badge: 'شروط العلامة الزرقا',
   outside: 'برّا محافظته',
   fake: 'أماكن وهمية',
   owner: 'صاحب المتجر',
   manage: 'إدارة الحساب',
   notes: 'ملاحظات الفريق',
-  devices: 'الأجهزة والحظر',
+  devices: 'تلفوناته والمنع',
   danger: 'حذف الحساب',
 });
 
@@ -62,7 +62,7 @@ const ACCOUNT_TAB_GROUPS = Object.freeze([
   { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance', 'refunds'] },
   { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },
   { key: 'ratings', label: 'التقييمات', icon: 'star', sections: ['driver-ratings'] },
-  { key: 'reports', label: 'البلاغات', icon: 'flag', sections: ['reports', 'refusals'] },
+  { key: 'reports', label: 'الشكاوى', icon: 'flag', sections: ['reports', 'refusals'] },
   { key: 'account', label: 'البيانات والحساب', icon: 'id-card', sections: ['name-request', 'personal', 'governorate', 'app', 'changes', 'manage', 'badge', 'papers', 'outside', 'fake', 'stops', 'devices', 'danger'] },
   { key: 'notes', label: 'ملاحظات الفريق', icon: 'note-sticky', sections: ['notes'] },
 ]);
@@ -101,7 +101,7 @@ async function loadAccountSupport(card) {
     setAccountIndexCount(card, 'support', unread);
     if (!conversation) {
       body.innerHTML = `
-        <p class="acct-support-none">لا توجد محادثة دعم مفتوحة معه.</p>
+        <p class="acct-support-none">ما في محادثة دعم مفتوحة معه.</p>
         ${adminCan('chat.send') ? '<div class="acct-actions"><button type="button" class="action-btn chat" data-acct-support-open><i class="fas fa-comments" aria-hidden="true"></i> ابدأ محادثة</button></div>' : ''}`;
       return;
     }
@@ -113,7 +113,7 @@ async function loadAccountSupport(card) {
       </dl>
       <div class="acct-actions"><button type="button" class="action-btn chat" data-acct-support-open><i class="fas fa-comments" aria-hidden="true"></i> افتح المحادثة</button></div>`;
   } catch (_) {
-    body.innerHTML = '<p class="acct-notes-empty">تعذّر تحميل محادثة الدعم.</p>';
+    body.innerHTML = '<p class="acct-notes-empty">ما قدرنا نحمّل محادثة الدعم.</p>';
   }
 }
 
@@ -139,7 +139,7 @@ async function openAccountSupport(section) {
         <textarea class="acct-support-input" rows="2" maxlength="${ACCOUNT_SUPPORT_MAX}" aria-label="ردّك عليه" placeholder="اكتب ردّك هنا"></textarea>
         <p class="acct-form-error" role="alert"></p>
         <div class="acct-actions"><button type="submit" class="action-btn chat"><i class="fas fa-paper-plane" aria-hidden="true"></i> إرسال الرد</button>${supportPicturePickerHtml()}</div>
-      </form>` : '<p class="acct-notes-empty">لا تملك صلاحية الرد في محادثات الدعم.</p>'}`;
+      </form>` : '<p class="acct-notes-empty">الرد على الدعم مش مسموح لحسابك.</p>'}`;
     const thread = body.querySelector('.acct-thread');
     thread.scrollTop = thread.scrollHeight;
     if (voice) window.renderSupportVoiceIn(body.querySelector('.acct-voice'), userId);
@@ -153,7 +153,7 @@ async function openAccountSupport(section) {
     }
     body.querySelector('.acct-support-input')?.focus();
   } catch (_) {
-    body.innerHTML = '<p class="acct-notes-empty">تعذّر تحميل المحادثة.</p>';
+    body.innerHTML = '<p class="acct-notes-empty">ما قدرنا نحمّل المحادثة.</p>';
   }
 }
 
@@ -177,7 +177,7 @@ function accountSupportWho(signature) {
 }
 
 function accountThreadHtml(messages) {
-  if (!messages.length) return '<li class="acct-notes-empty">لا توجد رسائل بعد. اكتب أول رسالة له.</li>';
+  if (!messages.length) return '<li class="acct-notes-empty">ما في رسائل بعد. اكتب أول رسالة له.</li>';
   return messages.map((message) => {
     if (message.kind === 'end') {
       return `<li class="acct-msg-end"${message._id ? ` data-message-id="${escapeHtml(message._id)}"` : ''}><p>${escapeHtml(message.text || '')}</p><time>${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time></li>`;
@@ -224,7 +224,7 @@ async function sendAccountSupport(form) {
     await openAccountSupport(section);
     if (typeof loadConversations === 'function') loadConversations();
   } catch (_) {
-    error.textContent = 'تعذّر إرسال الرد. حاول مرة أخرى.';
+    error.textContent = 'ما قدرنا نبعت الرد. جرّب كمان مرة.';
   } finally {
     button.disabled = false;
   }
@@ -275,9 +275,9 @@ async function loadAccountDirect(card) {
     if (!res.ok || !Array.isArray(data.messages)) throw new Error('load');
     list.innerHTML = data.messages.length
       ? data.messages.map((message) => `<li><strong>${escapeHtml(message.title)}</strong><p>${escapeHtml(message.body)}</p><time>${escapeHtml(formatDisplayDateTime(message.sentAt))}</time></li>`).join('')
-      : '<li class="acct-notes-empty">لم تُرسل له رسالة وحده بعد.</li>';
+      : '<li class="acct-notes-empty">لسا ما بعتتله رسالة لحاله.</li>';
   } catch (_) {
-    list.innerHTML = '<li class="acct-notes-empty">تعذّر تحميل الرسائل السابقة.</li>';
+    list.innerHTML = '<li class="acct-notes-empty">ما قدرنا نحمّل الرسائل السابقة.</li>';
   }
 }
 
@@ -316,7 +316,7 @@ async function sendAccountDirect(form) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
-      error.textContent = data.message || 'تعذّر إرسال الرسالة. حاول مرة أخرى.';
+      error.textContent = data.message || 'ما قدرنا نبعت الرسالة. جرّب كمان مرة.';
       return;
     }
     titleInput.value = '';
@@ -325,7 +325,7 @@ async function sendAccountDirect(form) {
     adminAlert(data.message || 'تم إرسال الرسالة.');
     loadAccountDirect(section.closest('.acct-card'));
   } catch (_) {
-    error.textContent = 'تعذّر إرسال الرسالة. حاول مرة أخرى.';
+    error.textContent = 'ما قدرنا نبعت الرسالة. جرّب كمان مرة.';
   } finally {
     button.disabled = false;
   }

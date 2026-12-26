@@ -44,10 +44,10 @@ async function saveStoreSectionMove(id, way) {
     const data = await res.json().catch(() => ({}));
     // Saved: said beside the list, without a window to close after each press.
     if (status) status.textContent = data.success ? data.message : '';
-    if (!data.success) adminAlert(data.message || 'ما قدرنا نغيّر الترتيب. حاول مرة ثانية.');
+    if (!data.success) adminAlert(data.message || 'ما قدرنا نغيّر الترتيب. جرّب كمان مرة.');
   } catch (_) {
     if (status) status.textContent = '';
-    adminAlert('ما قدرنا نغيّر الترتيب. حاول مرة ثانية.');
+    adminAlert('ما قدرنا نغيّر الترتيب. جرّب كمان مرة.');
   }
   // The next press counts from the new list: with the old places the server
   // would say that someone else changed the order.

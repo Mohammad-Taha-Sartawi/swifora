@@ -21,7 +21,7 @@
     tiktok: ['contactTiktok', 'تيك توك'],
     threads: ['contactThreads', 'ثريدز'],
     whatsappChannel: ['contactWhatsappChannel', 'قناة الواتساب'],
-    email: ['contactEmail', 'البريد'],
+    email: ['contactEmail', 'الإيميل'],
     website: ['contactWebsite', 'الموقع'],
   });
 
@@ -86,7 +86,7 @@
     'order-times': numbersForm('orderTimesForm', {
       offerMinutes: ['orderTimesOffer', 'عرض السائق مفتوح', 'دقيقة'],
       unansweredMinutes: ['orderTimesUnanswered', 'بنستنى عروض', 'دقيقة'],
-      resendMinutes: ['orderTimesResend', 'مهلة «إعادة الإرسال»', 'دقيقة'],
+      resendMinutes: ['orderTimesResend', 'بعد «ابعته كمان مرة» بنستنى', 'دقيقة'],
       confirmMinutes: ['orderTimesConfirm', 'الطلب بيكتمل لحاله بعد', 'دقيقة'],
     }),
     'late-orders': numbersForm('lateOrdersForm', {
@@ -180,8 +180,8 @@
         prepChoices: PREP_BOXES.map((n) => typed(`storeTimesPrep${n}`)).filter(Boolean),
       }),
       parts: (value) => [
-        ['مهلة رد المتجر', minutesCount(value.storeMinutes)],
-        ['مهلة موافقة الزبون', minutesCount(value.customerMinutes)],
+        ['المتجر معه يرد', minutesCount(value.storeMinutes)],
+        ['الزبون معه يوافق', minutesCount(value.customerMinutes)],
         ['أوقات التحضير بالدقايق', value.prepChoices.join('، ')],
       ],
     },

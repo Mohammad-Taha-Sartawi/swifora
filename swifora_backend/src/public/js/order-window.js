@@ -84,7 +84,7 @@
     if (file.deliveryElsewhere) notes.push('توصيل هالطلب من محافظة ثانية، فسائقه وتفاصيله ما بيظهرولك.');
     if (far.length) notes.push(`${far.join(' و')} من محافظة ثانية، فما في مراسلة ${far.length > 1 ? 'إلهم' : 'إله'} من هون.`);
     if (steps?.frozen) {
-      notes.push(`المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. فعّله أول، أو ${steps.refuse ? 'ارفض الطلب' : 'الغِ الطلب'}.`);
+      notes.push(`المتجر مجمّد وما بيقدر يفتح تطبيقه ليحضّر الطلب أو يعطي رمز التسليم. شغّل حسابه أول، أو ${steps.refuse ? 'ارفض الطلب' : 'الغِ الطلب'}.`);
     }
     if (steps?.waitingPrice) notes.push('الزبون لسا ما جاوب على السعر الجديد، فما بينفع «جاهز» قبل جوابه.');
     if (kind === 'order' && file.driver.withGoods) notes.push('الأغراض مع السائق، فما بينفع تشيله أو تبدّله.');
@@ -388,7 +388,7 @@
       reason: String(answer.text),
       showReason: answer.checked === true,
     });
-    done('order', file.id, refusal(res, 'ما قدرنا نشيل السائق. حاول مرة ثانية.'));
+    done('order', file.id, refusal(res, 'ما قدرنا نشيل السائق. جرّب كمان مرة.'));
   }
 
   // ---- «عيّن سائق» ----
@@ -573,7 +573,7 @@
   async function widen(file) {
     if (!await adminConfirm('الطلب بينبعت هلأ لكل سائقين المحافظة اللي بيناسبهم، وما بيرجع لقرية وحدة. نبعته؟')) return;
     const res = await send(`${pathOf('order', file.id)}/widen`, 'POST', {});
-    done('order', file.id, refusal(res, 'ما انبعت الطلب. حاول مرة ثانية.'));
+    done('order', file.id, refusal(res, 'ما انبعت الطلب. جرّب كمان مرة.'));
   }
 
   // ---- The store's step, done for it ----
@@ -620,7 +620,7 @@
     const reason = await adminPrompt('ليش بدك ترفض الطلب بدل المتجر؟ السبب بيوصل للزبون، والمتجر بيوصله إنكم رفضتوه بداله:', { ready: 'store-order-refuse' });
     if (reason === null || reason === undefined) return;
     const res = await send(`${pathOf(file.kind, file.id)}/refuse`, 'POST', { reason: String(reason) });
-    done(file.kind, file.id, refusal(res, 'ما انرفض الطلب. حاول مرة ثانية.'));
+    done(file.kind, file.id, refusal(res, 'ما انرفض الطلب. جرّب كمان مرة.'));
   }
 
   async function readyForStore(file) {
@@ -629,7 +629,7 @@
       || (ownDelivery && 'المتجر أكّدلك إنه الطلبية جاهزة وطالع يوصّلها بنفسه؟ رح ينحكى للزبون إنها بالطريق.')
       || 'المتجر أكّدلك إنه الطلبية جاهزة؟ رح تنبعت هلأ للسائقين.')) return;
     const res = await send(`${pathOf(file.kind, file.id)}/ready`, 'POST', {});
-    done(file.kind, file.id, refusal(res, 'ما قدرنا نكمّل. حاول مرة ثانية.'));
+    done(file.kind, file.id, refusal(res, 'ما قدرنا نكمّل. جرّب كمان مرة.'));
   }
 
   // ---- «ابعت رسالة» ----

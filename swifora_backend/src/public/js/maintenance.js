@@ -57,7 +57,7 @@
     const stopped = enabled === true && current?.active !== false;
     bar.dataset.state = known ? (stopped ? 'stopped' : enabled ? 'waiting' : 'on') : 'unknown';
     toggle.setAttribute('aria-checked', known && !stopped ? 'true' : 'false');
-    stateLabel.textContent = known ? (stopped ? 'موقوف' : enabled ? 'شغّال لحد الموعد' : 'شغّال') : 'غير معروف';
+    stateLabel.textContent = known ? (stopped ? 'موقوف' : enabled ? 'شغّال لحد الموعد' : 'شغّال') : 'مش معروف';
     toggle.disabled = !known || saving || locked();
     status.className = 'feature-bar-message';
     if (!known) {
@@ -154,16 +154,16 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success !== true) {
-        setNote(data.message || 'تعذر الحفظ', 'error');
+        setNote(data.message || 'ما انحفظ', 'error');
         return;
       }
       saving = false;
       apply(data);
-      setNote(data.message || 'تم الحفظ', 'success');
+      setNote(data.message || 'انحفظ', 'success');
       // app-pauses.js names a start that is still to come in its banner.
       document.dispatchEvent(new CustomEvent('admin:stops-changed'));
     } catch (_) {
-      setNote('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+      setNote('ما انحفظ. تأكد من الإنترنت وجرّب كمان مرة.', 'error');
     } finally {
       saving = false;
       if (current) showState(current.enabled);
