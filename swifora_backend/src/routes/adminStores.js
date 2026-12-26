@@ -965,15 +965,14 @@ router.get('/:id/billing', async (req, res) => {
   }
 });
 
-// Extends the store's free month by { days } (the owner only,
-// services/freeMonth.js): from its end, or from today if it is over.
-// Every store at once (the owner): each from its own end, or from today.
+// Every store at once (services/freeMonth.js): { mode: 'extend', days } from its
+// own end, or from today if it is over; { mode: 'end' } today. tell false:
+// nobody gets a notice of it.
 router.put('/free-month', async (req, res) => {
   try {
-    const days = freeMonth.extendDaysOf(req.body?.days);
-    if (!days) return fail(res, 400, freeMonth.EXTEND_DAYS_ERROR);
-    const count = await freeMonth.extendAllFreeMonths('stores', days, { io: req.app.get('io'), tell: req.body.tell !== false });
-    return res.json({ success: true, count, days, notified: req.body.tell !== false });
+    const done = await freeMonth.changeAllFreeMonths('stores', req.body, { io: req.app.get('io') });
+    if (done.error) return fail(res, 400, done.error);
+    return res.json({ success: true, ...done });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

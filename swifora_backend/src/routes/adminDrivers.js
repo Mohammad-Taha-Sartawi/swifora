@@ -208,15 +208,14 @@ router.put('/:id/commission-billing', async (req, res) => {
   }
 });
 
-// Extends the driver's free month by { days } (the owner only,
-// services/freeMonth.js): from its end, or from today if it is over.
-// Every driver at once (the owner): each from its own end, or from today.
+// Every driver at once (services/freeMonth.js): { mode: 'extend', days } from its
+// own end, or from today if it is over; { mode: 'end' } today. tell false:
+// nobody gets a notice of it.
 router.put('/free-month', async (req, res) => {
   try {
-    const days = freeMonth.extendDaysOf(req.body?.days);
-    if (!days) return res.status(400).json({ success: false, message: freeMonth.EXTEND_DAYS_ERROR });
-    const count = await freeMonth.extendAllFreeMonths('drivers', days, { io: req.app.get('io'), tell: req.body.tell !== false });
-    return res.json({ success: true, count, days, notified: req.body.tell !== false });
+    const done = await freeMonth.changeAllFreeMonths('drivers', req.body, { io: req.app.get('io') });
+    if (done.error) return res.status(400).json({ success: false, message: done.error });
+    return res.json({ success: true, ...done });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

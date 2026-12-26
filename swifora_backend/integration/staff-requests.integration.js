@@ -418,11 +418,21 @@ test('a free month change waits for the owner every time, as asked: one driver, 
     kind: 'driversFreeMonthAll', targetId: '', mode: 'extend', days: 10, reason: REASON,
   }).expect(200);
   assert.match(all.body.request.summary, /لـكل السائقين/);
-  await staff.post('/admin/staff-requests', { kind: 'driversFreeMonthAll', mode: 'end', reason: REASON }).expect(400);
+  await staff.post('/admin/staff-requests', { kind: 'driversFreeMonthAll', mode: 'shorten', days: 3, reason: REASON }).expect(400);
   await owner.post(`/admin/staff-requests/${all.body.request.id}/approve`).expect(200);
   const done = await staff.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(200);
   assert.equal(done.body.count, 1);
   await staff.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(403);
+
+  // Ended for all of them: another yes, once.
+  await staff.put('/admin/drivers/free-month', { mode: 'end' }).expect(403);
+  const over = await staff.post('/admin/staff-requests', { kind: 'driversFreeMonthAll', targetId: '', mode: 'end', reason: REASON }).expect(200);
+  assert.match(over.body.request.summary, /^إنهاء الشهر المجاني اليوم لـكل السائقين.*كل اللي بالشهر المجاني هلأ/);
+  await owner.post(`/admin/staff-requests/${over.body.request.id}/approve`).expect(200);
+  assert.equal((await staff.put('/admin/drivers/free-month', { mode: 'end' }).expect(200)).body.count, 1);
+  assert.ok(new Date(await freeUntil()).getTime() <= Date.now());
+  await staff.put('/admin/drivers/free-month', { mode: 'end' }).expect(403);
+  await owner.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(200);
 
   // Approved without a notice: only without one.
   const quiet = await staff.post('/admin/staff-requests', {

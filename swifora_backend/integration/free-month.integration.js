@@ -403,3 +403,52 @@ test('the owner chooses that nobody is told: changed all the same, and the remin
   near((await fresh(driver.id)).freeUntil, Date.now() + 15 * DAY, 'everybody extended');
   assert.equal(await Notification.countDocuments({}), 0);
 });
+
+test('the free month is ended for all at once: only those in one, and the commission counts from then', async () => {
+  const until = new Date(Date.now() + 20 * DAY);
+  const over = new Date(Date.now() - 20 * DAY);
+  const running = [await account('provider', { freeUntil: until }), await account('provider', { freeUntil: until })];
+  const [ended, never, gone] = [await account('provider', { freeUntil: over }), await account('provider'), await account('provider', { freeUntil: until })];
+  await User.updateOne({ _id: gone.id }, { $set: { deleted: true } });
+  const customer = await account('customer');
+  assert.equal((await acceptedOrder(customer, running[0], 20)).platformCommission, 0);
+  const free = await storeOf({ freeUntil: until });
+  const plain = await storeOf();
+  // The subscription of a store in its free month: its month starts where the free days end.
+  const start = new Date(Date.now() - 1000);
+  const monthly = await storeOf({ freeUntil: until, billing: { plan: 'subscription', subscriptionAmount: 150, enabled: true, cycleDays: 30, cycleStartedAt: start, cycleEndsAt: new Date(start.getTime() + 30 * DAY) } });
+
+  // Fewer days for all is not a thing: some would end and some not.
+  await request(app).put('/admin/drivers/free-month').send({ mode: 'shorten', days: 3 }).expect(400);
+  assert.equal(await User.countDocuments({ freeUntil: { $gt: new Date() } }), 3);
+
+  const drivers = (await request(app).put('/admin/drivers/free-month').send({ mode: 'end' }).expect(200)).body;
+  assert.deepEqual([drivers.count, drivers.mode, drivers.notified], [2, 'end', true]);
+  for (const one of running) {
+    /* eslint-disable no-await-in-loop */
+    near((await fresh(one.id)).freeUntil, Date.now(), 'ended now');
+    assert.deepEqual((await Notification.find({ userId: one.id, type: 'account_status' }).lean()).map((note) => note.title), ['خلص شهرك المجاني']);
+    /* eslint-enable no-await-in-loop */
+  }
+  near((await fresh(ended.id)).freeUntil, over.getTime(), 'over long ago: as it was');
+  assert.equal((await fresh(never.id)).freeUntil ?? null, null);
+  near((await fresh(gone.id)).freeUntil, until.getTime(), 'a deleted driver is left alone');
+  assert.equal((await acceptedOrder(customer, running[0], 20)).platformCommission, 1.16);
+  assert.ok(await Store.exists({ _id: free._id, freeUntil: { $gt: new Date() } }), 'the stores are another button');
+
+  const stores = (await request(app).put('/admin/stores/free-month').send({ mode: 'end', tell: false }).expect(200)).body;
+  assert.deepEqual([stores.count, stores.notified], [2, false]);
+  const order = (store) => ({ _id: new mongoose.Types.ObjectId(), storeId: store._id, goodsPrice: 100, agreedAt: new Date() });
+  assert.equal((await bookStoreCommission(order(await Store.findById(free._id).lean()))).amount, 11.6);
+  assert.equal((await Store.findById(plain._id).lean()).freeUntil ?? null, null);
+  // The same as one ended by itself.
+  const alone = await storeOf({ freeUntil: until, billing: monthly.billing.toObject ? monthly.billing.toObject() : monthly.billing });
+  await request(app).put(`/admin/stores/${alone._id}/free-month`).send({ mode: 'end', tell: false }).expect(200);
+  const [a, b] = [await Store.findById(monthly._id).lean(), await Store.findById(alone._id).lean()];
+  near(a.billing.cycleStartedAt, new Date(b.billing.cycleStartedAt).getTime(), 'its month starts');
+  near(a.billing.cycleEndsAt, new Date(b.billing.cycleEndsAt).getTime(), 'and ends');
+  await freeMonth.runFreeMonthNotices();
+  assert.equal(await Notification.countDocuments({ userId: { $in: [free.userId, monthly.userId] } }), 0, 'without a word');
+  // Again: nobody is left in one.
+  assert.equal((await request(app).put('/admin/drivers/free-month').send({ mode: 'end' }).expect(200)).body.count, 0);
+});

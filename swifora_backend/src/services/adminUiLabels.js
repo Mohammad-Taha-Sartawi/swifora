@@ -124,7 +124,7 @@ const ACTIONS = Object.freeze({
   readyOrderForStore: ['تجهيز طلب متجر بدل المتجر', 'orders.store_act'],
   messageOrderPerson: ['إرسال رسالة لصاحب علاقة بالطلب', 'chat.send'],
   editFreeMonth: ['تعديل الشهر المجاني لسائق أو متجر (تمديد، تقصير، إنهاء)', (kind) => (kind === 'store' ? 'stores.view' : 'drivers.view')],
-  extendAllFreeMonths: ['تمديد الشهر المجاني لكل السائقين أو كل المتاجر', (list) => (list === 'stores' ? 'stores.view' : 'drivers.view')],
+  editAllFreeMonths: ['تعديل الشهر المجاني لكل السائقين أو كل المتاجر (تمديد، إنهاء)', (list) => (list === 'stores' ? 'stores.view' : 'drivers.view')],
   toggleFreeMonthFilter: ['عرض اللي بالشهر المجاني بس', (list) => (list === 'stores' ? 'stores.view' : 'drivers.view')],
   deleteAd: ['حذف إعلان', 'ads.delete'],
   editAd: ['تعديل إعلان', 'ads.edit'],

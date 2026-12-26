@@ -582,7 +582,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
   // The free month waives the platform's money: like the money actions, a
   // staff member asks the owner every time (the owner, 2026-12-19).
-  R('PUT', '/admin/stores/free-month', 'stores.view', 'تمديد الشهر المجاني لكل المتاجر', { approval: 'storesFreeMonthAll' }),
+  R('PUT', '/admin/stores/free-month', 'stores.view', 'تعديل الشهر المجاني لكل المتاجر', { approval: 'storesFreeMonthAll' }),
   R('PUT', '/admin/stores/:id/free-month', 'stores.view', 'تعديل الشهر المجاني لمتجر', { target: ['store', 'id'], approval: 'storeFreeMonth' }),
   // «أجّل التجميد»: like the money actions, a staff member asks every time.
   R('PUT', '/admin/stores/:id/freeze-postponement', 'storeBilling.view', 'تأجيل تجميد متجر أو إلغاء التأجيل', { target: ['store', 'id'], approval: 'storePostpone' }),
@@ -744,7 +744,7 @@ const ROUTE_RULES = Object.freeze([
   // Drivers (same order as routes/adminDrivers.js).
   R('PUT', '/admin/drivers/:id/availability', 'drivers.availability', 'تغيير توفر سائق', { target: ['driver', 'id'] }),
   // The free month: a staff member asks the owner every time (as above).
-  R('PUT', '/admin/drivers/free-month', 'drivers.view', 'تمديد الشهر المجاني لكل السائقين', { approval: 'driversFreeMonthAll' }),
+  R('PUT', '/admin/drivers/free-month', 'drivers.view', 'تعديل الشهر المجاني لكل السائقين', { approval: 'driversFreeMonthAll' }),
   R('PUT', '/admin/drivers/:id/free-month', 'drivers.view', 'تعديل الشهر المجاني لسائق', { target: ['driver', 'id'], approval: 'driverFreeMonth' }),
   R('PUT', '/admin/drivers/:id/freeze-postponement', 'commissions.view', 'تأجيل تجميد سائق أو إلغاء التأجيل', { target: ['driver', 'id'], approval: 'driverPostpone' }),
   R('PUT', '/admin/drivers/:id/commission-billing', 'commissions.billing', 'تغيير التحصيل الدوري لسائق', { target: ['driver', 'id'] }),

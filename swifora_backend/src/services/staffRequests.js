@@ -52,8 +52,8 @@ const KINDS = Object.freeze({
   // The free month waives the platform's money (the owner, 2026-12-19).
   driverFreeMonth: { label: 'تعديل الشهر المجاني لسائق', permission: 'drivers.view' },
   storeFreeMonth: { label: 'تعديل الشهر المجاني لمتجر', permission: 'stores.view' },
-  driversFreeMonthAll: { label: 'تمديد الشهر المجاني لكل السائقين', permission: 'drivers.view' },
-  storesFreeMonthAll: { label: 'تمديد الشهر المجاني لكل المتاجر', permission: 'stores.view' },
+  driversFreeMonthAll: { label: 'تعديل الشهر المجاني لكل السائقين', permission: 'drivers.view' },
+  storesFreeMonthAll: { label: 'تعديل الشهر المجاني لكل المتاجر', permission: 'stores.view' },
   // The email opens the account (sign-in and password reset): the owner
   // approves each change (2026-12-23; services/accountEmailChange.js).
   customerEmail: { label: 'تغيير إيميل حساب زبون', permission: 'users.edit' },
@@ -80,7 +80,7 @@ async function endToUndo(kind, id) {
 function freeMonthChange(input, { all = false } = {}) {
   const change = require('./freeMonth').changeInput(input || {});
   if (change.error) throw new StaffRequestError(400, change.error);
-  if (all && change.mode !== 'extend') throw new StaffRequestError(400, 'للكل في تمديد بس.');
+  if (all && change.mode === 'shorten') throw new StaffRequestError(400, require('./freeMonth').ALL_MODES_ERROR);
   return change;
 }
 
@@ -430,7 +430,7 @@ async function describe(kind, input = {}) {
     return {
       target: { kind: stores ? 'stores' : 'drivers', id: null, label },
       details: change,
-      summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (كل حساب من آخر يوم مجاني إله، أو من اليوم)${change.tell ? '' : '، بدون إشعار'}.`,
+      summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (${change.mode === 'end' ? 'كل اللي بالشهر المجاني هلأ' : 'كل حساب من آخر يوم مجاني إله، أو من اليوم'})${change.tell ? '' : '، بدون إشعار'}.`,
     };
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
