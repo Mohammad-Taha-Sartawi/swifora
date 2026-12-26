@@ -278,11 +278,16 @@ test('where everything is of his governorate he gets exactly what the others get
   // The fields in any order, and without the time of asking.
   const sorted = (value) => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])) : value);
-  const plain = (res) => (res.body && Object.keys(res.body).length ? JSON.stringify(sorted(res.body)) : res.text || '')
+  // A sheet by what is written in it, not by its packed bytes.
+  const written = (res) => (Buffer.isBuffer(res.body) && res.body.subarray(0, 2).toString() === 'PK' ? { sheet: unzip(res.body) } : res.body);
+  const plain = (res) => (res.body && Object.keys(res.body).length ? JSON.stringify(sorted(written(res))) : res.text || '')
     // The test's server has another port each time (a rep's private link).
     .replace(/http:\/\/127\.0\.0\.1:\d+/g, '')
-    .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'T')      // The sheet of a limited member ends by saying so.
-      .replace(/\r\n"محافظات هذا الملف",[^\n]*\n/, '');
+    .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'T')
+    // An invoice prints its time, and a minute may pass between two.
+    .replace(/\d\d\/\d\d\/\d{4} \d{1,2}:\d\d (?:AM|PM)/g, 'T')
+    // The sheet of a limited member ends by saying so.
+    .replace(/\r\n"محافظات هذا الملف",[^\n]*\n/, '');
   const different = [];
   const gotten = new Map();
   const compare = (address, mine, theirs) => {
