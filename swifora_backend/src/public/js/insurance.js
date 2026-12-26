@@ -170,7 +170,7 @@ function insuranceSummaryHtml(view) {
 
 function insuranceEntriesHtml(entries) {
   if (!entries.length) return '<p class="ins-empty">لسا ما صار إشي.</p>';
-  const states = { pending: ' (لسا ما تسلّم الطلب)', voided: ' (أُلغي)' };
+  const states = { pending: ' (لسا ما تسلّم الطلب)', voided: ' (انلغى)' };
   return `
     <details class="ins-entries">
       <summary>الحركات (${escapeHtml(entries.length)})</summary>

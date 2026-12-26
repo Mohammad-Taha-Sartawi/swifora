@@ -318,9 +318,9 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
         // its customer and driver (routes/adminReports.js).
         orderId: order._id,
         category: 'مشكلة في التوصيل',
-        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${teamReasonText}. ${returnDoc.withReturnCode
-          ? `${returnDoc.waitUntil ? 'ينتظر السائق الزبون 10 دقائق، ثم ' : ''}يعيد السائق البضاعة إلى المتجر، فيُغلق الطلب برمز الاسترجاع من المتجر أو برفض المتجر استرجاعها. إن سلّمها للزبون اكتمل الطلب كالمعتاد. لا تُلغِ الطلب ولا تُكمله إلا إذا تعثّر ذلك.`
-          : 'الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.'}`,
+        content: `السائق بلّش التوصيل، وبعدها بلّغ إنه ما بيقدر يكمّل توصيل الطلب${what} (رقم ${order._id}). السبب: ${teamReasonText}. ${returnDoc.withReturnCode
+          ? `${returnDoc.waitUntil ? 'السائق بيستنى الزبون 10 دقايق، وبعدها ' : ''}بيرجّع البضاعة للمتجر، وبيتسكّر الطلب برمز الاسترجاع من المتجر أو إذا المتجر رفض يرجّعها. إذا سلّمها للزبون، بيكمل الطلب عادي. لا تلغي الطلب ولا تكمّله إلا إذا ما مشي هالإشي.`
+          : 'الطلب لسا بالطريق: احكي مع الطرفين، وبعدها الغيه أو كمّله من صفحة الطلبات.'}`,
       });
       alertAdmins('user-report', [['account', order.customerId]]);
     }
@@ -331,7 +331,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
     await systemReportAboutDriver(
       providerId,
       'تكرار عدم التوصيل',
-      `استخدم السائق خيار «لا أستطيع التوصيل» ${limitText({ times: limit, days })} (آخرها للطلب رقم ${order._id}، السبب: ${teamReasonText}). لن يظهر له الخيار حتى تمرّ ${counted(days, 'day')} على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
+      `السائق كبس «لا أستطيع التوصيل» ${limitText({ times: limit, days })} (آخرها للطلب رقم ${order._id}، السبب: ${teamReasonText}). الخيار ما بيرجع يظهرله إلا بعد ${counted(days, 'day')} من أقدم مرة. شوف طلباته بصفحة الطلبات.`,
     ).catch(() => {});
   }
 
@@ -490,8 +490,8 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
 
   await systemReportAboutDriver(
     record.providerId,
-    'أبلغ أنه لا يستطيع التوصيل والزبون استلم الطلب',
-    `أبلغ السائق أنه لا يستطيع توصيل الطلب${what} (رقم ${orderId}، السبب: ${RETURN_REASONS[record.reason]})، ثم أكد الزبون أن الطلب وصله. ${completed ? 'اكتمل الطلب باسم السائق وأُضيفت عمولته.' : 'لم يكتمل الطلب تلقائياً لأن سائقاً آخر أخذه أو أُغلق؛ راجعه من صفحة الطلبات.'}`,
+    'بلّغ إنه ما بيقدر يوصّل، والزبون استلم الطلب',
+    `السائق بلّغ إنه ما بيقدر يوصّل الطلب${what} (رقم ${orderId}، السبب: ${RETURN_REASONS[record.reason]})، وبعدها الزبون أكّد إن الطلب وصله. ${completed ? 'كمل الطلب باسم السائق، وانضافت عمولته.' : 'الطلب ما كمل لحاله، لأنه سائق ثاني أخده أو تسكّر. شوفه بصفحة الطلبات.'}`,
   ).catch(() => {});
 
   return { completed: Boolean(completed) };

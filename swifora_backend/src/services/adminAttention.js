@@ -321,7 +321,7 @@ const OVERDUE_STATUS_LABELS = Object.freeze({
 
 const personLabel = (user) => (user
   ? `${user.fullName || ''}${user.publicId ? ` (ID ${user.publicId})` : ''}`
-  : 'غير معروف');
+  : 'مش معروف');
 
 /** The longest-waiting first: they need a call the most. */
 async function overdueOrders() {
@@ -340,7 +340,7 @@ async function overdueOrders() {
     hint: `انقبلت من ${counted(acceptedHours, 'hour')} ولسا ما بلّشت، أو بالطريق من ${counted(fulfillingHours, 'hour')}، أو تسلّمت بدون رمز والزبون ما أكّد`,
     items: orders.map((order) => ({
       id: String(order._id),
-      title: `طلب ${String(order._id).slice(-8)} — ${order.customerMustConfirm && order.completionRequestedAt ? 'سُلّم بدون رمز والزبون ما أكّد' : OVERDUE_STATUS_LABELS[order.status] || order.status}: ${preview(order.description)}`,
+      title: `طلب ${String(order._id).slice(-8)} — ${order.customerMustConfirm && order.completionRequestedAt ? 'تسلّم بدون رمز والزبون ما أكّد' : OVERDUE_STATUS_LABELS[order.status] || order.status}: ${preview(order.description)}`,
       detail: `السائق: ${personLabel(order.providerId)} · ${order.byStore ? `طلب متجر: ${order.byStore.name}` : `الزبون: ${personLabel(order.customerId)}`}`,
       at: overdueSince(order),
     })),

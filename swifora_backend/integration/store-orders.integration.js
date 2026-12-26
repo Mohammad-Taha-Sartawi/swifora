@@ -1709,7 +1709,7 @@ test('return code: the store refuses the goods back; they stay with the driver a
   assert.ok(line, 'booked at agree');
   assert.equal(line.voidedAt, null, 'it was a sale: the commission stays');
   // The insurance is off: the team decides the driver's compensation.
-  const report = await Report.findOne({ reportedUserId: buyer._id, category: 'مشكلة في التوصيل', content: /ورفض المتجر استرجاعها/ }).lean();
+  const report = await Report.findOne({ reportedUserId: buyer._id, category: 'مشكلة في التوصيل', content: /والمتجر رفض يرجّعها/ }).lean();
   assert.ok(report, 'reported to the team');
   assert.match(report.content, /40 ₪/);
   assert.ok(await AccountActivity.exists({ orderId, type: 'order_cancelled', reason: 'store_refused_return' }));
@@ -1726,7 +1726,7 @@ test('return code: a store that neither takes the goods back nor refuses them in
   assert.equal(await alertUnansweredReturns({ now: new Date() }), 0);
   const later = new Date(Date.now() + 31 * 60 * 1000);
   assert.equal(await alertUnansweredReturns({ now: later }), 1);
-  assert.ok(await Report.exists({ reportType: 'store', reportedUserId: storeUser._id, content: /لم يؤكد المتجر الاسترجاع/ }));
+  assert.ok(await Report.exists({ reportType: 'store', reportedUserId: storeUser._id, content: /المتجر ما أكّد إنها رجعت/ }));
   await waitForType(storeUser, 'store_goods_returning');
   assert.ok(await Notification.exists({ userId: storeUser._id, title: 'السائق ينتظر ردك' }));
   assert.equal(await alertUnansweredReturns({ now: later }), 0);
@@ -1886,8 +1886,8 @@ test('return code: not while the customer is asked to confirm a delivery; and a 
   await waitForType(buyer, 'order_cancelled');
   const told = await Notification.findOne({ userId: buyer._id, type: 'order_cancelled' }).lean();
   assert.doesNotMatch(told.body, /تُسجَّل عليك/);
-  assert.ok(!await Report.exists({ reportedUserId: buyer._id, content: /ورفض المتجر استرجاعها/ }));
-  const report = await Report.findOne({ reportType: 'driver', reportedUserId: driver._id, content: /ورفض المتجر استرجاعها/ }).lean();
+  assert.ok(!await Report.exists({ reportedUserId: buyer._id, content: /والمتجر رفض يرجّعها/ }));
+  const report = await Report.findOne({ reportType: 'driver', reportedUserId: driver._id, content: /والمتجر رفض يرجّعها/ }).lean();
   assert.ok(report, 'the team is told');
   assert.match(report.content, /عطل في المركبة/);
   assert.match(report.content, /25 ₪/);

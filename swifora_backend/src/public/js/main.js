@@ -8115,7 +8115,7 @@ async function loadAppUpdates(page) {
       .map((notice) => {
         const sentAt = notice.sentAt ? formatDisplayDateTime(notice.sentAt) : '';
         const state = notice.withdrawnAt
-          ? `<span class="app-update-state withdrawn">أُلغي${notice.withdrawnBy ? ` (${escapeHtml(notice.withdrawnBy)})` : ''}</span>`
+          ? `<span class="app-update-state withdrawn">انلغى${notice.withdrawnBy ? ` (${escapeHtml(notice.withdrawnBy)})` : ''}</span>`
           : (notice.mandatory ? '<span class="app-update-state mandatory">إجباري</span>' : '<span class="app-update-state">اختياري</span>');
         const withdraw = !notice.withdrawnAt && canWithdraw
           ? `<button type="button" class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="withdrawAppUpdate" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(notice._id)}">إلغاء</button>`
