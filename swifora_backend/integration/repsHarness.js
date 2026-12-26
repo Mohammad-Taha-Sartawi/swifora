@@ -108,6 +108,13 @@ const linkedOn = (accountId, day, extra = {}) => model('RepLink').updateOne({ ac
 /** The rep's own terms, as if he had been added on [day]. */
 const repSince = (id, day) => model('FieldRep').updateOne({ _id: id }, { $set: { 'terms.0.at': at(day, 0), createdAt: at(day, 0) } });
 
+/** A payment of before the rule that a month is paid when it is over: it may be more than what was his. */
+async function takenBefore(rep, day, amount) {
+  const payment = await model('RepPayment').create({ repId: rep.id, amount, day, at: at(day), adminName: 'المدير' });
+  await require('../src/services/moneyEntries').writeRepExpense(payment, rep.name, {});
+  return payment;
+}
+
 module.exports = {
-  ...h, DAY, HUWARA, JENIN, NABLUS, PASSWORD, app: () => app, approveUrl, at, details, driver, from, linkedOn, model, order, paid, phoneOf, rep, repSince, request: () => request(app), row, signUp, start, store, storeLine, waiting,
+  ...h, DAY, HUWARA, JENIN, NABLUS, PASSWORD, app: () => app, approveUrl, at, details, driver, from, linkedOn, model, order, paid, phoneOf, rep, repSince, request: () => request(app), row, signUp, start, store, storeLine, takenBefore, waiting,
 };

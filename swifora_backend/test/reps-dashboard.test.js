@@ -10,7 +10,7 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#
 const REP = {
   id: 'r1', name: 'سامر <b>', governorate: 'نابلس', code: 'K7QX-M4RT-9WHD-P3VC', link: 'https://swifora.test/rep/one', linkRenewedAt: null,
   driverPercent: 30, storePercent: 20, months: 6, stoppedAt: null, createdAt: '2026-09-01T00:00:00.000Z', version: 4,
-  drivers: { joined: 12, now: 11 }, stores: { joined: 3, now: 3 }, received: 650, earned: 180, paid: 120, left: 60,
+  drivers: { joined: 12, now: 11 }, stores: { joined: 3, now: 3 }, received: 650, earned: 180, paid: 120, left: 60, thisMonth: 25, due: 35,
 };
 const ACCOUNT = {
   linkId: 'l1', accountId: 'd1', side: 'driver', name: 'عمر <i>', publicId: '71004', deleted: false, canOpen: true, signedUpDay: '2026-09-15', since: '', by: 'code', byName: '',
@@ -39,7 +39,7 @@ async function open({ owner = true, rep = {}, accounts = [ACCOUNT], payments = [
     ids: ['repsPage', 'repsMessage', 'repsBody', 'repsAdd'],
     answers: (url, init) => {
       if (init.method) return reply(init.method, url, JSON.parse(init.body));
-      if (url === '/admin/reps') return { body: { success: true, totals: { joined: 23, left: 85, paid: 240 }, reps: [state.rep], governorates: ['نابلس', 'جنين'], maxMonths: 60 } };
+      if (url === '/admin/reps') return { body: { success: true, totals: { joined: 23, due: 85, thisMonth: 25, paid: 240 }, reps: [state.rep], governorates: ['نابلس', 'جنين'], maxMonths: 60 } };
       if (url === '/admin/reps/r1') return { body: { success: true, rep: state.rep, terms: [], accounts, payments } };
       if (url.endsWith('/invoices')) return { body: { success: true, invoices: [] } };
       if (url.includes('/invoices/')) return { body: { success: true, invoice: { ...DOC, id: 'i7', number: 7, issuedAt: 'T', byName: '' }, totalsNow: null } };
@@ -97,7 +97,7 @@ const ADD = { name: 'ليث', governorate: 'جنين', driverPercent: '30', stor
 test('the list: the three sums, each rep with his figures and his code, escaped', async () => {
   const { body, actions } = await open();
   const text = body().textContent;
-  for (const words of ['سجّلوا عن طريقهم23', 'إلهم عنا هلأ85.00', 'دفعنالهم من البداية240.00', 'سامر <b>', 'نابلس · 30% من السائق · 20% من المتجر · لمدة 6 شهور', 'سائقين12', 'متاجر3', 'باقي إله60.00', 'K7QX-M4RT-9WHD-P3VC']) assert.ok(text.includes(words), words);
+  for (const words of ['سجّلوا عن طريقهم23', 'هالشهر لحد هلأ25.00', 'إلهم للدفع من الشهور اللي خلصت85.00', 'دفعنالهم من البداية240.00', 'سامر <b>', 'نابلس · 30% من السائق · 20% من المتجر · لمدة 6 شهور', 'سائقين12', 'متاجر3', 'هالشهر لحد هلأ25.00', 'إله للدفع35.00', 'K7QX-M4RT-9WHD-P3VC']) assert.ok(text.includes(words), words);
   assert.deepEqual(actions(body()), ['pay', 'open', 'invoice', 'copy-link', 'edit', 'stop']);
 });
 
@@ -111,7 +111,7 @@ test('staff look, copy the link and open the invoice; nothing that changes', asy
 });
 
 test('one who took more than his says so, and a stopped one is started again', async () => {
-  const { body, actions } = await open({ rep: { left: -15, stoppedAt: '2026-12-20T00:00:00.000Z' } });
+  const { body, actions } = await open({ rep: { due: -15, stoppedAt: '2026-12-20T00:00:00.000Z' } });
   assert.ok(body().textContent.includes('أخد زيادة15.00') && body().textContent.includes('موقوف'));
   assert.ok(actions(body()).includes('start') && !actions(body()).includes('stop'));
 });
@@ -163,23 +163,34 @@ test('stopping asks first, and «لا» sends nothing', async () => {
   assert.deepEqual(sent().map(({ url, body }) => [url, body]), [['/admin/reps/r1/stop', { version: 4 }]]);
 });
 
-test('«دفعتله»: the day as the server knows it, what was left on the screen, and more than that only after a yes', async () => {
-  const { press, save, sent, page, state } = await open({
-    reply: (method, url, body) => (Number(body.amount) > 60 && !body.confirmMore ? { status: 409, body: { success: false, code: 'MORE_THAN_LEFT', left: 60, over: 40, message: 'زيادة 40.' } } : { body: { success: true, left: 0, message: 'انسجّل.' } }),
+test('«دفعتله»: the day as the server knows it, and never more than the months that are over', async () => {
+  const { press, save, sent, state } = await open({
+    reply: (method, url, body) => (Number(body.amount) > 35 ? { status: 409, body: { success: false, code: 'MORE_THAN_DUE', left: 30, message: 'ربح هالشهر بيندفع بعد ما يخلص.' } } : { body: { success: true, left: 0, message: 'انسجّل.' } }),
   });
   await press('pay');
+  const said = () => state.popup.content.querySelector('[data-left-now]').textContent;
+  assert.match(said(), /إله للدفع من الشهور اللي خلصت 35\.00/);
+  assert.match(state.popup.content.textContent, /ربحه بهالشهر لحد هلأ 25\.00/);
   assert.equal(await save({ amount: '', day: '1/12/2026' }), 'اكتب المبلغ.');
   assert.match(await save({ amount: '1.500', day: '1/12/2026' }), /بدون فاصلة للألوف/);
   assert.match(await save({ amount: '100', day: 'مبارح' }), /يوم\/شهر\/سنة/);
   assert.deepEqual(sent(), []);
-  state.yes = false;
-  assert.equal(await save({ amount: '100', day: '1/12/2026' }), 'ما انسجّلت.');
-  assert.ok(page.said.at(-1).includes('زيادة 40.'));
-  state.yes = true;
-  await save({ amount: '100', day: '1/12/2026' });
+  assert.equal(await save({ amount: '60', day: '1/12/2026' }), 'ربح هالشهر بيندفع بعد ما يخلص.');
+  assert.match(said(), /30\.00/);
+  await save({ amount: '30', day: '1/12/2026' });
   const last = sent().at(-1);
   assert.equal(last.url, '/admin/reps/r1/payments');
-  assert.deepEqual([last.body.day, last.body.left, last.body.confirmMore, last.body.requestId], ['2026-12-01', 60, true, 'press-0001']);
+  assert.deepEqual([last.body.day, last.body.left, last.body.confirmMore, last.body.requestId], ['2026-12-01', 30, undefined, 'press-0001']);
+});
+
+test('«دفعتله» with nothing of a month that is over: said, and no window', async () => {
+  for (const [due, words] of [[0, /ما في إشي يندفع/], [-15, /أخد زيادة 15\.00/]]) {
+    const { press, state, page } = await open({ rep: { due } }); // eslint-disable-line no-await-in-loop
+    await press('pay'); // eslint-disable-line no-await-in-loop
+    assert.ok(!state.popup);
+    assert.match(page.said.at(-1), words);
+    assert.match(page.said.at(-1), /25\.00 ₪، وبيندفع بعد ما يخلص الشهر/);
+  }
 });
 
 test('«مين جاب»: who left, where to and why; undoing and removing ask and send', async () => {

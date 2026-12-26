@@ -17,7 +17,7 @@
   // «أهلاً سامر»: his first name, and both words of «عبد الله» or «أبو علي».
   const words = rep ? rep.name.split(' ') : [];
   const hello = words.slice(0, /^(عبد|أبو|ابو|أم|ام)$/.test(words[0]) ? 2 : 1).join(' ');
-  const over = rep && rep.left < 0;
+  const monthText = (month) => `${month.slice(5)}/${month.slice(0, 4)}`;
   // Why there is no rep to show.
   const [title, note] = {
     failed: ['صار خلل عنا', 'جرّب كمان شوي.'],
@@ -30,11 +30,31 @@
   <p class="rep-note"><%= note %></p>
 <% } else { %>
   <h1>أهلاً <%= hello %></h1>
-  <section class="rep-left" aria-label="حسابك">
-    <span><%= over ? 'أخدت زيادة عن اللي إلك' : 'باقي إلك' %></span>
-    <strong><bdi dir="ltr"><%= time.money(Math.abs(rep.left)) %></bdi> ₪</strong>
-    <span>أخدت لحد هلأ <bdi dir="ltr"><%= time.money(rep.paid) %></bdi> ₪</span>
+  <%# Asked for again by the open page (public/js/rep-page.js). %>
+  <div id="repNow">
+  <section class="rep-month" aria-label="ربحك هالشهر">
+    <span>ربحك بشهر <%= monthText(rep.month) %> لحد هلأ</span>
+    <strong><bdi dir="ltr"><%= time.money(rep.thisMonth) %></bdi> ₪</strong>
+    <span class="rep-live"><i class="rep-dot" aria-hidden="true"></i> <b id="repLive">مباشر · آخر تحديث <bdi dir="ltr"><%= rep.at %></bdi></b></span>
   </section>
+  <section class="rep-counts" aria-label="نسبتك وربحك من السائقين والمتاجر">
+    <% [['السائقين', rep.drivers, rep.driverPercent, rep.fromDrivers], ['المتاجر', rep.stores, rep.storePercent, rep.fromStores]].forEach(([who, count, percent, earned]) => { %><div>
+      <h2><%= who %></h2>
+      <span>عدد اللي جبتهم</span><strong class="rep-count"><%= count %></strong>
+      <span>نسبتك</span><strong><%= percent %>%</strong>
+      <span>ربحك هالشهر</span><strong><bdi dir="ltr"><%= time.money(earned) %></bdi> ₪</strong>
+    </div><% }); %>
+  </section>
+  <p class="rep-note rep-when">ربح كل شهر بتستلمه بعد ما يخلص الشهر.</p>
+  <% if (rep.pastMonths.length > 0) { %>
+  <section>
+    <h2>الشهور اللي قبل</h2>
+    <ul class="rep-months">
+      <% rep.pastMonths.forEach(({ month, earned }) => { %><li><span>شهر <%= monthText(month) %></span><strong><bdi dir="ltr"><%= time.money(earned) %></bdi> ₪</strong></li><% }); %>
+    </ul>
+  </section>
+  <% } %>
+  </div>
   <section class="rep-code<%= rep.active ? '' : ' is-stopped' %>">
     <h2><%= rep.active ? `كودك لمحافظة ${rep.governorate}` : 'كودك موقوف هلأ' %></h2>
     <% if (rep.active) { %>
@@ -45,22 +65,10 @@
       </button>
       <p class="rep-said" id="repSaid" role="status"></p>
     <% } else { %>
-      <p class="rep-note">ما بيقبل تسجيل جديد. حساباتك ورصيدك زي ما هم.</p>
+      <p class="rep-note">ما بيقبل تسجيل جديد. حساباتك وربحك منها زي ما هم.</p>
     <% } %>
   </section>
-  <section class="rep-counts" aria-label="مين سجّل بكودك">
-    <div><span>سائقين سجّلوا</span><strong><%= rep.drivers %></strong></div>
-    <div><span>متاجر سجّلت</span><strong><%= rep.stores %></strong></div>
-  </section>
-  <section>
-    <h2>آخر الدفعات إلك</h2>
-    <% if (rep.payments.length === 0) { %><p class="rep-note">لسا ما في دفعات.</p><% } else { %>
-    <ul class="rep-payments">
-      <% rep.payments.forEach(({ day, amount }) => { %><li><span><%= time.formatDate(time.dayStart(day)) %></span><strong><bdi dir="ltr"><%= time.money(amount) %></bdi> ₪</strong></li><% }); %>
-    </ul>
-    <% } %>
-  </section>
-  <p class="rep-note rep-foot">نسبتك <%= rep.driverPercent %>% من السائق و<%= rep.storePercent %>% من المتجر. بتنحسب من العمولة اللي بتوصلنا فعلاً، وبتبلّش بعد الشهر المجاني لكل حساب، ولمدة <%= rep.months === 1 ? 'شهر واحد' : rep.months === 2 ? 'شهرين' : `${rep.months} ${rep.months <= 10 ? 'شهور' : 'شهر'}` %>.</p>
+  <p class="rep-note rep-foot">نسبتك بتنحسب من العمولة اللي بتوصلنا فعلاً، وبتبلّش بعد الشهر المجاني لكل حساب، ولمدة <%= rep.months === 1 ? 'شهر واحد' : rep.months === 2 ? 'شهرين' : `${rep.months} ${rep.months <= 10 ? 'شهور' : 'شهر'}` %>.</p>
 <% } %>
 </main>
 </body>

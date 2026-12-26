@@ -59,12 +59,12 @@ test('the drawing: the page, the link, the invoice and the money page say the sa
 
   const shown = await h.details(owner, rep.id);
   // 106.67 + 120 + 100 + 100 + 40; shares 32 + 36 + 30 + 20 + 12 = 130.
-  assert.deepEqual([shown.rep.received, shown.rep.earned, shown.rep.paid, shown.rep.left], [466.67, 130, 70, 60]);
+  assert.deepEqual([shown.rep.received, shown.rep.earned, shown.rep.paid, shown.rep.left, shown.rep.due, shown.rep.thisMonth], [466.67, 130, 70, 60, 60, 0]);
   assert.deepEqual([shown.rep.drivers, shown.rep.stores], [{ joined: 4, now: 3 }, { joined: 1, now: 1 }]);
   const left = shown.accounts.find((row) => row.accountId === String(omar._id));
   assert.deepEqual([left.stateText, left.leftTo, left.leftDay, left.share], ['بطل تابع له', 'جنين', '2026-11-14', 12]);
   const list = (await owner.get('/admin/reps').expect(200)).body;
-  assert.deepEqual(list.totals, { joined: 5, left: 60, paid: 70 });
+  assert.deepEqual(list.totals, { joined: 5, due: 60, thisMonth: 0, paid: 70 });
 
   const bill = (await owner.get(`/admin/reps/${rep.id}/statement?month=2026-11`).expect(200)).body;
   assert.deepEqual(bill.totals, { received: 360, earned: 98, before: 32, taken: 70, left: 60 });
@@ -74,7 +74,7 @@ test('the drawing: the page, the link, the invoice and the money page say the sa
   ]);
 
   const page = await h.request().get(new URL(shown.rep.link).pathname).expect(200);
-  assert.match(page.text, /باقي إلك[\s\S]*60\.00[\s\S]*أخدت لحد هلأ[\s\S]*70\.00/);
+  assert.match(page.text, /شهر 11\/2026[\s\S]*98\.00[\s\S]*شهر 10\/2026[\s\S]*32\.00/);
 
   // The expense, once, on its day, before the partners' split.
   const after = await money();
@@ -122,7 +122,7 @@ test('two reps of one governorate: each has his own percentage, share, payments 
   // 100 at 30% less the 12 he took; 200 at 10%.
   const figures = async (rep) => { const { received, earned, paid, left } = await h.row(owner, rep.id); return [received, earned, paid, left]; };
   assert.deepEqual([await figures(one), await figures(two)], [[100, 30, 12, 18], [200, 20, 0, 20]]);
-  assert.deepEqual((await owner.get('/admin/reps').expect(200)).body.totals, { joined: 2, left: 38, paid: 12 });
+  assert.deepEqual((await owner.get('/admin/reps').expect(200)).body.totals, { joined: 2, due: 38, thisMonth: 0, paid: 12 });
   assert.deepEqual((await money()).reps, { count: 2, left: 38, paid: 12 });
   const names = async (rep) => (await owner.get(`/admin/reps/${rep.id}/statement?month=2026-11`).expect(200)).body.rows.map((row) => row.name);
   assert.deepEqual([await names(one), await names(two)], [['أحمد سالم'], ['عمر ناجي']]);
@@ -146,7 +146,7 @@ test('periods: any days, never ahead, and nonsense is refused', async () => {
   }
 });
 
-test('«دفعتله»: never more than is left without saying so, and never twice', async () => {
+test('«دفعتله»: never more than is left, and never twice', async () => {
   const one = await h.driver();
   const rep = await repWith([[one, 'driver', '2026-09-01', '']]);
   await h.order(one, '2026-09-10', 200); await h.paid(one, '2026-09-20', 200);
@@ -169,12 +169,16 @@ test('«دفعتله»: never more than is left without saying so, and never twi
   assert.equal((await send({ amount: 60, left: 60, requestId: kept.requestId }).expect(409)).body.code, 'ALREADY_RECORDED');
   assert.equal((await send({ amount: 5, left: 60, requestId: kept.requestId }).expect(409)).body.code, 'RECORDED_DIFFERENT');
 
-  // More than is left: said, then taken from what comes.
-  const over = await send({ amount: 25, left: 0 }).expect(409);
-  assert.deepEqual([over.body.code, over.body.left, over.body.over], ['MORE_THAN_LEFT', 0, 25]);
-  await send({ amount: 25, left: 0, confirmMore: true }).expect(200);
+  // More than is left: refused, whoever insists. One of the days before that
+  // rule is taken from what comes.
+  for (const more of [{}, { confirmMore: true }]) {
+    const over = await send({ amount: 25, left: 0, ...more }).expect(409); // eslint-disable-line no-await-in-loop
+    assert.deepEqual([over.body.code, over.body.left], ['MORE_THAN_DUE', 0]);
+  }
+  assert.equal(await RepPayment.countDocuments(), 1);
+  await h.takenBefore(rep, '2026-10-01', 25);
   assert.equal((await h.row(owner, rep.id)).left, -25);
-  assert.equal((await owner.get('/admin/reps').expect(200)).body.totals.left, 0);
+  assert.equal((await owner.get('/admin/reps').expect(200)).body.totals.due, 0);
   assert.equal((await money()).reps.left, 0);
   await h.order(one, '2026-10-10', 100); await h.paid(one, '2026-10-11', 100);
   assert.equal((await h.row(owner, rep.id)).left, 5);
@@ -301,8 +305,9 @@ test('the private page: read only, no name or number of an account, not kept and
   assert.match(page.headers['cache-control'], /no-store/);
   assert.match(page.headers['x-robots-tag'], /noindex/);
   assert.equal(page.headers['referrer-policy'], 'no-referrer');
-  for (const text of ['أهلاً سامر</h1>', rep.code, 'كودك لمحافظة نابلس', '40.00', '20.00', '01/10/2026']) assert.ok(page.text.includes(text), text);
-  for (const secret of ['أحمد', one.publicId, one.phoneNumbers[0].number, String(one._id), rep.id, 'سر بيني']) assert.ok(!page.text.includes(secret), secret);
+  assert.match(page.headers['content-security-policy'], /connect-src 'self'/);
+  for (const text of ['أهلاً سامر</h1>', rep.code, 'كودك لمحافظة نابلس', 'شهر 09/2026', '60.00', '30%', '20%']) assert.ok(page.text.includes(text), text);
+  for (const secret of ['أحمد', one.publicId, one.phoneNumbers[0].number, String(one._id), rep.id, 'سر بيني', 'باقي', 'أخدت', '40.00', '01/10/2026']) assert.ok(!page.text.includes(secret), secret);
   // Nothing can be sent to it.
   await h.request().post(path).set('X-Forwarded-For', h.from()).expect(404);
   // Wrong, cut and hostile addresses: the same "not here", not kept either.
@@ -314,11 +319,54 @@ test('the private page: read only, no name or number of an account, not kept and
   // Stopped: his money still shows, his code does not.
   await owner.post(`/admin/reps/${rep.id}/stop`, { version: rep.version }).expect(200);
   const stopped = await get(path).expect(200);
-  assert.ok(stopped.text.includes('كودك موقوف هلأ') && stopped.text.includes('40.00') && !stopped.text.includes(rep.code));
+  assert.ok(stopped.text.includes('كودك موقوف هلأ') && stopped.text.includes('60.00') && !stopped.text.includes(rep.code));
   // Renewed: the old one is dead at once.
   const { link } = (await owner.post(`/admin/reps/${rep.id}/link`, { version: rep.version + 1 }).expect(200)).body;
   await get(path).expect(404);
   await get(new URL(link).pathname).expect(200);
+});
+
+test('this month: seen as it comes in, and paid when it is over, never before', async () => {
+  const { isoDay } = require('../src/services/displayTime');
+  const today = isoDay(new Date());
+  const [year, month] = today.split('-').map(Number);
+  const lastMonth = isoDay(new Date(Date.UTC(year, month - 2, 15, 12)));
+  const next = `01/${String((month % 12) + 1).padStart(2, '0')}/${month === 12 ? year + 1 : year}`;
+  const [one, shop] = [await h.driver(), await h.store()];
+  const start = isoDay(new Date(Date.UTC(year, month - 3, 1, 12)));
+  const rep = await repWith([[one, 'driver', start, ''], [shop, 'store', start, '']]);
+  await h.model('FieldRep').updateOne({ _id: rep.id }, { $set: { 'terms.0.at': at(start, 0) } });
+  await h.order(one, lastMonth, 200); await h.paid(one, lastMonth, 200);
+  const path = new URL(rep.link).pathname;
+  const page = async () => (await h.request().get(path).set('X-Forwarded-For', h.from()).expect(200)).text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(await page(), new RegExp(`لحد هلأ 0\\.00 ₪.*شهر ${lastMonth.slice(5, 7)}/${lastMonth.slice(0, 4)} 60\\.00 ₪`));
+
+  // Money of today, from a driver and from a store: there at the next look.
+  const now = new Date();
+  await h.model('Order').collection.insertOne({
+    providerId: one._id, customerId: one._id, type: 'product', description: 'خبز', status: 'completed', price: 100, demoKitId: null,
+    platformCommission: 100, commissionVat: 0, commissionVatPercent: 0, acceptedAt: now, completedAt: now, createdAt: now,
+  });
+  await h.model('CommissionPayment').create({ driverId: one._id, amount: 100, paidAt: now });
+  await h.storeLine(shop, { kind: 'commission', amount: 50, vat: 0, vatPercent: 0, at: now });
+  await h.storeLine(shop, { kind: 'payment', amount: -50, at: now, method: 'manual_admin' });
+  const seen = await page();
+  assert.match(seen, /لحد هلأ 40\.00 ₪ مباشر/);
+  assert.match(seen, /السائقين عدد اللي جبتهم 1 نسبتك 30% ربحك هالشهر 30\.00 ₪ .*المتاجر عدد اللي جبتهم 1 نسبتك 20% ربحك هالشهر 10\.00 ₪/);
+  const row = await h.row(owner, rep.id);
+  assert.deepEqual([row.earned, row.thisMonth, row.due, row.left], [100, 40, 60, 100]);
+
+  // Only the month that is over is paid.
+  const refused = (await pay(rep, { day: today, amount: 61, left: 60 }).expect(409)).body;
+  assert.deepEqual([refused.code, refused.left], ['MORE_THAN_DUE', 60]);
+  assert.ok(refused.message.includes(`من ${next}.`), refused.message);
+  assert.equal(await RepPayment.countDocuments(), 0);
+  await pay(rep, { day: today, amount: 60, left: 60 }).expect(200);
+  assert.equal((await pay(rep, { day: today, amount: 1, left: 0 }).expect(409)).body.code, 'MORE_THAN_DUE');
+  const after = await h.row(owner, rep.id);
+  assert.deepEqual([after.due, after.thisMonth, after.left], [0, 40, 40]);
+  // What he took changes nothing on his page.
+  assert.match(await page(), /لحد هلأ 40\.00 ₪.*60\.00 ₪/);
 });
 
 test('staff: a permission to see, in their governorates, and nothing of it to change', async () => {
@@ -337,7 +385,7 @@ test('staff: a permission to see, in their governorates, and nothing of it to ch
   assert.equal((await viewer.get('/admin/reps').expect(200)).body.reps.length, 2);
   const limited = await h.browserOf(await h.staffAccount(['reps.view'], { governorates: ['جنين'] }));
   const his = (await limited.get('/admin/reps').expect(200)).body;
-  assert.deepEqual([his.reps.map((row) => row.name), his.totals], [['مندوب جنين'], { joined: 0, left: 0, paid: 0 }]);
+  assert.deepEqual([his.reps.map((row) => row.name), his.totals], [['مندوب جنين'], { joined: 0, due: 0, thisMonth: 0, paid: 0 }]);
   await limited.get(`/admin/reps/${jenin.id}`).expect(200);
   for (const path of ['', '/statement', '/statement/print', '/statement.xlsx', '/invoices', `/invoices/${invoiceId}`, `/invoices/${invoiceId}/print`]) {
     const res = await limited.get(`/admin/reps/${nablus.id}${path}`); // eslint-disable-line no-await-in-loop
